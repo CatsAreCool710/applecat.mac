@@ -21,6 +21,11 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+# Leaves nothing running afterwards. To keep some of the computer free, set how many
+# things are built at once: git config applecat.jobs 4
 export MSBUILDDISABLENODEREUSE=1
-dotnet build tests/AppleCat.Tests --configuration Release -maxcpucount:3 -p:UseSharedCompilation=false -verbosity:quiet -nologo
+jobs=${APPLECAT_JOBS:-$(git config --get applecat.jobs || true)}
+quiet="${jobs:+-maxcpucount:$jobs} -p:UseSharedCompilation=false -verbosity:quiet -nologo"
+# shellcheck disable=SC2086 # Several options.
+dotnet build tests/AppleCat.Tests --configuration Release $quiet
 exec dotnet tests/AppleCat.Tests/bin/Release/net11.0/AppleCat.Tests.dll "$@"

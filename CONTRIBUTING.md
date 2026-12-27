@@ -26,18 +26,18 @@ If it can be tested without a window, it belongs in the core. If any IRC program
 
 A change in a library is committed in the library first, on its `dev`. Then the new commit of the submodule is committed in the repository that uses it.
 
+To keep builds from taking the whole processor, `git config applecat.jobs 4` lets the scripts use four at a time.
+
 ## Branches
 
-- **`dev`** is where work happens. Larger changes get a branch from it, named for the change, such as `feat/uploads`.
+- **`dev`** is where work happens. Larger changes get a branch from it, named for the change, such as `uploads`.
 - **`main`** is stable. It only takes merges from `dev`, and only when `scripts/check.sh` passes and someone has used the result with a screen reader and without one.
 
 ## Commits
 
-One change per commit, with its tests. Messages are [Conventional Commits](https://www.conventionalcommits.org), with a first line of 72 characters at most, such as `feat(messages): open links with the mouse`.
+One change per commit, with its tests. The first line is a plain sentence of 72 characters at most that says what changes for someone, such as `Open links with the mouse` or `Keep the place in a list when it changes`. Then comes an empty line, and why it was changed and how it was tried.
 
-Types: `feat` `fix` `perf` `refactor` `docs` `test` `build` `ci` `chore` `style` `revert`.
-
-A change that people would notice also gets a line in `CHANGELOG.md`, in the same commit.
+A change that people would notice also gets a line in `CHANGELOG.md`, in the same commit: at the top of its heading, so that the newest comes first. The headings are Added, Changed, Removed, Fixed and Security, in this order. Fixed is only for what was wrong in a build that people could have.
 
 ## Checks
 
@@ -57,7 +57,7 @@ A change that people would notice also gets a line in `CHANGELOG.md`, in the sam
 
 ## Releases
 
-1. On `dev`, set `Version` in `Directory.Build.props` and date the section in `CHANGELOG.md`, in one commit: `chore: release X.Y.Z`.
+1. On `dev`, set `Version` in `Directory.Build.props` and date the section in `CHANGELOG.md`, in one commit: `Release X.Y.Z`.
 2. Merge it: `git switch main && git merge --no-ff dev`.
 3. Tag it: `git tag -a vX.Y.Z -m "X.Y.Z"`.
 4. Bring `dev` along: `git switch dev && git merge main`.

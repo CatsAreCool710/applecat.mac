@@ -17,5 +17,5 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Refuses messages that aren't Conventional Commits.
+# Refuses messages whose first line isn't a plain sentence.
 exec "$(git rev-parse --show-toplevel)/scripts/commit-lint.sh" --file "$1"

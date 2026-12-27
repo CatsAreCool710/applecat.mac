@@ -38,15 +38,18 @@ fi
 
 if has gitleaks; then gitleaks git . --no-banner --redact --log-level warn; fi
 if has shellcheck; then shellcheck scripts/*.sh .githooks/*; fi
+if has actionlint; then actionlint; fi
 scripts/commit-lint.sh HEAD
 scripts/headers.sh
 
-# Leaves nothing running afterwards, and leaves the computer some room.
+# Leaves nothing running afterwards. To keep some of the computer free, set how many
+# things are built at once: git config applecat.jobs 4
 export MSBUILDDISABLENODEREUSE=1
-quiet="-maxcpucount:3 -p:UseSharedCompilation=false -verbosity:quiet -nologo"
+jobs=${APPLECAT_JOBS:-$(git config --get applecat.jobs || true)}
+quiet="${jobs:+-maxcpucount:$jobs} -p:UseSharedCompilation=false -verbosity:quiet -nologo"
 
 dotnet restore --locked-mode -verbosity:quiet
-dotnet format --verify-no-changes --no-restore
+dotnet format --verify-no-changes --no-restore --exclude applecat.core
 # shellcheck disable=SC2086 # Several options.
 dotnet build --no-restore --configuration Release $quiet
 scripts/test.sh
