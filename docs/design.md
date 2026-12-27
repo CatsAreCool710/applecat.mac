@@ -35,6 +35,9 @@ How it is used here:
 - **Settings and questions are sheets** on the main window. What is only to read has a window of its own, which can stay open.
 - **Tabs are AppKit's,** and Control+Tab says the name of the tab it goes to.
 - **Command stands for Ctrl and Option for Alt.** Settings keep the names of Windows, so a backup works on every system. The window looks at the keys before the menus do, because the user can change them.
+- **A conversation can have a window of its own.** The window in front decides which conversation is the open one, and the menu bar belongs to that window.
+- **Text that is only to read can be "edited",** but every change is refused. Otherwise a text view has no caret, and the arrows only scroll.
+- **Whether the screen is locked** comes from a notice that the system sends to all programs, but doesn't document. If it ever stops, nobody is set away by it, and nothing else changes.
 - **Each notification belongs to a conversation,** and goes away when that is read.
 
 What was left out, and why:
@@ -55,4 +58,4 @@ Closing the window ends AppleCat, as it does in Windows. Hiding it with Command+
 
 ## Updates
 
-The updater of the Windows version isn't used here, and AppleCat doesn't look for new versions of itself.
+The updater of the Windows version isn't used here, and AppleCat doesn't look for new versions of itself. It does look for those of scripts and plugins, as often as the settings say.

@@ -1,6 +1,6 @@
 # AppleCat for the Mac
 
-An IRC client that works as well with VoiceOver as without it. It is written in C#, with the Mac's own controls. Everything but what you see is in [AppleCat.Core](https://github.com/CatsAreCool710/applecat.core), which the [Windows version](https://github.com/CatsAreCool710/applecat.windows) and the [Linux version](../applecat.linux) use too, and IRC itself is in [AppleCat.Irc](https://github.com/CatsAreCool710/applecat.irc).
+An IRC client that works as well with VoiceOver as without it. It is written in C#, with the Mac's own controls. Everything but what you see is in [AppleCat.Core](https://github.com/CatsAreCool710/applecat.core), which the [Windows version](https://github.com/CatsAreCool710/applecat.windows) and the [Linux version](https://github.com/CatsAreCool710/applecat.linux) use too, and IRC itself is in [AppleCat.Irc](https://github.com/CatsAreCool710/applecat.irc).
 
 Status: **this app has never been built or run on a Mac.** It was written on another system, where its code is checked against Apple's interfaces, and where the parts that need no window are tested. Expect to fix things when it is first started. What has to be tried is listed [below](#not-tried).
 
@@ -9,7 +9,7 @@ Status: **this app has never been built or run on a Mac.** It was written on ano
 It needs a Mac with macOS 26.6 or later, Xcode 27.3, and the .NET 11 SDK. The app itself is meant for macOS 14 and later. Get it with its libraries, which are submodules:
 
 ```sh
-git clone --recurse-submodules ADDRESS
+git clone --recurse-submodules https://github.com/CatsAreCool710/applecat.mac
 ```
 
 Then, in its folder:
@@ -37,7 +37,7 @@ Conversations are on the left, messages with the message box below them in the m
 - It follows the dark or light appearance of the system, unless you choose one in the settings.
 - The settings have a page for accessibility, with zoom, high contrast, bold text, shapes before nicks, larger buttons, a frame around the window for mentions, and the system's own voice.
 
-What the Windows version has and this one doesn't yet: a window of its own for a conversation, the windows for scripts and plugins, file transfers, channel settings, server operators, bouncers and the raw log, dragging and pasting files, spelling suggestions of its own, and updates. Much of it can be done with commands, which `/help` lists.
+What the Windows version has and this one doesn't: suggestions while you type, pictures of links, selecting several messages, and updates of AppleCat itself. A plugin can also be for some systems only, and AppleCat says so.
 
 ## Not tried
 
@@ -47,6 +47,9 @@ Nothing here has been seen or heard on a Mac:
 - VoiceOver: that a message is read once and as a whole, that announcements come in order and none is lost, and that lists, settings and questions read well.
 - Every window: how it looks, light and dark, and in large text.
 - Following new messages, and staying in place when older ones are loaded above.
+- Conversations with a window of their own: that the menu bar and the keyboard follow the window in front, and that they are back after a restart.
+- Dropping and pasting files and pictures, and locking the screen, which can set you away.
+- Text that is only to read: that the arrows move through it, and nothing can be typed there.
 - The message box: Return, Shift+Return, Tab, Up and Down, undo, and input methods.
 - Shortcuts, menus, and the menu of an item, by keyboard, mouse and VoiceOver.
 - The keychain, notifications and their buttons, sounds, the system's voice, the Dock.
