@@ -37,7 +37,7 @@ Conversations are on the left, messages with the message box below them in the m
 - It follows the dark or light appearance of the system, unless you choose one in the settings.
 - The settings have a page for accessibility, with zoom, high contrast, bold text, shapes before nicks, larger buttons, a frame around the window for mentions, and the system's own voice.
 
-What the Windows version has and this one doesn't: suggestions while you type, pictures of links, selecting several messages, and updates of AppleCat itself. A plugin can also be for some systems only, and AppleCat says so.
+What the Windows version has and this one doesn't: suggestions while you type, pictures of links inside the list of messages, icons for joins and other events, choosing the device for sounds, selecting several messages, and updates of AppleCat itself. A plugin can also be for some systems only, and AppleCat says so.
 
 ## Not tried
 
@@ -54,6 +54,10 @@ Nothing here has been seen or heard on a Mac:
 - Shortcuts, menus, and the menu of an item, by keyboard, mouse and VoiceOver.
 - The keychain, notifications and their buttons, sounds, the system's voice, the Dock.
 - Starting at login, `irc:` links, and opening packages in the Finder.
+- Windows of scripts and plugins that change while they are open, and pictures in a window.
+- Hiding the list of conversations and showing it again, the compact window, and drawings made of letters.
+- Sending with Command+Return, when Return is set to start a new line.
+- Keeping the Mac awake while connected.
 - Sleep and waking up, a second start, logging out while it runs, and starting again after a backup is restored.
 
 Tested on other systems: the forms of the settings and dialogs, shortcuts and their names on a Mac, menus and what they do, how messages are put together, and how the message box behaves. The core has tests of its own.
