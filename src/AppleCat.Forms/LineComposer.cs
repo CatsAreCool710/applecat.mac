@@ -52,7 +52,7 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
     {
         ArgumentNullException.ThrowIfNull(line);
         var (head, text) = (new List<Piece>(), new List<Piece>());
-        if (preferences.Layout == MessageLayout.Custom && line.Kind != LineKind.Day)
+        if (preferences.Layout == MessageLayout.Custom && !line.IsSeparator)
         {
             // It has a place for the time itself.
             AddCustom(text, line, rules);
@@ -92,6 +92,7 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
     public Look LookOf(ChatLine line) => line.Kind switch
     {
         LineKind.Day => new(IsBold: true),
+        LineKind.NewMessages => new(Chat("mention"), IsBold: true),
         LineKind.Error => new(Chat("error"), IsBold: true),
         _ when line.IsChat => new(Chat(line.IsMention ? "mention" : line.IsOwn ? "own" : line.Kind switch { LineKind.Action => "action", LineKind.Notice => "notice", _ => "text" }),
             IsBold: preferences.HasBoldText || line.IsMention),

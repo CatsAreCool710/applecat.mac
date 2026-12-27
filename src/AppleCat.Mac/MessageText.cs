@@ -39,11 +39,6 @@ internal static class MessageText
             }
         }
 
-        if (line.IsFirstUnread)
-        {
-            Add("New messages" + LineSeparator, new(IsBold: true, Front: composer.Chat("mention")));
-        }
-
         var (time, head, body) = composer.Compose(line, rules);
         var dim = new Look(Theme.Dim);
         using var paragraph = new NSMutableParagraphStyle { LineHeightMultiple = p.LineHeight / (NFloat)100 };
