@@ -52,7 +52,7 @@ internal static class Start
         {
             // What it has done so far stays, and the next start goes on with the rest.
             ErrorLog.Write(e);
-            problem = "The backup isn't completely restored yet. AppleCat tries again when it next starts. " + e.Message;
+            problem = "The backup isn't completely restored yet\n\nAppleCat tries again when it next starts. " + e.Message;
         }
 
         var store = new SettingsStore(folder);
@@ -66,10 +66,15 @@ internal static class Start
         };
         app.Files.UsualFolder = Path.Combine(Home, "Downloads");
         app.Failed += ErrorLog.Write;
-        return new(app, store.Problem ?? problem ?? secrets.Problem, store.IsOlder);
+        if (store.Problem is { } unread)
+        {
+            problem = $"Your settings couldn't be read\n\nAppleCat starts with {(store.IsOlder ? "the ones saved before" : "the defaults")}. A copy of the file is in {folder}. {unread}"
+                + (problem is null ? "" : "\n" + problem);
+        }
+
+        return new(app, problem);
     }
 }
 
-/// <param name="Problem">What to tell the user, or null.</param>
-/// <param name="IsOlder">The settings are those that were saved before the last ones.</param>
-internal sealed record Opened(ChatApp App, string? Problem, bool IsOlder);
+/// <param name="Problem">Trouble with the settings or a backup. After an empty line comes what it means.</param>
+internal sealed record Opened(ChatApp App, string? Problem);

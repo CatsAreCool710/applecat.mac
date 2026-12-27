@@ -166,7 +166,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         NSRunLoop.Main.AddTimer(NSTimer.CreateRepeatingTimer(1, _ => Tick()), NSRunLoopMode.Common);
         if (_opened.Problem is { } problem)
         {
-            await TellAsync($"Your settings couldn't be read, so AppleCat starts with {(_opened.IsOlder ? "the ones saved before" : "the defaults")}. A copy of the file is in {_folder}.\n\n{problem}");
+            await TellAsync(problem);
         }
 
         await _app.StartAsync();
