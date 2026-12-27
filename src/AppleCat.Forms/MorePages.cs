@@ -210,7 +210,12 @@ public static class MorePages
             .. c.Aliases.Length > 0 ? [$"Also /{string.Join(", /", c.Aliases)}."] : Array.Empty<string>(),
             .. Text(section),
         ];
-        static IEnumerable<string> Text(HelpSection? section) => section is null ? [] : section.Paragraphs.Concat(section.Examples.Select(e => $"{e.Text}: {e.About}"));
+        static IEnumerable<string> Text(HelpSection? section) => section is null ? [] :
+        [
+            .. section.Paragraphs,
+            .. section.Examples.Select(e => $"{e.Text}: {e.About}"),
+            .. section.SeeAlso.IsEmpty ? Array.Empty<string>() : [$"See also {string.Join(", ", section.SeeAlso)}"],
+        ];
         foreach (var category in Help.Categories)
         {
             Add(category.Name, category.Paragraphs, category.Sections.Select(s => (s.Command is { } c ? Row(c) : s.Title, s.Command is { } same ? About(same, s) : Text(s))));

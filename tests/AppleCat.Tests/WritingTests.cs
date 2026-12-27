@@ -172,6 +172,10 @@ public sealed class MorePagesTests
         Assert.All(Commands.All, c => Assert.Contains(lists.SelectMany(l => l.Rows), r => r.StartsWith($"/{c.Name}: ", StringComparison.Ordinal)));
         var form = pages.All[0].Tabs[0];
         var about = form.Fields.OfType<TextField>().Single();
+        var part = form.Fields.OfType<ListField>().Single();
+        part.Selected = part.Rows.ToList().FindIndex(r => r.StartsWith("/part: ", StringComparison.Ordinal));
+        Assert.Contains("\nSee also join", about.Value, StringComparison.Ordinal);
+        part.Selected = 0;
         var before = about.Value;
         Assert.NotEmpty(before);
         form.Fields.OfType<ListField>().Single().Selected = 1;
