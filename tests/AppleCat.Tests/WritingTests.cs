@@ -16,6 +16,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using AppleCat.Core;
+using AppleCat.Core.Extensions;
 using AppleCat.Core.Tests;
 using AppleCat.Forms;
 using AppleCat.Irc.Text;
@@ -175,6 +176,26 @@ public sealed class MorePagesTests
         Assert.NotEmpty(before);
         form.Fields.OfType<ListField>().Single().Selected = 1;
         Assert.NotEqual(before, about.Value);
+    });
+
+    [Fact]
+    public void Help_has_the_commands_of_scripts_too() => OneThread.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("applecat-help-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "scripts"));
+            await File.WriteAllTextAsync(Path.Combine(folder, "scripts", "wave.js"), "applecat.command('wave', { about: 'Waves', run() {} });", TestContext.Current.CancellationToken);
+            await using var app = new TestApp(folder: folder);
+            app.App.Settings.Extensions["wave"] = new ExtensionConfig { IsOn = true };
+            app.App.Extensions.Start();
+            var page = MorePages.CommandHelp(app.App).All.Single(p => p.Title == "From scripts and plugins");
+            Assert.StartsWith("/wave: ", Assert.Single(page.Tabs[0].Fields.OfType<ListField>().Single().Rows), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     });
 
     [Fact]
