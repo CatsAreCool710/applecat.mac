@@ -28,6 +28,9 @@ internal sealed partial class MainWindow
         Play = (sound, files, volume) => _outside.Player.Play(sound, files, volume),
         WhyNotSound = SoundPlayer.WhyNot,
         Fonts = NSFontManager.SharedFontManager.AvailableFontFamilies,
+        Traits = WindowTraits.LargeTargets | WindowTraits.Frame | WindowTraits.OnTop,
+        Voice = _speaker.Voices,
+        Waiting = "Show how many wait _on the icon in the Dock",
         Switches =
         [
             new("_Start AppleCat when I log in", () => Registration.StartsAtLogin, Registration.SetStartsAtLogin),

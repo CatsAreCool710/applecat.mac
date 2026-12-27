@@ -1,6 +1,6 @@
 # AppleCat for the Mac
 
-An IRC client that works as well with VoiceOver as without it. It is written in C#, with the Mac's own controls. Everything but what you see is in [AppleCat.Core](../applecat.core), which the [Windows version](../applecat.windows) and the [Linux version](../applecat.linux) use too, and IRC itself is in [AppleCat.Irc](../applecat.irc).
+An IRC client that works as well with VoiceOver as without it. It is written in C#, with the Mac's own controls. Everything but what you see is in [AppleCat.Core](https://github.com/CatsAreCool710/applecat.core), which the [Windows version](https://github.com/CatsAreCool710/applecat.windows) and the [Linux version](../applecat.linux) use too, and IRC itself is in [AppleCat.Irc](https://github.com/CatsAreCool710/applecat.irc).
 
 Status: **this app has never been built or run on a Mac.** It was written on another system, where its code is checked against Apple's interfaces, and where the parts that need no window are tested. Expect to fix things when it is first started. What has to be tried is listed [below](#not-tried).
 
@@ -35,6 +35,7 @@ Conversations are on the left, messages with the message box below them in the m
 - Where Option types a sign such as @ on your keyboard, it still does.
 - Notifications have buttons to reply, to mark as read and to mute. The icon in the Dock shows how many mentions and private messages wait.
 - It follows the dark or light appearance of the system, unless you choose one in the settings.
+- The settings have a page for accessibility, with zoom, high contrast, bold text, shapes before nicks, larger buttons, a frame around the window for mentions, and the system's own voice.
 
 What the Windows version has and this one doesn't yet: a window of its own for a conversation, the windows for scripts and plugins, file transfers, channel settings, server operators, bouncers and the raw log, dragging and pasting files, spelling suggestions of its own, and updates. Much of it can be done with commands, which `/help` lists.
 
@@ -69,6 +70,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how it is put together, [docs/design.
 - [.NET for macOS](https://github.com/dotnet/macios) by the .NET Foundation and Contributors, for using AppKit from .NET: MIT.
 
 What is in AppleCat.Core is listed [there](applecat.core/README.md).
+
+## How it is made
+
+Much of AppleCat's code and text is written with AI coding tools, mainly Claude, directed by its maintainer, a programmer who uses a screen reader every day and decides what goes in and how it works. Changes are built and tested automatically before they are committed. The app was written without a Mac, and nobody has tried it on one yet. Encryption uses established libraries, and no ciphers of its own.
+
+Even so, AI can get things wrong in ways that aren't obvious. If software made with AI isn't for you, that's completely fine, and no hard feelings.
 
 ## License
 

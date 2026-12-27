@@ -25,16 +25,38 @@ internal static class Theme
     private static readonly Rgb Light = Rgb.White;
     private static readonly Rgb Dark = new(0x1E, 0x1E, 0x1E);
 
+    private static bool _hasFullContrast;
+    private static bool _hasLargeTargets;
+
     public static bool IsDark { get; private set; }
 
     /// <summary>What messages are written on.</summary>
-    public static Rgb Background => IsDark ? Dark : Light;
+    public static Rgb Background => !IsDark ? Light : HasHighContrast ? Rgb.Black : Dark;
+
+    public static bool HasHighContrast { get; private set; }
+
+    /// <summary>Times and other details, which are less important than the rest.</summary>
+    public static Rgb Dim => _hasFullContrast || HasHighContrast ? Text : IsDark ? new(0xA8, 0xA8, 0xA8) : new(0x5C, 0x5C, 0x5C);
+
+    /// <summary>What shows that someone wants the user.</summary>
+    public static Rgb Mention => IsDark ? new(0xFF, 0x9D, 0x5C) : new(0xB3, 0x47, 0x00);
+
+    /// <summary>The space above and below a message.</summary>
+    public static NFloat MessageSpace { get; private set; } = 3;
+
+    /// <summary>How high a row of a list is at least.</summary>
+    public static NFloat RowHeight => NFloat.Max(Control.PointSize + 11, _hasLargeTargets ? 44 : 0);
+
+    public static NSControlSize ButtonSize => _hasLargeTargets ? NSControlSize.Large : NSControlSize.Regular;
 
     public static Rgb Text => IsDark ? Rgb.White : Rgb.Black;
 
     public static Rgb Selection => IsDark ? new(0x26, 0x4F, 0x78) : new(0xCC, 0xE4, 0xF7);
 
     public static Rgb Shade => IsDark ? new(0x2A, 0x2A, 0x2A) : new(0xF3, 0xF3, 0xF3);
+
+    /// <summary>The user has the whole system dark.</summary>
+    private static bool IsSystemDark => NSUserDefaults.StandardUserDefaults.StringForKey("AppleInterfaceStyle") == "Dark";
 
     /// <summary>The font of labels and lists.</summary>
     public static NSFont Control { get; private set; } = NSFont.SystemFontOfSize(NSFont.SystemFontSize)!;
@@ -45,13 +67,25 @@ internal static class Theme
     public static void Use(Preferences p)
     {
         var app = NSApplication.SharedApplication;
+        (HasHighContrast, _hasFullContrast, _hasLargeTargets) = (p.HasHighContrast, p.HasFullContrast, p.HasLargeTargets);
+        MessageSpace = p.Spacing switch { MessageSpacing.Tight => 1, MessageSpacing.Relaxed => 7, _ => 3 };
         app.Appearance = p.Theme switch
         {
-            ThemeChoice.Light => NSAppearance.GetAppearance(NSAppearance.NameAqua),
-            ThemeChoice.Dark => NSAppearance.GetAppearance(NSAppearance.NameDarkAqua),
+            ThemeChoice.Light => Named(isDark: false),
+            ThemeChoice.Dark => Named(isDark: true),
+            _ when p.HasHighContrast => Named(IsSystemDark),
             _ => null,
         };
         IsDark = app.EffectiveAppearance.FindBestMatch([NSAppearance.NameAqua, NSAppearance.NameDarkAqua]) == NSAppearance.NameDarkAqua;
+
+        // AppKit has its own look with strong contrast, for every control.
+        NSAppearance? Named(bool isDark) => NSAppearance.GetAppearance((isDark, p.HasHighContrast) switch
+        {
+            (true, true) => NSAppearance.NameAccessibilityHighContrastDarkAqua,
+            (true, _) => NSAppearance.NameDarkAqua,
+            (_, true) => NSAppearance.NameAccessibilityHighContrastAqua,
+            _ => NSAppearance.NameAqua,
+        });
         var size = NSFont.SystemFontSize * (NFloat)p.TextScale;
         Control = NSFont.SystemFontOfSize(size)!;
         var plain = p.Font.Length == 0 ? null : NSFontManager.SharedFontManager.FontWithFamily(p.Font, default, 5, size);

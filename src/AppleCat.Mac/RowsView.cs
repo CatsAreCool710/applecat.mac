@@ -27,6 +27,8 @@ namespace AppleCat.Mac;
 internal sealed class RowCell : NSTableCellView
 {
     private readonly NSTextField _text = Views.Label("");
+    private readonly NSLayoutConstraint? _top;
+    private readonly NSLayoutConstraint? _bottom;
     private NSLayoutConstraint? _left;
 
     public RowCell()
@@ -34,14 +36,18 @@ internal sealed class RowCell : NSTableCellView
         _text.Selectable = false;
         _text.AccessibilityElement = false;
         this.Fill(_text, 3);
+        _top = Constraints.FirstOrDefault(c => c.FirstAttribute == NSLayoutAttribute.Top);
+        _bottom = Constraints.FirstOrDefault(c => c.FirstAttribute == NSLayoutAttribute.Bottom);
         TextField = _text;
         AccessibilityElement = true;
         AccessibilityRole = NSAccessibilityRoles.StaticTextRole;
     }
 
-    public void Show(string text, string spoken, NFloat indent, bool isBold)
+    /// <param name="scale">How large it is, beside the rest of the window.</param>
+    public void Show(string text, string spoken, NFloat indent, bool isBold, NFloat scale)
     {
-        _text.Font = isBold ? Theme.Bold(Theme.Control) : Theme.Control;
+        var font = isBold ? Theme.Bold(Theme.Control) : Theme.Control;
+        _text.Font = scale == 1 ? font : NSFontManager.SharedFontManager.ConvertFont(font, font.PointSize * scale) ?? font;
         _text.StringValue = text;
         ToolTip = text;
         _text.LineBreakMode = NSLineBreakMode.TruncatingTail;
@@ -55,9 +61,16 @@ internal sealed class RowCell : NSTableCellView
         Say(spoken);
     }
 
+    public void Show(string text, string spoken, NFloat indent = default, bool isBold = false) => Show(text, spoken, indent, isBold, 1);
+
     public void Show(NSAttributedString text, string spoken)
     {
         _text.AttributedStringValue = text;
+        if (_top is not null && _bottom is not null)
+        {
+            (_top.Constant, _bottom.Constant) = (Theme.MessageSpace, -Theme.MessageSpace);
+        }
+
         Say(spoken);
     }
 
@@ -196,7 +209,7 @@ internal sealed class RowsView<T>
             AllowsMultipleSelection = false,
             AllowsTypeSelect = isShaded is null,
             UsesAutomaticRowHeights = isShaded is not null,
-            RowHeight = isShaded is null ? Theme.Control.PointSize + 11 : 22,
+            RowHeight = isShaded is null ? Theme.RowHeight : 22,
             Style = NSTableViewStyle.FullWidth,
             IntercellSpacing = new CGSize(0, 0),
             ColumnAutoresizingStyle = NSTableViewColumnAutoresizingStyle.Uniform,

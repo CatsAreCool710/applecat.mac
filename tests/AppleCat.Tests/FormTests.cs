@@ -101,8 +101,19 @@ public sealed class FormTests
         p.CopyFormat = "{nick} wrote {message}";
         p.Colors["nick"] = "orange";
         p.CtcpReplies = p.CtcpReplies.SetItem("SOURCE", "irc.example.org");
+        p.Voice = "Somewhere else";
         var before = Text(app.App.Settings);
-        var pages = SettingsPages.Make(new(app.App, []), new Answers());
+        var pages = SettingsPages.Make(
+            new(app.App, [])
+            {
+                Traits = WindowTraits.ThickFocus | WindowTraits.LargeTargets | WindowTraits.Frame | WindowTraits.OnTop,
+                Voice = new(["Ann", "Ben"], static (_, _, _) => { }),
+                Tray = "tray",
+                Attention = "Flash",
+                Waiting = "Count",
+                HasSpelling = true,
+            },
+            new Answers());
         Assert.Null(pages.Check());
         pages.Accept();
         Assert.Equal(before, Text(app.App.Settings));
@@ -115,7 +126,9 @@ public sealed class FormTests
         var p = app.App.Preferences;
         var pages = SettingsPages.Make(new(app.App, []), new Answers());
         Find<CheckField>(pages, "Mentions").Value = !p.SpeaksMentions;
-        Find<ChoiceField>(pages, "Text size").Value = 9;
+        var zooms = FieldsOf(pages).OfType<ChoiceField>().Where(f => f.Name == "Zoom").ToList();
+        zooms[1].Value = 9;
+        Assert.Equal(9, zooms[0].Value);
         Find<TextField>(pages, "Highlight words").Value = "cat\n\n dog ";
         var spoke = p.SpeaksMentions;
         Assert.Empty(p.MentionWords);
@@ -343,5 +356,21 @@ public sealed class LineComposerTests
         Assert.All(In(MessageLayout.Columns), l => Assert.True(l.Head.Length > 0 && l.Text.Length > 0));
         Assert.All(In(MessageLayout.Custom), l => Assert.True(l.Time.Length == 0 && l.Head.Length == 0));
         Assert.Contains(In(MessageLayout.Grouped), l => l.Head.Length > 0);
+    }
+
+    [Fact]
+    public void A_shape_comes_before_the_nick_and_strong_contrast_makes_nicks_stronger()
+    {
+        static Piece Nick(Preferences preferences, Rgb background)
+        {
+            var line = SampleLines.For(preferences).First(l => l is { Kind: LineKind.Message, IsOwn: false });
+            var (_, _, text) = new LineComposer(preferences, hasColors: true, background).Compose(line, Irc.Protocol.ServerRules.Default);
+            return text.First(p => p.Text.Contains(line.Sender, StringComparison.Ordinal));
+        }
+
+        var plain = Nick(new() { ColorsNicks = true }, Rgb.White);
+        var strong = Nick(new() { ColorsNicks = true, ShowsNickShapes = true, HasHighContrast = true }, Rgb.White);
+        Assert.Equal($"{ReadableColors.ShapeOf(plain.Text)} {plain.Text}", strong.Text);
+        Assert.True(ReadableColors.Contrast(strong.Look.Front!.Value, Rgb.White) >= ReadableColors.Strong);
     }
 }

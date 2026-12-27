@@ -105,7 +105,7 @@ internal sealed class FormView
     {
         NSButton? box = null;
         box = NSButton.CreateCheckbox(field.Name, () => field.Value = box!.State == NSCellStateValue.On);
-        box.Font = Theme.Control;
+        (box.Font, box.ControlSize) = (Theme.Control, Theme.ButtonSize);
         void Show() => box.State = field.Value ? NSCellStateValue.On : NSCellStateValue.Off;
         field.Changed += Show;
         Show();
@@ -229,7 +229,7 @@ internal sealed class FormView
 
     private (NSView View, NSView? Control) Make(ListField field)
     {
-        var rows = new RowsView<Line>(field.Name, static (cell, line) => cell.Show(line.Text, line.Text, 0, isBold: false));
+        var rows = new RowsView<Line>(field.Name, static (cell, line) => cell.Show(line.Text, line.Text));
         var isFilling = false;
         void Fill(bool focuses)
         {

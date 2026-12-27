@@ -68,7 +68,7 @@ internal static class Views
     public static NSButton Button(string label, Action run)
     {
         var button = NSButton.CreateButton(Field.Plain(label), run);
-        button.Font = Theme.Control;
+        (button.Font, button.ControlSize) = (Theme.Control, Theme.ButtonSize);
         return button;
     }
 

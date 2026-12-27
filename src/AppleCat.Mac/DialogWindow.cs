@@ -79,7 +79,7 @@ internal sealed class DialogWindow
         var middle = _place;
         if (isLarge)
         {
-            _categories = new RowsView<string>("Categories", static (cell, s) => cell.Show(s, s, 4, isBold: false));
+            _categories = new RowsView<string>("Categories", static (cell, s) => cell.Show(s, s, 4));
             _categories.Fill([.. _pages.All.Select(p => p.Title)]);
             _categories.SelectionChanged += () => Reveal(Math.Max(0, _categories.Index));
             var row = Views.Row(0, _categories.Scroll, _place);

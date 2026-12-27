@@ -16,6 +16,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using AppleCat.Core;
+using AppleCat.Forms;
 using AVFoundation;
 
 namespace AppleCat.Mac;
@@ -33,7 +34,11 @@ internal sealed class Speaker : ISpeaker, IDisposable
     private AVSpeechSynthesizer? _voice;
     private NSTimer? _timer;
 
-    public Func<bool> UsesVoice { get; set; } = static () => false;
+    public Func<Preferences?> Preferences { get; set; } = static () => null;
+
+    /// <summary>For choosing a voice.</summary>
+    public VoiceChoice Voices => new([.. AVSpeechSynthesisVoice.GetSpeechVoices().Select(v => v.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)],
+        (name, speed, volume) => Speak(VoiceChoice.Example, interrupts: true, name, speed, volume));
 
     public bool IsHeard => NSWorkspace.SharedWorkspace.VoiceOverEnabled;
 
@@ -46,9 +51,9 @@ internal sealed class Speaker : ISpeaker, IDisposable
 
         if (!IsHeard)
         {
-            if (UsesVoice())
+            if (Preferences() is { UsesWindowsVoice: true } p)
             {
-                Speak(text, interrupts);
+                Speak(text, interrupts, p.Voice, p.VoiceSpeed, p.VoiceVolume);
             }
 
             return;
@@ -110,7 +115,7 @@ internal sealed class Speaker : ISpeaker, IDisposable
         NSAccessibility.PostNotification(NSApplication.SharedApplication, NSView.AnnouncementRequestedNotification, info);
     }
 
-    private void Speak(string text, bool interrupts)
+    private void Speak(string text, bool interrupts, string name, int speed, int volume)
     {
         _voice ??= new AVSpeechSynthesizer();
         if (interrupts)
@@ -118,7 +123,13 @@ internal sealed class Speaker : ISpeaker, IDisposable
             _voice.StopSpeaking(AVSpeechBoundary.Immediate);
         }
 
-        using var spoken = new AVSpeechUtterance(text) { PrefersAssistiveTechnologySettings = true };
+        // In the middle, the speed is the voice's own.
+        using var spoken = new AVSpeechUtterance(text) { Rate = Math.Clamp(speed, 0, 100) / 100f, Volume = Math.Clamp(volume, 0, 100) / 100f };
+        if (name.Length > 0 && Array.Find(AVSpeechSynthesisVoice.GetSpeechVoices(), v => v.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } voice)
+        {
+            spoken.Voice = voice;
+        }
+
         _voice.SpeakUtterance(spoken);
     }
 }

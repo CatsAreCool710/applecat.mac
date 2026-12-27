@@ -44,7 +44,7 @@ internal sealed class Outside : IDisposable
     public void Update()
     {
         _notifications.Clean(_app.IsActive);
-        var count = _app.Conversations.Where(c => c.IsTalk).Sum(c => c.Kind == ConversationKind.Chat ? c.Unread : c.Mentions);
+        var count = !_app.Preferences.ShowsWaitingOnTaskbar ? 0 : _app.Conversations.Where(c => c.IsTalk && !c.IsMuted).Sum(c => c.Kind == ConversationKind.Chat ? c.Unread : c.Mentions);
         if (count != _count)
         {
             _count = count;

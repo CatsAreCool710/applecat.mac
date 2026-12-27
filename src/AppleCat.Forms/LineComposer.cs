@@ -110,9 +110,16 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
         }
     }
 
-    private Piece Nick(ChatLine line) => new(line.Sender, new(
-        !hasColors ? null : preferences.ColorsNicks && !line.IsOwn ? ReadableColors.ForNick(line.Sender, background) : Chat(line.IsOwn ? "own_nick" : "nick"),
-        IsBold: true));
+    private double Contrast => preferences.HasHighContrast ? ReadableColors.Strong : ReadableColors.Enough;
+
+    private Piece Nick(ChatLine line)
+    {
+        // The shape only helps the eye. What is said about a message is without it.
+        var shape = preferences.ShowsNickShapes && line.Sender.Length > 0 ? ReadableColors.ShapeOf(line.Sender) + " " : "";
+        return new(shape + line.Sender, new(
+            !hasColors ? null : preferences.ColorsNicks && !line.IsOwn ? ReadableColors.ForNick(line.Sender, background, Contrast) : Chat(line.IsOwn ? "own_nick" : "nick"),
+            IsBold: true));
+    }
 
     /// <summary>Who wrote it.</summary>
     /// <param name="isApart">It isn't in one line with the text.</param>
@@ -289,11 +296,11 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
             return look with
             {
                 Back = behind,
-                Front = front is not { } f ? ReadableColors.On(behind, _isDark ? Rgb.White : Rgb.Black) : f == b ? behind : ReadableColors.On(behind, ReadableColors.From(f)),
+                Front = front is not { } f ? ReadableColors.On(behind, _isDark ? Rgb.White : Rgb.Black, Contrast) : f == b ? behind : ReadableColors.On(behind, ReadableColors.From(f), Contrast),
             };
         }
 
-        return front is { } own ? look with { Front = ReadableColors.On(background, ReadableColors.From(own)) } : look;
+        return front is { } own ? look with { Front = ReadableColors.On(background, ReadableColors.From(own), Contrast) } : look;
     }
 
     /// <summary>In the order that the user's own formats give.</summary>

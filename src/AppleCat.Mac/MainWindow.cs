@@ -64,6 +64,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private ChatNetwork? _shownNetwork;
     private string? _arriving;
     private long _captionAt;
+    private long _frameAt;
     private bool _hasWidths;
     private bool _isLoadingOlder;
     private bool _isAsking;
@@ -82,13 +83,14 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             Go(where, focusesBox: true);
         });
         _watch = new ConnectionWatch(_app);
-        speaker.UsesVoice = () => _app.Preferences.UsesWindowsVoice;
+        speaker.Preferences = () => _app.Preferences;
 
         _look = NewLook();
         _conversations = new RowsView<Conversation>("Conversations", static (cell, c) =>
             cell.Show((c.Unread > 0 ? MorePages.UnreadOf(c) + " " : "") + MorePages.NameOf(c), c.Spoken, c.IsTalk ? 16 : 2, c.Unread > 0));
         _messages = new MessageList(() => _look);
-        _people = new RowsView<Person>("Nick list", (cell, p) => cell.Show(PersonText(p, _app.Preferences), p.Spoken, 2, isBold: false));
+        _people = new RowsView<Person>("Nick list", (cell, p) =>
+            cell.Show(MorePages.TextOf(p, _app.Preferences), p.Spoken, 2, isBold: false, _app.Preferences.NickListSize / (NFloat)100));
         _box = new WriteBox(_app, this, RunAsync);
         (_topic, _topicPart) = Views.TextBox("Topic", "", isEditable: false, hasBorder: false);
         _topic.DoCommandBySelector = static (box, command) => FormView.LeavesWithTab(box, command);
@@ -119,6 +121,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         get => _box.Text;
         set => _box.Writing.Put(value);
     }
+
+    public bool CanStayOnTop => true;
 
     public bool IsFullScreen
     {
@@ -285,10 +289,9 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             person.Reword();
         }
 
-        foreach (var table in new[] { _conversations.Table, _people.Table })
-        {
-            table.RowHeight = Theme.Control.PointSize + 11;
-        }
+        _conversations.Table.RowHeight = Theme.RowHeight;
+        _people.Table.RowHeight = NFloat.Max(Theme.RowHeight, (Theme.Control.PointSize * p.NickListSize / 100) + 11);
+        _window.Level = p.StaysOnTop ? NSWindowLevel.Floating : NSWindowLevel.Normal;
 
         _messages.Rows.Refresh();
         _people.Refresh();
@@ -325,6 +328,13 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             Views.Later(() => _ = AskAboutCertificatesAsync());
         };
         _app.Uploads.Finished += OnUploaded;
+        _app.Alerted += alert =>
+        {
+            if (_app.Preferences.FlashesWindow && alert.Kind is AlertKind.Mention or AlertKind.PrivateMessage)
+            {
+                ShowFrame(isShown: true);
+            }
+        };
         _app.Sounded += sound =>
         {
             if (_app.Preferences.ShowsSounds)
@@ -390,10 +400,28 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _outside.Update();
         _box.Writing.Tick();
         Measure();
+        if (_frameAt > 0 && Environment.TickCount64 - _frameAt > 1000)
+        {
+            ShowFrame(isShown: false);
+        }
+
         if (_captionAt > 0 && Environment.TickCount64 - _captionAt > 5000)
         {
             _caption.StringValue = "";
             _captionAt = 0;
+        }
+    }
+
+    /// <summary>One frame that goes away again. Nothing blinks, which some people can't have.</summary>
+    private void ShowFrame(bool isShown)
+    {
+        var content = _window.ContentView!;
+        content.WantsLayer = true;
+        if (content.Layer is { } layer)
+        {
+            layer.BorderColor = Theme.Mention.ToColor().CGColor;
+            layer.BorderWidth = isShown ? 6 : 0;
+            _frameAt = isShown ? Environment.TickCount64 : 0;
         }
     }
 
@@ -636,17 +664,5 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     {
         _window.Title = MorePages.TitleOf(_shown);
         _status.StringValue = MorePages.StatusOf(_app, _shown);
-    }
-
-    private static string PersonText(Person person, Preferences p)
-    {
-        var user = person.Member.User;
-        var roles = RoleMark.Of(person.Status, user.IsServerOperator, user.IsBot);
-
-        // Signs stand for icons.
-        var hasSigns = p.NickListRoles is RoleStyle.Signs or RoleStyle.Icons;
-        var words = p.NickListRoles == RoleStyle.Words ? roles.Select(r => r.Name) : hasSigns ? roles.Where(r => r.Sign.Length == 0).Select(r => r.Name) : [];
-        var more = string.Join(", ", user.IsAway ? words.Append(person.Away) : words);
-        return (hasSigns ? string.Concat(roles.Select(r => r.Sign)) : "") + person.Nick + (more.Length > 0 ? $" ({more})" : "");
     }
 }

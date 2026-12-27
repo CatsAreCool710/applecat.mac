@@ -36,7 +36,7 @@ internal static partial class KeyNames
     }.ToDictionary(p => p.Place, p => p.Name);
 
     /// <summary>What belongs to the system, besides what is reserved everywhere.</summary>
-    public static IReadOnlySet<string> Taken { get; } = new HashSet<string> { "Ctrl+Q", "Ctrl+H", "Ctrl+M", "Ctrl+Space", "Ctrl+Alt+Escape", "Ctrl+Shift+Q" };
+    public static IReadOnlySet<string> Taken { get; } = new HashSet<string> { "Ctrl+Q", "Ctrl+H", "Ctrl+M", "Ctrl+Space", "Ctrl+Alt+Escape", "Ctrl+Shift+Q", "Ctrl+Shift+Slash" };
 
     /// <summary>The usual keys of others that the system's took.</summary>
     public static IReadOnlyDictionary<string, string> Usual { get; } = new Dictionary<string, string>

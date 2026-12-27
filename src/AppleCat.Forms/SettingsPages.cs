@@ -44,8 +44,41 @@ public sealed record SettingsHost(ChatApp App, IReadOnlyList<AppAction> Actions)
     /// <summary>What asks for the user's attention without a sound, such as "_Flash the taskbar button". Null for nothing.</summary>
     public string? Attention { get; init; }
 
+    /// <summary>What shows how many messages wait, such as "Show how many wait _on the taskbar button". Null for nothing.</summary>
+    public string? Waiting { get; init; }
+
+    /// <summary>What this system's windows can do besides.</summary>
+    public WindowTraits Traits { get; init; }
+
+    /// <summary>The system's own voice, or null when there is none.</summary>
+    public VoiceChoice? Voice { get; init; }
+
     /// <summary>The spelling can be checked.</summary>
     public bool HasSpelling { get; init; }
+}
+
+[Flags]
+public enum WindowTraits
+{
+    None = 0,
+
+    /// <summary>The outline around what has the keyboard can be thicker.</summary>
+    ThickFocus = 1,
+
+    /// <summary>Buttons and rows of lists can be larger.</summary>
+    LargeTargets = 2,
+
+    /// <summary>A frame can show around the window.</summary>
+    Frame = 4,
+
+    /// <summary>The window can stay in front of other programs.</summary>
+    OnTop = 8,
+}
+
+/// <summary>The voices to choose from, and what lets one of them speak with a speed and volume.</summary>
+public sealed record VoiceChoice(IReadOnlyList<string> Names, Action<string, int, int> Try)
+{
+    public const string Example = "ann: hello, this is how messages sound";
 }
 
 /// <summary>Everything the user can choose. Nothing changes until it is accepted.</summary>
@@ -70,6 +103,7 @@ public sealed class SettingsPages
     private readonly Dictionary<SoundEvent, string> _files;
     private readonly ListField _sounds = new("Sound _events");
     private ChoiceField? _volume;
+    private ChoiceField? _zoom;
     private int[] _volumes = [];
     private string _theme;
 
@@ -87,6 +121,7 @@ public sealed class SettingsPages
         Form[] typing = _host.HasSpelling ? [Typing(), Spelling()] : [Typing()];
         _pages.Add("General", [Program(), .. typing]);
         _pages.Add("Appearance", Look(), List(), Times(), NickList());
+        _pages.Add("Accessibility", [Vision(), Hearing(), .. _host.Voice is { } voice ? [Voice(voice)] : Array.Empty<Form>()]);
         _pages.Add("Messages", Filters(), Places(), Routes(), Copies());
         _pages.Add("Speech", Speech(), Spoken(), ReadLists());
         _pages.Add("Sounds", SoundsPage(), SoundEvents(), Themes());
@@ -258,6 +293,7 @@ public sealed class SettingsPages
         f.Check("_Separate input history for each conversation", _p.KeepsSentApart, v => _p.KeepsSentApart = v);
         f.Number("Ask before sending this many _lines or more (0 for never)", _p.PasteAsksFrom, 0, 1000, v => _p.PasteAsksFrom = v);
         f.Check("Sen_d typing notifications", _p.SendsTyping, v => _p.SendsTyping = v);
+        f.Check("Ask about _Caps Lock after a message in capitals", _p.ChecksCapsLock, v => _p.ChecksCapsLock = v);
         f.Check("End _away when you send a message", _p.ReturnsOnWriting, v => _p.ReturnsOnWriting = v);
         return f;
     }
@@ -277,11 +313,71 @@ public sealed class SettingsPages
     {
         var f = new Form("Window");
         f.Choice("_Theme", ["Same as the system", "Light", "Dark"], (int)_p.Theme, v => _p.Theme = (ThemeChoice)v);
-        Amount(f, "Text si_ze", [80, 90, 100, 110, 125, 150, 175, 200, 250, 300], Percentage, (int)Math.Round(_p.TextScale * 100), v => _p.TextScale = v / 100d, out _);
-        Tick(f, "Same _contrast for times and details as for messages", _p.HasFullContrast, (p, v) => p.HasFullContrast = v);
-        f.Check("Thic_k focus outline", _p.HasThickFocus, v => _p.HasThickFocus = v);
+        _zoom = Amount(f, "_Zoom", [80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400], Percentage, (int)Math.Round(_p.TextScale * 100), v => _p.TextScale = v / 100d, out _);
         f.Check("Sho_w topic bar", _p.ShowsTopic, v => _p.ShowsTopic = v);
         f.Check("Show stat_us bar", _p.ShowsStatusBar, v => _p.ShowsStatusBar = v);
+        if (Has(WindowTraits.OnTop))
+        {
+            f.Check("_Always on top of other programs", _p.StaysOnTop, v => _p.StaysOnTop = v);
+        }
+
+        return f;
+    }
+
+    // ---- Accessibility.
+
+    private bool Has(WindowTraits trait) => (_host.Traits & trait) != 0;
+
+    private Form Vision()
+    {
+        var f = new Form("Vision");
+
+        // The same setting as under Appearance, where others look for it. One follows the other.
+        var zoom = f.Choice("_Zoom", _zoom!.Choices, _zoom.Value);
+        zoom.Changed += () => _zoom.Value = zoom.Value;
+        _zoom.Changed += () => zoom.Value = _zoom.Value;
+        Tick(f, "_High contrast", _p.HasHighContrast, (p, v) => p.HasHighContrast = v);
+        Tick(f, "Same _contrast for times and details as for messages", _p.HasFullContrast, (p, v) => p.HasFullContrast = v);
+        Tick(f, "_Bold text for all messages", _p.HasBoldText, (p, v) => p.HasBoldText = v);
+        Tick(f, "Sha_pes before nicks", _p.ShowsNickShapes, (p, v) => p.ShowsNickShapes = v);
+        if (Has(WindowTraits.ThickFocus))
+        {
+            f.Check("Thic_k focus outline", _p.HasThickFocus, v => _p.HasThickFocus = v);
+        }
+
+        if (Has(WindowTraits.LargeTargets))
+        {
+            f.Check("_Larger buttons and list rows", _p.HasLargeTargets, v => _p.HasLargeTargets = v);
+        }
+
+        return f;
+    }
+
+    private Form Hearing()
+    {
+        var f = new Form("Hearing");
+        f.Check("Sho_w sound names in the status bar", _p.ShowsSounds, v => _p.ShowsSounds = v);
+        if (Has(WindowTraits.Frame))
+        {
+            f.Check("Show a _frame around the window for mentions and private messages", _p.FlashesWindow, v => _p.FlashesWindow = v);
+        }
+
+        return f;
+    }
+
+    private Form Voice(VoiceChoice voice)
+    {
+        var f = new Form("System voice");
+        f.Check("_Use the system's voice when no screen reader is running", _p.UsesWindowsVoice, v => _p.UsesWindowsVoice = v);
+
+        // One that isn't here stays as it is: the settings can come from another computer.
+        string[] names = ["Default", .. voice.Names.Append(_p.Voice).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
+        string Named(int at) => at <= 0 ? "" : names[at];
+        var which = f.Choice("_Voice", names, Array.FindIndex(names, n => n.Equals(_p.Voice, StringComparison.OrdinalIgnoreCase)), v => _p.Voice = Named(v));
+        int[] steps = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+        var speed = Amount(f, "_Speed", steps, Percentage, _p.VoiceSpeed, v => _p.VoiceSpeed = v, out var speeds);
+        var volume = Amount(f, "V_olume", steps, Percentage, _p.VoiceVolume, v => _p.VoiceVolume = v, out var volumes);
+        f.Buttons(new ButtonAction("_Try the voice", () => voice.Try(Named(which.Value), speeds[speed.Value], volumes[volume.Value])));
         return f;
     }
 
@@ -315,7 +411,6 @@ public sealed class SettingsPages
         Pick(f, "Roles (op, bot _and so on)", ["None", "Signs, @ann", "Words, op ann", "Icons"], (int)_p.MessageRoles, (p, v) => p.MessageRoles = (RoleStyle)v);
         string[] fonts = ["Default", .. _host.Fonts.Append(_p.Font).Where(n => n.Length > 0).Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)];
         Pick(f, "_Font", fonts, Array.FindIndex(fonts, n => n.Equals(_p.Font, StringComparison.OrdinalIgnoreCase)), (p, v) => p.Font = v == 0 ? "" : fonts[v]);
-        Tick(f, "_Bold text for all messages", _p.HasBoldText, (p, v) => p.HasBoldText = v);
         Pick(f, "_Spacing", ["Tight", "Normal", "Relaxed"], (int)_p.Spacing, (p, v) => p.Spacing = (MessageSpacing)v);
         Percent(f, "Line _height", [100, 115, 125, 150, 175, 200, 250], _p.LineHeight, (p, v) => p.LineHeight = v);
         Tick(f, "_Dividers between messages", _p.HasDividers, (p, v) => p.HasDividers = v);
@@ -482,7 +577,6 @@ public sealed class SettingsPages
         f.Check("Roles _before nicks, such as op or bot", _p.SpeaksRoles, v => _p.SpeaksRoles = v);
         f.Choice("_Include the network name", ["Always", "Never", "While several are connected"], (int)_p.SpokenNetwork, v => _p.SpokenNetwork = (SpokenNetwork)v);
         f.Check("Leave out symbols in channel n_ames", _p.SpeaksPlainNames, v => _p.SpeaksPlainNames = v);
-        f.Check("Use the system's _voice when no screen reader is running", _p.UsesWindowsVoice, v => _p.UsesWindowsVoice = v);
         return f;
     }
 
@@ -715,6 +809,11 @@ public sealed class SettingsPages
         if (_host.Attention is { } attention)
         {
             f.Check(attention, _p.FlashesTaskbar, v => _p.FlashesTaskbar = v);
+        }
+
+        if (_host.Waiting is { } waiting)
+        {
+            f.Check(waiting, _p.ShowsWaitingOnTaskbar, v => _p.ShowsWaitingOnTaskbar = v);
         }
 
         f.Number("Repeat the sound until read, every (_minutes, 0 for never)", _p.RemindMinutes, 0, 1440, v => _p.RemindMinutes = v);

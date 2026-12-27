@@ -45,7 +45,7 @@ internal static class MessageText
         }
 
         var (time, head, body) = composer.Compose(line, rules);
-        var dim = new Look(composer.Chat("event"));
+        var dim = new Look(Theme.Dim);
         using var paragraph = new NSMutableParagraphStyle { LineHeightMultiple = p.LineHeight / (NFloat)100 };
         if (p.Layout == MessageLayout.Columns && line.IsChat)
         {

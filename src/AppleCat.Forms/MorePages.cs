@@ -55,6 +55,20 @@ public static class MorePages
         return conversation.Unread == 0 ? "" : conversation.Mentions > 0 ? $"{conversation.Unread} @" : $"{conversation.Unread}";
     }
 
+    /// <summary>What the nick list shows for someone. Signs stand for icons.</summary>
+    public static string TextOf(Person person, Preferences preferences)
+    {
+        ArgumentNullException.ThrowIfNull(person);
+        ArgumentNullException.ThrowIfNull(preferences);
+        var user = person.Member.User;
+        var roles = RoleMark.Of(person.Status, user.IsServerOperator, user.IsBot);
+        var hasSigns = preferences.NickListRoles is RoleStyle.Signs or RoleStyle.Icons;
+        var words = preferences.NickListRoles == RoleStyle.Words ? roles.Select(r => r.Name) : hasSigns ? roles.Where(r => r.Sign.Length == 0).Select(r => r.Name) : [];
+        var more = string.Join(", ", user.IsAway ? words.Append(person.Away) : words);
+        return (hasSigns ? string.Concat(roles.Select(r => r.Sign)) : "") + (preferences.ShowsNickShapes ? ReadableColors.ShapeOf(person.Nick) + " " : "")
+            + person.Nick + (more.Length > 0 ? $" ({more})" : "");
+    }
+
     // ---- Lists to look something up in.
 
     /// <summary>Looks through the history, and gives the message to go to, or null.</summary>

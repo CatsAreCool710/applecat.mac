@@ -34,6 +34,9 @@ public interface IChatWindow : IDialogs
 
     bool IsFullScreen { get; set; }
 
+    /// <summary>It can stay in front of other programs.</summary>
+    bool CanStayOnTop { get; }
+
     /// <summary>What is in the message box.</summary>
     string Input { get; set; }
 
@@ -119,7 +122,7 @@ public sealed class ChatActions : IClientActions
     [
         ("Apple_Cat", ["networks", "connect", "disconnect", "log-in", "", "settings", "", "exit"]),
         ("E_dit", ["search", "read-as-text", "", "bold", "italic", "underline", "color", "plain"]),
-        ("_View", ["full-screen", "new-window", "", "nick-list", "topic-bar", "status-bar", "", "larger", "smaller", "default-size"]),
+        ("_View", ["full-screen", "new-window", "", "nick-list", "topic-bar", "status-bar", "always-on-top", "", "zoom-in", "zoom-out", "default-zoom"]),
         ("Co_nversation", ["join", "chat", "channels", "", "topic", "change-topic", "", "send-file", "", "history", "clear", "",
             "speech-here", "sounds-here", "notifications-here", "mute-here", "pinned", "conversation-settings", "", "close"]),
         ("_Go", ["go-to", "next", "previous", "next-network", "previous-network", "last-window", "last-query", "activity", "", "messages", "next-area", "previous-area"]),
@@ -157,7 +160,7 @@ public sealed class ChatActions : IClientActions
     /// <summary>The menu bar. Null is a line between others.</summary>
     public IReadOnlyList<(string Title, IReadOnlyList<AppAction?> Actions)> Menus => [.. MenuBar.Select(m => (m.Title, (IReadOnlyList<AppAction?>)
     [
-        .. m.Ids.Select(id => id.Length == 0 ? null : _all.First(a => a.Id == id)),
+        .. m.Ids.Where(id => id.Length == 0 || _all.Exists(a => a.Id == id)).Select(id => id.Length == 0 ? null : _all.First(a => a.Id == id)),
         .. m.Title == ToolsMenu && _all.Exists(a => a.IsAdded) ? _all.Where(a => a.IsAdded).Prepend(null) : [],
     ]))];
 
@@ -378,9 +381,14 @@ public sealed class ChatActions : IClientActions
         Add("nick-list", "Nick l_ist", "Ctrl+Shift+P", () => Toggle("Nick list", p => p.ShowsPeople = !p.ShowsPeople), isOn: () => _app.Preferences.ShowsPeople);
         Add("topic-bar", "Topic _bar", "", () => Toggle("Topic bar", p => p.ShowsTopic = !p.ShowsTopic), isOn: () => _app.Preferences.ShowsTopic);
         Add("status-bar", "Stat_us bar", "", () => Toggle("Status bar", p => p.ShowsStatusBar = !p.ShowsStatusBar), isOn: () => _app.Preferences.ShowsStatusBar);
-        Add("larger", "_Larger text", "Ctrl++", () => Scale(_app.Preferences.TextScale + 0.1));
-        Add("smaller", "Sm_aller text", "Ctrl+-", () => Scale(_app.Preferences.TextScale - 0.1));
-        Add("default-size", "_Default text size", "", () => Scale(1));
+        Add("zoom-in", "_Zoom in", "Ctrl++", () => Scale(_app.Preferences.TextScale + 0.1));
+        Add("zoom-out", "Zoom _out", "Ctrl+-", () => Scale(_app.Preferences.TextScale - 0.1));
+        Add("default-zoom", "_Default zoom", "", () => Scale(1));
+        if (_window.CanStayOnTop)
+        {
+            Add("always-on-top", "_Always on top", "", () => Toggle("Always on top", p => p.StaysOnTop = !p.StaysOnTop), isOn: () => _app.Preferences.StaysOnTop);
+        }
+
 
         Add("join", "_Join channel…", "Ctrl+J", () => _ = JoinAsync(), HasShown);
         Add("chat", "_Private chat…", "Ctrl+P", () => _ = OpenChatAsync(), HasShown);
@@ -422,7 +430,7 @@ public sealed class ChatActions : IClientActions
         Add("backup", "Bac_k up…", "", () => _ = _window.BackUpAsync());
         Add("restore", "R_estore a backup…", "", () => _ = _window.RestoreAsync());
         Add("commands", "_Commands", "F1", () => _window.ShowPages(MorePages.CommandHelp(_app)));
-        Add("shortcuts", "_Keyboard shortcuts", "Shift+F1", ShowKeys);
+        Add("shortcuts", "_Keyboard shortcuts", "Ctrl+/", ShowKeys);
         Add("setup", "_Setup…", "", () => _ = _window.SetUpAsync());
         Add("about", "_About AppleCat", "", _window.ShowAbout);
 
