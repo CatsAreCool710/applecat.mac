@@ -55,6 +55,12 @@ internal sealed class SoundPlayer : IDisposable
     public void Play(SoundEvent sound, IReadOnlyDictionary<SoundEvent, string> files, int volume)
     {
         var file = files.GetValueOrDefault(sound) is { } own && File.Exists(own) ? own : FileOf(sound);
+        Play(file, volume);
+    }
+
+    /// <summary>Plays a file.</summary>
+    public void Play(string file, int volume)
+    {
         if (_playing.Count >= Most || !File.Exists(file))
         {
             return;

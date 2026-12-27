@@ -61,11 +61,10 @@ internal sealed class FormView
             Update();
             _stack.AddWide(view);
         }
-
-        View = Views.ScrolledStack(_stack);
     }
 
-    public NSScrollView View { get; }
+    /// <summary>With room to scroll. A form inside another has only its fields.</summary>
+    public NSScrollView View => field ??= Views.ScrolledStack(_stack);
 
     /// <summary>How high it would have to be to show everything.</summary>
     public NFloat Height => _stack.FittingSize.Height;
@@ -101,6 +100,8 @@ internal sealed class FormView
         ButtonsField buttons => (Buttons(buttons), null),
         ListField list => Make(list),
         PreviewField preview => (Preview(preview), null),
+        PictureField picture => (Picture(picture), null),
+        LiveField live => (Live(live), null),
         _ => throw new NotSupportedException(field.GetType().Name),
     };
 
@@ -327,6 +328,57 @@ internal sealed class FormView
         rows.Scroll.BorderType = NSBorderType.BezelBorder;
         rows.Scroll.HeightAnchor.ConstraintEqualTo(field.IsShort ? 110 : 220).Active = true;
         return Labeled(field, rows.Table, rows.Scroll);
+    }
+
+    /// <summary>As large as there is room for, but never larger than it is.</summary>
+    private static NSView Picture(PictureField field)
+    {
+        if (Pictures.Read(field.Image) is not { } image)
+        {
+            return Views.Label("This picture can't be shown");
+        }
+
+        var view = new NSImageView { Image = image, ImageScaling = NSImageScale.ProportionallyDown, TranslatesAutoresizingMaskIntoConstraints = false };
+        view.HeightAnchor.ConstraintEqualTo(NFloat.Min(330, NFloat.Max(16, image.Size.Height))).Active = true;
+        view.SetContentCompressionResistancePriority(1, NSLayoutConstraintOrientation.Horizontal);
+        view.Name(field.Name);
+        return view;
+    }
+
+    /// <summary>A form that is another one from time to time.</summary>
+    private NSStackView Live(LiveField field)
+    {
+        var place = Views.Column(0);
+        Form? shown = null;
+        void Show()
+        {
+            if (field.Form == shown)
+            {
+                return;
+            }
+
+            shown = field.Form;
+            var hadFocus = place.Window?.FirstResponder is NSView at && at.IsDescendantOf(place);
+            foreach (var old in place.ArrangedSubviews)
+            {
+                place.RemoveArrangedSubview(old);
+                old.RemoveFromSuperview();
+            }
+
+            var inner = new FormView(shown, _accept, _run);
+            inner._stack.EdgeInsets = new NSEdgeInsets(0, 0, 0, 0);
+            place.AddWide(inner._stack);
+            if (hadFocus)
+            {
+                // The keyboard would be nowhere.
+                place.Window!.RecalculateKeyViewLoop();
+                place.Window.SelectKeyViewFollowingView(place);
+            }
+        }
+
+        field.Changed += Show;
+        Show();
+        return place;
     }
 
     private static NSStackView Preview(PreviewField field)

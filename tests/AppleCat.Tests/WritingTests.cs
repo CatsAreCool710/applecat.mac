@@ -85,6 +85,34 @@ public sealed class WritingTests
     });
 
     [Fact]
+    public void A_pasted_command_is_asked_about() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var (box, dialogs) = (new TestBox(), new Answers());
+        var writing = new Writing(app.App, dialogs, box);
+        var ann = app.Network.OpenChat("ann");
+        writing.Show(ann);
+        writing.Put("/echo one");
+        writing.WasPasted();
+        await writing.SendAsync();
+        Assert.Single(dialogs.Asked);
+        Assert.Equal("/echo one", box.Text);
+        dialogs.Agrees.Enqueue(true);
+        await writing.SendAsync();
+        Assert.Equal(("", 2), (box.Text, dialogs.Asked.Count));
+
+        // What was typed runs at once, and so does everything without the setting.
+        writing.Put("/echo two");
+        await writing.SendAsync();
+        app.App.Preferences.AsksAboutPastedCommands = false;
+        writing.Put("/echo three");
+        writing.WasPasted();
+        await writing.SendAsync();
+        Assert.Equal(2, dialogs.Asked.Count);
+        Assert.Contains("three", ann.Lines[^1].PlainText, StringComparison.Ordinal);
+    });
+
+    [Fact]
     public void A_command_leaves_the_box_even_when_nobody_knows_it() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

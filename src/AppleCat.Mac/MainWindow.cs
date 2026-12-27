@@ -72,6 +72,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private bool _isAsking;
     private bool _isFillWaiting;
     private Task? _leaving;
+    private NSObject? _awake;
 
     /// <param name="left">Called when everything is saved and the window is gone.</param>
     /// <param name="main">The main window, for one that has a conversation of its own.</param>
@@ -181,6 +182,11 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         }
 
         await _app.StartAsync();
+        if (MorePages.NewsAfterUpdate(_app) is { } news)
+        {
+            ShowText("What's new", news);
+        }
+
         if (_app.History.Problem is { } trouble)
         {
             Say("The history can't be used: " + trouble);
@@ -303,7 +309,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
     private NSMenu MakeMenus() => Menus.Bar(_actions, () => _leaving is null && _window.AttachedSheet is null && (NSApplication.SharedApplication.KeyWindow is not { } front || front == _window));
 
-    private MessageLook NewLook() => new(_app.Preferences, line => _shown is null ? ServerRules.Default : ChatApp.HomeOf(_shown, line).Network.Rules);
+    private MessageLook NewLook() => new(_app.Preferences, line => _shown is null ? ServerRules.Default : ChatApp.HomeOf(_shown, line).Network.Rules) { Width = () => _messages.Rows.Table.Frame.Width };
 
     private void UsePreferences()
     {
@@ -335,6 +341,20 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _people.Refresh();
         _conversations.Refresh();
         _box.Fit();
+        if (_main is null && _conversations.Scroll.Hidden == p.ShowsConversations)
+        {
+            if (p.ShowsConversations)
+            {
+                _conversations.Scroll.Hidden = false;
+                Views.Later(PlaceDividers);
+            }
+            else
+            {
+                KeepWidths();
+                Hide(_conversations.Scroll);
+            }
+        }
+
         ShowPeople();
         ShowTopic();
         ShowState();
@@ -357,7 +377,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             }
         };
         _app.Announcer.Answered += text => Views.Later(() => Front.ShowCaption(text, seconds: 10));
-        _app.WhoisArrived += (_, whois) => ShowText(whois.User.Nick, string.Join('\n', Wording.Whois(whois, _app.Clock.GetUtcNow())));
+        _app.WhoisArrived += (network, whois) => ShowText(whois.User.Nick, string.Join('\n', network.DescribeWhois(whois)));
         _app.WindowAsked += OnWindowAsked;
         _app.LineAsked += (_, line) => GoToLine(line);
         _app.CertificateAsked += question =>
@@ -381,6 +401,20 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             if (_app.Preferences.ShowsSounds)
             {
                 Front.ShowCaption("♪ " + Sounds.Of(sound).Name, seconds: 5);
+            }
+        };
+        _app.FileSounded += (_, about) =>
+        {
+            if (_app.Preferences.ShowsSounds)
+            {
+                Front.ShowCaption("♪ " + Wording.Shorten(about, 100), seconds: 5);
+            }
+        };
+        _app.Extensions.StatusChanged += () =>
+        {
+            foreach (var window in All)
+            {
+                window.ShowState();
             }
         };
 
@@ -492,9 +526,24 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _app.Tick();
         _watch.Tick();
         _outside.Update();
+        StayAwake(_app.Preferences.KeepsAwake && _app.Networks.Any(n => n.IsConnected));
         foreach (var window in All)
         {
             window.TickHere();
+        }
+    }
+
+    /// <summary>Asks the system not to go to sleep by itself, or no longer.</summary>
+    private void StayAwake(bool isWanted)
+    {
+        if (isWanted)
+        {
+            _awake ??= NSProcessInfo.ProcessInfo.BeginActivity(NSActivityOptions.IdleSystemSleepDisabled, "Connected to a network");
+        }
+        else if (_awake is { } awake)
+        {
+            NSProcessInfo.ProcessInfo.EndActivity(awake);
+            _awake = null;
         }
     }
 
@@ -704,14 +753,15 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _split.LayoutSubtreeIfNeeded();
         if (_split.Frame.Width is var width && width > 0)
         {
-            if (_main is null)
+            var tree = _main is null && !_conversations.Scroll.Hidden ? p.TreeWidth : 0;
+            if (tree > 0)
             {
-                _split.SetPositionOfDivider(p.TreeWidth, 0);
+                _split.SetPositionOfDivider(tree, 0);
             }
 
             if (!_people.Scroll.Hidden)
             {
-                _split.SetPositionOfDivider(NFloat.Max((_main is null ? p.TreeWidth : 0) + 200, width - p.NickListWidth), _main is null ? 1 : 0);
+                _split.SetPositionOfDivider(NFloat.Max(tree + 200, width - p.NickListWidth), _main is null ? 1 : 0);
             }
 
             _hasWidths = true;
@@ -726,7 +776,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             return;
         }
 
-        if (_main is null)
+        if (_main is null && !_conversations.Scroll.Hidden)
         {
             _app.Preferences.TreeWidth = (int)_conversations.Scroll.Frame.Width;
         }

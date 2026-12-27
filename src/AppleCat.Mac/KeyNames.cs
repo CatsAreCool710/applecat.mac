@@ -42,9 +42,9 @@ internal static partial class KeyNames
     public static IReadOnlyDictionary<string, string> Usual { get; } = new Dictionary<string, string>
     {
         ["messages"] = "Ctrl+Shift+M",
-        ["last-query"] = "Ctrl+Shift+K",
-        ["full-screen"] = "Ctrl+Shift+F",
-        ["channel-modes"] = "Ctrl+Alt+M",
+        ["last_query"] = "Ctrl+Shift+K",
+        ["full_screen"] = "Ctrl+Shift+F",
+        ["channel_modes"] = "Ctrl+Alt+M",
         ["files"] = "Ctrl+Alt+F",
     };
 

@@ -53,6 +53,9 @@ public sealed record SettingsHost(ChatApp App, IReadOnlyList<AppAction> Actions)
     /// <summary>The system's own voice, or null when there is none.</summary>
     public VoiceChoice? Voice { get; init; }
 
+    /// <summary>What can play sounds, by name. Null when only the system decides that.</summary>
+    public IReadOnlyList<string>? Devices { get; init; }
+
     /// <summary>The spelling can be checked.</summary>
     public bool HasSpelling { get; init; }
 }
@@ -75,8 +78,8 @@ public enum WindowTraits
     OnTop = 8,
 }
 
-/// <summary>The voices to choose from, and what lets one of them speak with a speed and volume.</summary>
-public sealed record VoiceChoice(IReadOnlyList<string> Names, Action<string, int, int> Try)
+/// <summary>The voices to choose from, and what lets one of them speak with a speed, volume and pitch.</summary>
+public sealed record VoiceChoice(IReadOnlyList<string> Names, Action<string, int, int, int> Try)
 {
     public const string Example = "ann: hello, this is how messages sound";
 }
@@ -120,15 +123,15 @@ public sealed class SettingsPages
         _pages.Add("General", [Program(), .. typing, .. _app.MayCheckForUpdates ? [Updates()] : Array.Empty<Form>()]);
         _pages.Add("Appearance", Look(), List(), Times(), NickList());
         _pages.Add("Accessibility", [Vision(), Hearing(), .. _host.Voice is { } voice ? [Voice(voice)] : Array.Empty<Form>()]);
-        _pages.Add("Messages", Filters(), Places(), Routes(), Copies());
-        _pages.Add("Speech", Speech(), Spoken(), ReadLists());
-        _pages.Add("Sounds", SoundsPage(), Profiles(), SoundEvents(), Themes());
+        _pages.Add("Messages", Filters(), Places(), Chats(), Routes(), Reading(), Copies(), LinkGuarding(), Spam());
+        _pages.Add("Speech", Speech(), WhenSpoken(), Spoken(), ReadLists());
+        _pages.Add("Sounds", SoundsPage(), Floods(), Profiles(), SoundEvents(), Themes());
         _pages.Add("Notifications", Notifications(), Quiet());
         _pages.Add("Default messages", Defaults(), Away(), AwayLimits(), Replies());
-        _pages.Add("Encryption", Encryption());
+        _pages.Add("Privacy and encryption", Private(), Encryption());
         _pages.Add("History and logs", History(), Logs());
         _pages.Add("File transfers", Files());
-        _pages.Add("Keyboard shortcuts", KeysPage());
+        _pages.Add("Keyboard shortcuts", KeysPage(), NumbersPage());
         _pages.Add("Aliases", Aliases());
         foreach (var extension in _app.Extensions.Loaded.Where(e => e.OwnSettings.Count > 0))
         {
@@ -172,7 +175,7 @@ public sealed class SettingsPages
         var f = new Form(tab.Key.Length > 0 ? tab.Key : "Settings");
         foreach (var setting in tab)
         {
-            AddSetting(f, extension, setting, extension.Read(setting), v => extension.Change(setting, v));
+            AddSetting(f, extension.App, setting, extension.Read(setting), t => extension.WhyNot(setting, t), v => extension.Change(setting, v));
         }
 
         AddVariables(f, _dialogs, extension, tab);
@@ -188,8 +191,8 @@ public sealed class SettingsPages
         }
     }
 
-    /// <summary>The field of one setting, for the page of its extension or for those of a conversation.</summary>
-    internal static void AddSetting(Form f, Extension extension, ExtensionSetting setting, string value, Action<string> change)
+    /// <summary>The field of one setting, for the page of its extension, for those of a conversation, or in a question.</summary>
+    internal static void AddSetting(Form f, ChatApp app, ExtensionSetting setting, string value, Func<string, string?> whyNot, Action<string> change)
     {
         var label = Field.Escape(setting.Label);
         var presets = setting.Presets.IsEmpty ? null : f.Choice(label + ": preset", [.. setting.Presets.Select(p => p.Name), "Custom"], 0);
@@ -217,11 +220,11 @@ public sealed class SettingsPages
                 f.Keep(() => Keep(secret.Value));
                 break;
             default:
-                var text = f.Add(new TextField(label, value) { HasLines = setting.Kind == ExtensionSettingKind.Lines, WhyNot = t => extension.WhyNot(setting, t) });
+                var text = f.Add(new TextField(label, value) { HasLines = setting.Kind == ExtensionSettingKind.Lines, WhyNot = whyNot });
                 f.Keep(() => Keep(text.Trimmed));
                 if (setting.HasVariables)
                 {
-                    AddExample(f, extension.App, text);
+                    AddExample(f, app, text);
                 }
 
                 if (presets is not null)
@@ -291,10 +294,10 @@ public sealed class SettingsPages
     }
 
     /// <summary>One that was set with a command and lies between these stays, unless another is chosen.</summary>
-    private void Percent(Form f, string label, int[] choices, int value, Action<Preferences, int> keep)
+    private ChoiceField Percent(Form f, string label, int[] choices, int value, Action<Preferences, int> keep)
     {
         var at = Array.IndexOf(choices, choices.MinBy(c => Math.Abs(c - value)));
-        Pick(f, label, [.. choices.Select(Percentage)], at, (p, v) =>
+        return Pick(f, label, [.. choices.Select(Percentage)], at, (p, v) =>
         {
             if (v != at)
             {
@@ -323,7 +326,11 @@ public sealed class SettingsPages
             f.Check($"_Keep running in the {tray} when closed", _p.KeepsRunning, v => _p.KeepsRunning = v);
         }
 
+        f.Check("Show _what's new after an update", _p.ShowsWhatIsNew, v => _p.ShowsWhatIsNew = v);
         f.Check("_Ask before exiting while connected", _p.AsksBeforeExit, v => _p.AsksBeforeExit = v);
+        f.Check("_Connect when AppleCat starts, to the networks that are set to", _p.ConnectsAtStart, v => _p.ConnectsAtStart = v);
+        f.Number("Seconds before connecting a_gain after losing the connection (each try after waits twice as long)", _p.ReconnectSeconds, 5, 600, v => _p.ReconnectSeconds = v);
+        f.Check("Keep the co_mputer awake while connected", _p.KeepsAwake, v => _p.KeepsAwake = v);
         System(f, _host, _dialogs);
         return f;
     }
@@ -356,6 +363,7 @@ public sealed class SettingsPages
     private Form Typing()
     {
         var f = new Form("Typing");
+        f.Choice("Send _messages with", ["Enter", KeyStyle.In("Ctrl+Enter, and Enter starts a new line")], _p.SendsOnEnter ? 0 : 1, v => _p.SendsOnEnter = v == 0);
         f.Check("_Tab completion", _p.TabCompletes, v => _p.TabCompletes = v);
         f.Text("After a completed _nick, such as : or ,", _p.NickSuffix, v => _p.NickSuffix = v, static t => t.Length > 5 ? "Type up to 5 characters" : null);
         f.Check("Turn names such as :_heart: into emoji", _p.WritesEmoji, v => _p.WritesEmoji = v);
@@ -364,7 +372,8 @@ public sealed class SettingsPages
         f.Check("_Quote the message in replies (for older clients)", _p.QuotesReplies, v => _p.QuotesReplies = v);
         f.Check("_Separate input history for each conversation", _p.KeepsSentApart, v => _p.KeepsSentApart = v);
         f.Number("Ask before sending this many _lines or more (0 for never)", _p.PasteAsksFrom, 0, 1000, v => _p.PasteAsksFrom = v);
-        f.Check("Sen_d typing notifications", _p.SendsTyping, v => _p.SendsTyping = v);
+        f.Check("Ask before a _pasted command runs", _p.AsksAboutPastedCommands, v => _p.AsksAboutPastedCommands = v);
+        f.Check("Sh_ow who is typing", _p.ShowsTyping, v => _p.ShowsTyping = v);
         f.Check("Ask about _Caps Lock after a message in capitals", _p.ChecksCapsLock, v => _p.ChecksCapsLock = v);
         return f;
     }
@@ -385,7 +394,9 @@ public sealed class SettingsPages
         var f = new Form("Window");
         f.Choice("_Theme", ["Same as the system", "Light", "Dark"], (int)_p.Theme, v => _p.Theme = (ThemeChoice)v);
         _zoom = Amount(f, "_Zoom", [80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400], Percentage, (int)Math.Round(_p.TextScale * 100), v => _p.TextScale = v / 100d, out _);
+        AddDensity(f);
         f.Check("Sho_w topic bar", _p.ShowsTopic, v => _p.ShowsTopic = v);
+        f.Check("Show _conversation list", _p.ShowsConversations, v => _p.ShowsConversations = v);
         f.Check("Show stat_us bar", _p.ShowsStatusBar, v => _p.ShowsStatusBar = v);
         if (Has(WindowTraits.OnTop))
         {
@@ -448,7 +459,8 @@ public sealed class SettingsPages
         int[] steps = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
         var speed = Amount(f, "_Speed", steps, Percentage, _p.VoiceSpeed, v => _p.VoiceSpeed = v, out var speeds);
         var volume = Amount(f, "V_olume", steps, Percentage, _p.VoiceVolume, v => _p.VoiceVolume = v, out var volumes);
-        f.Buttons(new ButtonAction("_Try the voice", () => voice.Try(Named(which.Value), speeds[speed.Value], volumes[volume.Value])));
+        var pitch = Amount(f, "_Pitch", steps, Percentage, _p.VoicePitch, v => _p.VoicePitch = v, out var pitches);
+        f.Buttons(new ButtonAction("_Try the voice", () => voice.Try(Named(which.Value), speeds[speed.Value], volumes[volume.Value], pitches[pitch.Value])));
         return f;
     }
 
@@ -482,18 +494,76 @@ public sealed class SettingsPages
         Pick(f, "Roles (op, bot _and so on)", ["None", "Signs, @ann", "Words, op ann", "Icons"], (int)_p.MessageRoles, (p, v) => p.MessageRoles = (RoleStyle)v);
         string[] fonts = ["Default", .. _host.Fonts.Append(_p.Font).Where(n => n.Length > 0).Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)];
         Pick(f, "_Font", fonts, Array.FindIndex(fonts, n => n.Equals(_p.Font, StringComparison.OrdinalIgnoreCase)), (p, v) => p.Font = v == 0 ? "" : fonts[v]);
-        Pick(f, "_Spacing", ["Tight", "Normal", "Relaxed"], (int)_p.Spacing, (p, v) => p.Spacing = (MessageSpacing)v);
-        Percent(f, "Line _height", [100, 115, 125, 150, 175, 200, 250], _p.LineHeight, (p, v) => p.LineHeight = v);
+        _spacing = Pick(f, "_Spacing", ["Tight", "Normal", "Relaxed"], (int)_p.Spacing, (p, v) => p.Spacing = (MessageSpacing)v);
+        _lineHeight = Percent(f, "Line _height", _lineHeights, _p.LineHeight, (p, v) => p.LineHeight = v);
         Tick(f, "_Dividers between messages", _p.HasDividers, (p, v) => p.HasDividers = v);
         Tick(f, "Shade e_very other message", _p.ShadesRows, (p, v) => p.ShadesRows = v);
+        Tick(f, "_Keep text art whole, and make it smaller when it doesn't fit", _p.FitsArt, (p, v) => p.FitsArt = v);
         AddColors(f);
         Tick(f, "Color _nicks", _p.ColorsNicks, (p, v) => p.ColorsNicks = v);
         Tick(f, "Color rol_es", _p.ColorsRoles, (p, v) => p.ColorsRoles = v);
         Tick(f, "Color _joins, parts and quits", _p.ColorsEvents, (p, v) => p.ColorsEvents = v);
         Tick(f, "Show colors that others _put in messages", _p.ShowsColors, (p, v) => p.ShowsColors = v);
         Tick(f, "Show forma_tting (bold, italics, underline)", _p.ShowsFormatting, (p, v) => p.ShowsFormatting = v);
-        f.Choice("_Return to the list at", ["Last position", "Newest message"], _p.ListStartsAtNewest ? 1 : 0, v => _p.ListStartsAtNewest = v == 1);
+        FollowDensity();
         return f;
+    }
+
+    /// <summary>Which message is open, and how much of it.</summary>
+    private Form Reading()
+    {
+        var f = new Form("Reading");
+        f.Check("Open conversations at the first _unread message", _p.OpensAtUnread, v => _p.OpensAtUnread = v);
+        f.Choice("_Return to the list at", ["Last position", "Newest message"], _p.ListStartsAtNewest ? 1 : 0, v => _p.ListStartsAtNewest = v == 1);
+        f.Number("Show only the start of messages _longer than (characters, 0 for never)", _p.FoldsMessagesAt, 0, 100000, v => _p.FoldsMessagesAt = v is > 0 and < 100 ? 100 : v);
+        f.Note("Enter on such a message shows all of it. When it arrives, it is spoken whole.");
+        return f;
+    }
+
+    private static readonly int[] _lineHeights = [100, 115, 125, 150, 175, 200, 250];
+    private ChoiceField? _spacing;
+    private ChoiceField? _lineHeight;
+    private ChoiceField? _density;
+    private CheckField? _compact;
+
+    /// <summary>One choice for how much room everything has. It changes the settings behind it, and shows Custom when those are others.</summary>
+    private void AddDensity(Form f)
+    {
+        _density = f.Choice("S_pace", ["Compact", "Normal", "Relaxed", "Custom"], (int)Densities.Of(_p));
+        _compact = f.Check("Compact _lists and bars", _p.IsCompact, v => _p.IsCompact = v);
+    }
+
+    private void FollowDensity()
+    {
+        var isApplying = false;
+        _density!.Changed += () =>
+        {
+            if (isApplying || _density.Value == (int)Density.Custom)
+            {
+                return;
+            }
+
+            var wanted = new Preferences();
+            Densities.Apply(wanted, (Density)_density.Value);
+            isApplying = true;
+            _spacing!.Value = (int)wanted.Spacing;
+            _lineHeight!.Value = Array.IndexOf(_lineHeights, wanted.LineHeight);
+            _compact!.Value = wanted.IsCompact;
+            isApplying = false;
+        };
+        void Update()
+        {
+            if (!isApplying)
+            {
+                isApplying = true;
+                _density.Value = (int)Densities.Of(new Preferences { Spacing = (MessageSpacing)_spacing!.Value, LineHeight = _lineHeights[_lineHeight!.Value], IsCompact = _compact!.Value });
+                isApplying = false;
+            }
+        }
+
+        _spacing!.Changed += Update;
+        _lineHeight!.Changed += Update;
+        _compact!.Changed += Update;
     }
 
     private void AddColors(Form f)
@@ -556,14 +626,14 @@ public sealed class SettingsPages
     {
         var f = new Form("Highlights and filters");
         f.Lines("_Highlight words, one per line (* is a wildcard)", _p.MentionWords, v => _p.MentionWords = v);
+        f.Check("My ni_ck is a highlight word", _p.HighlightsNick, v => _p.HighlightsNick = v);
         f.Check("My _nick counts only at the start of a message", _p.IsNickAtStartOnly, v => _p.IsNickAtStartOnly = v);
         f.Note("For a nick that is also a common word. Otherwise it counts anywhere, as a whole word.");
         f.Lines("Message _filters, one per line (* is a wildcard)", _p.Filters, v => _p.Filters = v);
         f.Levels(_dialogs, "Hidden le_vels", _p.HiddenLevels, v => _p.HiddenLevels = v);
         f.Levels(_dialogs, "_Unread levels", _p.ActivityLevels, v => _p.ActivityLevels = v);
         f.Check("Hide _joins, parts, quits and nick changes from inactive nicks", _p.HidesIdleTraffic, v => _p.HidesIdleTraffic = v);
-        f.Check("Look up the titles of lin_ks in new messages", _p.ShowsLinkTitles, v => _p.ShowsLinkTitles = v);
-        f.Note("The sites of the links see your address, or that of your proxy. Without this, you can still look up one link from the menu of its message.");
+        f.Check("_Group joins, parts and quits in a row into one line", _p.GroupsTraffic, v => _p.GroupsTraffic = v);
         f.Check("Combine netspli_ts into one line", _p.FoldsNetsplits, v => _p.FoldsNetsplits = v);
         f.Number("Inactive after (_minutes)", _p.IdleMinutes, 1, 1440, v => _p.IdleMinutes = v);
         return f;
@@ -571,21 +641,33 @@ public sealed class SettingsPages
 
     private Form Places()
     {
-        var f = new Form("Channels and private chats");
-        f.Heading("Channels");
+        var f = new Form("Channels");
         f.Check("_Go to a channel when you join it", _p.GoesToJoined, v => _p.GoesToJoined = v);
         f.Check("_List nicks when you join a channel", _p.ListsNicksOnJoin, v => _p.ListsNicksOnJoin = v);
         f.Check("S_how /names in columns", _p.ListsNicksInColumns, v => _p.ListsNicksInColumns = v);
+        f.Number("_Most columns (0 for as many as fit)", _p.NamesColumns, 0, 100, v => _p.NamesColumns = v);
+        f.Number("_Widest line of them, in characters (0 for the width of the list)", _p.NamesWidth, 0, 1000, v => _p.NamesWidth = v);
         f.Check("Join channels when _invited", _p.JoinsOnInvite, v => _p.JoinsOnInvite = v);
+        f.Check("_Ask whether to join channels when invited", _p.AsksOnInvite, v => _p.AsksOnInvite = v);
+        f.Check("Show the _topic when you join a channel", _p.ShowsTopicOnJoin, v => _p.ShowsTopicOnJoin = v);
         f.Check("K_eep channels open after leaving them", _p.KeepsLeftChannels, v => _p.KeepsLeftChannels = v);
         f.Check("_Rejoin a channel after being kicked", _p.RejoinsAfterKick, v => _p.RejoinsAfterKick = v);
         f.Check("Show hosts in joins, parts and _quits", _p.ShowsHosts, v => _p.ShowsHosts = v);
         f.Check("Show in channels when people go away and come bac_k", _p.ShowsAway, v => _p.ShowsAway = v);
+        f.Check("Show m_odes in the channel list, where the server tells them", _p.ListsChannelModes, v => _p.ListsChannelModes = v);
         f.Choice("_Ban by default", Parts.BanKinds, (int)_p.BanType, v => _p.BanType = (Irc.Protocol.BanKind)v);
-        f.Heading("Private chats");
+        return f;
+    }
+
+    private Form Chats()
+    {
+        var f = new Form("Private chats");
         f.Check("_Open a private chat when you use /msg", _p.OpensOwnChats, v => _p.OpensOwnChats = v);
         f.Levels(_dialogs, "Levels that open a _private chat", _p.ChatLevels, v => _p.ChatLevels = v);
         f.Number("_Close inactive private chats after (minutes, 0 for never)", _p.ChatsCloseAfter, 0, 525600, v => _p.ChatsCloseAfter = v);
+        f.Check("_Hold private messages from strangers until I accept them (message requests)", _p.HoldsStrangers, v => _p.HoldsStrangers = v);
+        f.Check("People who share a chan_nel with me aren't strangers", _p.KnowsChannels, v => _p.KnowsChannels = v);
+        f.Check("Show someone's _away message only once", _p.ShowsAwayReplyOnce, v => _p.ShowsAwayReplyOnce = v);
         return f;
     }
 
@@ -597,6 +679,7 @@ public sealed class SettingsPages
         f.Choice("Show _invites in", Parts.Routes, (int)_p.InvitesGo, v => _p.InvitesGo = (RoutePlace)v);
         f.Choice("Show _wallops in", Parts.Routes, (int)_p.WallopsGo, v => _p.WallopsGo = (RoutePlace)v);
         f.Check("Show message of the _day (MOTD)", _p.ShowsMessageOfTheDay, v => _p.ShowsMessageOfTheDay = v);
+        f.Check("Show what the server s_upports when connecting (005)", _p.ShowsServerSupport, v => _p.ShowsServerSupport = v);
         f.Check("Put messages in a window that collects their _level, not in their own channel or chat", _p.ChecksLevelFirst, v => _p.ChecksLevelFirst = v);
         f.Levels(_dialogs, "Default window level_s", _p.DefaultLevels, v => _p.DefaultLevels = v);
         return f;
@@ -617,15 +700,41 @@ public sealed class SettingsPages
         return f;
     }
 
+    private Form LinkGuarding()
+    {
+        var f = new Form("Links");
+        f.Check("_Ask before opening links that may be fake", _p.GuardsLinks, v => _p.GuardsLinks = v);
+        f.Lines("Sites to _trust, one per line, such as example.org", _p.TrustedSites, v => _p.TrustedSites = v);
+        f.Lines("Sites to a_lways ask about, one per line", _p.UnwantedSites, v => _p.UnwantedSites = v);
+        f.Check("Make _e-mail addresses links", _p.LinksMail, v => _p.LinksMail = v);
+        f.Check("Look up the titles of lin_ks in new messages", _p.ShowsLinkTitles, v => _p.ShowsLinkTitles = v);
+        f.Note("For titles, the sites of the links see your address, or that of your proxy. Without this, the menu of a message can still look up its link or show its picture.");
+        return f;
+    }
+
+    private Form Spam()
+    {
+        var f = new Form("Spam and scams");
+        f.Check("Warn _about people who pass for NickServ or a friend, or want you to type a dangerous command", _p.WarnsOfScams, v => _p.WarnsOfScams = v);
+        var guards = f.Check("_Spam protection: show spam without speech, sounds or notifications", _p.GuardsSpam, v => _p.GuardsSpam = v);
+        f.Check("_Don't show it at all", _p.HidesSpam, v => _p.HidesSpam = v);
+        f.Number("It is spam when the same text comes this many _times", _p.SpamRepeats, 2, 50, v => _p.SpamRepeats = v);
+        f.Number("In this _many seconds", _p.SpamSeconds, 5, 3600, v => _p.SpamSeconds = v);
+        f.Number("And when a message _names this many people in the channel (0 for no limit)", _p.SpamNames, 0, 100, v => _p.SpamNames = v);
+        f.Rest(guards);
+        f.Note("Messages from friends, people with a status in the channel and people you have written to are never spam. /spam lists what was caught.");
+        return f;
+    }
+
     // ---- Speech.
 
     private Form Speech()
     {
         var f = new Form("What is spoken");
         f.Check("_Speech", _p.Speaks, v => _p.Speaks = v);
-        f.Check("Speak incoming messages when AppleCat is in the _background", _p.SpeaksInBackground, v => _p.SpeaksInBackground = v);
+        f.Check("Messages in the _current conversation", _p.SpeaksOpenConversation, v => _p.SpeaksOpenConversation = v);
         var places = (int)_p.SpokenPlaces;
-        f.Choice("_Read messages from", ["The current conversation", "The current conversation and server windows", "All conversations", "All conversations except server windows"], places, v =>
+        f.Choice("Also _read messages from", ["Nowhere else", "Server windows", "All other conversations", "All other conversations except server windows"], places, v =>
         {
             if (v != places)
             {
@@ -634,16 +743,29 @@ public sealed class SettingsPages
         });
         f.Check("_Mentions", _p.SpeaksMentions, v => _p.SpeaksMentions = v);
         f.Check("_Private messages", _p.SpeaksPrivateMessages, v => _p.SpeaksPrivateMessages = v);
-        f.Check("Your o_wn messages", _p.SpeaksOwnMessages, v => _p.SpeaksOwnMessages = v);
+        f.Check("Y_our own messages", _p.SpeaksOwnMessages, v => _p.SpeaksOwnMessages = v);
         f.Check("Reactio_ns", _p.SpeaksReactions, v => _p.SpeaksReactions = v);
         f.Check("Connec_tion status", _p.SpeaksConnection, v => _p.SpeaksConnection = v);
         f.Check("_Friends going online and offline", _p.SpeaksFriends, v => _p.SpeaksFriends = v);
         f.Check("Topic when you _join a channel", _p.SpeaksTopicOnJoin, v => _p.SpeaksTopicOnJoin = v);
         f.Check("T_yping notifications", _p.SpeaksTyping, v => _p.SpeaksTyping = v);
-        f.Check("Typing in the current conversation when AppleCat is in the bac_kground", _p.SpeaksTypingInBackground, v => _p.SpeaksTypingInBackground = v);
-        f.Check("S_ummarize busy channels", _p.SumsUpBusyChannels, v => _p.SumsUpBusyChannels = v);
+        f.Check("Scripts and plu_gins", _p.SpeaksScripts, v => _p.SpeaksScripts = v);
+        f.Number("At most this many things from t_hem in 10 seconds (0 for no limit)", _p.ScriptSpeechLimit, 0, 1000, v => _p.ScriptSpeechLimit = v);
         f.Levels(_dialogs, "Spoken _levels", _p.SpokenLevels, v => _p.SpokenLevels = v);
         f.Lines("_Don't speak messages containing (one per line, * is a wildcard)", _p.SpeechFilters, v => _p.SpeechFilters = v);
+        return f;
+    }
+
+    private Form WhenSpoken()
+    {
+        var f = new Form("When it is spoken");
+        f.Check("Speak incoming messages when AppleCat is in the _background", _p.SpeaksInBackground, v => _p.SpeaksInBackground = v);
+        f.Check("In the background, only _mentions, private messages and notices to me", _p.SpeaksOnlyPersonalInBackground, v => _p.SpeaksOnlyPersonalInBackground = v);
+        f.Check("In the background, speak who is _typing in the current conversation", _p.SpeaksTypingInBackground, v => _p.SpeaksTypingInBackground = v);
+        f.Check("Speak while the computer is _locked", _p.SpeaksWhenLocked, v => _p.SpeaksWhenLocked = v);
+        f.Check("S_ummarize busy channels", _p.SumsUpBusyChannels, v => _p.SumsUpBusyChannels = v);
+        f.Number("_Read this many messages of a busy channel before summarizing", _p.BusyCount, 1, 100, v => _p.BusyCount = v);
+        f.Number("Counted in this many _seconds", _p.BusySeconds, 1, 120, v => _p.BusySeconds = v);
         return f;
     }
 
@@ -659,7 +781,8 @@ public sealed class SettingsPages
         f.Choice("Lin_ks", ["Whole address", "Site only", "Only \"link\""], (int)_p.SpokenLinks, v => _p.SpokenLinks = (SpokenLinks)v);
         f.Check("_Quoted message in replies", _p.SpeaksReplies, v => _p.SpeaksReplies = v);
         f.Check("Roles _before nicks, such as op or bot", _p.SpeaksRoles, v => _p.SpeaksRoles = v);
-        f.Choice("_Include network name", ["Always", "Never", "While several are connected"], (int)_p.SpokenNetwork, v => _p.SpokenNetwork = (SpokenNetwork)v);
+        f.Choice("_Include network name", ["Always", "Never", "Only with multiple networks"], (int)_p.SpokenNetwork, v => _p.SpokenNetwork = (SpokenNetwork)v);
+        f.Check("Say when a message is encr_ypted", _p.SpeaksEncrypted, v => _p.SpeaksEncrypted = v);
         f.Check("Leave out symbols in channel n_ames", _p.SpeaksPlainNames, v => _p.SpeaksPlainNames = v);
         return f;
     }
@@ -685,9 +808,39 @@ public sealed class SettingsPages
         f.Check("Play sounds when AppleCat is in the bac_kground", _p.PlaysSoundsInBackground, v => _p.PlaysSoundsInBackground = v);
         f.Check("Sho_w sound names in the status bar", _p.ShowsSounds, v => _p.ShowsSounds = v);
         f.Check("Pla_y the typing sound when AppleCat is in the background", _p.PlaysTypingInBackground, v => _p.PlaysTypingInBackground = v);
-        f.Check("Flood p_rotection", _p.LimitsSounds, v => _p.LimitsSounds = v);
-        f.Check("Mute mentions and private messages durin_g a flood", _p.QuietsFloods, v => _p.QuietsFloods = v);
-        f.Check("Play one sound for _missed mentions and private messages", _p.PlaysMissedSound, v => _p.PlaysMissedSound = v);
+        f.Check("Play sounds of mentions and private messages in the conversation I'm _reading", _p.PlaysWhenReading, v => _p.PlaysWhenReading = v);
+        f.Check("Play sounds of _joins, parts and quits that aren't shown", _p.SoundsHiddenEvents, v => _p.SoundsHiddenEvents = v);
+        if (_host.Devices is { } devices)
+        {
+            // One that isn't here now stays: it may be plugged in later.
+            string[] all = ["The system's usual one", .. devices.Append(_p.SoundDevice).Where(d => d.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
+            f.Choice("Play sounds _on", all, Math.Max(0, Array.FindIndex(all, 1, d => d.Equals(_p.SoundDevice, StringComparison.OrdinalIgnoreCase))), v => _p.SoundDevice = v == 0 ? "" : all[v]);
+        }
+
+        var missed = _p.PlaysEveryMissed ? 2 : _p.PlaysMissedSound ? 1 : 0;
+        f.Choice("_For missed mentions and private messages, play", ["No sound", "One sound", "Every sound"], missed, v =>
+        {
+            if (v != missed)
+            {
+                (_p.PlaysMissedSound, _p.PlaysEveryMissed) = (v > 0, v == 2);
+            }
+        });
+        f.Number("They are missed when older _than (minutes)", _p.MissedMinutes, 0, 1440, v => _p.MissedMinutes = v);
+        return f;
+    }
+
+    private Form Floods()
+    {
+        var f = new Form("Many at once");
+        var limits = f.Check("_Flood protection", _p.LimitsSounds, v => _p.LimitsSounds = v);
+        f.Number("Shortest time _between sounds (milliseconds)", _p.SoundGap, 0, 5000, v => _p.SoundGap = v);
+        f.Number("Shortest time between sounds of _mentions and private messages (milliseconds)", _p.AlertGap, 0, 5000, v => _p.AlertGap = v);
+        f.Check("_Always play important sounds", _p.AlwaysPlaysImportant, v => _p.AlwaysPlaysImportant = v);
+        f.Check("Mute mentions and private messages _during a flood of them", _p.QuietsFloods, v => _p.QuietsFloods = v);
+        f.Number("It is a flood aft_er this many", _p.FloodCount, 1, 100, v => _p.FloodCount = v);
+        f.Number("In this many _seconds", _p.FloodSeconds, 1, 600, v => _p.FloodSeconds = v);
+        f.Number("It is over after this many _quiet seconds", _p.FloodLull, 1, 600, v => _p.FloodLull = v);
+        f.Rest(limits);
         return f;
     }
 
@@ -940,11 +1093,19 @@ public sealed class SettingsPages
     {
         var f = new Form("System notifications");
         var shows = f.Check("Show system _notifications", _p.ShowsNotifications, v => _p.ShowsNotifications = v);
+        f.Check("_Mentions and highlight words", _p.NotifiesMentions, v => _p.NotifiesMentions = v);
+        f.Check("_Private messages", _p.NotifiesPrivateMessages, v => _p.NotifiesPrivateMessages = v);
         f.Check("When you are _kicked", _p.NotifiesKicks, v => _p.NotifiesKicks = v);
         f.Check("When a _connection is lost", _p.NotifiesConnection, v => _p.NotifiesConnection = v);
+        f.Check("When a network is connected _again", _p.NotifiesReconnects, v => _p.NotifiesReconnects = v);
+        f.Check("Errors _from servers and connections", _p.NotifiesErrors, v => _p.NotifiesErrors = v);
+        f.Check("When a _login fails", _p.NotifiesFailedLogins, v => _p.NotifiesFailedLogins = v);
+        f.Check("When a file _transfer is over", _p.NotifiesFiles, v => _p.NotifiesFiles = v);
         f.Check("When fri_ends come online", _p.NotifiesFriends, v => _p.NotifiesFriends = v);
+        f.Check("When friends _go offline", _p.NotifiesFriendsGone, v => _p.NotifiesFriendsGone = v);
         f.Check("_Reactions to your messages", _p.NotifiesReactions, v => _p.NotifiesReactions = v);
         f.Check("Pop up even if a _screen reader has read the message", _p.PopsUpSpoken, v => _p.PopsUpSpoken = v);
+        f.Check("While AppleCat is in front too, for con_versations that aren't open", _p.NotifiesInFront, v => _p.NotifiesInFront = v);
         f.Rest(shows);
         if (_host.Attention is { } attention)
         {
@@ -956,7 +1117,8 @@ public sealed class SettingsPages
             f.Check(waiting, _p.ShowsWaitingOnTaskbar, v => _p.ShowsWaitingOnTaskbar = v);
         }
 
-        f.Number("Repeat the sound until read, every (_minutes, 0 for never)", _p.RemindMinutes, 0, 1440, v => _p.RemindMinutes = v);
+        f.Number("Repeat the so_und until read, every (minutes, 0 for never)", _p.RemindMinutes, 0, 1440, v => _p.RemindMinutes = v);
+        f.Number("Repeat it at most this many t_imes (0 for until read)", _p.RemindTimes, 0, 100, v => _p.RemindTimes = v);
         return f;
     }
 
@@ -986,6 +1148,7 @@ public sealed class SettingsPages
     {
         var f = new Form("Away");
         f.Text("_Away message", _p.AwayMessage, v => _p.AwayMessage = v);
+        f.Text("Away m_essage when AppleCat marks me away (blank for the same)", _p.AutoAwayMessage, v => _p.AutoAwayMessage = v);
         f.Number("Mark me away after (_minutes without keyboard or mouse, 0 for never)", _p.AutoAwayMinutes, 0, 1440, v => _p.AutoAwayMinutes = v);
         f.Check("Mark me away while the computer is _locked", _p.IsAwayWhenLocked, v => _p.IsAwayWhenLocked = v);
         f.Check("Do _both on bouncers too", _p.AutoAwayOnBouncers, v => _p.AutoAwayOnBouncers = v);
@@ -1011,9 +1174,19 @@ public sealed class SettingsPages
         return f;
     }
 
+    private Form Private()
+    {
+        var f = new Form("Privacy");
+        f.Check("Sen_d typing notifications", _p.SendsTyping, v => _p.SendsTyping = v);
+        f.Check("Send and show _read receipts in private chats", _p.SendsReadReceipts, v => _p.SendsReadReceipts = v);
+        f.Check("Have the server hold back private messages from people you _ignore, if it can", _p.IgnoresOnServer, v => _p.IgnoresOnServer = v);
+        f.Check("_Offer to log in when NickServ asks who you are", _p.OffersLogin, v => _p.OffersLogin = v);
+        return f;
+    }
+
     private Form Encryption()
     {
-        var f = new Form();
+        var f = new Form("Encryption");
         f.Choice("_OTR requests", ["Accept from verified nicks, ask about others", "Accept all", "Ignore all"], (int)_p.OtrAnswer, v => _p.OtrAnswer = (OtrAnswer)v);
         f.Check("_Save encrypted messages, as text that anyone with your files can read", _p.KeepsEncrypted, v => _p.KeepsEncrypted = v);
         f.Check("Show the text of encrypted messages in _notifications", _p.NotifiesEncrypted, v => _p.NotifiesEncrypted = v);
@@ -1062,6 +1235,12 @@ public sealed class SettingsPages
             _ => $"{d} days",
         }, _p.HistoryDays, v => _p.HistoryDays = v, out _);
         f.Check("Save _joins, parts, quits and other events", _p.KeepsEvents, v => _p.KeepsEvents = v);
+        f.Number("Keep those _events for (days, 0 for as long as messages)", _p.EventDays, 0, 36500, v => _p.EventDays = v);
+        f.Number("Largest history (_megabytes, 0 for no limit)", _p.HistoryMegabytes, 0, 1000000, v => _p.HistoryMegabytes = v);
+        f.Choice("When a _conversation is closed", ["Keep its history", "Delete its history", "Ask"], (int)_p.ClosedHistory, v => _p.ClosedHistory = (ClosedHistory)v);
+        f.Check("Load only messages when going bac_k, without joins, parts and quits", _p.LoadsOnlyMessages, v => _p.LoadsOnlyMessages = v);
+        f.Number("Messages to _get from the server after being away (for each conversation, 0 for none)", _p.HistoryFetch, 0, 10000, v => _p.HistoryFetch = v);
+        f.Number("_Lines to keep in each open conversation", _p.ScrollbackLines, 200, 100000, v => _p.ScrollbackLines = v);
         return f;
     }
 
@@ -1072,6 +1251,7 @@ public sealed class SettingsPages
         f.Folder(_dialogs, $"Log _folder (blank for {Field.Escape(_app.UsualLogFolder)})", _p.LogFolder, v => _p.LogFolder = v);
         LogNames(f);
         f.Number("Start a new file after (M_B, 0 for no limit)", _p.LogMegabytes, 0, 10000, v => _p.LogMegabytes = v);
+        f.Number("Delete log files not written to for (d_ays, 0 for never)", _p.LogDays, 0, 36500, v => _p.LogDays = v);
         f.Text("_Timestamp format (blank for none)", _p.LogTime, v => _p.LogTime = v, LogStyle.WhyNotTime);
         f.Levels(_dialogs, "Logged le_vels", _p.LogLevels, v => _p.LogLevels = v);
         f.Check("Log se_rver messages", _p.LogsNetworks, v => _p.LogsNetworks = v);
@@ -1123,20 +1303,55 @@ public sealed class SettingsPages
     {
         var f = new Form();
         f.Folder(_dialogs, "Download _folder (blank for Downloads)", _p.FileFolder, v => _p.FileFolder = v);
+        f.Check("_Let others offer me files", _p.TakesFileOffers, v => _p.TakesFileOffers = v);
         f.Check("_Encrypt DCC files and chats you start", _p.EncryptsDcc, v => _p.EncryptsDcc = v);
         f.Choice("DCC _send mode", ["Automatic", "Active (they connect to you)", "Passive (you connect to them)"], (int)_p.FileWay, v => _p.FileWay = (FileWay)v);
         f.Text("DCC _ports, such as 5000-5010 (blank for any)", _p.FilePorts, v => _p.FilePorts = v,
             static t => t.Length > 0 && FileTransfers.Ports(t) is null ? "Type ports from 1024 to 65535, such as 5000-5010" : null);
         f.Text("DCC IP _address (blank for automatic)", _p.FileAddress, v => _p.FileAddress = v,
             static t => t.Length > 0 && !global::System.Net.IPAddress.TryParse(t, out _) ? "Type an address in numbers, such as 203.0.113.5" : null);
+        f.Text("_Upload site for networks that take no files (blank for none)", _p.UploadSite, v => _p.UploadSite = v,
+            static t => t.Length > 0 && !(Uri.TryCreate(t, UriKind.Absolute, out var site) && site.Scheme == "https") ? "Type an address that starts with https://" : null);
+        f.Text("_Name of its form field", _p.UploadField, v => _p.UploadField = v);
+        f.Note("That site gets each file you upload there, and sees your address, or that of your proxy. It has to take files as web forms send them, and answer with the link.");
         return f;
     }
 
     // ---- Keys and aliases.
 
+    private Form NumbersPage()
+    {
+        var f = new Form("Number keys");
+        string[] held = [.. new[] { NumberKeys.Alt, NumberKeys.Ctrl, NumberKeys.AltShift, NumberKeys.CtrlShift }.Select(k => KeyStyle.In(k switch
+        {
+            NumberKeys.Alt => "Alt",
+            NumberKeys.Ctrl => "Ctrl",
+            NumberKeys.AltShift => "Alt+Shift",
+            _ => "Ctrl+Shift",
+        })), "Nothing: the numbers do nothing"];
+        void Does(string label, MessageAction now, Action<MessageAction> keep) => f.Choice(label, MessageActions.Names, (int)now < MessageActions.Names.Count ? (int)now : 0, v =>
+        {
+            if (v != (int)now && ((int)now < MessageActions.Names.Count || v > 0))
+            {
+                keep((MessageAction)v);
+            }
+        });
+        f.Choice("_Go to conversations with a number and", held, (int)_p.ConversationKeys, v => _p.ConversationKeys = (NumberKeys)v);
+        f.Choice("The newest _messages with a number and", held, (int)_p.MessageKeys, v => _p.MessageKeys = (NumberKeys)v);
+        Does("Pressed _once", _p.MessageOnce, v => _p.MessageOnce = v);
+        Does("Pressed _twice", _p.MessageTwice, v => _p.MessageTwice = v);
+        Does("Pressed t_hree times", _p.MessageThrice, v => _p.MessageThrice = v);
+        f.Choice("More with the s_ame messages, a number and", held, (int)_p.OtherMessageKeys, v => _p.OtherMessageKeys = (NumberKeys)v);
+        Does("Those p_ressed once", _p.OtherMessageOnce, v => _p.OtherMessageOnce = v);
+        Does("Those pr_essed twice", _p.OtherMessageTwice, v => _p.OtherMessageTwice = v);
+        Does("Tho_se pressed three times", _p.OtherMessageThrice, v => _p.OtherMessageThrice = v);
+        f.Note("Each press does its own thing at once, so pressing three times does all three.");
+        return f;
+    }
+
     private Form KeysPage()
     {
-        var f = new Form();
+        var f = new Form("Shortcuts");
         var keys = new Dictionary<string, string>(_p.Keys);
         var commands = new Dictionary<string, string>(_p.CommandKeys);
         var actions = _host.Actions;

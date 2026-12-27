@@ -360,6 +360,12 @@ public sealed class Pages(string title)
 
     public void GoTo(Field field) => Going?.Invoke(field);
 
+    /// <summary>Puts the window in front, which its view does.</summary>
+    public void BringUp() => Rising?.Invoke();
+
+    /// <inheritdoc cref="BringUp"/>
+    public event Action? Rising;
+
     /// <summary>For the view, once.</summary>
     public void OnClosed()
     {

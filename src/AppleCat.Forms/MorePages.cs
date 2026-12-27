@@ -35,7 +35,7 @@ public static class MorePages
     public static string StatusOf(ChatApp app, Conversation? shown)
     {
         ArgumentNullException.ThrowIfNull(app);
-        return (shown is null ? "Not connected" : Wording.StateOf(shown.Network)) + (app.Quiet.IsOn ? ". " + app.Quiet.Text : "");
+        return (shown is null ? "Not connected" : Wording.StateOf(shown.Network)) + (app.Quiet.IsOn ? ". " + app.Quiet.Text : "") + string.Concat(app.Extensions.StatusTexts.Select(t => ". " + t));
     }
 
     /// <summary>What a conversation is called in the list of them, without its number of unread messages.</summary>
@@ -82,15 +82,45 @@ public static class MorePages
         }));
     }
 
-    /// <summary>What changed in each version, newest first.</summary>
-    public static string WhatIsNew
+    /// <summary>
+    /// Says so when this is another version than the last time, and gives what changed since then. Null when
+    /// it is the same, or nothing is known about it.
+    /// </summary>
+    public static string? NewsAfterUpdate(ChatApp app)
     {
-        get
+        ArgumentNullException.ThrowIfNull(app);
+        var (before, now) = (app.Settings.LastVersion, ProgramVersion.Of(typeof(MorePages).Assembly));
+        if (before == now)
         {
-            using var stream = typeof(MorePages).Assembly.GetManifestResourceStream("CHANGELOG.md")!;
-            using var reader = new StreamReader(stream);
-            return reader.ReadToEnd().Replace("**", "", StringComparison.Ordinal);
+            return null;
         }
+
+        app.Settings.LastVersion = now;
+        app.SaveSoon();
+        if (before.Length == 0)
+        {
+            return null;
+        }
+
+        app.Inform($"This is AppleCat {now}. You had {before} before");
+        return app.Preferences.ShowsWhatIsNew && Changelog.Since(Changelog.Read(ReadChanges()), before) is { Length: > 0 } news ? TextOf(news) : null;
+    }
+
+    private static string ReadChanges()
+    {
+        using var stream = typeof(MorePages).Assembly.GetManifestResourceStream("CHANGELOG.md")!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>What changed in each version, newest first.</summary>
+    public static string WhatIsNew => TextOf(ReadChanges());
+
+    /// <summary>Markdown to read as text, without the signs that would only be in the way.</summary>
+    public static string TextOf(string markdown)
+    {
+        ArgumentNullException.ThrowIfNull(markdown);
+        return markdown.Replace("**", "", StringComparison.Ordinal).Replace("`", "", StringComparison.Ordinal);
     }
 
     // ---- Lists to look something up in.

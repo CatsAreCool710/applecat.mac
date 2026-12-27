@@ -55,7 +55,7 @@ public static class ConversationPages
                 var form = new Form();
                 foreach (var setting in settings)
                 {
-                    SettingsPages.AddSetting(form, extension, setting, extension.Read(setting, conversation), v => extension.Change(setting, conversation, v));
+                    SettingsPages.AddSetting(form, extension.App, setting, extension.Read(setting, conversation), t => extension.WhyNot(setting, t), v => extension.Change(setting, conversation, v));
                 }
 
                 SettingsPages.AddVariables(form, dialogs, extension, settings);
@@ -98,6 +98,11 @@ public static class ConversationPages
         if (c.IsTalk)
         {
             Check(f, "Notifications for _every message", c.NotifiesAll, v => c.NotifiesAll = v);
+        }
+
+        if (c.IsTalk)
+        {
+            f.Choice("When someone _types", ["As in Settings", "Nothing", "Sound", "Speech", "Sound and speech"], (int)c.Typing, v => c.Typing = (TypingNews)v);
         }
 
         Check(f, "_Mute everything, including mentions" + (c.MutedUntil is { } until && until != DoNotDisturb.Always ? $" (until {Wording.Until(until, DateTimeOffset.UtcNow)})" : ""), c.IsMuted, v => c.IsMuted = v);

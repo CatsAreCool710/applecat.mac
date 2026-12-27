@@ -75,6 +75,12 @@ internal sealed class DropView : NSView
 /// <summary>The message box, which sends files instead of taking their names.</summary>
 internal sealed class MessageBox(Func<bool> paste, Action<IReadOnlyList<string>> dropped) : NSTextView(new CGRect(0, 0, 300, 80))
 {
+    /// <summary>Keys that are something else here. True when they were.</summary>
+    public Func<NSEvent, bool>? Pressed { get; set; }
+
+    public override bool PerformKeyEquivalent(NSEvent theEvent) =>
+        (Window?.FirstResponder == this && theEvent.Type == NSEventType.KeyDown && Pressed?.Invoke(theEvent) == true) || base.PerformKeyEquivalent(theEvent);
+
     public override void Paste(NSObject? sender)
     {
         if (!paste())

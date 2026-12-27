@@ -38,7 +38,7 @@ internal sealed class Speaker : ISpeaker, IDisposable
 
     /// <summary>For choosing a voice.</summary>
     public VoiceChoice Voices => new([.. AVSpeechSynthesisVoice.GetSpeechVoices().Select(v => v.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)],
-        (name, speed, volume) => Speak(VoiceChoice.Example, interrupts: true, name, speed, volume));
+        (name, speed, volume, pitch) => Speak(VoiceChoice.Example, interrupts: true, name, speed, volume, pitch));
 
     public bool IsHeard => NSWorkspace.SharedWorkspace.VoiceOverEnabled;
 
@@ -53,7 +53,7 @@ internal sealed class Speaker : ISpeaker, IDisposable
         {
             if (Preferences() is { UsesWindowsVoice: true } p)
             {
-                Speak(text, interrupts, p.Voice, p.VoiceSpeed, p.VoiceVolume);
+                Speak(text, interrupts, p.Voice, p.VoiceSpeed, p.VoiceVolume, p.VoicePitch);
             }
 
             return;
@@ -115,7 +115,7 @@ internal sealed class Speaker : ISpeaker, IDisposable
         NSAccessibility.PostNotification(NSApplication.SharedApplication, NSView.AnnouncementRequestedNotification, info);
     }
 
-    private void Speak(string text, bool interrupts, string name, int speed, int volume)
+    private void Speak(string text, bool interrupts, string name, int speed, int volume, int pitch)
     {
         _voice ??= new AVSpeechSynthesizer();
         if (interrupts)
@@ -123,8 +123,8 @@ internal sealed class Speaker : ISpeaker, IDisposable
             _voice.StopSpeaking(AVSpeechBoundary.Immediate);
         }
 
-        // In the middle, the speed is the voice's own.
-        using var spoken = new AVSpeechUtterance(text) { Rate = Math.Clamp(speed, 0, 100) / 100f, Volume = Math.Clamp(volume, 0, 100) / 100f };
+        // In the middle, the speed and pitch are the voice's own. An octave down is half, and one up is twice.
+        using var spoken = new AVSpeechUtterance(text) { Rate = Math.Clamp(speed, 0, 100) / 100f, Volume = Math.Clamp(volume, 0, 100) / 100f, PitchMultiplier = MathF.Pow(2, (Math.Clamp(pitch, 0, 100) - 50) / 50f) };
         if (name.Length > 0 && Array.Find(AVSpeechSynthesisVoice.GetSpeechVoices(), v => v.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } voice)
         {
             spoken.Voice = voice;

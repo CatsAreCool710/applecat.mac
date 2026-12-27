@@ -160,7 +160,7 @@ internal sealed partial class MainWindow
     public void MoveArea(int by)
     {
         List<(NSView Area, Action Focus)> areas = [];
-        if (_main is null)
+        if (_main is null && !_conversations.Scroll.Hidden)
         {
             areas.Add((_conversations.Table, () => _conversations.Focus()));
         }
@@ -310,10 +310,10 @@ internal sealed partial class MainWindow
                 ShowChannels(where.Network, text);
                 break;
             case WindowRequest.Browse:
-                Browse(text);
+                _ = RunAsync(_actions.BrowseAsync(text));
                 break;
             case WindowRequest.Copy:
-                Copy(text, "Copied " + text);
+                Copy(text, "Copied " + text + _app.CopyNotice(text));
                 break;
             case WindowRequest.Settings:
                 // Not while the command that asked for it is still running.

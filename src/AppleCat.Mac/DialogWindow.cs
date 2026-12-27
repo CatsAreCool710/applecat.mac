@@ -151,6 +151,7 @@ internal sealed class DialogWindow
         };
         _pages.Closing += () => End(false);
         _pages.Going += field => GoTo(field);
+        _pages.Rising += () => _window.MakeKeyAndOrderFront(null);
     }
 
     /// <summary>Shows it until the user agrees or cancels.</summary>

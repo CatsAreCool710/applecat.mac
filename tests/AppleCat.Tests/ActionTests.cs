@@ -73,8 +73,14 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public void ShowText(string title, string text, bool startsAtEnd = false) => Did.Add($"{title}: {text}");
 
-    public void ShowPages(Pages pages) =>
+    /// <summary>The last window that nothing waits for.</summary>
+    public Pages? LastPages { get; private set; }
+
+    public void ShowPages(Pages pages)
+    {
+        LastPages = pages;
         Did.Add($"{pages.Title}: {string.Join('\n', pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields).OfType<ListField>().SelectMany(l => l.Rows))}");
+    }
 
     public void ShowSearch(Conversation where, string text) => Did.Add("search");
 
@@ -165,9 +171,27 @@ public sealed class ActionTests
         Assert.Null(actions.Bind("join", "Ctrl+Shift+J"));
         Assert.Equal("Ctrl+Shift+J", actions.Actions.First(a => a.Name == "join").Keys);
         Assert.NotNull(actions.Bind("join", "Ctrl+C"));
-        Assert.NotNull(actions.BindCommand("Ctrl+Shift+J", "/me waves"));
-        Assert.Null(actions.BindCommand("F9", "/me waves"));
-        Assert.Equal("/me waves", app.App.Preferences.CommandKeys["F9"]);
+
+        // What it was for before goes without.
+        Assert.Null(actions.BindCommand("Ctrl+Shift+J", "/me waves"));
+        Assert.Equal("", actions.Actions.First(a => a.Name == "join").Keys);
+        Assert.Equal("/me waves", app.App.Preferences.CommandKeys["Ctrl+Shift+J"]);
+        Assert.Equal("join", actions.ResetKeys("Ctrl+J")?.Name);
+        Assert.Equal("join", actions.ActionWith("Ctrl+J")?.Name);
+    });
+
+    [Fact]
+    public void One_shortcut_can_be_two_keys() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var actions = new ChatActions(app.App, new TestWindow(app.App));
+        Assert.Null(((IClientActions)actions).BindCommand("Ctrl+K, W", "/echo waves"));
+        Assert.True(actions.Press(Keys("Ctrl+K")));
+        Assert.True(actions.Press(Keys("W")));
+        Assert.Contains("waves", app.App.Current!.Lines[^1].PlainText, StringComparison.Ordinal);
+
+        // By itself the second key is only a letter.
+        Assert.False(actions.Press(Keys("W")));
     });
 
     [Fact]
@@ -185,6 +209,22 @@ public sealed class ActionTests
         actions.ChooseMessage();
         Assert.Equal("menu", window.Did[^1]);
         Assert.Contains(actions.MessageMenu(window.Selected), m => m.Title.Contains("#cats", StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public void A_link_that_may_be_fake_is_asked_about() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        var actions = new ChatActions(app.App, window);
+        app.App.Preferences.UnwantedSites = ["example.net"];
+        await actions.BrowseAsync("https://example.org/a");
+        await actions.BrowseAsync("https://example.net/a");
+        Assert.Single(window.Asked);
+        Assert.Equal(["browse https://example.org/a"], window.Did);
+        window.Agrees.Enqueue(true);
+        await actions.BrowseAsync("https://example.net/a");
+        Assert.Equal("browse https://example.net/a", window.Did[^1]);
     });
 
     [Fact]
@@ -222,6 +262,35 @@ public sealed class ActionTests
 public sealed class KeyStyleTests
 {
     [Fact]
+    public void Number_keys_do_what_the_settings_say() => OneThread.Run(async () =>
+    {
+        var before = KeyStyle.Numbers;
+        try
+        {
+            await using var app = new TestApp();
+            var window = new TestWindow(app.App);
+            var p = app.App.Preferences;
+            (p.ConversationKeys, p.MessageKeys, p.OtherMessageKeys) = (NumberKeys.Ctrl, NumberKeys.Alt, NumberKeys.None);
+            (p.MessageOnce, p.MessageTwice) = (MessageAction.Copy, MessageAction.Reply);
+            var actions = new ChatActions(app.App, window);
+            var chat = app.Network.OpenChat("ann");
+            chat.Lines.Add(new(app.App.Wording) { Time = DateTimeOffset.UtcNow, Kind = LineKind.Message, Level = Levels.Public, Sender = "ann", Text = "hello" });
+            Assert.True(actions.Press(KeyChord.Parse("Ctrl+" + (app.App.Numbered.ToList().IndexOf(chat) + 1))!.Value));
+            Assert.Same(chat, app.App.Current);
+            Assert.True(actions.Press(KeyChord.Parse("Alt+1")!.Value));
+            Assert.Contains(window.Did, d => d.StartsWith("copy", StringComparison.Ordinal));
+            Assert.Null(chat.ReplyingTo);
+            Assert.True(actions.Press(KeyChord.Parse("Alt+1")!.Value));
+            Assert.NotNull(chat.ReplyingTo);
+            Assert.False(actions.Press(KeyChord.Parse("Ctrl+Shift+1")!.Value));
+        }
+        finally
+        {
+            KeyStyle.Numbers = before;
+        }
+    });
+
+    [Fact]
     public void A_system_can_have_other_names_and_keys() => OneThread.Run(async () =>
     {
         var (names, taken, usual) = (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Usual);
@@ -229,7 +298,7 @@ public sealed class KeyStyleTests
         {
             KeyStyle.Names = ("Command", "Option");
             KeyStyle.Taken = new HashSet<string> { "Ctrl+M" };
-            KeyStyle.Usual = new Dictionary<string, string> { ["messages"] = "Ctrl+Shift+M", ["channel-modes"] = "Ctrl+Alt+M" };
+            KeyStyle.Usual = new Dictionary<string, string> { ["messages"] = "Ctrl+Shift+M", ["channel_modes"] = "Ctrl+Alt+M" };
             var keys = KeyChord.Parse("Command+Option+Up")!.Value;
             Assert.Equal("Ctrl+Alt+Up", keys.ToString());
             Assert.Equal("Command+Option+Up", keys.Shown);

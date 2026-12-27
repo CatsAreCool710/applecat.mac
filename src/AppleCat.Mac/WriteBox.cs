@@ -21,8 +21,8 @@ using AppleCat.Forms;
 namespace AppleCat.Mac;
 
 /// <summary>
-/// Where messages are written. Return sends and Shift+Return starts a new line. Up and Down go
-/// through what was sent before, from the first and last line.
+/// Where messages are written. Return sends and Shift+Return starts a new line, or Command+Return
+/// sends and Return starts one. Up and Down go through what was sent before, from the first and last line.
 /// </summary>
 internal sealed class WriteBox : ITextBox
 {
@@ -43,6 +43,11 @@ internal sealed class WriteBox : ITextBox
             var before = _length;
             _length = Text.Length;
             Fit();
+            if (before == 0 && _length > 1)
+            {
+                Writing.WasPasted();
+            }
+
             Writing.Changed(isTyped: _length == before + 1);
         };
 
@@ -51,8 +56,8 @@ internal sealed class WriteBox : ITextBox
         {
             switch (command.Name)
             {
-                case "insertNewline:" when !NSEvent.CurrentModifierFlags.HasFlag(NSEventModifierMask.ShiftKeyMask):
-                    _ = run(Writing.SendAsync());
+                case "insertNewline:" when app.Preferences.SendsOnEnter && !NSEvent.CurrentModifierFlags.HasFlag(NSEventModifierMask.ShiftKeyMask):
+                    Send();
                     return true;
                 case "insertTab:" when Writing.Complete(1):
                 case "insertBacktab:" when Writing.Complete(-1):
@@ -65,8 +70,22 @@ internal sealed class WriteBox : ITextBox
                     return FormView.LeavesWithTab(box, command);
             }
         };
+
+        // This one never comes as a command, since it does nothing in a text.
+        ((MessageBox)View).Pressed = e =>
+        {
+            if (app.Preferences.SendsOnEnter || View.HasMarkedText || KeyNames.From(e) != new KeyChord("Enter", KeyModifiers.Ctrl))
+            {
+                return false;
+            }
+
+            Send();
+            return true;
+        };
         _height = Scroll.HeightAnchor.ConstraintEqualTo(34);
         _height.Active = true;
+
+        void Send() => _ = run(Writing.SendAsync());
     }
 
     public NSTextView View { get; }

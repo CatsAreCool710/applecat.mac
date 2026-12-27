@@ -27,6 +27,7 @@ internal static class Theme
 
     private static bool _hasFullContrast;
     private static bool _hasLargeTargets;
+    private static bool _isCompact;
 
     public static bool IsDark { get; private set; }
 
@@ -45,7 +46,7 @@ internal static class Theme
     public static NFloat MessageSpace { get; private set; } = 3;
 
     /// <summary>How high a row of a list is at least.</summary>
-    public static NFloat RowHeight => NFloat.Max(Control.PointSize + 11, _hasLargeTargets ? 44 : 0);
+    public static NFloat RowHeight => NFloat.Max(Control.PointSize + (_isCompact ? 5 : 11), _hasLargeTargets ? 44 : 0);
 
     public static NSControlSize ButtonSize => _hasLargeTargets ? NSControlSize.Large : NSControlSize.Regular;
 
@@ -67,8 +68,8 @@ internal static class Theme
     public static void Use(Preferences p)
     {
         var app = NSApplication.SharedApplication;
-        (HasHighContrast, _hasFullContrast, _hasLargeTargets) = (p.HasHighContrast, p.HasFullContrast, p.HasLargeTargets);
-        MessageSpace = p.Spacing switch { MessageSpacing.Tight => 1, MessageSpacing.Relaxed => 7, _ => 3 };
+        (HasHighContrast, _hasFullContrast, _hasLargeTargets, _isCompact) = (p.HasHighContrast, p.HasFullContrast, p.HasLargeTargets, p.IsCompact);
+        MessageSpace = p.Spacing switch { MessageSpacing.Tight => _isCompact ? 0 : 1, MessageSpacing.Relaxed => 7, _ => 3 };
         app.Appearance = p.Theme switch
         {
             ThemeChoice.Light => Named(isDark: false),

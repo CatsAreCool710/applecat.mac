@@ -212,6 +212,11 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
             to.Add(new(" (may not have been sent)", new(Chat("error"))));
         }
 
+        if (line.IsRead)
+        {
+            to.Add(new(" (read)", new(Chat("event"))));
+        }
+
         if (!line.Reactions.IsEmpty)
         {
             to.Add(new($" ({Wording.Reactions(line.Reactions)})", new(Chat("event"))));
@@ -242,10 +247,10 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
     private void AddText(List<Piece> to, ChatLine line, ServerRules rules)
     {
         var usual = LookOf(line);
-        var links = Links.Find(FormattedText.Strip(line.ShownText), rules);
+        var links = Links.Find(FormattedText.Strip(line.VisibleText), rules, preferences.LinksMail);
         var at = 0;
         var link = 0;
-        foreach (var span in FormattedText.Parse(line.ShownText))
+        foreach (var span in FormattedText.Parse(line.VisibleText))
         {
             var text = span.Text;
             while (text.Length > 0)

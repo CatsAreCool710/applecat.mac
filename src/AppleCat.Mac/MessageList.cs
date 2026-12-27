@@ -26,6 +26,9 @@ namespace AppleCat.Mac;
 internal sealed record MessageLook(Preferences Preferences, Func<ChatLine, ServerRules> Rules)
 {
     public LineComposer Composer { get; } = new(Preferences, hasColors: true, Theme.Background);
+
+    /// <summary>How wide the list is.</summary>
+    public Func<NFloat> Width { get; init; } = static () => 0;
 }
 
 /// <summary>
@@ -49,7 +52,7 @@ internal sealed class MessageList
         Rows = new RowsView<ChatLine>("Messages", (cell, line) =>
         {
             var (now, rules) = (look(), look().Rules(line));
-            cell.Show(MessageText.Of(line, now.Preferences, now.Composer, rules), line.ToString());
+            cell.Show(MessageText.Of(line, now.Preferences, now.Composer, rules, now.Width() - 16), line.ToString());
         }, line => look().Preferences.ShadesRows && line.IsShaded);
         Rows.SelectionChanged += OnSelected;
         Rows.Chosen += line => Chosen?.Invoke(line);
@@ -200,6 +203,10 @@ internal sealed class MessageList
             _isReading = true;
             _isFollowing = false;
             Rows.ScrollTo(place);
+        }
+        else if (conversation.Network.App.Preferences.OpensAtUnread && conversation.FirstUnread is { } unread && conversation.Lines.Contains(unread))
+        {
+            GoTo(unread);
         }
         else
         {

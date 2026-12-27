@@ -27,7 +27,8 @@ internal static class MessageText
     /// <summary>Goes to a new line without starting a new paragraph, which would lose the indent.</summary>
     private const char LineSeparator = '\u2028';
 
-    public static NSAttributedString Of(ChatLine line, Preferences p, LineComposer composer, ServerRules rules)
+    /// <param name="width">How wide it can be, or 0 when that isn't known.</param>
+    public static NSAttributedString Of(ChatLine line, Preferences p, LineComposer composer, ServerRules rules, NFloat width = default)
     {
         var all = new NSMutableAttributedString();
         void Add(string text, Look look = default) => all.Append(new NSAttributedString(Plain(text), Attributes(look)));
@@ -66,8 +67,36 @@ internal static class MessageText
             }
         }
 
-        AddAll(body);
+        if (p.FitsArt && line is { IsChat: true, IsDeleted: false } && TextArt.Is(line.ShownPlainText))
+        {
+            all.Append(Whole(body, width - (paragraph.HeadIndent > 0 ? paragraph.HeadIndent : time.Length > 0 ? WidthOf(time + " ") : 0)));
+        }
+        else
+        {
+            AddAll(body);
+        }
+
         all.AddAttribute(NSStringAttributeKey.ParagraphStyle, paragraph, new NSRange(0, all.Length));
+        return all;
+    }
+
+    /// <summary>Letters that are all as wide, and so small that the line fits. Below a third nobody can see what it is.</summary>
+    private static NSMutableAttributedString Whole(IReadOnlyList<Piece> pieces, NFloat room)
+    {
+        var all = new NSMutableAttributedString();
+        foreach (var (text, look) in pieces)
+        {
+            all.Append(new NSAttributedString(Plain(text), Attributes(look)));
+        }
+
+        void Use(NFloat size) => all.AddAttribute(NSStringAttributeKey.Font, NSFont.MonospacedSystemFont(size, NSFontWeight.Regular)!, new NSRange(0, all.Length));
+        var usual = Theme.Messages.Plain.PointSize;
+        Use(usual);
+        if (room > 0 && all.Size.Width is var wide && wide > room)
+        {
+            Use(NFloat.Max(usual / 3, NFloat.Floor(usual * room / wide)));
+        }
+
         return all;
     }
 

@@ -31,7 +31,7 @@ public sealed class PagesTests
     [InlineData("scripts", "Scripts and plugins")]
     [InlineData("ignored", null)]
     [InlineData("timers", "Timers")]
-    [InlineData("saved-history", "Saved history")]
+    [InlineData("saved_history", "Saved history")]
     [InlineData("raw", "Raw log")]
     public void Each_tool_opens_a_window_with_a_list(string action, string? title) => OneThread.Run(async () =>
     {
@@ -55,10 +55,10 @@ public sealed class PagesTests
         await using var app = new TestApp();
         app.App.Current = app.Network.OpenChat("ann");
         var window = new TestWindow(app.App);
-        new ChatActions(app.App, window).All.First(a => a.Id == "own-window").Run();
+        new ChatActions(app.App, window).All.First(a => a.Id == "own_window").Run();
         Assert.Contains("own window ann", window.Did);
         var without = new TestWindow(app.App) { CanOwnWindow = false };
-        Assert.DoesNotContain(new ChatActions(app.App, without).All, a => a.Id == "own-window");
+        Assert.DoesNotContain(new ChatActions(app.App, without).All, a => a.Id == "own_window");
     });
 
     [Fact]
@@ -70,7 +70,7 @@ public sealed class PagesTests
         var chat = app.Network.OpenChat("ann");
         app.App.Current = chat;
         chat.Lines.Add(window.Selected = new ChatLine(app.App.Wording) { Time = DateTimeOffset.UtcNow, Kind = LineKind.Message, Level = Levels.Public, Sender = "ann", Text = "a long story" });
-        actions.All.First(a => a.Id == "view-message").Run();
+        actions.All.First(a => a.Id == "view_message").Run();
         var text = Assert.Single(FieldsOf(Assert.Single(window.Opened)).OfType<TextField>(), t => t.HasLines);
         Assert.True(text.IsReadOnly);
         Assert.Contains("a long story", text.Value, StringComparison.Ordinal);

@@ -15,6 +15,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using AppleCat.Core;
+
 namespace AppleCat.Forms;
 
 [Flags]
@@ -37,6 +39,21 @@ public static class KeyStyle
 
     /// <summary>Usual keys that are others here, by the id of what they do. Empty for none.</summary>
     public static IReadOnlyDictionary<string, string> Usual { get; set; } = new Dictionary<string, string>();
+
+    /// <summary>What is held with a number to go to a conversation, to read a message, and for more of those.</summary>
+    public static (NumberKeys Conversations, NumberKeys Messages, NumberKeys Others) Numbers { get; set; } = (NumberKeys.Alt, NumberKeys.Ctrl, NumberKeys.CtrlShift);
+
+    /// <summary>Such as "Ctrl+1 to Ctrl+0", or null when the numbers do nothing.</summary>
+    public static string? Range(NumberKeys keys) => Held(keys) is { } held ? In($"{new KeyChord("1", held)} to {new KeyChord("0", held)}") : null;
+
+    internal static KeyModifiers? Held(NumberKeys keys) => keys switch
+    {
+        NumberKeys.Alt => KeyModifiers.Alt,
+        NumberKeys.Ctrl => KeyModifiers.Ctrl,
+        NumberKeys.AltShift => KeyModifiers.Alt | KeyModifiers.Shift,
+        NumberKeys.CtrlShift => KeyModifiers.Ctrl | KeyModifiers.Shift,
+        _ => null,
+    };
 
     /// <summary>Changes the names in a text that has shortcuts in it.</summary>
     public static string In(string text)
@@ -65,11 +82,18 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
     private const string LettersByRow = "1234567890QWERTYUIOPASDFGHJKL";
 
     /// <summary>The conversation that the keys go to, from 1, or 0.</summary>
-    public int ConversationNumber => Modifiers != KeyModifiers.Alt ? 0
-        : Key == "Semicolon" ? 30 : Key.Length == 1 ? LettersByRow.IndexOf(Key[0], StringComparison.Ordinal) + 1 : 0;
+    public int ConversationNumber => Modifiers == KeyStyle.Held(KeyStyle.Numbers.Conversations) && Number > 0 ? Number
+        : Modifiers != KeyModifiers.Alt ? 0
+        : Key == "Semicolon" ? 30 : Key.Length == 1 && !char.IsAsciiDigit(Key[0]) ? LettersByRow.IndexOf(Key[0], StringComparison.Ordinal) + 1 : 0;
 
-    /// <summary>The message that the keys say, from 1 for the newest, or 0.</summary>
-    public int MessageNumber => Modifiers == KeyModifiers.Ctrl && Key.Length == 1 && char.IsAsciiDigit(Key[0]) ? Key == "0" ? 10 : Key[0] - '0' : 0;
+    /// <summary>The message that the keys are about, from 1 for the newest, or 0.</summary>
+    public int MessageNumber => ConversationNumber == 0 && (Modifiers == KeyStyle.Held(KeyStyle.Numbers.Messages) || IsOther) ? Number : 0;
+
+    /// <summary>The number is with the other keys, usually Ctrl+Shift, which do more with those messages.</summary>
+    public bool IsOther => Modifiers == KeyStyle.Held(KeyStyle.Numbers.Others) && Modifiers != KeyStyle.Held(KeyStyle.Numbers.Messages);
+
+    /// <summary>1 to 10 for the digits, in the order of the keyboard, or 0.</summary>
+    private int Number => Key.Length == 1 && char.IsAsciiDigit(Key[0]) ? Key == "0" ? 10 : Key[0] - '0' : 0;
 
     /// <summary>These always do the same, in every program or in this one.</summary>
     public bool IsReserved => ConversationNumber > 0 || MessageNumber > 0
@@ -87,6 +111,15 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
     public string? Problem => IsUsable ? null : IsReserved ? $"{Shown} is reserved" : $"{Shown} can't be a shortcut. {KeyStyle.In("Use Ctrl or Alt, but not both, or an F key")}";
 
     private bool IsFunctionKey => Key.Length > 1 && Key[0] == 'F' && int.TryParse(Key.AsSpan(1), out _);
+
+    /// <summary>
+    /// A shortcut as it is saved, which can have a second key, as in Ctrl+K, C. Null for what isn't one.
+    /// </summary>
+    public static string? Sequence(string text)
+    {
+        var parts = Shortcuts.Split(text).Select(Parse).ToList();
+        return parts.Count is 1 or 2 && parts.TrueForAll(p => p is not null) && parts[0]!.Value.IsUsable ? string.Join(", ", parts) : null;
+    }
 
     public static KeyChord? Parse(string text)
     {
@@ -139,6 +172,9 @@ public sealed record AppAction(string Id, string Title, string UsualKeys, Action
 
     /// <summary>It comes from a script or plugin.</summary>
     public bool IsAdded { get; init; }
+
+    /// <summary>The menu that something of a script or plugin is in.</summary>
+    public ActionPlace Place { get; init; }
 
     /// <summary>For something that is on or off.</summary>
     public Func<bool>? IsOn { get; init; }

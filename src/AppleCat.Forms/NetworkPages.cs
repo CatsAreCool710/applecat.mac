@@ -54,7 +54,7 @@ public sealed class NetworkPages
         _pages.Add("Connection", Server(), Proxy(), Advanced());
         AddLogin();
         _pages.Add("On connect", OnConnect());
-        _pages.Add("Messages", Filters(), Places(), Routes());
+        _pages.Add("Messages", Filters(), Places(), Chats(), Routes());
         _pages.Add("Speech", Speech());
         _pages.Add("Sounds and notifications", Alerts());
         _pages.Add("Default messages", Defaults(), Replies());
@@ -346,6 +346,7 @@ public sealed class NetworkPages
         _trusted = f.Text("_Trust the certificate with this fingerprint (blank to need a valid one)", _trustedBefore);
         f.Check("Auto-_connect at startup", c.ConnectAtStart, v => c.ConnectAtStart = v);
         f.Check("_Reconnect after losing the connection", c.Reconnects, v => c.Reconnects = v);
+        Own(f, "Seconds before connecting a_gain (each try after waits twice as long)", "reconnect_seconds");
         var others = f.Lines("_Other servers, one per line, such as irc2.example.org 6697", c.OtherServers);
         _checked[nameof(c.OtherServers)] = others;
         _toConfig.Add(() => c.OtherServers = others.Lines);
@@ -412,6 +413,8 @@ public sealed class NetworkPages
         var answers = login.Check("Identify when NickSer_v asks", c.AnswersNickServ, v => c.AnswersNickServ = v);
         var service = Text(login, "Service _name (blank for NickServ)", c.NickServName, nameof(c.NickServName), v => c.NickServName = v);
         var command = Text(login, "Lo_gin command (blank for IDENTIFY), such as AUTH $account $password", c.NickServCommand, nameof(c.NickServCommand), v => c.NickServCommand = v);
+        var host = login.Text("Services hos_t (blank to trust the first that answers)", c.NickServAddress, v => c.NickServAddress = v);
+        login.Lines("Other hosts that may get my password for _uploads, one per line", c.UploadHosts, v => c.UploadHosts = v);
 
         var bouncer = new Form("Bouncer");
         var kind = bouncer.Choice("_Bouncer", ["None", "ZNC", "soju"], (int)c.Bouncer);
@@ -455,7 +458,7 @@ public sealed class NetworkPages
             Shown(hasBouncer, byBouncer);
             Shown(!hasBouncer, method);
             Shown(way != LoginKind.None, account);
-            Shown(way is LoginKind.Password or LoginKind.NickServ, password, answers);
+            Shown(way is LoginKind.Password or LoginKind.NickServ, password, answers, host);
             Shown(way == LoginKind.NickServ, service, command);
             Shown(way == LoginKind.Password, sasl);
             Shown(way is not (LoginKind.NickServ or LoginKind.None), optional);
@@ -579,9 +582,13 @@ public sealed class NetworkPages
             }
         }
 
-        if (choices.Length == 0)
+        if (option.IsSwitch)
         {
             f.Check(label, value == "on", v => Keep(v ? "on" : "off"));
+        }
+        else if (choices.Length == 0)
+        {
+            f.Text(label, value, Keep, t => option.Write(new Preferences(), t));
         }
         else
         {
@@ -594,22 +601,43 @@ public sealed class NetworkPages
         var (f, c) = (new Form("Highlights and filters"), _config);
         f.Lines("Extra _highlight words, one per line (* is a wildcard)", c.MentionWords, v => c.MentionWords = v);
         f.Lines("Message _filters, one per line (* is a wildcard)", c.Filters, v => c.Filters = v);
+        Own(f, "My _nick is a highlight word", "highlight_nick");
         f.Levels(_dialogs, "Hidden _levels", c.Hidden, v => c.Hidden = v);
+        Own(f, "Hide _joins, parts, quits and nick changes from inactive nicks", "smart_filter");
+        Own(f, "Look up the _titles of links in new messages", "link_titles");
         return f;
     }
 
     private Form Places()
     {
-        var f = new Form("Channels and private chats");
+        var f = new Form("Channels");
         Own(f, "_Go to a channel when you join it", "focus_joined");
         Own(f, "_List nicks when you join a channel", "names_on_join");
+        Own(f, "Show /names in _columns", "names_columns");
+        Own(f, "Most colu_mns (0 for as many as fit)", "names_max_columns");
+        Own(f, "Widest li_ne of them, in characters (0 for the width of the list)", "names_max_width");
         Own(f, "Join channels when _invited", "join_on_invite");
+        Own(f, "_Ask whether to join channels when invited", "invite_ask");
         Own(f, "_Rejoin a channel after being kicked", "rejoin_after_kick");
         Own(f, "Show hosts in joins, parts and _quits", "show_hosts");
+        Own(f, "Group joins, _parts and quits in a row into one line", "group_traffic");
+        Own(f, "Show in channels when people go away and come bac_k", "show_away");
+        Own(f, "Show the _topic when you join a channel", "show_topic_on_join");
         Own(f, "_Ban by default", "ban_type", Parts.BanKinds);
+        return f;
+    }
+
+    private Form Chats()
+    {
+        var (f, c) = (new Form("Private chats"), _config);
         Own(f, "_Open a private chat when you use /msg", "autocreate_own_query");
+        Own(f, "_Levels that open a private chat", "autocreate_query_level");
+        f.Lines("People whose messages never wait as _requests, one nick per line", c.Known, v => c.Known = v);
         Own(f, "Mark me back when I _send a message", "back_on_message");
         Own(f, "Answer private messages while I'm _away, once for each person", "away_answer");
+        Own(f, "Ans_wer", "away_answer_text");
+        Own(f, "Answer the same person a_gain after (minutes, 0 for once until I'm back)", "away_answer_again");
+        Own(f, "Show someone's away _message only once", "away_reply_once");
         Maybe(f, "Send t_yping notifications", _config.SendsTyping, _app.Preferences.SendsTyping, v => _config.SendsTyping = v);
         return f;
     }
@@ -653,8 +681,13 @@ public sealed class NetworkPages
         var (f, c) = (new Form(), _config);
         f.Check("S_ounds", !c.MutesSounds, v => c.MutesSounds = !v);
         f.Check("System no_tifications", !c.MutesNotifications, v => c.MutesNotifications = !v);
+        Own(f, "_Mentions and highlight words", "notify_mentions");
+        Own(f, "_Private messages", "notify_private");
         Own(f, "When you are _kicked", "notify_kicks");
         Own(f, "When a _connection is lost", "notify_connection");
+        Own(f, "When it is connected _again", "notify_reconnect");
+        Own(f, "Errors from ser_vers and connections", "notify_errors");
+        Own(f, "When a _login fails", "notify_login");
         Own(f, "When fri_ends come online", "notify_friends");
         Own(f, "_Reactions to your messages", "notify_reactions");
         Own(f, "Sho_w encrypted message text in notifications", "notify_encrypted");
@@ -687,6 +720,7 @@ public sealed class NetworkPages
     {
         var (f, c) = (new Form(), _config);
         Maybe(f, "_Save message history", c.KeepsHistory, _app.Preferences.KeepsHistory, v => c.KeepsHistory = v);
+        Own(f, "Messages to _get from the server after being away (0 for none)", "history_fetch");
         Own(f, "Save _encrypted messages", "keep_encrypted");
         Own(f, "Save _joins, parts, quits and other events", "keep_events");
         Maybe(f, "Log to _text files", c.Logs, _app.Preferences.WritesLogs, v => c.Logs = v);

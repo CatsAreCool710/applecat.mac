@@ -49,6 +49,9 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
     private TypingState _told = TypingState.Done;
     private long _typedAt;
 
+    /// <summary>The start of a command that was pasted into the empty box, which nobody typed.</summary>
+    private string? _pasted;
+
     /// <summary>Something was sent.</summary>
     public event Action? Sent;
 
@@ -85,6 +88,9 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
 
         Tell(box.Text.Length == 0 || IsCommand(box.Text) ? TypingState.Done : TypingState.Active);
     }
+
+    /// <summary>To be called when something came into the box at once, and it has nothing else.</summary>
+    public void WasPasted() => _pasted = box.Text.TrimStart() is ['/', not '/', ..] command ? command[..Math.Min(command.Length, 40)].TrimEnd() : null;
 
     /// <summary>To be called every second or so.</summary>
     public void Tick()
@@ -133,6 +139,16 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
                     text = Uploads.JoinLines(text);
                     break;
             }
+        }
+
+        var pasted = _pasted;
+        _pasted = null;
+        if (IsCommand(text) && pasted is not null && app.Preferences.AsksAboutPastedCommands && text.TrimStart().StartsWith(pasted, StringComparison.Ordinal)
+            && !await dialogs.AgreesAsync($"You pasted this command:\n\n{Wording.Shorten(text, 300)}\n\nRun it?", isRisky: true))
+        {
+            // It is still in the box, and still pasted.
+            _pasted = pasted;
+            return;
         }
 
         // Gone at once, so that what is typed next isn't mixed with it. While a question was open,
@@ -198,7 +214,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
             return false;
         }
 
-        known = known is null ? Completion.Start(_conversation, here.Text, here.Caret) : known.Count == 1 ? null : known;
+        known = known is null ? Completion.Start(_conversation, here.Text, here.Caret) : known.HasNext ? Completion.Start(_conversation, here.Text, here.Caret) : known.Count == 1 ? null : known;
         if (known is null)
         {
             // Nothing to finish. After a word that is said once, and the next Tab goes on as it always does.
