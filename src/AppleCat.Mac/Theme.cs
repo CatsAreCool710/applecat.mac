@@ -1,0 +1,65 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using AppleCat.Core;
+
+namespace AppleCat.Mac;
+
+/// <summary>Colors and fonts. The controls look as the system has them, and only the messages have colors of their own.</summary>
+internal static class Theme
+{
+    private static readonly Rgb Light = Rgb.White;
+    private static readonly Rgb Dark = new(0x1E, 0x1E, 0x1E);
+
+    public static bool IsDark { get; private set; }
+
+    /// <summary>What messages are written on.</summary>
+    public static Rgb Background => IsDark ? Dark : Light;
+
+    public static Rgb Text => IsDark ? Rgb.White : Rgb.Black;
+
+    public static Rgb Selection => IsDark ? new(0x26, 0x4F, 0x78) : new(0xCC, 0xE4, 0xF7);
+
+    public static Rgb Shade => IsDark ? new(0x2A, 0x2A, 0x2A) : new(0xF3, 0xF3, 0xF3);
+
+    /// <summary>The font of labels and lists.</summary>
+    public static NSFont Control { get; private set; } = NSFont.SystemFontOfSize(NSFont.SystemFontSize)!;
+
+    /// <summary>The font of messages, plain and bold.</summary>
+    public static (NSFont Plain, NSFont Bold) Messages { get; private set; } = (Control, NSFont.BoldSystemFontOfSize(NSFont.SystemFontSize)!);
+
+    public static void Use(Preferences p)
+    {
+        var app = NSApplication.SharedApplication;
+        app.Appearance = p.Theme switch
+        {
+            ThemeChoice.Light => NSAppearance.GetAppearance(NSAppearance.NameAqua),
+            ThemeChoice.Dark => NSAppearance.GetAppearance(NSAppearance.NameDarkAqua),
+            _ => null,
+        };
+        IsDark = app.EffectiveAppearance.FindBestMatch([NSAppearance.NameAqua, NSAppearance.NameDarkAqua]) == NSAppearance.NameDarkAqua;
+        var size = NSFont.SystemFontSize * (NFloat)p.TextScale;
+        Control = NSFont.SystemFontOfSize(size)!;
+        var plain = p.Font.Length == 0 ? null : NSFontManager.SharedFontManager.FontWithFamily(p.Font, default, 5, size);
+        Messages = plain is null ? (Control, Bold(Control)) : (plain, Bold(plain));
+    }
+
+    /// <summary>The same font in bold, or as it is when it has no bold.</summary>
+    public static NSFont Bold(NSFont font) => NSFontManager.SharedFontManager.ConvertFont(font, NSFontTraitMask.Bold) ?? font;
+
+    public static NSColor ToColor(this Rgb color) => NSColor.FromSrgb(color.R / (NFloat)255, color.G / (NFloat)255, color.B / (NFloat)255, 1);
+}

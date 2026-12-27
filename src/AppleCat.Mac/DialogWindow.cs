@@ -1,0 +1,255 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using AppleCat.Forms;
+
+namespace AppleCat.Mac;
+
+/// <summary>
+/// Forms in a sheet, or in a window of their own when they are only to read: the categories in a
+/// list at the side, and those within a category as tabs in one row.
+/// </summary>
+internal sealed class DialogWindow
+{
+    private readonly TaskCompletionSource<bool> _answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly NSWindow _owner;
+    private readonly NSWindow _window;
+    private readonly Pages _pages;
+    private readonly WindowDialogs _dialogs;
+    private readonly List<(NSView View, NSTabView? Tabs, List<FormView> Forms)> _views = [];
+    private readonly NSView _place = new() { TranslatesAutoresizingMaskIntoConstraints = false };
+    private readonly RowsView<string>? _categories;
+    private readonly IDisposable _keys;
+    private int _page;
+
+    public DialogWindow(NSWindow owner, Action<string> say, Func<IDialogs, Pages> make)
+    {
+        _owner = owner;
+        _window = Views.Window("", 520, 360);
+        _dialogs = new WindowDialogs(() => _window, say);
+        _pages = make(_dialogs);
+        _window.Title = _pages.Title;
+        var isLarge = _pages.All.Count > 1;
+
+        foreach (var (title, forms) in _pages.All)
+        {
+            var views = forms.Select(f => new FormView(f, Accept, RunAsync)).ToList();
+            if (forms.Count == 1)
+            {
+                _views.Add((views[0].View, null, views));
+                continue;
+            }
+
+            var tabs = new NSTabView { TranslatesAutoresizingMaskIntoConstraints = false };
+            tabs.Name(title);
+            foreach (var (form, view) in forms.Zip(views))
+            {
+                var page = new NSView();
+                page.Fill(view.View);
+                tabs.Add(new NSTabViewItem { Label = form.Title, View = page });
+            }
+
+            _views.Add((tabs, tabs, views));
+        }
+
+        var cancel = Views.Button(_pages.IsReading ? "Close" : "Cancel", () => End(false));
+        cancel.KeyEquivalent = "\u001b";
+        var buttons = Views.Row(8, cancel);
+        if (!_pages.IsReading)
+        {
+            var ok = Views.Button(_pages.Ok, Accept);
+            ok.KeyEquivalent = "\r";
+            buttons.AddArrangedSubview(ok);
+        }
+
+        var middle = _place;
+        if (isLarge)
+        {
+            _categories = new RowsView<string>("Categories", static (cell, s) => cell.Show(s, s, 4, isBold: false));
+            _categories.Fill([.. _pages.All.Select(p => p.Title)]);
+            _categories.SelectionChanged += () => Reveal(Math.Max(0, _categories.Index));
+            var row = Views.Row(0, _categories.Scroll, _place);
+            row.Alignment = NSLayoutAttribute.Top;
+            NSLayoutConstraint.ActivateConstraints(
+            [
+                _categories.Scroll.WidthAnchor.ConstraintEqualTo(200),
+                _categories.Scroll.HeightAnchor.ConstraintEqualTo(row.HeightAnchor),
+                _place.HeightAnchor.ConstraintEqualTo(row.HeightAnchor),
+            ]);
+            middle = row;
+        }
+
+        // A sheet shows no title of its own, so it goes on top. VoiceOver says it when the window opens.
+        var heading = Views.Heading(_pages.Title);
+        heading.Hidden = _pages.IsReading;
+        var content = _window.ContentView!;
+        foreach (var view in new NSView[] { heading, middle, buttons })
+        {
+            content.AddSubview(view);
+        }
+
+        NSLayoutConstraint.ActivateConstraints(
+        [
+            heading.TopAnchor.ConstraintEqualTo(content.TopAnchor, 12),
+            heading.LeadingAnchor.ConstraintEqualTo(content.LeadingAnchor, 16),
+            heading.TrailingAnchor.ConstraintLessThanOrEqualTo(content.TrailingAnchor, -16),
+            middle.TopAnchor.ConstraintEqualTo(_pages.IsReading ? content.TopAnchor : heading.BottomAnchor, _pages.IsReading ? 0 : 8),
+            middle.LeadingAnchor.ConstraintEqualTo(content.LeadingAnchor),
+            middle.TrailingAnchor.ConstraintEqualTo(content.TrailingAnchor),
+            buttons.TopAnchor.ConstraintEqualTo(middle.BottomAnchor, 12),
+            buttons.TrailingAnchor.ConstraintEqualTo(content.TrailingAnchor, -16),
+            buttons.BottomAnchor.ConstraintEqualTo(content.BottomAnchor, -12),
+        ]);
+        Reveal(0);
+        _window.SetContentSize(isLarge ? new CGSize(780, 600) : new CGSize(540, NFloat.Clamp(_views[0].Forms[0].Height + 90, 160, 640)));
+        _keys = Views.OnKey(_window, e => KeyNames.From(e) is { } keys && OnKey(keys));
+        _window.WillClose += (_, _) => Finish(false);
+    }
+
+    /// <summary>Shows it until the user agrees or cancels.</summary>
+    public Task<bool> ShowAsync()
+    {
+        Views.Keep(_window);
+        if (_pages.IsReading)
+        {
+            _window.Center();
+            _window.MakeKeyAndOrderFront(null);
+        }
+        else
+        {
+            _owner.BeginSheet(_window, static _ => { });
+        }
+
+        if (_categories is not null)
+        {
+            _categories.Select(Math.Max(0, _pages.All.ToList().FindIndex(p => p.Title == _pages.Start)));
+            _categories.Focus();
+        }
+        else
+        {
+            _views[0].Forms[0].Focus();
+        }
+
+        return _answer.Task;
+    }
+
+    private bool OnKey(KeyChord keys) => keys.ToString() switch
+    {
+        "Ctrl+Tab" or "Ctrl+Page down" => MoveTab(1),
+        "Ctrl+Shift+Tab" or "Ctrl+Page up" => MoveTab(-1),
+        _ => false,
+    };
+
+    /// <summary>Goes to the next tab, and from the last to the next category.</summary>
+    private bool MoveTab(int by)
+    {
+        var all = _views.SelectMany((v, page) => v.Forms.Select((_, tab) => (Page: page, Tab: tab))).ToList();
+        if (all.Count < 2)
+        {
+            return false;
+        }
+
+        var from = _page;
+        var now = (from, _views[from].Tabs is { } tabs ? (int)tabs.IndexOf(tabs.Selected) : 0);
+        var (page, tab) = all[(all.IndexOf(now) + by + all.Count) % all.Count];
+        Reveal(page, tab);
+        _categories?.Select(page);
+        _views[page].Forms[tab].Focus();
+        var title = _pages.All[page].Tabs[tab].Title;
+        _dialogs.Say(title.Length == 0 ? _pages.All[page].Title : page == from ? title : $"{_pages.All[page].Title}, {title}");
+        return true;
+    }
+
+    private void Reveal(int page, int? tab = null)
+    {
+        var (view, tabs, _) = _views[page];
+        if (view.Superview != _place)
+        {
+            _views[_page].View.RemoveFromSuperview();
+            _place.Fill(view);
+        }
+
+        _page = page;
+        if (tab is { } at)
+        {
+            tabs?.SelectAt(at);
+        }
+    }
+
+    private async void Accept()
+    {
+        if (_answer.Task.IsCompleted || _pages.IsReading)
+        {
+            return;
+        }
+
+        if (_pages.Check() is not { } problem)
+        {
+            _pages.Accept();
+            End(true);
+            return;
+        }
+
+        for (var page = 0; page < _views.Count; page++)
+        {
+            var tab = _pages.All[page].Tabs.ToList().FindIndex(t => t.Fields.Contains(problem.Field));
+            if (tab >= 0)
+            {
+                Reveal(page, tab);
+                _categories?.Select(page);
+                await _dialogs.TellAsync(problem.Text);
+                _views[page].Forms[tab].Focus(problem.Field);
+                return;
+            }
+        }
+
+        await _dialogs.TellAsync(problem.Text);
+    }
+
+    private void End(bool isAgreed)
+    {
+        if (_window.SheetParent is { } parent)
+        {
+            parent.EndSheet(_window);
+        }
+
+        Finish(isAgreed);
+        _window.Close();
+    }
+
+    private void Finish(bool isAgreed)
+    {
+        _keys.Dispose();
+        _answer.TrySetResult(isAgreed);
+    }
+
+    /// <summary>What a button does can take a while, and can go wrong.</summary>
+    private async Task RunAsync(Task task)
+    {
+        try
+        {
+            await task;
+        }
+#pragma warning disable CA1031 // The user is told, and the window goes on.
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            Core.ErrorLog.Write(e);
+            await _dialogs.TellAsync("Something went wrong: " + e.Message);
+        }
+    }
+}

@@ -1,0 +1,393 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Globalization;
+using AppleCat.Core;
+
+namespace AppleCat.Forms;
+
+/// <summary>One thing in a form. A label has its access key after a _, as in <c>_Nick</c>.</summary>
+public abstract class Field(string label)
+{
+    public string Label { get; } = label;
+
+    /// <summary>The label without its access key.</summary>
+    public string Name => Plain(Label);
+
+    /// <summary>One that has no meaning with what else was chosen is left out.</summary>
+    public bool IsShown
+    {
+        get;
+        set => Set(ref field, value);
+    } = true;
+
+    public bool IsEnabled
+    {
+        get;
+        set => Set(ref field, value);
+    } = true;
+
+    /// <summary>Something about it is new, whether the user changed it or the program did.</summary>
+    public event Action? Changed;
+
+    public static string Plain(string label)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        return label.Replace("__", "\0", StringComparison.Ordinal).Replace("_", "", StringComparison.Ordinal).Replace('\0', '_');
+    }
+
+    /// <summary>A label with nothing for an access key in it.</summary>
+    public static string Escape(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return text.Replace("_", "__", StringComparison.Ordinal);
+    }
+
+    protected void OnChanged() => Changed?.Invoke();
+
+    protected void Set<T>(ref T field, T value)
+    {
+        if (!EqualityComparer<T>.Default.Equals(field, value))
+        {
+            field = value;
+            OnChanged();
+        }
+    }
+}
+
+/// <summary>On or off.</summary>
+public sealed class CheckField(string label, bool value) : Field(label)
+{
+    public bool Value
+    {
+        get;
+        set => Set(ref field, value);
+    } = value;
+}
+
+/// <summary>One of several.</summary>
+public sealed class ChoiceField(string label, IReadOnlyList<string> choices, int value) : Field(label)
+{
+    public IReadOnlyList<string> Choices { get; } = choices;
+
+    public int Value
+    {
+        get;
+        set => Set(ref field, value);
+    } = Math.Clamp(value, 0, Math.Max(0, choices.Count - 1));
+}
+
+public sealed class TextField(string label, string value) : Field(label)
+{
+    public string Value
+    {
+        get;
+        set => Set(ref field, value);
+    } = value;
+
+    /// <summary>It can have several lines.</summary>
+    public bool HasLines { get; init; }
+
+    /// <summary>A password, which isn't shown.</summary>
+    public bool IsSecret { get; init; }
+
+    public bool IsReadOnly { get; init; }
+
+    /// <summary>What Enter does in it, instead of agreeing to the whole form.</summary>
+    public Func<Task>? Entered { get; set; }
+
+    /// <summary>What is wrong with a text, or null.</summary>
+    public Func<string, string?>? WhyNot { get; init; }
+
+    /// <summary>What it is without the space around it. A password is taken as it is.</summary>
+    public string Trimmed => IsSecret ? Value : Value.Trim();
+
+    public List<string> Lines => [.. Value.Split((char[])['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+}
+
+/// <summary>A title within a form.</summary>
+public sealed class HeadingField(string text) : Field(text);
+
+/// <summary>A sentence that explains something.</summary>
+public sealed class NoteField(string text) : Field(text);
+
+/// <summary>Something that a button does.</summary>
+/// <param name="Spoken">What it is called for a screen reader, where its label alone doesn't say what it is for.</param>
+public sealed record ButtonAction(string Label, Func<Task> Run, string? Spoken = null)
+{
+    public ButtonAction(string label, Action run, string? spoken = null)
+        : this(label, () => { run(); return Task.CompletedTask; }, spoken)
+    {
+    }
+}
+
+/// <summary>Buttons in a row.</summary>
+public sealed class ButtonsField(params ButtonAction[] buttons) : Field("")
+{
+    public IReadOnlyList<ButtonAction> Buttons { get; } = buttons;
+}
+
+/// <summary>A list with one thing in each row.</summary>
+public sealed class ListField(string label) : Field(label)
+{
+    public IReadOnlyList<string> Rows { get; private set; } = [];
+
+    /// <summary>The selected row, or -1.</summary>
+    public int Selected
+    {
+        get;
+        set => Set(ref field, value);
+    } = -1;
+
+    /// <summary>Enter or a double click.</summary>
+    public Func<Task>? Chosen { get; set; }
+
+    /// <summary>The space bar.</summary>
+    public Action? Toggled { get; set; }
+
+    /// <summary>The Delete key.</summary>
+    public Action? Removed { get; set; }
+
+    /// <summary>The rows are new. True when the list gets the keyboard.</summary>
+    public event Action<bool>? Filled;
+
+    public void Fill(IEnumerable<string> rows, int selected, bool focuses = false)
+    {
+        Rows = [.. rows];
+        Selected = Rows.Count == 0 ? -1 : Math.Clamp(selected, 0, Rows.Count - 1);
+        Filled?.Invoke(focuses);
+    }
+}
+
+/// <summary>Shows a few messages as they would look.</summary>
+public sealed class PreviewField(Func<Preferences> look) : Field("Preview")
+{
+    public Preferences Look => look();
+
+    public void Refresh() => OnChanged();
+}
+
+/// <summary>Fields under each other, and what becomes of them when the user agrees.</summary>
+public sealed class Form(string title = "")
+{
+    private readonly List<Action> _keep = [];
+
+    public string Title { get; } = title;
+
+    public List<Field> Fields { get; } = [];
+
+    public T Add<T>(T field)
+        where T : Field
+    {
+        Fields.Add(field);
+        return field;
+    }
+
+    /// <summary>Does something with OK.</summary>
+    public void Keep(Action keep) => _keep.Add(keep);
+
+    public CheckField Check(string label, bool value, Action<bool>? keep = null)
+    {
+        var added = Add(new CheckField(label, value));
+        if (keep is not null)
+        {
+            Keep(() => keep(added.Value));
+        }
+
+        return added;
+    }
+
+    public ChoiceField Choice(string label, IReadOnlyList<string> choices, int value, Action<int>? keep = null)
+    {
+        var added = Add(new ChoiceField(label, choices, value));
+        if (keep is not null)
+        {
+            Keep(() => keep(added.Value));
+        }
+
+        return added;
+    }
+
+    public TextField Text(string label, string value, Action<string>? keep = null, Func<string, string?>? whyNot = null)
+    {
+        var added = Add(new TextField(label, value) { WhyNot = whyNot });
+        if (keep is not null)
+        {
+            Keep(() => keep(added.Trimmed));
+        }
+
+        return added;
+    }
+
+    public TextField Secret(string label, string? value) => Add(new TextField(label, value ?? "") { IsSecret = true });
+
+    /// <summary>A text with one thing in each line.</summary>
+    public TextField Lines(string label, IEnumerable<string> value, Action<List<string>>? keep = null, Func<string, string?>? whyNot = null)
+    {
+        var added = Add(new TextField(label, string.Join('\n', value)) { HasLines = true, WhyNot = whyNot });
+        if (keep is not null)
+        {
+            Keep(() => keep(added.Lines));
+        }
+
+        return added;
+    }
+
+    public TextField Number(string label, int value, int least, int most, Action<int> keep)
+    {
+        ArgumentNullException.ThrowIfNull(keep);
+        static int? Read(string text) => int.TryParse(text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var number) ? number : null;
+        return Text(label, value.ToString(CultureInfo.CurrentCulture), t => keep(Read(t)!.Value),
+            t => Read(t) is { } number && number >= least && number <= most ? null : $"{Field.Plain(label)}: a number from {least} to {most}");
+    }
+
+    public void Heading(string text) => Add(new HeadingField(text));
+
+    public NoteField Note(string text) => Add(new NoteField(text));
+
+    public void Buttons(params ButtonAction[] buttons) => Add(new ButtonsField(buttons));
+
+    /// <summary>Turns off everything that was added after a check box, while that isn't checked.</summary>
+    public void Rest(CheckField box)
+    {
+        ArgumentNullException.ThrowIfNull(box);
+        var rest = Fields.Skip(Fields.IndexOf(box) + 1).ToList();
+        void Update() => rest.ForEach(f => f.IsEnabled = box.Value);
+        box.Changed += Update;
+        Update();
+    }
+
+    internal void Accept() => _keep.ForEach(k => k());
+}
+
+/// <summary>What is wrong, and where.</summary>
+public sealed record FieldProblem(Field Field, string Text);
+
+/// <summary>Forms by category, each with one or more tabs. Nothing is changed until all of it is accepted.</summary>
+public sealed class Pages(string title)
+{
+    private readonly List<(string Title, IReadOnlyList<Form> Tabs)> _all = [];
+
+    public string Title { get; } = title;
+
+    /// <summary>What the button that accepts is called.</summary>
+    public string Ok { get; init; } = "OK";
+
+    /// <summary>It is only to read, so there is nothing to agree to.</summary>
+    public bool IsReading { get; init; }
+
+    /// <summary>The categories. A window with only one form shows just that.</summary>
+    public IReadOnlyList<(string Title, IReadOnlyList<Form> Tabs)> All => _all;
+
+    /// <summary>Looks at everything together, once each field is right by itself.</summary>
+    public Func<FieldProblem?>? WhyNot { get; set; }
+
+    /// <summary>The category to start at.</summary>
+    public string Start { get; set; } = "";
+
+    /// <summary>A window with a single form.</summary>
+    public static Pages Of(string title, Action<Form> fill, string ok = "OK")
+    {
+        ArgumentNullException.ThrowIfNull(fill);
+        var pages = new Pages(title) { Ok = ok };
+        var form = new Form();
+        fill(form);
+        pages.Add("", form);
+        return pages;
+    }
+
+    public void Add(string title, params Form[] tabs) => _all.Add((title, tabs));
+
+    /// <summary>What is wrong with what was typed, or null. A field that isn't shown doesn't matter.</summary>
+    public FieldProblem? Check()
+    {
+        foreach (var field in _all.SelectMany(p => p.Tabs).SelectMany(t => t.Fields).OfType<TextField>())
+        {
+            if (field.IsShown && field.IsEnabled && field.WhyNot?.Invoke(field.Trimmed) is { } problem)
+            {
+                return new(field, problem);
+            }
+        }
+
+        return WhyNot?.Invoke();
+    }
+
+    /// <summary>Keeps everything.</summary>
+    public void Accept()
+    {
+        foreach (var form in _all.SelectMany(p => p.Tabs))
+        {
+            form.Accept();
+        }
+    }
+}
+
+/// <summary>What a form can ask besides. Windows that come up belong to the one that asks.</summary>
+public interface IDialogs
+{
+    /// <summary>Shows forms until the user agrees or cancels. What they ask themselves goes through what they are made with.</summary>
+    Task<bool> ShowAsync(Func<IDialogs, Pages> make);
+
+    /// <param name="isRisky">Enter alone doesn't agree.</param>
+    Task<bool> AgreesAsync(string question, bool isRisky = false);
+
+    Task TellAsync(string problem);
+
+    /// <param name="types">Endings such as zip. None for any file.</param>
+    Task<string?> OpenFileAsync(string title, params string[] types);
+
+    Task<string?> SaveFileAsync(string title, string name);
+
+    Task<string?> OpenFolderAsync(string title);
+
+    /// <summary>Waits for keys to be pressed.</summary>
+    Task<KeyChord?> AskKeysAsync(string title);
+
+    /// <summary>Says something at once.</summary>
+    void Say(string text);
+}
+
+/// <summary>Short questions.</summary>
+public static class Dialogs
+{
+    /// <summary>Asks for a text. Null when it was cancelled.</summary>
+    public static async Task<string?> AskAsync(this IDialogs dialogs, string title, string label, string value = "", Func<string, string?>? whyNot = null)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        TextField? text = null;
+        return await dialogs.ShowAsync(_ => Pages.Of(title, f => text = f.Text(label, value, null, whyNot))) ? text!.Trimmed : null;
+    }
+
+    /// <summary>Asks for two texts, of which the second can be left out.</summary>
+    public static async Task<(string First, string Second)?> AskAsync(
+        this IDialogs dialogs, string title, string label, string value, string secondLabel, Func<string, string?>? whyNot = null)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        TextField? first = null;
+        TextField? second = null;
+        return await dialogs.ShowAsync(_ => Pages.Of(title, f => (first, second) = (f.Text(label, value, null, whyNot), f.Text(secondLabel, "")))) ? (first!.Trimmed, second!.Trimmed) : null;
+    }
+
+    /// <summary>Lets the user pick one of several. Null when it was cancelled.</summary>
+    public static async Task<int?> PickAsync(this IDialogs dialogs, string title, string label, IReadOnlyList<string> rows)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        var list = new ListField(label);
+        list.Fill(rows, 0);
+        return await dialogs.ShowAsync(_ => Pages.Of(title, f => f.Add(list))) && list.Selected >= 0 ? list.Selected : null;
+    }
+}

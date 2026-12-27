@@ -1,0 +1,151 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using AppleCat.Forms;
+using UniformTypeIdentifiers;
+
+namespace AppleCat.Mac;
+
+/// <summary>Questions that belong to a window. They come down from its top, as sheets.</summary>
+internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialogs
+{
+    public Task<bool> ShowAsync(Func<IDialogs, Pages> make) => new DialogWindow(Front, say, make).ShowAsync();
+
+    private NSWindow Front => Views.FrontOf(owner());
+
+    public async Task<bool> AgreesAsync(string question, bool isRisky = false)
+    {
+        using var alert = Make(question);
+        var yes = alert.AddButton("Yes");
+        var no = alert.AddButton("No");
+        if (isRisky)
+        {
+            alert.AlertStyle = NSAlertStyle.Critical;
+            (yes.KeyEquivalent, no.KeyEquivalent) = ("", "\r");
+        }
+        else
+        {
+            no.KeyEquivalent = "\u001b";
+        }
+
+        return await AskAsync(alert) == (nint)(long)NSAlertButtonReturn.First;
+    }
+
+    public async Task TellAsync(string problem)
+    {
+        using var alert = Make(problem);
+        alert.AddButton("OK");
+        await AskAsync(alert);
+    }
+
+    public Task<string?> OpenFileAsync(string title, params string[] types)
+    {
+        var panel = NSOpenPanel.OpenPanel;
+        (panel.CanChooseFiles, panel.CanChooseDirectories, panel.AllowsMultipleSelection) = (true, false, false);
+        UTType[] known = [.. types.Select(t => UTType.CreateFromExtension(t.TrimStart('.'))).OfType<UTType>()];
+        if (known.Length > 0)
+        {
+            panel.AllowedContentTypes = known;
+        }
+
+        return PickAsync(panel, title);
+    }
+
+    public Task<string?> SaveFileAsync(string title, string name)
+    {
+        var panel = NSSavePanel.SavePanel;
+        panel.NameFieldStringValue = name;
+        return PickAsync(panel, title);
+    }
+
+    public Task<string?> OpenFolderAsync(string title)
+    {
+        var panel = NSOpenPanel.OpenPanel;
+        (panel.CanChooseFiles, panel.CanChooseDirectories, panel.CanCreateDirectories, panel.AllowsMultipleSelection) = (false, true, true, false);
+        return PickAsync(panel, title);
+    }
+
+    public Task<KeyChord?> AskKeysAsync(string title)
+    {
+        var answer = new TaskCompletionSource<KeyChord?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var parent = Front;
+        var window = Views.Window(title, 440, 120, isResizable: false);
+        var text = Views.Label($"{title}\n\nPress the new keys. Escape cancels.");
+        window.ContentView!.Fill(text, 20);
+        IDisposable? listener = null;
+        void End(KeyChord? keys)
+        {
+            listener?.Dispose();
+            parent.EndSheet(window);
+            window.Close();
+            answer.TrySetResult(keys);
+        }
+
+        listener = Views.OnKey(window, e =>
+        {
+            if (KeyNames.From(e) is not { } keys)
+            {
+                // Control belongs to VoiceOver.
+                return false;
+            }
+
+            if (keys == new KeyChord("Escape", KeyModifiers.None))
+            {
+                End(null);
+            }
+            else if (keys.Problem is { } problem)
+            {
+                text.StringValue = problem + ". Press other keys, or Escape to cancel.";
+                say(problem);
+            }
+            else
+            {
+                End(keys);
+            }
+
+            return true;
+        });
+        Views.Keep(window);
+        parent.BeginSheet(window, static _ => { });
+        say(text.StringValue);
+        return answer.Task;
+    }
+
+    public void Say(string text) => say(text);
+
+    private static NSAlert Make(string text)
+    {
+        // The first line is the question, and the rest explains it.
+        var end = text.IndexOf("\n\n", StringComparison.Ordinal);
+        return new NSAlert { MessageText = end < 0 ? text : text[..end], InformativeText = end < 0 ? "" : text[(end + 2)..] };
+    }
+
+    private Task<nint> AskAsync(NSAlert alert)
+    {
+        var answer = new TaskCompletionSource<nint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        alert.BeginSheetForResponse(Front, answer.SetResult);
+        return answer.Task;
+    }
+
+    private Task<string?> PickAsync(NSSavePanel panel, string title)
+    {
+        var answer = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        (panel.Title, panel.Message) = (title, title);
+        panel.BeginSheet(Front, result => answer.SetResult(result == (nint)(long)NSModalResponse.OK ? panel.Url?.Path : null));
+        return answer.Task;
+    }
+}

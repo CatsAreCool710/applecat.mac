@@ -1,0 +1,234 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using AppleCat.Forms;
+
+namespace AppleCat.Mac;
+
+/// <summary>Controls with what they always need here.</summary>
+internal static class Views
+{
+    /// <summary>The windows that are open. Without this, those that nothing else knows would be collected.</summary>
+    private static readonly HashSet<NSWindow> Open = [];
+
+    public static NSTextField Label(string text, bool wraps = true)
+    {
+        var label = wraps ? NSTextField.CreateWrappingLabel(text) : NSTextField.CreateLabel(text);
+        label.TranslatesAutoresizingMaskIntoConstraints = false;
+        label.Font = Theme.Control;
+        if (!wraps)
+        {
+            label.LineBreakMode = NSLineBreakMode.TruncatingTail;
+            label.SetContentCompressionResistancePriority(1, NSLayoutConstraintOrientation.Horizontal);
+        }
+
+        return label;
+    }
+
+    /// <summary>What VoiceOver calls something.</summary>
+    public static void Name(this NSView view, string name) => view.AccessibilityLabel = name;
+
+    /// <summary>A title, which VoiceOver knows as one where the system can say so.</summary>
+    public static NSTextField Heading(string text)
+    {
+        var label = Label(text);
+        label.Font = Theme.Bold(Theme.Control);
+        if (OperatingSystem.IsMacOSVersionAtLeast(26))
+        {
+            label.AccessibilityRole = NSAccessibilityRoles.HeadingRole;
+        }
+
+        return label;
+    }
+
+    /// <summary>Makes a box for text as high as its text, within limits.</summary>
+    public static void Fit(NSTextView box, NSLayoutConstraint height, NFloat least, NFloat most)
+    {
+        if (box is { LayoutManager: { } layout, TextContainer: { } container })
+        {
+            layout.EnsureLayoutForTextContainer(container);
+            height.Constant = NFloat.Clamp(layout.GetUsedRect(container).Height + (2 * box.TextContainerInset.Height) + 2, least, most);
+        }
+    }
+
+    public static NSButton Button(string label, Action run)
+    {
+        var button = NSButton.CreateButton(Field.Plain(label), run);
+        button.Font = Theme.Control;
+        return button;
+    }
+
+    public static NSStackView Stack(NSUserInterfaceLayoutOrientation orientation, NFloat space, params NSView[] views)
+    {
+        var stack = NSStackView.FromViews(views);
+        stack.Orientation = orientation;
+        stack.Spacing = space;
+        stack.Alignment = orientation == NSUserInterfaceLayoutOrientation.Vertical ? NSLayoutAttribute.Leading : NSLayoutAttribute.CenterY;
+        stack.TranslatesAutoresizingMaskIntoConstraints = false;
+        return stack;
+    }
+
+    public static NSStackView Column(NFloat space, params NSView[] views) => Stack(NSUserInterfaceLayoutOrientation.Vertical, space, views);
+
+    public static NSStackView Row(NFloat space, params NSView[] views) => Stack(NSUserInterfaceLayoutOrientation.Horizontal, space, views);
+
+    /// <summary>Puts a view into a stack, as wide as the stack.</summary>
+    public static void AddWide(this NSStackView stack, NSView view)
+    {
+        stack.AddArrangedSubview(view);
+        var insets = stack.EdgeInsets;
+        view.WidthAnchor.ConstraintEqualTo(stack.WidthAnchor, 1, -(insets.Left + insets.Right)).Active = true;
+    }
+
+    /// <summary>With bars to scroll it by.</summary>
+    public static NSScrollView Scrolled(NSView view, bool hasBorder = false)
+    {
+        var scroll = new NSScrollView
+        {
+            HasVerticalScroller = true,
+            AutohidesScrollers = true,
+            BorderType = hasBorder ? NSBorderType.BezelBorder : NSBorderType.NoBorder,
+            TranslatesAutoresizingMaskIntoConstraints = false,
+        };
+        scroll.DocumentView = view;
+        return scroll;
+    }
+
+    /// <summary>A scrolling view for a stack, which starts at the top and is as wide as there is room.</summary>
+    public static NSScrollView ScrolledStack(NSStackView stack)
+    {
+        var scroll = Scrolled(stack);
+        scroll.DrawsBackground = false;
+        scroll.ContentView = new TopClipView { DrawsBackground = false };
+        scroll.DocumentView = stack;
+        NSLayoutConstraint.ActivateConstraints(
+        [
+            stack.LeadingAnchor.ConstraintEqualTo(scroll.ContentView.LeadingAnchor),
+            stack.TopAnchor.ConstraintEqualTo(scroll.ContentView.TopAnchor),
+            stack.WidthAnchor.ConstraintEqualTo(scroll.ContentView.WidthAnchor),
+        ]);
+        return scroll;
+    }
+
+    /// <summary>A box for text of several lines, in a view that scrolls.</summary>
+    public static (NSTextView Text, NSScrollView Scroll) TextBox(string name, string text, bool isEditable, bool hasBorder = true)
+    {
+        var view = new NSTextView(new CGRect(0, 0, 300, 80))
+        {
+            Value = text,
+            Editable = isEditable,
+            Selectable = true,
+            RichText = false,
+            AllowsUndo = isEditable,
+            Font = Theme.Control,
+            HorizontallyResizable = false,
+            VerticallyResizable = true,
+            AutoresizingMask = NSViewResizingMask.WidthSizable,
+            MaxSize = new CGSize(NFloat.MaxValue, NFloat.MaxValue),
+            TextContainerInset = new CGSize(2, 4),
+
+            // What is typed is sent as it is, commands and passwords among it.
+            AutomaticQuoteSubstitutionEnabled = false,
+            AutomaticDashSubstitutionEnabled = false,
+            AutomaticTextReplacementEnabled = false,
+            AutomaticSpellingCorrectionEnabled = false,
+            SmartInsertDeleteEnabled = false,
+        };
+        view.Name(name);
+        view.TextContainer!.WidthTracksTextView = true;
+        return (view, Scrolled(view, hasBorder));
+    }
+
+    public static void Fill(this NSView outer, NSView inner, NFloat margin = default)
+    {
+        inner.TranslatesAutoresizingMaskIntoConstraints = false;
+        outer.AddSubview(inner);
+        NSLayoutConstraint.ActivateConstraints(
+        [
+            inner.LeadingAnchor.ConstraintEqualTo(outer.LeadingAnchor, margin),
+            inner.TrailingAnchor.ConstraintEqualTo(outer.TrailingAnchor, -margin),
+            inner.TopAnchor.ConstraintEqualTo(outer.TopAnchor, margin),
+            inner.BottomAnchor.ConstraintEqualTo(outer.BottomAnchor, -margin),
+        ]);
+    }
+
+    public static NSWindow Window(string title, NFloat width, NFloat height, bool isResizable = true)
+    {
+        var style = NSWindowStyle.Titled | NSWindowStyle.Closable | (isResizable ? NSWindowStyle.Resizable | NSWindowStyle.Miniaturizable : 0);
+        var window = new NSWindow(new CGRect(0, 0, width, height), style, NSBackingStore.Buffered, false)
+        {
+            Title = title,
+            AutorecalculatesKeyViewLoop = true,
+            TabbingMode = NSWindowTabbingMode.Disallowed,
+        };
+        window.ReleaseWhenClosed(false);
+        return window;
+    }
+
+    /// <summary>Keeps a window for as long as it is open.</summary>
+    public static void Keep(NSWindow window)
+    {
+        if (Open.Add(window))
+        {
+            window.WillClose += (_, _) => Open.Remove(window);
+        }
+    }
+
+    /// <summary>
+    /// Calls something for every key in a window, before anything else gets it. True when it is done
+    /// with. Dispose it to stop.
+    /// </summary>
+    public static IDisposable OnKey(NSWindow window, Func<NSEvent, bool> pressed)
+    {
+        var monitor = NSEvent.AddLocalMonitorForEventsMatchingMask(NSEventMask.KeyDown, e => e.Window == window && pressed(e) ? null! : e);
+        return new Listener(monitor);
+    }
+
+    /// <summary>The window that a question belongs to: the last of those that hang on each other.</summary>
+    public static NSWindow FrontOf(NSWindow window)
+    {
+        while (window.AttachedSheet is { } sheet)
+        {
+            window = sheet;
+        }
+
+        return window;
+    }
+
+    /// <summary>Does something once what is going on now is done.</summary>
+    public static void Later(Action action) => NSApplication.SharedApplication.BeginInvokeOnMainThread(action);
+
+    private sealed class Listener(NSObject monitor) : IDisposable
+    {
+        private bool _isDisposed;
+
+        public void Dispose()
+        {
+            if (!_isDisposed)
+            {
+                _isDisposed = true;
+                NSEvent.RemoveMonitor(monitor);
+            }
+        }
+    }
+
+    /// <summary>AppKit counts from the bottom otherwise, and what is short would hang there.</summary>
+    private sealed class TopClipView : NSClipView
+    {
+        public override bool IsFlipped => true;
+    }
+}

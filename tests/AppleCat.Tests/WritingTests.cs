@@ -1,0 +1,220 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using AppleCat.Core;
+using AppleCat.Core.Tests;
+using AppleCat.Forms;
+using AppleCat.Irc.Text;
+
+namespace AppleCat.Tests;
+
+public sealed class WritingTests
+{
+    /// <summary>A message box that isn't there.</summary>
+    private sealed class TestBox : ITextBox
+    {
+        public string Text { get; private set; } = "";
+
+        public int Caret { get; private set; }
+
+        public (int Start, int Length) Selection { get; set; }
+
+        public void Put(string text, int caret) => (Text, Caret, Selection) = (text, caret, (caret, 0));
+    }
+
+    [Fact]
+    public void Each_conversation_keeps_its_own_text() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var box = new TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        var (ann, bob) = (app.Network.OpenChat("ann"), app.Network.OpenChat("bob"));
+        writing.Show(ann);
+        writing.Put("for ann");
+        writing.Show(bob);
+        Assert.Equal("", box.Text);
+        writing.Put("for bob");
+        writing.Show(ann);
+        Assert.Equal("for ann", box.Text);
+        Assert.Equal("for bob", bob.Draft);
+    });
+
+    [Fact]
+    public void What_was_sent_can_be_gone_back_to() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var box = new TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        var ann = app.Network.OpenChat("ann");
+        writing.Show(ann);
+        var sent = 0;
+        writing.Sent += () => sent++;
+        foreach (var command in new[] { "/echo one", "/echo two" })
+        {
+            writing.Put(command);
+            await writing.SendAsync();
+            Assert.Equal("", box.Text);
+        }
+
+        Assert.Equal(2, sent);
+        writing.Put("half");
+        Assert.True(writing.GoBack(1));
+        Assert.Equal("/echo two", box.Text);
+        Assert.True(writing.GoBack(1));
+        Assert.Equal("/echo one", box.Text);
+        Assert.False(writing.GoBack(1));
+        Assert.True(writing.GoBack(-1));
+        Assert.True(writing.GoBack(-1));
+        Assert.Equal("half", box.Text);
+        Assert.False(writing.GoBack(-1));
+    });
+
+    [Fact]
+    public void What_could_not_be_done_comes_back() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var box = new TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        writing.Show(app.Network.OpenChat("ann"));
+        writing.Put("/nosuchcommandatall");
+        await writing.SendAsync();
+        Assert.Equal("/nosuchcommandatall", box.Text);
+    });
+
+    [Fact]
+    public void Many_lines_are_only_sent_after_a_yes() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.Preferences.PasteAsksFrom = 3;
+        var (box, answers) = (new TestBox(), new Answers());
+        var writing = new Writing(app.App, answers, box);
+        writing.Show(app.Network.OpenChat("ann"));
+        writing.Put("one\ntwo\nthree");
+        await writing.SendAsync();
+        Assert.Contains("3 lines", Assert.Single(answers.Asked), StringComparison.Ordinal);
+        Assert.Equal("one\ntwo\nthree", box.Text);
+    });
+
+    [Fact]
+    public void Tab_finishes_commands_and_says_what_it_chose() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var box = new TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        writing.Show(app.Network.OpenChat("ann"));
+        app.Listener.Take();
+        writing.Put("/whoi");
+        Assert.True(writing.Complete(1));
+        Assert.StartsWith("/whois", box.Text, StringComparison.Ordinal);
+        Assert.NotEmpty(app.Listener.Take());
+
+        // The first Tab after a word that nothing fits says so, and the next leaves the box.
+        writing.Put("zzzz");
+        Assert.True(writing.Complete(1));
+        Assert.Contains("! No match", app.Listener.Take());
+        Assert.False(writing.Complete(1));
+        writing.Put("");
+        Assert.False(writing.Complete(1));
+    });
+
+    [Fact]
+    public void Names_and_formatting_go_where_the_caret_is() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var box = new TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        writing.Show(app.Network.OpenChat("ann"));
+        writing.InsertName("bob");
+        Assert.StartsWith("bob", box.Text, StringComparison.Ordinal);
+        Assert.EndsWith(" ", box.Text, StringComparison.Ordinal);
+        writing.Put("hello");
+        writing.InsertName("bob");
+        Assert.Equal("hello bob ", box.Text);
+        writing.Put("hello");
+        box.Selection = (1, 3);
+        writing.Format('\u0002', "Bold", "");
+        Assert.Equal("h\u0002ell\u0002o", box.Text);
+        writing.Put("see");
+        writing.InsertText("https://example.org/a");
+        Assert.Equal("see https://example.org/a ", box.Text);
+    });
+}
+
+public sealed class MorePagesTests
+{
+    private sealed class Files(string? open) : Answers, IDialogs
+    {
+        Task<string?> IDialogs.OpenFileAsync(string title, params string[] types) => Task.FromResult(open);
+    }
+
+    [Fact]
+    public void Help_has_every_command_and_says_how_it_is_used() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var pages = MorePages.CommandHelp(app.App);
+        Assert.True(pages.IsReading);
+        var lists = pages.All.SelectMany(p => p.Tabs).Select(t => t.Fields.OfType<ListField>().Single()).ToList();
+        Assert.All(Commands.All, c => Assert.Contains(lists.SelectMany(l => l.Rows), r => r.StartsWith($"/{c.Name}: ", StringComparison.Ordinal)));
+        var form = pages.All[0].Tabs[0];
+        var about = form.Fields.OfType<TextField>().Single();
+        var before = about.Value;
+        Assert.NotEmpty(before);
+        form.Fields.OfType<ListField>().Single().Selected = 1;
+        Assert.NotEqual(before, about.Value);
+    });
+
+    [Fact]
+    public void Names_in_the_list_say_what_is_not_as_usual() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var chat = app.Network.OpenChat("ann");
+        Assert.Equal("ann", MorePages.NameOf(chat));
+        Assert.Equal("", MorePages.UnreadOf(chat));
+        Assert.StartsWith(app.Network.Title + " (", MorePages.NameOf(app.Network.Server), StringComparison.Ordinal);
+        Assert.Equal("Not connected", MorePages.StatusOf(app.App, null));
+    });
+
+    [Fact]
+    public void A_file_that_is_no_backup_changes_nothing() => OneThread.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("applecat-test");
+        try
+        {
+            var file = Path.Combine(folder.FullName, "no.zip");
+            await File.WriteAllTextAsync(file, "no backup", TestContext.Current.CancellationToken);
+            var dialogs = new Files(file);
+            Assert.False(await MorePages.RestoreAsync(dialogs, folder.FullName, _ => throw new InvalidOperationException()));
+            Assert.Contains("nothing was changed", Assert.Single(dialogs.Said), StringComparison.Ordinal);
+            Assert.Single(folder.EnumerateFileSystemInfos());
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    });
+
+    [Fact]
+    public void A_channel_from_the_list_is_only_joined_when_chosen() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var answers = new Answers();
+        await MorePages.ListChannelsAsync(answers, app.Network, "cats");
+        Assert.Contains("Channels on", Assert.Single(answers.Asked), StringComparison.Ordinal);
+        Assert.Contains("Not connected", answers.Said);
+        Assert.DoesNotContain(app.Network.Conversations, c => c.Kind == ConversationKind.Channel);
+    });
+}

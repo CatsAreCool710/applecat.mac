@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The app. It can only be made on a Mac, with the macos workload and Xcode. Anywhere else, the
+    same code is built against Apple's interfaces alone, which finds mistakes but makes nothing
+    that runs.
+  -->
+  <PropertyGroup>
+    <IsOnMac Condition="$([MSBuild]::IsOSPlatform('OSX'))">true</IsOnMac>
+    <MacInterfaces>27.3.11109</MacInterfaces>
+    <AssemblyName>AppleCat</AssemblyName>
+    <RootNamespace>AppleCat.Mac</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- AppKit's objects count who uses them, and go when nobody does. So who has one in a field needs no Dispose. -->
+    <NoWarn>$(NoWarn);CA1001;CA2000;CA2213</NoWarn>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(IsOnMac)' == 'true'">
+    <TargetFramework>net11.0-macos</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <SupportedOSPlatformVersion>14.0</SupportedOSPlatformVersion>
+    <RuntimeIdentifiers>osx-arm64;osx-x64</RuntimeIdentifiers>
+    <ApplicationId>io.github.applecat.AppleCat</ApplicationId>
+    <ApplicationTitle>AppleCat</ApplicationTitle>
+    <CodesignEntitlements>Entitlements.plist</CodesignEntitlements>
+    <!-- The workload's own packages depend on the version of Xcode. -->
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(IsOnMac)' != 'true'">
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsOnMac)' != 'true'">
+    <PackageDownload Include="Microsoft.macOS.Ref.net11.0_27.3" Version="[$(MacInterfaces)]" />
+    <Reference Include="Microsoft.macOS" HintPath="$(NuGetPackageRoot)microsoft.macos.ref.net11.0_27.3/$(MacInterfaces)/ref/net11.0/Microsoft.macOS.dll" Private="false" />
+    <Using Include="Foundation" />
+    <Using Include="AppKit" />
+    <Using Include="CoreGraphics" />
+    <Using Include="ObjCRuntime" />
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>macos14.0</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup Condition="'$(IsOnMac)' == 'true'">
+    <BundleResource Include="AppleCat.icns" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- For NFloat, the numbers of AppKit's sizes. -->
+    <Using Include="System.Runtime.InteropServices" />
+    <None Include="../../LICENSE" CopyToOutputDirectory="PreserveNewest" Link="Licenses/GPL-3.0.txt" />
+    <ProjectReference Include="../AppleCat.Forms/AppleCat.Forms.csproj" />
+    <InternalsVisibleTo Include="AppleCat.Tests" />
+  </ItemGroup>
+</Project>

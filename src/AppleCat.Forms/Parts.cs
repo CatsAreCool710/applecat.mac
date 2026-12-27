@@ -1,0 +1,206 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using AppleCat.Core;
+
+namespace AppleCat.Forms;
+
+/// <summary>Fields that several forms have.</summary>
+public static class Parts
+{
+    public static readonly string[] BanKinds = ["Host", "Nick", "User and host", "Domain", "Account"];
+
+    internal static readonly string[] Routes = ["Server window", "Server window and current conversation", "All conversations"];
+    internal static readonly string[] ErrorRoutes = ["None", "Current conversation", "All conversations"];
+
+    /// <summary>Levels as text, with a button to choose them from a list.</summary>
+    public static void Levels(this Form form, IDialogs dialogs, string label, Levels value, Action<Levels> keep)
+    {
+        ArgumentNullException.ThrowIfNull(form);
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(keep);
+        var text = form.Text(label, LevelText.Write(value), t => keep(Read(t)), WhyNot);
+        var name = text.Name;
+        form.Buttons(new ButtonAction("Choose…", async () =>
+        {
+            if (await ChooseLevelsAsync(dialogs, name, Read(text.Value)) is { } levels)
+            {
+                text.Value = LevelText.Write(levels);
+            }
+        }, $"Choose {Lower(name)}"));
+    }
+
+    /// <summary>The levels, or null when it was cancelled.</summary>
+    public static async Task<Levels?> ChooseLevelsAsync(this IDialogs dialogs, string title, Levels levels)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        return await dialogs.ShowAsync(_ => Pages.Of(title, f => LevelsForm(f, levels, v => levels = v))) ? levels : null;
+    }
+
+    /// <summary>The name and levels of a new window, or null when it was cancelled.</summary>
+    public static async Task<(string Name, Levels Levels)?> AskForWindowAsync(this IDialogs dialogs)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        var (name, levels) = ("", Core.Levels.None);
+        return await dialogs.ShowAsync(_ => Pages.Of("New window", f =>
+        {
+            f.Text("_Name", "", v => name = v, Needed);
+            LevelsForm(f, levels, v => levels = v);
+        })) ? (name, levels) : null;
+    }
+
+    public static string? Needed(string text) => string.IsNullOrWhiteSpace(text) ? "This can't be blank" : null;
+
+    private static string? WhyNot(string text)
+    {
+        var levels = Core.Levels.None;
+        return LevelText.Change(text, ref levels) is { } wrong ? $"There is no level {wrong}" : null;
+    }
+
+    /// <summary>As much as is right of a text.</summary>
+    private static Levels Read(string text)
+    {
+        var levels = Core.Levels.None;
+        LevelText.Change(text, ref levels);
+        return levels;
+    }
+
+    private static void LevelsForm(Form form, Levels levels, Action<Levels> keep)
+    {
+        var text = form.Text("_Levels", LevelText.Write(levels), t => keep(Read(t)), WhyNot);
+        var list = form.Add(new ListField("L_evels to choose"));
+        void Fill(bool focuses) => list.Fill(LevelText.Each.Select(l => $"{LevelText.About(l)} ({LevelText.Name(l)}), {((Read(text.Value) & l) != 0 ? "on" : "off")}"), Math.Max(0, list.Selected), focuses);
+        void Turn()
+        {
+            if (list.Selected >= 0)
+            {
+                text.Value = LevelText.Write(Read(text.Value) ^ LevelText.Each[list.Selected]);
+                Fill(focuses: true);
+            }
+        }
+
+        Fill(focuses: false);
+        list.Toggled = Turn;
+        list.Chosen = () =>
+        {
+            Turn();
+            return Task.CompletedTask;
+        };
+        text.Changed += () => Fill(focuses: false);
+    }
+
+    /// <summary>A button for how something is put into words.</summary>
+    /// <param name="inherited">What an empty one falls back to, for a network.</param>
+    public static void Formats(this Form form, IDialogs dialogs, string label, FormatSet set, Func<SpeechFormats> read, Action<SpeechFormats> write, SpeechFormats? inherited = null)
+    {
+        ArgumentNullException.ThrowIfNull(form);
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(read);
+        ArgumentNullException.ThrowIfNull(write);
+        form.Buttons(new ButtonAction(label, async () =>
+        {
+            var formats = read().Copy();
+            if (await dialogs.ShowAsync(_ => Pages.Of(Field.Plain(label).TrimEnd('…'), f => FormatsForm(f, set, formats, inherited))))
+            {
+                write(formats);
+            }
+        }));
+    }
+
+    private static void FormatsForm(Form form, FormatSet set, SpeechFormats formats, SpeechFormats? inherited)
+    {
+        string[] names = [.. set.Presets.Select(p => p.Name), "Custom"];
+        int Now() => set.Presets.ToList().FindIndex(p => set.All.All(f => SpeechFormats.InUse(f, p.Formats) == SpeechFormats.InUse(f, formats, inherited))) is >= 0 and var at ? at : names.Length - 1;
+        var preset = form.Choice("_Preset", names, Now());
+        var texts = set.All.Select(f => form.Text($"{Field.Escape(f.Label)} (blank for {Field.Escape(SpeechFormats.InUse(f, inherited))})", f.Read(formats), v => f.Write(formats, v), SpeechFormats.WhyNot)).ToList();
+        var example = form.Add(new TextField("_Example", "") { HasLines = true, IsReadOnly = true });
+        var isFilling = false;
+        void Changed()
+        {
+            if (isFilling)
+            {
+                return;
+            }
+
+            isFilling = true;
+            foreach (var (format, text) in set.All.Zip(texts))
+            {
+                if (SpeechFormats.WhyNot(text.Trimmed) is null)
+                {
+                    format.Write(formats, text.Trimmed);
+                }
+            }
+
+            preset.Value = Now();
+            example.Value = SpeechFormats.Examples(set, formats, inherited);
+            isFilling = false;
+        }
+
+        texts.ForEach(t => t.Changed += Changed);
+        preset.Changed += () =>
+        {
+            if (!isFilling && preset.Value < set.Presets.Length)
+            {
+                isFilling = true;
+                foreach (var (format, text) in set.All.Zip(texts))
+                {
+                    text.Value = format.Read(set.Presets[preset.Value].Formats);
+                }
+
+                isFilling = false;
+                Changed();
+            }
+        };
+        Changed();
+    }
+
+    /// <summary>A button that shows what can be in a text, such as $N.</summary>
+    public static void Variables(this Form form, IDialogs dialogs, IReadOnlyList<Variable> all, bool hasPlace, string label = "_Variables")
+    {
+        ArgumentNullException.ThrowIfNull(form);
+        ArgumentNullException.ThrowIfNull(dialogs);
+        form.Buttons(new ButtonAction(label + "…", async () =>
+        {
+            var rows = all.Where(v => hasPlace || !v.NeedsPlace).ToList();
+            if (await dialogs.PickAsync("Variables", "_Variables", [.. rows.Select(v => $"{v.Name}: {v.About}")]) is { } picked)
+            {
+                dialogs.Say($"Type {rows[picked].Name} where you want it");
+            }
+        }));
+    }
+
+    public static string Lower(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return text.Length == 0 ? "" : char.ToLowerInvariant(text[0]) + text[1..];
+    }
+
+    /// <summary>The whole path of a folder, with a button to look for it.</summary>
+    internal static void Folder(this Form form, IDialogs dialogs, string label, string value, Action<string> keep)
+    {
+        var text = form.Text(label, value, keep, static t => t.Length > 0 && !Path.IsPathFullyQualified(t) ? "Type the whole path of a folder" : null);
+        var name = text.Name.Split(" (")[0];
+        form.Buttons(new ButtonAction("Browse…", async () =>
+        {
+            if (await dialogs.OpenFolderAsync(name) is { } folder)
+            {
+                text.Value = folder;
+            }
+        }, "Browse for " + Lower(name)));
+    }
+}

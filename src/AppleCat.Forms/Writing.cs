@@ -1,0 +1,303 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Diagnostics;
+using AppleCat.Core;
+using AppleCat.Irc.Session;
+
+namespace AppleCat.Forms;
+
+/// <summary>The control that messages are typed in. Places are counted as .NET counts letters.</summary>
+public interface ITextBox
+{
+    string Text { get; }
+
+    int Caret { get; }
+
+    /// <summary>What is selected, or an empty part at the caret.</summary>
+    (int Start, int Length) Selection { get; }
+
+    /// <summary>Puts other text there. This isn't typing.</summary>
+    void Put(string text, int caret);
+}
+
+/// <summary>
+/// What happens in the message box, whatever it is made of: sending, completing with Tab, what was
+/// sent before, emoji and telling others that the user is typing. Each conversation keeps its own text.
+/// </summary>
+public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
+{
+    private readonly Dictionary<int, string> _changed = [];
+    private Conversation? _conversation;
+    private Completion? _completion;
+    private (string Text, int Caret)? _noMatchAt;
+    private int _back;
+    private TypingState _told = TypingState.Done;
+    private long _typedAt;
+
+    /// <summary>Something was sent.</summary>
+    public event Action? Sent;
+
+    public void Show(Conversation? conversation)
+    {
+        Keep();
+        _conversation = conversation;
+        _back = 0;
+        _changed.Clear();
+        Put(conversation?.Draft ?? "");
+    }
+
+    /// <summary>Keeps what was typed with its conversation.</summary>
+    public void Keep()
+    {
+        if (_conversation is { } old)
+        {
+            old.Draft = box.Text;
+            Tell(TypingState.Done);
+        }
+    }
+
+    /// <summary>The user changed the text.</summary>
+    /// <param name="isTyped">By a single letter, and not by pasting or deleting.</param>
+    public void Changed(bool isTyped)
+    {
+        _completion = null;
+        if (isTyped && app.Preferences.WritesEmoji && _conversation is { } here && !Commands.HasSecret(app, here, box.Text)
+            && Emoji.Finish(box.Text, box.Caret, app.Preferences.SkinTone) is { } finished)
+        {
+            box.Put(finished.Text, finished.Caret);
+            app.Announcer.Answer(finished.Emoji.Name);
+        }
+
+        Tell(box.Text.Length == 0 || IsCommand(box.Text) ? TypingState.Done : TypingState.Active);
+    }
+
+    /// <summary>To be called every second or so.</summary>
+    public void Tick()
+    {
+        if (_told == TypingState.Active && Stopwatch.GetElapsedTime(_typedAt) > TimeSpan.FromSeconds(5))
+        {
+            Tell(TypingState.Paused);
+        }
+    }
+
+    /// <summary>Puts something else in the box, with the caret at its end.</summary>
+    public void Put(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        box.Put(text, text.Length);
+        _completion = null;
+    }
+
+    /// <summary>Sends what is in the box.</summary>
+    public async Task SendAsync()
+    {
+        var text = box.Text;
+        if (text.Trim().Length == 0)
+        {
+            return;
+        }
+
+        // Without a conversation open there is still much to do, such as adding a network.
+        if ((_conversation ?? (IsCommand(text) ? app.Networks.FirstOrDefault()?.Server : null)) is not { } here)
+        {
+            app.Announcer.Answer("Connect to a network first");
+            return;
+        }
+
+        var lines = text.TrimEnd().Split('\n').Length;
+        if (app.Preferences.PasteAsksFrom is > 0 and var many && lines >= many && !await dialogs.AgreesAsync($"Send {lines} lines to {here.Name}?"))
+        {
+            return;
+        }
+
+        // Gone at once, so that what is typed next isn't mixed with it. While a question was open,
+        // another conversation can have come up, and its text stays.
+        var replyTo = here.ReplyingTo;
+        if (IsAt(here))
+        {
+            Put("");
+            _back = 0;
+            _changed.Clear();
+        }
+        else
+        {
+            here.Draft = "";
+        }
+
+        _told = TypingState.Done; // The message itself says so.
+        app.WasSent(here, text);
+        var isDone = false;
+        try
+        {
+            isDone = await Commands.TypedAsync(app, here, text, replyTo);
+        }
+        finally
+        {
+            // What couldn't be done comes back to be mended, unless something else is there by now.
+            if (!isDone && IsAt(here) && box.Text.Length == 0)
+            {
+                Put(text);
+            }
+            else if (!isDone && !IsAt(here) && here.Draft.Length == 0)
+            {
+                here.Draft = text;
+            }
+        }
+
+        if (isDone)
+        {
+            if (here.ReplyingTo == replyTo && !IsCommand(text))
+            {
+                here.ReplyingTo = null;
+            }
+
+            Sent?.Invoke();
+        }
+    }
+
+    /// <summary>Tab, or Shift+Tab with -1. False when the key should do what it does elsewhere.</summary>
+    public bool Complete(int by)
+    {
+        if (!app.Preferences.TabCompletes || _conversation is null || box.Selection.Length > 0)
+        {
+            return false;
+        }
+
+        // Going on with the last one only counts while the caret is still where that put it.
+        var here = (box.Text, box.Caret);
+        var known = _completion is { } last && last.Text == here.Text && last.Caret == here.Caret ? last : null;
+        if (known is null && by < 0)
+        {
+            return false;
+        }
+
+        known = known is null ? Completion.Start(_conversation, here.Text, here.Caret) : known.Count == 1 ? null : known;
+        if (known is null)
+        {
+            // Nothing to finish. After a word that is said once, and the next Tab goes on as it always does.
+            _completion = null;
+            if (by < 0 || here.Caret == 0 || char.IsWhiteSpace(here.Text[here.Caret - 1]) || _noMatchAt == here)
+            {
+                _noMatchAt = null;
+                return false;
+            }
+
+            _noMatchAt = here;
+            app.Announcer.Answer("No match");
+            return true;
+        }
+
+        known.Move(by);
+        box.Put(known.Text, known.Caret);
+        _completion = known;
+        app.Announcer.Answer(known.Chosen);
+        return true;
+    }
+
+    /// <summary>Goes through what was sent before: 1 for older, -1 for newer. False when there is no more.</summary>
+    public bool GoBack(int by)
+    {
+        if (_conversation is null || app.SentFrom(_conversation) is not { Count: > 0 } sent || _back + by < 0 || _back + by > sent.Count)
+        {
+            return false;
+        }
+
+        // What was changed on the way is still there on the way back.
+        _changed[_back] = box.Text;
+        _back += by;
+        Put(_changed.GetValueOrDefault(_back) ?? (_back == 0 ? "" : sent[^_back]));
+        if (box.Text.Contains('\n', StringComparison.Ordinal))
+        {
+            // Screen readers read the line that the caret is on by themselves, but only that one.
+            app.Announcer.Answer(box.Text);
+        }
+
+        return true;
+    }
+
+    /// <summary>Puts a nick or channel at the caret, with spaces around it where they are needed.</summary>
+    public void InsertName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var (before, _, after) = Parts();
+        if (before.Length == 0 && !name.StartsWith('/') && _conversation?.Network.Rules.IsChannel(name) != true)
+        {
+            name += app.Preferences.NickSuffix is { Length: > 0 } suffix ? suffix : ":";
+        }
+        else if (before.Length > 0 && !char.IsWhiteSpace(before[^1]))
+        {
+            name = " " + name;
+        }
+
+        name += after.StartsWith(' ') ? "" : " ";
+        box.Put(before + name + after, before.Length + name.Length);
+    }
+
+    /// <summary>Puts text at the caret as it is, but apart from the words around it.</summary>
+    public void InsertText(string text)
+    {
+        var (before, selected, after) = Parts();
+        text = (before.Length > 0 && !char.IsWhiteSpace(before[^1]) ? " " : "") + text + " ";
+        box.Put(before + text + selected + after, before.Length + text.Length);
+    }
+
+    /// <summary>Goes on with what was typed elsewhere, as if it had been typed here.</summary>
+    public void GoOnWith(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var (before, _, after) = Parts();
+        box.Put(before + text + after, before.Length + text.Length);
+        Changed(isTyped: true);
+    }
+
+    /// <summary>Puts a formatting code at the caret, or around what is selected.</summary>
+    public void Format(char code, string name, string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        var (before, selected, after) = Parts();
+
+        // A color ends with its code alone, and the others with the same code again.
+        var text = selected.Length > 0 ? code + value + selected + code : code + value;
+        box.Put(before + text + after, before.Length + text.Length);
+        app.Announcer.Answer(name);
+    }
+
+    private static bool IsCommand(string text) => text.StartsWith('/') && !text.StartsWith("//", StringComparison.Ordinal);
+
+    private bool IsAt(Conversation where) => _conversation is null || _conversation == where;
+
+    private (string Before, string Selected, string After) Parts()
+    {
+        var (start, length) = box.Selection;
+        return (box.Text[..start], box.Text.Substring(start, length), box.Text[(start + length)..]);
+    }
+
+    private void Tell(TypingState state)
+    {
+        _typedAt = Stopwatch.GetTimestamp();
+
+        // The library keeps "typing" from going out too often.
+        if (_conversation is not { } here || (state == _told && state != TypingState.Active) || (state == TypingState.Paused && _told == TypingState.Done))
+        {
+            return;
+        }
+
+        _told = state;
+        _ = here.Network.TypingAsync(here, state);
+    }
+}

@@ -1,0 +1,104 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using AppleCat.Core;
+
+namespace AppleCat.Mac;
+
+/// <summary>What the user gets outside of the window: notifications, sounds, and the number at the icon in the Dock.</summary>
+internal sealed class Outside : IDisposable
+{
+    private readonly ChatApp _app;
+    private readonly Action<Conversation?> _open;
+    private readonly Notifications _notifications = new();
+    private IReadOnlyDictionary<SoundEvent, string>? _files;
+    private int _count;
+
+    /// <param name="open">Brings AppleCat to the front, with a conversation if one is given.</param>
+    public Outside(ChatApp app, Action<Conversation?> open)
+    {
+        (_app, _open) = (app, open);
+        _notifications.Chosen += Chosen;
+        app.Alerted += OnAlert;
+        app.Sounded += OnSound;
+        app.PreferencesChanged += ForgetFiles;
+    }
+
+    public SoundPlayer Player { get; } = new();
+
+    /// <summary>Takes away the notifications about what was read since, and counts mentions and private messages at the icon.</summary>
+    public void Update()
+    {
+        _notifications.Clean(_app.IsActive);
+        var count = _app.Conversations.Where(c => c.IsTalk).Sum(c => c.Kind == ConversationKind.Chat ? c.Unread : c.Mentions);
+        if (count != _count)
+        {
+            _count = count;
+            NSApplication.SharedApplication.DockTile.BadgeLabel = count == 0 ? "" : $"{count}";
+        }
+    }
+
+    public void Dispose()
+    {
+        _app.Alerted -= OnAlert;
+        _app.Sounded -= OnSound;
+        _app.PreferencesChanged -= ForgetFiles;
+        _notifications.RemoveAll();
+        _notifications.Dispose();
+        Player.Dispose();
+    }
+
+    private void OnAlert(Alert alert)
+    {
+        var p = _app.Preferences;
+        if (!alert.IsSeen && !_app.IsActive && p.ShowsNotifications && (p.PopsUpSpoken || !alert.IsSpoken))
+        {
+            _ = _notifications.ShowAsync(alert, _app.Networks.Count(n => n.IsConnected) > 1);
+        }
+    }
+
+    private void OnSound(SoundEvent sound) =>
+        Player.Play(sound, _files ??= SoundThemes.FilesOf(_app.DataFolder, _app.Preferences.SoundTheme, _app.Preferences.SoundFiles), _app.Preferences.SoundVolume);
+
+    private void ForgetFiles() => _files = null;
+
+    private void Chosen(Alert alert, string what, string text)
+    {
+        var where = alert.Conversation;
+        switch (what)
+        {
+            case "reply":
+                if (text.Trim().Length > 0)
+                {
+                    _ = alert.ReplyAsync(text);
+                }
+
+                break;
+            case "read":
+                where.MarkAllRead();
+                _app.Announcer.Answer($"{where.SpokenTitle} marked as read");
+                break;
+            case "mute":
+                where.NotificationsMutedUntil = _app.Clock.GetUtcNow().AddHours(1);
+                _app.Announcer.Answer($"{where.SpokenTitle}: notifications off for 1 hour");
+                break;
+            default:
+                _open(_app.Conversations.Contains(where) ? where : null);
+                break;
+        }
+    }
+}

@@ -1,0 +1,155 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using AppleCat.Forms;
+
+namespace AppleCat.Mac;
+
+/// <summary>The menu bar, and menus that come up where the user is.</summary>
+internal static class Menus
+{
+    /// <summary>
+    /// Makes the menu bar. AppleCat's own menus are in it, together with what every Mac program has,
+    /// such as copying and hiding.
+    /// </summary>
+    /// <param name="isUsable">Whether the user can do something in the main window now, and isn't being asked something.</param>
+    public static NSMenu Bar(ChatActions actions, Func<bool> isUsable)
+    {
+        var bar = new NSMenu();
+        var isFirst = true;
+        foreach (var (title, entries) in actions.Menus)
+        {
+            var menu = new NSMenu(Field.Plain(title));
+            var own = entries.Where(e => e?.Id is not ("exit" or "about")).ToList();
+            if (isFirst)
+            {
+                AddProgram(menu, actions, own.Select(e => e is null ? null : Item(e, actions, isUsable)));
+            }
+            else
+            {
+                if (own.Exists(e => e?.Id == "bold"))
+                {
+                    AddEditing(menu);
+                }
+
+                AddAll(menu, own.Select(e => e is null ? null : Item(e, actions, isUsable)));
+            }
+
+            isFirst = false;
+            bar.AddItem(new NSMenuItem(menu.Title) { Submenu = menu });
+        }
+
+        // Before the last, which is Help.
+        var windows = new NSMenu("Window");
+        AddAll(windows, [System("Minimize", "performMiniaturize:"), System("Zoom", "performZoom:"), null, System("Bring All to Front", "arrangeInFront:")]);
+        bar.InsertItem(new NSMenuItem(windows.Title) { Submenu = windows }, bar.Count - 1);
+        NSApplication.SharedApplication.WindowsMenu = windows;
+        return bar;
+    }
+
+    /// <summary>A menu for what the user is at.</summary>
+    public static NSMenu? Of(IReadOnlyList<MenuEntry> entries)
+    {
+        if (entries.Count == 0)
+        {
+            return null;
+        }
+
+        var menu = new NSMenu();
+        AddAll(menu, entries.Select(entry =>
+        {
+            if (entry == MenuEntry.Line)
+            {
+                return null;
+            }
+
+            var title = Field.Plain(entry.Title);
+            if (entry.Entries is { } more)
+            {
+                return new NSMenuItem(title) { Submenu = Of(more) ?? new NSMenu() };
+            }
+
+            // What was chosen runs when the menu is gone and the keyboard is back where it was.
+            return new NSMenuItem(title, (_, _) => Views.Later(() => entry.Run?.Invoke())) { State = entry.IsOn == true ? NSCellStateValue.On : NSCellStateValue.Off };
+        }));
+        return menu;
+    }
+
+    private static void AddProgram(NSMenu menu, ChatActions actions, IEnumerable<NSMenuItem?> own)
+    {
+        var about = actions.All.First(a => a.Id == "about");
+        var services = new NSMenu("Services");
+        NSApplication.SharedApplication.ServicesMenu = services;
+        AddAll(menu,
+        [
+            new NSMenuItem(Field.Plain(about.Title), (_, _) => about.Run()), null, .. own, null,
+            new NSMenuItem("Services") { Submenu = services }, null,
+            System("Hide AppleCat", "hide:", "h"), System("Hide Others", "hideOtherApplications:", "h", NSEventModifierMask.CommandKeyMask | NSEventModifierMask.AlternateKeyMask),
+            System("Show All", "unhideAllApplications:"), null,
+            new NSMenuItem("Quit AppleCat", "q", (_, _) => actions.All.First(a => a.Id == "exit").Run()),
+        ]);
+    }
+
+    /// <summary>Without these, the keys to copy, paste and undo do nothing in any box.</summary>
+    private static void AddEditing(NSMenu menu) => AddAll(menu,
+    [
+        System("Undo", "undo:", "z"), System("Redo", "redo:", "z", NSEventModifierMask.CommandKeyMask | NSEventModifierMask.ShiftKeyMask), null,
+        System("Cut", "cut:", "x"), System("Copy", "copy:", "c"), System("Paste", "pasteAsPlainText:", "v"), System("Select All", "selectAll:", "a"), null,
+    ]);
+
+    private static NSMenuItem Item(AppAction action, ChatActions actions, Func<bool> isUsable)
+    {
+        // The window looks at the keys before the menu does. Here they are mostly to be seen.
+        var item = new NSMenuItem(Field.Plain(action.Title), "", (_, _) => Views.Later(action.Run), item =>
+        {
+            item.State = action.IsOn?.Invoke() == true ? NSCellStateValue.On : NSCellStateValue.Off;
+            return isUsable() && action.CanRun();
+        });
+        if (actions.KeysOf(action) is { } keys)
+        {
+            (item.KeyEquivalent, item.KeyEquivalentModifierMask) = KeyNames.ToMenu(keys);
+        }
+
+        return item;
+    }
+
+    /// <summary>Something that whatever has the keyboard does itself.</summary>
+    private static NSMenuItem System(string title, string command, string key = "", NSEventModifierMask held = NSEventModifierMask.CommandKeyMask) =>
+        new(title, new Selector(command), key) { KeyEquivalentModifierMask = held };
+
+    /// <summary>Adds entries. Null is a line, and there is never one at an end or two together.</summary>
+    private static void AddAll(NSMenu menu, IEnumerable<NSMenuItem?> items)
+    {
+        var isLineWanted = menu.Count > 0 && !menu.ItemAt(menu.Count - 1)!.IsSeparatorItem;
+        foreach (var item in items)
+        {
+            if (item is null)
+            {
+                isLineWanted = menu.Count > 0;
+                continue;
+            }
+
+            if (isLineWanted)
+            {
+                menu.AddItem(NSMenuItem.SeparatorItem);
+                isLineWanted = false;
+            }
+
+            menu.AddItem(item);
+        }
+    }
+}

@@ -1,0 +1,58 @@
+# Design
+
+Why AppleCat for the Mac is built the way it is. The [README](../README.md) says what it does, and [CONTRIBUTING](../CONTRIBUTING.md) how to work on it. What all versions share is described in the core.
+
+Bugs and versions named here were looked up on 26 December 2026. Nothing was tried on a Mac yet, so all of this comes from reading.
+
+## Aims
+
+- **As good with VoiceOver as without it,** and good to look at too.
+- **The same AppleCat as in Windows:** the same commands, settings, words and files. Only what is around them differs.
+- **At home on the Mac:** its menus, keys, folders, keychain, notifications and voice, and its way of installing and updating.
+
+## The toolkit: AppKit
+
+The choice is the Mac's own AppKit, with .NET's bindings for it. VoiceOver is made for these controls, and what they tell it is what people know from every other program.
+
+What speaks for it:
+
+- Text boxes, lists, menus, sheets and check boxes are complete for VoiceOver and braille without any work of ours.
+- A row of a list can be one element with one text, whatever is drawn in it.
+- Programs can have text announced, which goes to speech and braille.
+- The bindings are made and kept up by Microsoft together with .NET itself.
+
+What to look out for:
+
+- An announcement from a window that isn't in front is dropped ([Mozilla 1888310](https://bugzilla.mozilla.org/show_bug.cgi?id=1888310)), so ours come from the program and not from a window.
+- Announcements can cut each other off, and nothing says when one was finished ([Apple's forum](https://developer.apple.com/forums/thread/709501)). So what comes within a moment is said together, with high priority.
+- Overriding the order of the parts within an element makes the bindings fail ([26846](https://github.com/dotnet/macios/issues/26846)). We don't.
+- The app can only be made on a Mac with the matching Xcode.
+
+How it is used here:
+
+- **What is in a window is written once,** in `AppleCat.Forms`, which knows no toolkit: fields, pages, menus and shortcuts. AppKit only shows it, as GTK does on Linux.
+- **Lists are table views** with one column, which only have the rows that are in sight, so thousands of messages stay quick.
+- **Settings and questions are sheets** on the main window. What is only to read has a window of its own, which can stay open.
+- **Tabs are AppKit's,** and Control+Tab says the name of the tab it goes to.
+- **Command stands for Ctrl and Option for Alt.** Settings keep the names of Windows, so a backup works on every system. The window looks at the keys before the menus do, because the user can change them.
+- **Each notification belongs to a conversation,** and goes away when that is read.
+
+What was left out, and why:
+
+- **Avalonia** would have done Linux and the Mac at once. In version 12.2.2 it has open bugs with VoiceOver ([22787](https://github.com/AvaloniaUI/Avalonia/issues/22787), [20685](https://github.com/AvaloniaUI/Avalonia/issues/20685), [22390](https://github.com/AvaloniaUI/Avalonia/issues/22390), [22902](https://github.com/AvaloniaUI/Avalonia/issues/22902)), and more with Orca.
+- **SwiftUI** can't be used from C#, and the core would have to be reached from another language.
+- **A web view** is heavy, and has VoiceOver read a page instead of a program.
+
+## Passwords
+
+They are in a file, encrypted with AES-GCM. The key is one entry in the keychain, so the system asks about one thing at most, however many passwords there are. When the keychain can't be used, they are kept in memory only, and the user is told. A key beside the file would protect nothing.
+
+## One at a time
+
+Only one AppleCat can have a data folder open, because it keeps the settings and history in memory. A second one brings the first to the front. The lock is on a file, so it goes away with the program however that ends.
+
+Closing the window ends AppleCat, as it does in Windows. Hiding it with Command+H, or minimizing it, keeps it connected.
+
+## Updates
+
+The updater of the Windows version isn't used here, and AppleCat doesn't look for new versions of itself.

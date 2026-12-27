@@ -1,0 +1,640 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Globalization;
+using AppleCat.Core;
+using AppleCat.Irc.Net;
+using AppleCat.Irc.Protocol;
+using AppleCat.Irc.Session;
+
+namespace AppleCat.Forms;
+
+/// <summary>One network's settings, and what is asked about networks.</summary>
+public sealed class NetworkPages
+{
+    private readonly ChatApp _app;
+    private readonly NetworkConfig _config;
+    private readonly IDialogs _dialogs;
+    private readonly Pages _pages;
+    private readonly Dictionary<string, string> _newKeys = [];
+
+    /// <summary>The fields of what the core may refuse, by the names it has for them.</summary>
+    private readonly Dictionary<string, TextField> _checked = [];
+
+    private readonly Dictionary<string, TextField> _secrets = [];
+    private CheckField? _forgetsCertificates;
+
+    private NetworkPages(ChatApp app, NetworkConfig config, bool isNew, IDialogs dialogs, string? channelKey)
+    {
+        (_app, _config, _dialogs) = (app, config, dialogs);
+        if (channelKey is not null)
+        {
+            _newKeys[config.Channels[0].Name] = channelKey;
+        }
+
+        _pages = new(isNew ? "Add network" : $"Edit {config}");
+        _pages.Add("Connection", Server(), Proxy(), Advanced());
+        AddLogin();
+        _pages.Add("On connect", OnConnect());
+        _pages.Add("Messages", Filters(), Places(), Routes());
+        _pages.Add("Speech", Speech());
+        _pages.Add("Sounds and notifications", Alerts());
+        _pages.Add("Default messages", Defaults(), Replies());
+        _pages.Add("History and logs", Logs());
+        _pages.WhyNot = WhyNot;
+    }
+
+    // ---- What is asked.
+
+    /// <summary>Asks for a new network, and gives it when there is one. It isn't connected to yet.</summary>
+    public static async Task<ChatNetwork?> AddAsync(IDialogs dialogs, ChatApp app, NetworkConfig? start = null, string? channelKey = null)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(app);
+        var config = start ?? new NetworkConfig();
+        NetworkPages? made = null;
+        return await dialogs.ShowAsync(own => (made = new(app, config, isNew: true, own, channelKey))._pages) ? NetworkEdits.Add(app, config, made!.SecretsTyped()) : null;
+    }
+
+    public static async Task EditAsync(IDialogs dialogs, ChatApp app, ChatNetwork network)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(network);
+        var config = network.Config.Copy();
+        NetworkPages? made = null;
+        if (await dialogs.ShowAsync(own => (made = new(app, config, isNew: false, own, null))._pages)
+            && NetworkEdits.Change(network, config, made!.SecretsTyped(), made._forgetsCertificates?.Value == true)
+            && await dialogs.AgreesAsync("Reconnect now to use the changes?"))
+        {
+            await network.DisconnectAsync();
+            await network.ConnectAsync();
+        }
+    }
+
+    /// <summary>Makes sure there is a nick to connect with. False when the user gave none.</summary>
+    public static async Task<bool> HasNickAsync(IDialogs dialogs, ChatApp app, ChatNetwork network)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(network);
+        if (network.Config.Nick.Length > 0)
+        {
+            return true;
+        }
+
+        var nick = app.UsualNick is { Length: > 0 } usual ? usual
+            : await dialogs.AskAsync("Your nick", "_Nick", "", static n => n.Length == 0 || n.Any(char.IsWhiteSpace) ? "Type a nick, without spaces" : null);
+        if (nick is null)
+        {
+            return false;
+        }
+
+        app.UseNick(nick);
+        return true;
+    }
+
+    /// <summary>
+    /// All networks: the common ones, which are there from the start, and those the user added.
+    /// Gives the one that was chosen to connect to, or null.
+    /// </summary>
+    public static async Task<ChatNetwork?> ChooseAsync(IDialogs dialogs, ChatApp app)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(app);
+        ListField? list = null;
+        Action? end = null;
+        ChatNetwork? Selected() => list!.Selected < 0 ? null : app.Networks.ElementAtOrDefault(list.Selected);
+        var isAgreed = await dialogs.ShowAsync(own => Pages.Of("Networks", f =>
+        {
+            list = f.Add(new ListField("_Networks"));
+            var atStart = f.Check("Auto-connect at _startup", false);
+            var watched = new List<ChatNetwork>();
+            void ShowStart() => atStart.Value = Selected()?.Config.ConnectAtStart == true;
+            void Fill(ChatNetwork? selected, bool focuses)
+            {
+                list.Fill(
+                    app.Networks.Select(n => $"{n.Title}, {Parts.Lower(Wording.State(n.State))}{(n.Config.ConnectAtStart ? ", auto-connect" : "")}"),
+                    Math.Max(0, selected is null ? 0 : app.Networks.IndexOf(selected)), focuses);
+                ShowStart();
+            }
+
+            void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+            {
+                if (e.PropertyName is nameof(ChatNetwork.State) or nameof(ChatNetwork.Title))
+                {
+                    Fill(Selected(), focuses: false);
+                }
+            }
+
+            void Watch()
+            {
+                end?.Invoke();
+                watched = [.. app.Networks];
+                watched.ForEach(n => n.PropertyChanged += OnChanged);
+                end = () => watched.ForEach(n => n.PropertyChanged -= OnChanged);
+            }
+
+            list.Changed += ShowStart;
+            Fill(app.Current?.Network, focuses: false);
+            Watch();
+            atStart.Changed += async () =>
+            {
+                if (Selected() is not { } network || network.Config.ConnectAtStart == atStart.Value)
+                {
+                    // Only another network was selected.
+                    return;
+                }
+
+                // Asked for now, because there may be nobody to ask when it connects.
+                var isWanted = atStart.Value && await HasNickAsync(own, app, network);
+                network.Config.ConnectAtStart = isWanted;
+                atStart.Value = isWanted;
+                app.SaveSoon();
+                Fill(network, focuses: false);
+            };
+            async Task EditSelectedAsync()
+            {
+                if (Selected() is { } network)
+                {
+                    await EditAsync(own, app, network);
+                    Fill(network, focuses: true);
+                }
+            }
+
+            async Task RemoveAsync()
+            {
+                if (Selected() is not { } network)
+                {
+                    return;
+                }
+
+                var forgets = false;
+                if (!await own.ShowAsync(_ => Pages.Of("Remove " + network.Title, form =>
+                {
+                    form.Note($"Remove {network.Title} and its saved passwords?");
+                    form.Check("Also delete its _history on this computer (can't be undone)", false, v => forgets = v);
+                }, "_Remove")))
+                {
+                    return;
+                }
+
+                var next = app.Networks.ElementAtOrDefault(list.Selected + 1) ?? app.Networks.ElementAtOrDefault(list.Selected - 1);
+                var removing = app.RemoveNetworkAsync(network, forgets);
+                Watch();
+                Fill(next, focuses: true);
+                await removing;
+            }
+
+            list.Removed = () => _ = RemoveAsync();
+            f.Buttons(
+                new ButtonAction("_Disconnect", async () =>
+                {
+                    if (Selected() is { } network)
+                    {
+                        await network.DisconnectAsync();
+                    }
+                }),
+                new ButtonAction("_Add…", async () =>
+                {
+                    if (await AddAsync(own, app) is { } added)
+                    {
+                        Watch();
+                        Fill(added, focuses: true);
+                    }
+                }),
+                new ButtonAction("_Edit…", EditSelectedAsync),
+                new ButtonAction("_Remove…", RemoveAsync));
+        }, "_Connect"));
+        end?.Invoke();
+        if (!isAgreed || Selected() is not { } chosen)
+        {
+            return null;
+        }
+
+        if (!chosen.IsConnected)
+        {
+            if (!await HasNickAsync(dialogs, app, chosen))
+            {
+                return null;
+            }
+
+            _ = chosen.ConnectAsync();
+        }
+
+        return chosen;
+    }
+
+    // ---- The forms.
+
+    private string? Secret(string name) => _app.Secrets.Find(name);
+
+    private TextField Secret(Form f, string label, string name) => _secrets[name] = f.Secret(label, Secret(name));
+
+    /// <summary>A text that the core looks at too, by what it calls it.</summary>
+    private TextField Text(Form f, string label, string value, string name, Action<string> keep)
+    {
+        var field = f.Text(label, value);
+        _checked[name] = field;
+        _toConfig.Add(() => keep(field.Trimmed));
+        return field;
+    }
+
+    /// <summary>What goes into the config before the core looks at it.</summary>
+    private readonly List<Action> _toConfig = [];
+
+    private static int Port(string text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var port) ? port : 0;
+
+    private Form Server()
+    {
+        var (f, c) = (new Form("Server"), _config);
+        f.Text("_Name", c.Name, v => c.Name = v);
+        Text(f, "Server _address", c.Host, nameof(c.Host), v => c.Host = v);
+        Text(f, "_Port", c.Port.ToString(CultureInfo.InvariantCulture), nameof(c.Port), v => c.Port = Port(v));
+        var tls = f.Check("_Encrypt connection (TLS)", c.UseTls);
+        _toConfig.Add(() => c.UseTls = tls.Value);
+        Secret(f, "Server pass_word (if required)", Secrets.Server(c.Id));
+        f.Check("Auto-_connect at startup", c.ConnectAtStart, v => c.ConnectAtStart = v);
+        f.Check("_Reconnect after losing the connection", c.Reconnects, v => c.Reconnects = v);
+        var others = f.Lines("_Other servers, one per line, such as irc2.example.org 6697", c.OtherServers);
+        _checked[nameof(c.OtherServers)] = others;
+        _toConfig.Add(() => c.OtherServers = others.Lines);
+        return f;
+    }
+
+    private Form Proxy()
+    {
+        var (f, c) = (new Form("Proxy"), _config);
+        var uses = f.Check("Use pro_xy", c.UseProxy);
+        var kind = f.Choice("Proxy _type", ["SOCKS5", "HTTP"], (int)c.ProxyKind);
+        var port = 0;
+        TextField[] fields =
+        [
+            Text(f, "Proxy a_ddress", c.ProxyHost, nameof(c.ProxyHost), v => c.ProxyHost = v),
+            Text(f, "Proxy po_rt", c.ProxyPort.ToString(CultureInfo.InvariantCulture), nameof(c.ProxyPort), v => port = Port(v)),
+            Text(f, "Proxy _username", c.ProxyUser, nameof(c.ProxyUser), v => c.ProxyUser = v),
+            Secret(f, "Proxy pa_ssword", Secrets.Proxy(c.Id)),
+        ];
+        _toConfig.Add(() =>
+        {
+            c.UseProxy = uses.Value;
+            c.ProxyKind = (ProxyKind)kind.Value;
+            c.ProxyPort = c.UseProxy || port > 0 ? port : c.ProxyPort;
+        });
+        void Show() => Array.ForEach([kind, .. fields], (Field field) => field.IsShown = uses.Value);
+        uses.Changed += Show;
+        Show();
+        return f;
+    }
+
+    private Form Advanced()
+    {
+        var (f, c) = (new Form("Advanced"), _config);
+        f.Choice("_IP version", ["Automatic", "IPv4 only", "IPv6 only"], (int)c.AddressKind, v => c.AddressKind = (AddressKind)v);
+        Text(f, "_Local address (blank for any)", c.LocalAddress, nameof(c.LocalAddress), v => c.LocalAddress = v);
+        f.Choice("_Sending speed", ["Normal", "Slow", "Fast", "Unlimited (your own server)"], (int)c.Pace, v => c.Pace = (NetworkPace)v);
+        Text(f, "Fallback encodin_g, such as windows-1251", c.OldEncoding, nameof(c.OldEncoding), v => c.OldEncoding = v);
+        f.Check("_Write in that encoding too", c.SendsOldEncoding, v => c.SendsOldEncoding = v);
+        f.Text("IRCv3 e_xtensions not to use, separated by spaces", string.Join(' ', c.UnwantedCapabilities), v => c.UnwantedCapabilities = [.. Words(v)]);
+        if (c.AcceptedCertificates.Count > 0)
+        {
+            _forgetsCertificates = f.Check("_Forget accepted certificates", false);
+        }
+
+        return f;
+    }
+
+    private static string[] Words(string text) => text.Split((char[])[' ', ','], StringSplitOptions.RemoveEmptyEntries);
+
+    private void AddLogin()
+    {
+        var c = _config;
+        var identity = new Form("Identity");
+        Text(identity, "Ni_ck", c.Nick.Length > 0 ? c.Nick : _app.UsualNick, nameof(c.Nick), v => c.Nick = v);
+        Text(identity, "_Alternate nicks, separated by spaces", string.Join(' ', c.OtherNicks), nameof(c.OtherNicks), v => c.OtherNicks = [.. Words(v)]);
+        identity.Text("_Real name", c.RealName, v => c.RealName = v);
+        identity.Text("_Username (ident)", c.UserName, v => c.UserName = v);
+        identity.Text("Your _modes, such as +ix", c.UserModes, v => c.UserModes = v);
+
+        var login = new Form("Login");
+        var byBouncer = login.Note("Your bouncer logs in to this network. How to log in to the bouncer is on the Bouncer tab.");
+        var method = login.Choice("_Login method", ["None", "SASL password", "SASL EXTERNAL (certificate)", "NickServ password", "SASL ECDSA (certificate's key)"], (int)c.Login);
+        var account = login.Text("Account na_me (blank for your nick)", c.Account, v => c.Account = v);
+        var password = Secret(login, "Pass_word", Secrets.Account(c.Id));
+        _checked[NetworkEdits.Password] = password;
+        var sasl = login.Choice("SASL mec_hanism", ["Automatic", "SCRAM-SHA-512", "SCRAM-SHA-256", "PLAIN"], (int)c.SaslMethod, v => c.SaslMethod = (SaslMethod)v);
+        var optional = login.Check("_Stay connected if login fails (others may see your address)", c.ConnectsWithoutLogin, v => c.ConnectsWithoutLogin = v);
+        var answers = login.Check("Identify when NickSer_v asks", c.AnswersNickServ, v => c.AnswersNickServ = v);
+        var service = Text(login, "Service _name (blank for NickServ)", c.NickServName, nameof(c.NickServName), v => c.NickServName = v);
+        var command = Text(login, "Lo_gin command (blank for IDENTIFY), such as AUTH $account $password", c.NickServCommand, nameof(c.NickServCommand), v => c.NickServCommand = v);
+
+        var bouncer = new Form("Bouncer");
+        var kind = bouncer.Choice("_Bouncer", ["None", "ZNC", "soju"], (int)c.Bouncer);
+        Field[] ofBouncer =
+        [
+            Text(bouncer, "_Username", c.BouncerUser, nameof(c.BouncerUser), v => c.BouncerUser = v),
+            Secret(bouncer, "Pass_word", Secrets.Bouncer(c.Id)),
+            bouncer.Text("_Network on the bouncer", c.BouncerNetwork, v =>
+            {
+                if (c.BouncerNetwork != v)
+                {
+                    // Another one, whose identifier isn't known.
+                    (c.BouncerNetwork, c.BouncerNetworkId) = (v, "");
+                }
+            }),
+            bouncer.Text("Client _ID", c.Device, v => c.Device = v),
+        ];
+        Field[] ofZnc =
+        [
+            bouncer.Choice("_Playback", ["Missed messages", "All", "None"], (int)c.Playback, v => c.Playback = (PlaybackRange)v),
+            bouncer.Check("_Clear playback once received (affects your other clients)", c.ClearsPlayback, v => c.ClearsPlayback = v),
+        ];
+        var usesCertificate = bouncer.Check("Log in with the certi_ficate instead of the password", c.UsesBouncerCertificate);
+        Field[] ofSoju =
+        [
+            usesCertificate,
+            bouncer.Check("Share _muted conversations with your other clients", c.SharesMutes, v => c.SharesMutes = v),
+            bouncer.Check("Share pinned conversations with your _other clients", c.SharesPins, v => c.SharesPins = v),
+        ];
+        _toConfig.Add(() => (c.Login, c.Bouncer, c.UsesBouncerCertificate) = ((LoginKind)method.Value, (BouncerKind)kind.Value, usesCertificate.Value));
+
+        void Show()
+        {
+            var hasBouncer = kind.Value > 0;
+            var way = hasBouncer ? LoginKind.None : (LoginKind)method.Value;
+            var isZnc = kind.Value == (int)BouncerKind.Znc;
+            void Shown(bool isShown, params Field[] fields) => Array.ForEach(fields, f => f.IsShown = isShown);
+            Shown(hasBouncer, ofBouncer);
+            Shown(isZnc, ofZnc);
+            Shown(hasBouncer && !isZnc, ofSoju);
+            Shown(hasBouncer, byBouncer);
+            Shown(!hasBouncer, method);
+            Shown(way != LoginKind.None, account);
+            Shown(way is LoginKind.Password or LoginKind.NickServ, password, answers);
+            Shown(way == LoginKind.NickServ, service, command);
+            Shown(way == LoginKind.Password, sasl);
+            Shown(way is not (LoginKind.NickServ or LoginKind.None), optional);
+        }
+
+        kind.Changed += Show;
+        method.Changed += Show;
+        Show();
+        _pages.Add("Identity and login", identity, login, bouncer, Certificate());
+    }
+
+    private Form Certificate()
+    {
+        var (f, c) = (new Form("Certificate"), _config);
+        var file = Text(f, "Certificate _file (blank for none)", c.CertificateFile, nameof(c.CertificateFile), v => c.CertificateFile = v);
+        var password = Secret(f, "Certificate pass_word", Secrets.Certificate(c.Id));
+        f.Buttons(
+            new ButtonAction("_Browse…", async () =>
+            {
+                if (await _dialogs.OpenFileAsync("Certificate", "pfx", "p12", "pem") is { } path)
+                {
+                    file.Value = path;
+                }
+            }),
+            new ButtonAction("_Make a certificate", async () =>
+            {
+                if (file.Trimmed.Length > 0)
+                {
+                    await _dialogs.TellAsync("This network has a certificate already. Clear the field to make another.");
+                    return;
+                }
+
+                try
+                {
+                    (file.Value, password.Value) = OwnCertificate.MakeFor(_app, c);
+                    _dialogs.Say("Certificate made");
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+                {
+                    await _dialogs.TellAsync("The certificate can't be saved: " + e.Message);
+                }
+            }));
+        f.Note("Your account or bouncer has to know the certificate. After connecting with it, type /certificate add.");
+        return f;
+    }
+
+    private Form OnConnect()
+    {
+        var (f, c) = (new Form(), _config);
+        var channels = c.Channels.Select(channel => (channel.Name, channel.HasKey)).ToList();
+        var list = f.Add(new ListField("Auto-_join channels"));
+        void Fill(int selected, bool focuses) => list.Fill(channels.Select(one => one.HasKey ? $"{one.Name}, with a key" : one.Name), selected, focuses);
+        void Remove()
+        {
+            if (list.Selected >= 0)
+            {
+                _newKeys[channels[list.Selected].Name] = "";
+                channels.RemoveAt(list.Selected);
+                Fill(list.Selected, focuses: true);
+            }
+        }
+
+        Fill(0, focuses: false);
+        list.Removed = Remove;
+        f.Buttons(
+            new ButtonAction("_Add…", async () =>
+            {
+                if (await _dialogs.AskAsync("Add channel", "_Channel", "#", "_Key (optional)", static n => ServerRules.Default.ReadChannelName(n) is null ? "Invalid channel name" : null) is var (typed, key))
+                {
+                    var name = ServerRules.Default.ReadChannelName(typed)!;
+                    channels.RemoveAll(one => one.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                    channels.Add((name, key.Length > 0));
+                    _newKeys[name] = key;
+                    Fill(channels.Count - 1, focuses: true);
+                }
+            }),
+            new ButtonAction("_Remove", Remove));
+        f.Keep(() => c.Channels = [.. channels.Select(one => new ChannelConfig { Name = one.Name, HasKey = one.HasKey })]);
+        f.Lines("_Commands to run on connect, one per line", c.CommandsOnConnect, v => c.CommandsOnConnect = v);
+        f.Variables(_dialogs, _app.AllVariables, hasPlace: false, "_Variables for commands");
+        f.Number("_Wait before commands and joins (seconds)", c.JoinDelay, 0, 600, v => c.JoinDelay = v);
+        return f;
+    }
+
+    /// <summary>One that is as in the settings unless it differs from them here.</summary>
+    private static void Maybe(Form f, string label, bool? value, bool usual, Action<bool?> keep)
+    {
+        var now = value ?? usual;
+        f.Check(label, now, v =>
+        {
+            if (v != now)
+            {
+                keep(v == usual ? null : v);
+            }
+        });
+    }
+
+    /// <summary>The same for a setting of the program, by the name that commands have for it.</summary>
+    private void Own(Form f, string label, string name, params string[] choices)
+    {
+        var option = Options.Overridable.First(o => o.Name == name);
+        var usual = option.Read(_app.Preferences);
+        var value = _config.Own.GetValueOrDefault(name, usual);
+        void Keep(string now)
+        {
+            if (now == value)
+            {
+                return;
+            }
+
+            if (now == usual)
+            {
+                _config.Own.Remove(name);
+            }
+            else
+            {
+                _config.Own[name] = now;
+            }
+        }
+
+        if (choices.Length == 0)
+        {
+            f.Check(label, value == "on", v => Keep(v ? "on" : "off"));
+        }
+        else
+        {
+            f.Choice(label, choices, option.Choices.IndexOf(value), v => Keep(option.Choices[v]));
+        }
+    }
+
+    private Form Filters()
+    {
+        var (f, c) = (new Form("Highlights and filters"), _config);
+        f.Lines("Extra _highlight words, one per line (* is a wildcard)", c.MentionWords, v => c.MentionWords = v);
+        f.Lines("Message _filters, one per line (* is a wildcard)", c.Filters, v => c.Filters = v);
+        f.Levels(_dialogs, "Hidden _levels", c.Hidden, v => c.Hidden = v);
+        return f;
+    }
+
+    private Form Places()
+    {
+        var f = new Form("Channels and private chats");
+        Own(f, "_Go to a channel when you join it", "focus_joined");
+        Own(f, "_List nicks when you join a channel", "names_on_join");
+        Own(f, "Join channels when _invited", "join_on_invite");
+        Own(f, "_Rejoin a channel after being kicked", "rejoin_after_kick");
+        Own(f, "Show hosts in joins, parts and _quits", "show_hosts");
+        Own(f, "_Ban by default", "ban_type", Parts.BanKinds);
+        Own(f, "_Open a private chat when you use /msg", "autocreate_own_query");
+        Maybe(f, "Send t_yping notifications", _config.SendsTyping, _app.Preferences.SendsTyping, v => _config.SendsTyping = v);
+        return f;
+    }
+
+    private Form Routes()
+    {
+        var f = new Form("Routing");
+        Own(f, "Show _errors in", "route_errors", Parts.Routes);
+        Own(f, "Also show _channel errors in", "route_channel_errors", Parts.ErrorRoutes);
+        Own(f, "Show _invites in", "route_invites", Parts.Routes);
+        Own(f, "Show _wallops in", "route_wallops", Parts.Routes);
+        Own(f, "Show message of the _day (MOTD)", "show_motd");
+        return f;
+    }
+
+    private Form Speech()
+    {
+        var (f, c) = (new Form(), _config);
+        var formats = c.SpeechFormats;
+        f.Check("_Speech", c.Spoken.IsOn ?? true, v => c.Spoken.IsOn = v ? null : false);
+        f.Check("Don't speak in the _background", c.Spoken.InBackground == false, v => c.Spoken.InBackground = v ? false : null);
+        Own(f, "Messages in the _current conversation", "speech_open");
+        Maybe(f, "Messages in _other channels", c.Spoken.WhenNotOpen, _app.Preferences.SpeaksOtherChannels, v => c.Spoken.WhenNotOpen = v);
+        Own(f, "_Mentions", "speech_mentions");
+        Own(f, "_Private messages", "speech_private");
+        Own(f, "Your o_wn messages", "speech_own");
+        Own(f, "Connec_tion status", "speech_connection");
+        Own(f, "_Friends going online and offline", "speech_friends");
+        Own(f, "Topic when you _join a channel", "speech_topic_on_join");
+        Own(f, "T_yping notifications", "speech_typing");
+        Own(f, "S_ummarize busy channels", "speech_summary");
+        f.Text("Spoken _name (blank for network name)", c.SpokenName, v => c.SpokenName = v);
+        f.Formats(_dialogs, "Speech fo_rmats…", SpeechFormats.Speech, () => formats, v => formats = v, _app.Preferences.SpeechFormats);
+        f.Keep(() => c.SpeechFormats = formats);
+        return f;
+    }
+
+    private Form Alerts()
+    {
+        var (f, c) = (new Form(), _config);
+        f.Check("S_ounds", !c.MutesSounds, v => c.MutesSounds = !v);
+        f.Check("System no_tifications", !c.MutesNotifications, v => c.MutesNotifications = !v);
+        Own(f, "When you are _kicked", "notify_kicks");
+        Own(f, "When a _connection is lost", "notify_connection");
+        Own(f, "When fri_ends come online", "notify_friends");
+        Own(f, "_Reactions to your messages", "notify_reactions");
+        Own(f, "Sho_w encrypted message text in notifications", "notify_encrypted");
+        f.Lines("_Friends, one nick per line", c.Friends, v => c.Friends = v);
+        return f;
+    }
+
+    /// <summary>What others there get to see without the user typing it. What is empty is as in the settings.</summary>
+    private Form Defaults()
+    {
+        var (f, c) = (new Form("Quit, part, kick and away"), _config);
+        f.Text("_Quit message (blank for default)", c.QuitMessage, v => c.QuitMessage = v);
+        f.Text("_Part message (blank for default)", c.PartMessage, v => c.PartMessage = v);
+        f.Text("_Kick message (blank for default)", c.KickMessage, v => c.KickMessage = v);
+        f.Text("_Away message (blank for default)", c.AwayMessage, v => c.AwayMessage = v);
+        f.Variables(_dialogs, _app.AllVariables, hasPlace: true);
+        return f;
+    }
+
+    private Form Replies()
+    {
+        var f = new Form("CTCP replies");
+        var replies = f.Add(new TextField("C_TCP replies, one per line, such as VERSION AppleCat (a name alone for no reply)", CtcpText.Write(_config.CtcpReplies)) { HasLines = true });
+        f.Keep(() => _config.CtcpReplies = CtcpText.Read(replies.Value));
+        f.Variables(_dialogs, _app.AllVariables, hasPlace: false);
+        return f;
+    }
+
+    private Form Logs()
+    {
+        var (f, c) = (new Form(), _config);
+        Maybe(f, "_Save message history", c.KeepsHistory, _app.Preferences.KeepsHistory, v => c.KeepsHistory = v);
+        Own(f, "Save _encrypted messages", "keep_encrypted");
+        Own(f, "Save _joins, parts, quits and other events", "keep_events");
+        Maybe(f, "Log to _text files", c.Logs, _app.Preferences.WritesLogs, v => c.Logs = v);
+        f.Text("Log file _name pattern (blank for the same as other networks)", c.LogName ?? "", v => c.LogName = v.Length > 0 ? v : null, static t => t.Length == 0 ? null : LogStyle.WhyNotName(t));
+        return f;
+    }
+
+    // ---- What becomes of it.
+
+    /// <summary>The config is a copy, so it can have what is typed before it is known to be right.</summary>
+    private FieldProblem? WhyNot()
+    {
+        _toConfig.ForEach(k => k());
+        return NetworkEdits.WhyNot(_config, _secrets[Secrets.Account(_config.Id)].Value.Length > 0, _app.DataFolder) is not { } problem ? null
+            : new(_checked.GetValueOrDefault(problem.Field) ?? _checked[NetworkEdits.Password], problem.Text);
+    }
+
+    /// <summary>Every secret as it is in the forms, by the name it is kept under.</summary>
+    private Dictionary<string, string> SecretsTyped()
+    {
+        var typed = _secrets.ToDictionary(s => s.Key, s => s.Value.Value);
+        foreach (var (channel, key) in _newKeys)
+        {
+            typed[Secrets.ChannelKey(_config.Id, channel)] = key;
+        }
+
+        return typed;
+    }
+}

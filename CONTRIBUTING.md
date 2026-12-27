@@ -1,0 +1,67 @@
+# Working on AppleCat for the Mac
+
+## Setting up
+
+You need the .NET 11 SDK, and to make the app a Mac with Xcode and the `macos` workload, as in the [README](README.md). After cloning, run this once:
+
+```sh
+scripts/setup-dev.sh
+```
+
+It turns on the hooks, switches to `dev` and gets the libraries. The hooks also use [gitleaks](https://github.com/gitleaks/gitleaks) and [shellcheck](https://www.shellcheck.net) when they are installed.
+
+Without a Mac, the same code is built against Apple's interfaces, which come from NuGet. That finds what doesn't fit, but makes nothing that runs.
+
+## Where things go
+
+Three repositories, each with the next as a submodule:
+
+- **`applecat.mac`**: what only the Mac has.
+  - `src/AppleCat.Mac`: the app. It only shows what the others decide.
+  - `src/AppleCat.Forms`: what the windows of every system have in common, without any toolkit. **It is a copy:** the original is in `applecat.linux`. Change it there, with its tests, and copy it.
+- **`applecat.core`**: everything AppleCat does apart from its windows: conversations, settings, history, commands, sounds, what is spoken and in what words. No interface code and no code for only one system. The other versions use it too.
+- **`applecat.irc`**: IRC itself. It knows nothing about AppleCat.
+
+If it can be tested without a window, it belongs in the core. If any IRC program could use it, it belongs in the IRC library.
+
+A change in a library is committed in the library first, on its `dev`. Then the new commit of the submodule is committed in the repository that uses it.
+
+## Branches
+
+- **`dev`** is where work happens. Larger changes get a branch from it, named for the change, such as `feat/uploads`.
+- **`main`** is stable. It only takes merges from `dev`, and only when `scripts/check.sh` passes and someone has used the result with a screen reader and without one.
+
+## Commits
+
+One change per commit, with its tests. Messages are [Conventional Commits](https://www.conventionalcommits.org), with a first line of 72 characters at most, such as `feat(messages): open links with the mouse`.
+
+Types: `feat` `fix` `perf` `refactor` `docs` `test` `build` `ci` `chore` `style` `revert`.
+
+A change that people would notice also gets a line in `CHANGELOG.md`, in the same commit.
+
+## Checks
+
+- **Before a commit:** not on `main`, no secrets, private files or build output, C# formatted, and a good message.
+- **Before a push:** `scripts/check.sh`, which also builds without warnings and runs every test. `main` and `dev` can't be rewritten or deleted.
+
+## Rules for the app
+
+- Only AppKit's own controls, and every one with a name.
+- Each row of a list is one item with one text for VoiceOver, which `RowCell` gives it.
+- New messages never move the keyboard. Only the user does.
+- Control, and Control with Option, belong to the system and to VoiceOver.
+- What can be tested without AppKit belongs in `AppleCat.Forms`, or in a file of its own that the tests include.
+- What wasn't tried on a Mac is in the list in the [README](README.md#not-tried). Take it out once it was.
+- No code from other IRC programs. Specifications and observed behavior are fine.
+- Names in examples and tests are reserved ones, such as `irc.example.org`. No real people, servers or passwords.
+
+## Releases
+
+1. On `dev`, set `Version` in `Directory.Build.props` and date the section in `CHANGELOG.md`, in one commit: `chore: release X.Y.Z`.
+2. Merge it: `git switch main && git merge --no-ff dev`.
+3. Tag it: `git tag -a vX.Y.Z -m "X.Y.Z"`.
+4. Bring `dev` along: `git switch dev && git merge main`.
+
+## License
+
+Every source file starts with the notice of the GNU General Public License, version 3 or later. `scripts/headers.sh --add` writes it into new files, and the commit hook checks for it. What you contribute is under the same license.

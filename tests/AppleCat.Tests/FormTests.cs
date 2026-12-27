@@ -1,0 +1,347 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Text.Json;
+using AppleCat.Core;
+using AppleCat.Core.Tests;
+using AppleCat.Forms;
+using AppleCat.Irc.Net;
+using AppleCat.Irc.Protocol;
+using AppleCat.Irc.Session;
+
+namespace AppleCat.Tests;
+
+/// <summary>Answers what is asked in the way the test says.</summary>
+internal class Answers : IDialogs
+{
+    public List<string> Said { get; } = [];
+
+    public List<string> Asked { get; } = [];
+
+    /// <summary>What is done with the next forms. True to agree.</summary>
+    public Queue<Func<Pages, bool>> Next { get; } = [];
+
+    public Queue<bool> Agrees { get; } = [];
+
+    public Task<bool> ShowAsync(Func<IDialogs, Pages> make)
+    {
+        var pages = make(this);
+        Asked.Add(pages.Title);
+        var isAgreed = Next.Count > 0 && Next.Dequeue()(pages);
+        if (isAgreed)
+        {
+            Assert.Null(pages.Check());
+            pages.Accept();
+        }
+
+        return Task.FromResult(isAgreed);
+    }
+
+    public Task<bool> AgreesAsync(string question, bool isRisky = false)
+    {
+        Asked.Add(question);
+        return Task.FromResult(Agrees.Count > 0 && Agrees.Dequeue());
+    }
+
+    public Task TellAsync(string problem)
+    {
+        Said.Add(problem);
+        return Task.CompletedTask;
+    }
+
+    public Task<string?> OpenFileAsync(string title, params string[] types) => Task.FromResult<string?>(null);
+
+    public Task<string?> SaveFileAsync(string title, string name) => Task.FromResult<string?>(null);
+
+    public Task<string?> OpenFolderAsync(string title) => Task.FromResult<string?>(null);
+
+    public Task<KeyChord?> AskKeysAsync(string title) => Task.FromResult<KeyChord?>(null);
+
+    public void Say(string text) => Said.Add(text);
+}
+
+public sealed class FormTests
+{
+    private static IEnumerable<Field> FieldsOf(Pages pages) => pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields);
+
+    private static T Find<T>(Pages pages, string name)
+        where T : Field => FieldsOf(pages).OfType<T>().First(f => f.Name.StartsWith(name, StringComparison.Ordinal));
+
+    private static ButtonAction Button(Pages pages, string name) =>
+        FieldsOf(pages).OfType<ButtonsField>().SelectMany(b => b.Buttons).First(b => Field.Plain(b.Label) == name);
+
+    private static readonly JsonSerializerOptions Numbers = new() { NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals };
+
+    private static string Text<T>(T value) => JsonSerializer.Serialize(value, Numbers);
+
+    [Fact]
+    public void Settings_that_are_only_looked_at_stay_the_same() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var p = app.App.Preferences;
+        p.SoundVolume = 33;
+        p.NickColumnWidth = 123;
+        p.LineHeight = 160;
+        p.HistoryDays = 12;
+        p.LogName = "{network}/{year}-odd";
+        p.CopyFormat = "{nick} wrote {message}";
+        p.Colors["nick"] = "orange";
+        p.CtcpReplies = p.CtcpReplies.SetItem("SOURCE", "irc.example.org");
+        var before = Text(app.App.Settings);
+        var pages = SettingsPages.Make(new(app.App, []), new Answers());
+        Assert.Null(pages.Check());
+        pages.Accept();
+        Assert.Equal(before, Text(app.App.Settings));
+    });
+
+    [Fact]
+    public void Settings_are_changed_with_ok_and_not_before() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var p = app.App.Preferences;
+        var pages = SettingsPages.Make(new(app.App, []), new Answers());
+        Find<CheckField>(pages, "Mentions").Value = !p.SpeaksMentions;
+        Find<ChoiceField>(pages, "Text size").Value = 9;
+        Find<TextField>(pages, "Highlight words").Value = "cat\n\n dog ";
+        var spoke = p.SpeaksMentions;
+        Assert.Empty(p.MentionWords);
+        pages.Accept();
+        Assert.Equal(!spoke, p.SpeaksMentions);
+        Assert.Equal(3, p.TextScale);
+        Assert.Equal(["cat", "dog"], p.MentionWords);
+    });
+
+    [Fact]
+    public void A_wrong_text_is_found_only_where_it_is_shown() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var pages = SettingsPages.Make(new(app.App, []), new Answers());
+        var ports = Find<TextField>(pages, "DCC ports");
+        ports.Value = "many";
+        Assert.Same(ports, pages.Check()?.Field);
+        ports.Value = "";
+        var pattern = Find<TextField>(pages, "File name pattern");
+        pattern.Value = "";
+        Assert.False(pattern.IsShown);
+        Assert.Null(pages.Check());
+        Find<ChoiceField>(pages, "Separate log files").Value = 3;
+        Assert.True(pattern.IsShown);
+        Assert.Same(pattern, pages.Check()?.Field);
+    });
+
+    [Fact]
+    public void Levels_can_be_typed_or_chosen() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var answers = new Answers();
+        var pages = SettingsPages.Make(new(app.App, []), answers);
+        var hidden = Find<TextField>(pages, "Hidden levels");
+        hidden.Value = "JOINS nonsense";
+        Assert.NotNull(pages.Check());
+        hidden.Value = "JOINS";
+        answers.Next.Enqueue(asked =>
+        {
+            var list = Find<ListField>(asked, "Levels to choose");
+            list.Selected = LevelText.Each.IndexOf(Levels.Parts);
+            list.Toggled!();
+            Assert.EndsWith("on", list.Rows[list.Selected], StringComparison.Ordinal);
+            return true;
+        });
+        var choose = FieldsOf(pages).OfType<ButtonsField>().SelectMany(b => b.Buttons).First(b => b.Spoken == "Choose hidden levels");
+        await choose.Run();
+        pages.Accept();
+        Assert.Equal(Levels.Joins | Levels.Parts, app.App.Preferences.HiddenLevels);
+    });
+
+    [Fact]
+    public void A_key_that_is_taken_moves_when_the_user_agrees() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App) { Keys = KeyChord.Parse("Ctrl+F") };
+        var actions = new ChatActions(app.App, window);
+        var pages = SettingsPages.Make(new(app.App, actions.All), window);
+        var list = Find<ListField>(pages, "Keyboard shortcuts");
+        list.Selected = actions.All.ToList().FindIndex(a => a.Id == "join");
+        window.Agrees.Enqueue(true);
+        await list.Chosen!();
+        pages.Accept();
+        app.App.ApplyPreferences();
+        Assert.Equal("Ctrl+F", actions.KeysOf(actions.All.First(a => a.Id == "join")).ToString());
+        Assert.Null(actions.KeysOf(actions.All.First(a => a.Id == "search")));
+    });
+
+    [Fact]
+    public void A_network_that_is_only_looked_at_stays_the_same() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp(new NetworkConfig
+        {
+            Name = "Net",
+            Host = "irc.example.org",
+            Nick = "me",
+            Bouncer = BouncerKind.Soju,
+            BouncerUser = "me",
+            BouncerNetwork = "x",
+            BouncerNetworkId = "7",
+            Channels = [new() { Name = "#cats", HasKey = true }],
+        });
+        var answers = new Answers();
+        var before = Text(app.Network.Config);
+        answers.Next.Enqueue(_ => true);
+        await NetworkPages.EditAsync(answers, app.App, app.Network);
+        Assert.Equal(before, Text(app.Network.Config));
+    });
+
+    [Fact]
+    public void A_network_needs_an_address_and_keeps_its_passwords_apart() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var answers = new Answers();
+        answers.Next.Enqueue(pages =>
+        {
+            Find<TextField>(pages, "Nick").Value = "ann";
+            Assert.Same(Find<TextField>(pages, "Server address"), pages.Check()?.Field);
+            Find<TextField>(pages, "Server address").Value = "irc.example.org";
+            Assert.False(Find<TextField>(pages, "Password").IsShown);
+            Find<ChoiceField>(pages, "Login method").Value = 1;
+            Assert.True(Find<TextField>(pages, "Password").IsShown);
+            Assert.NotNull(pages.Check());
+            Find<TextField>(pages, "Password").Value = " not trimmed ";
+            return true;
+        });
+        var added = await NetworkPages.AddAsync(answers, app.App);
+        Assert.Equal("irc.example.org", added?.Config.Host);
+        Assert.Equal(" not trimmed ", app.Secrets.Find(Secrets.Account(added!.Config.Id)));
+        Assert.DoesNotContain("trimmed", Text(app.App.Settings), StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void A_removed_network_goes_from_the_list_too() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var answers = new Answers();
+        ListField? list = null;
+        answers.Next.Enqueue(pages =>
+        {
+            list = Find<ListField>(pages, "Networks");
+            Assert.StartsWith("Net, not connected", list.Rows[0], StringComparison.Ordinal);
+            answers.Next.Enqueue(_ => true);
+            _ = Button(pages, "Remove…").Run();
+            Assert.DoesNotContain(list.Rows, r => r.StartsWith("Net,", StringComparison.Ordinal));
+            return false;
+        });
+        Assert.Null(await NetworkPages.ChooseAsync(answers, app.App));
+        Assert.NotNull(list);
+    });
+
+    [Fact]
+    public void A_conversation_that_is_only_looked_at_stays_the_same() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var chat = app.Network.OpenChat("ann");
+        var before = Text(app.App.Settings);
+        var answers = new Answers();
+        answers.Next.Enqueue(_ => true);
+        await ConversationPages.ShowAsync(answers, chat);
+        Assert.Equal(before, Text(app.App.Settings));
+        answers.Next.Enqueue(pages =>
+        {
+            Find<CheckField>(pages, "Speech").Value = false;
+            return true;
+        });
+        await ConversationPages.ShowAsync(answers, chat);
+        Assert.False(chat.Speaks);
+    });
+
+    [Theory]
+    [InlineData("ctrl + shift + a", "Ctrl+Shift+A")]
+    [InlineData("Ctrl++", "Ctrl+Plus")]
+    [InlineData("alt+;", "Alt+Semicolon")]
+    [InlineData("F9", "F9")]
+    [InlineData("Ctrl+PageUp", "Ctrl+Page up")]
+    [InlineData("Ctrl+Cat", null)]
+    [InlineData("F25", null)]
+    [InlineData("", null)]
+    public void Keys_are_read_as_they_are_written(string text, string? expected)
+    {
+        Assert.Equal(expected, KeyChord.Parse(text)?.ToString());
+        if (expected is not null)
+        {
+            Assert.Equal(KeyChord.Parse(text), KeyChord.Parse(expected));
+        }
+    }
+
+    [Fact]
+    public void Keys_have_their_numbers_and_some_are_reserved()
+    {
+        Assert.Equal(1, KeyChord.Parse("Alt+1")!.Value.ConversationNumber);
+        Assert.Equal(11, KeyChord.Parse("Alt+Q")!.Value.ConversationNumber);
+        Assert.Equal(30, KeyChord.Parse("Alt+;")!.Value.ConversationNumber);
+        Assert.Equal(10, KeyChord.Parse("Ctrl+0")!.Value.MessageNumber);
+        Assert.False(KeyChord.Parse("Ctrl+C")!.Value.IsUsable);
+        Assert.False(KeyChord.Parse("A")!.Value.IsUsable);
+        Assert.False(KeyChord.Parse("Ctrl+Alt+A")!.Value.IsUsable);
+        Assert.True(KeyChord.Parse("F9")!.Value.IsUsable);
+    }
+
+    [Fact]
+    public void No_two_things_in_a_form_have_the_same_access_key() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp(checksForUpdates: true);
+        static char? KeyOf(string label)
+        {
+            var at = label.Replace("__", "..", StringComparison.Ordinal).IndexOf('_', StringComparison.Ordinal);
+            return at < 0 ? null : char.ToUpperInvariant(label[at + 1]);
+        }
+
+        var answers = new Answers();
+        List<Pages> all = [SettingsPages.Make(new(app.App, []), answers), SettingsPages.FirstSteps(new(app.App, []), answers), ConversationPages.Make(answers, app.Network.Server)];
+        answers.Next.Enqueue(p =>
+        {
+            all.Add(p);
+            return false;
+        });
+        await NetworkPages.EditAsync(answers, app.App, app.Network);
+        List<string> twice = [];
+        foreach (var form in all.SelectMany(p => p.All).SelectMany(p => p.Tabs))
+        {
+            var labels = form.Fields.SelectMany(f => f is ButtonsField b ? b.Buttons.Select(x => x.Label) : [f.Label]);
+            twice.AddRange(labels.Where(l => KeyOf(l) is not null).GroupBy(KeyOf).Where(g => g.Count() > 1).Select(g => $"{form.Title}: {string.Join(" / ", g)}"));
+        }
+
+        Assert.Equal("", string.Join("\n", twice));
+    });
+}
+
+public sealed class LineComposerTests
+{
+    [Fact]
+    public void Each_layout_puts_the_nick_where_it_belongs()
+    {
+        static (string Time, string Head, string Text)[] In(MessageLayout layout)
+        {
+            var preferences = new Preferences { Layout = layout, NickMarks = NickMarks.Angle };
+            var composer = new LineComposer(preferences, hasColors: false, Rgb.White);
+            return [.. SampleLines.For(preferences).Where(l => l.Kind == LineKind.Message).Select(l => composer.Compose(l, Irc.Protocol.ServerRules.Default))
+                .Select(c => (c.Time, string.Concat(c.Head.Select(p => p.Text)), string.Concat(c.Text.Select(p => p.Text))))];
+        }
+
+        Assert.All(In(MessageLayout.Line), l => Assert.True(l.Head.Length == 0 && l.Text.Contains('<', StringComparison.Ordinal)));
+        Assert.All(In(MessageLayout.Columns), l => Assert.True(l.Head.Length > 0 && l.Text.Length > 0));
+        Assert.All(In(MessageLayout.Custom), l => Assert.True(l.Time.Length == 0 && l.Head.Length == 0));
+        Assert.Contains(In(MessageLayout.Grouped), l => l.Head.Length > 0);
+    }
+}

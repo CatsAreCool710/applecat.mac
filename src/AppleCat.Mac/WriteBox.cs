@@ -1,0 +1,125 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using AppleCat.Core;
+using AppleCat.Forms;
+
+namespace AppleCat.Mac;
+
+/// <summary>
+/// Where messages are written. Return sends and Shift+Return starts a new line. Up and Down go
+/// through what was sent before, from the first and last line.
+/// </summary>
+internal sealed class WriteBox : ITextBox
+{
+    private readonly NSUndoManager _undo = new();
+    private readonly NSLayoutConstraint _height;
+    private int _length;
+
+    public WriteBox(ChatApp app, IDialogs dialogs, Func<Task, Task> run)
+    {
+        (View, Scroll) = Views.TextBox("Message", "", isEditable: true);
+        View.ContinuousSpellCheckingEnabled = true;
+        View.GetUndoManager = _ => _undo;
+        Writing = new Writing(app, dialogs, this);
+        View.TextDidChange += (_, _) =>
+        {
+            var before = _length;
+            _length = Text.Length;
+            Fit();
+            Writing.Changed(isTyped: _length == before + 1);
+        };
+
+        // What comes here is already past the input method, so keys that put a letter together aren't among it.
+        View.DoCommandBySelector = (box, command) =>
+        {
+            switch (command.Name)
+            {
+                case "insertNewline:" when !NSEvent.CurrentModifierFlags.HasFlag(NSEventModifierMask.ShiftKeyMask):
+                    _ = run(Writing.SendAsync());
+                    return true;
+                case "insertTab:" when Writing.Complete(1):
+                case "insertBacktab:" when Writing.Complete(-1):
+                    return true;
+                case "moveUp:":
+                    return IsAtEdge(isTop: true) && Writing.GoBack(1);
+                case "moveDown:":
+                    return IsAtEdge(isTop: false) && Writing.GoBack(-1);
+                default:
+                    return FormView.LeavesWithTab(box, command);
+            }
+        };
+        _height = Scroll.HeightAnchor.ConstraintEqualTo(34);
+        _height.Active = true;
+    }
+
+    public NSTextView View { get; }
+
+    public NSScrollView Scroll { get; }
+
+    public Writing Writing { get; }
+
+    public string Text => View.Value ?? "";
+
+    public int Caret => (int)(View.SelectedRange.Location + View.SelectedRange.Length);
+
+    public (int Start, int Length) Selection => ((int)View.SelectedRange.Location, (int)View.SelectedRange.Length);
+
+    public void Put(string text, int caret)
+    {
+        if (text != Text)
+        {
+            View.Value = text;
+            _length = text.Length;
+            Fit();
+
+            // Undo would put back pieces of what was there before.
+            _undo.RemoveAllActions();
+        }
+
+        View.SetSelectedRange(new NSRange(caret, 0));
+        View.ScrollRangeToVisible(new NSRange(caret, 0));
+    }
+
+    /// <summary>The box grows with what is in it, up to a few lines.</summary>
+    public void Fit() => Views.Fit(View, _height, 34, 140);
+
+    /// <summary>The caret is in the first or last line, as the text is shown.</summary>
+    private bool IsAtEdge(bool isTop)
+    {
+        var length = Text.Length;
+        if (length == 0 || View.LayoutManager is not { } layout)
+        {
+            return true;
+        }
+
+        if (Caret == length)
+        {
+            // After the last letter, which can also be on a new line of its own.
+            return !isTop || (!Text.EndsWith('\n') && LineOf(length - 1).Location == 0);
+        }
+
+        var line = LineOf(Caret);
+        return isTop ? line.Location == 0 : line.Location + line.Length >= length && !Text.EndsWith('\n');
+
+        NSRange LineOf(int letter)
+        {
+            layout.GetLineFragmentRect(layout.GetGlyphIndex((nuint)letter), out var range);
+            return range;
+        }
+    }
+}

@@ -1,0 +1,81 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using AppleCat.Forms;
+using AppleCat.Mac;
+
+namespace AppleCat.Tests;
+
+[Collection(nameof(KeyStyleTests))]
+public sealed class KeyTests
+{
+    [Theory]
+    [InlineData(0, "a", "a", KeyModifiers.Ctrl | KeyModifiers.Shift, "Ctrl+Shift+A")]
+    [InlineData(43, ",", ",", KeyModifiers.Ctrl, "Ctrl+Comma")]
+    [InlineData(24, "=", "=", KeyModifiers.Ctrl, "Ctrl+Plus")]
+    [InlineData(24, "=", "+", KeyModifiers.Ctrl | KeyModifiers.Shift, "Ctrl+Plus")]
+    [InlineData(30, "+", "+", KeyModifiers.Ctrl, "Ctrl+Plus")]
+    [InlineData(126, "\uF700", "\uF700", KeyModifiers.Alt, "Alt+Up")]
+    [InlineData(97, "\uF709", "\uF709", KeyModifiers.Shift, "Shift+F6")]
+    [InlineData(12, "q", "œ", KeyModifiers.Alt, "Alt+Q")]
+    [InlineData(14, "e", "", KeyModifiers.Alt, "Alt+E")]
+    public void Keys_have_the_names_they_have_everywhere(int place, string letter, string typed, KeyModifiers modifiers, string expected) =>
+        Assert.Equal(expected, KeyNames.From(place, letter, typed, modifiers, hasControl: false)?.ToString());
+
+    [Theory]
+    [InlineData(37, "l", "@", KeyModifiers.Alt)]
+    [InlineData(23, "5", "[", KeyModifiers.Alt)]
+    [InlineData(26, "7", "\\", KeyModifiers.Alt | KeyModifiers.Shift)]
+    public void Option_still_types_the_signs_that_only_it_can_type(int place, string letter, string typed, KeyModifiers modifiers) =>
+        Assert.Null(KeyNames.From(place, letter, typed, modifiers, hasControl: false));
+
+    [Fact]
+    public void Control_belongs_to_VoiceOver_except_with_Tab()
+    {
+        Assert.Null(KeyNames.From(0, "a", "\u0001", KeyModifiers.None, hasControl: true));
+        Assert.Null(KeyNames.From(124, "\uF703", "\uF703", KeyModifiers.Alt, hasControl: true));
+        Assert.Equal("Ctrl+Shift+Tab", KeyNames.From(48, "\t", "\t", KeyModifiers.Shift, hasControl: true)?.ToString());
+    }
+
+    [Fact]
+    public void Every_usual_shortcut_is_free_and_can_be_shown() => Core.Tests.OneThread.Run(async () =>
+    {
+        var before = (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Usual);
+        try
+        {
+            (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Usual) = (("Command", "Option"), KeyNames.Taken, KeyNames.Usual);
+            await using var app = new Core.Tests.TestApp();
+            var actions = new ChatActions(app.App, new TestWindow(app.App));
+            var all = actions.All.Select(a => actions.KeysOf(a)).OfType<KeyChord>().ToList();
+            Assert.Equal(all.Count, all.Distinct().Count());
+            Assert.All(all, keys => Assert.DoesNotContain(keys.ToString(), KeyNames.Taken));
+            Assert.All(all, keys => Assert.NotEmpty(KeyNames.Letter(keys.Key)));
+            Assert.All(KeyNames.Usual, usual => Assert.Contains(actions.All, a => a.Id == usual.Key && actions.KeysOf(a)?.ToString() == usual.Value));
+        }
+        finally
+        {
+            (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Usual) = before;
+        }
+    });
+
+    [Fact]
+    public void Function_keys_have_AppKits_letters()
+    {
+        Assert.Equal("\uF704", KeyNames.Letter("F1"));
+        Assert.Equal("\uF70F", KeyNames.Letter("F12"));
+    }
+}

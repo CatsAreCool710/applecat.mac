@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What windows show and ask, without anything of a toolkit or a system, so that it can be tried without a window. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../applecat.core/src/AppleCat.Core/AppleCat.Core.csproj" />
+  </ItemGroup>
+</Project>

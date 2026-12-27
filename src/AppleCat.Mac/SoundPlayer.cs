@@ -1,0 +1,78 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using AppleCat.Core;
+
+namespace AppleCat.Mac;
+
+/// <summary>Plays sounds. They can overlap, and nothing waits for them.</summary>
+internal sealed class SoundPlayer : IDisposable
+{
+    /// <summary>So many at once are enough. The newest can go.</summary>
+    private const int Most = 6;
+
+    /// <summary>The user's own file can be a whole song. This much of it is enough.</summary>
+    private const double Longest = 15;
+
+    private readonly List<NSSound> _playing = [];
+
+    /// <summary>The file of AppleCat's own sound for something.</summary>
+    private static string FileOf(SoundEvent sound)
+    {
+        // In the app, what isn't code can be in a folder of its own.
+        var name = Path.Combine("Sounds", Sounds.Of(sound).File + ".wav");
+        var beside = Path.Combine(AppContext.BaseDirectory, name);
+        return File.Exists(beside) ? beside : Path.Combine(NSBundle.MainBundle.ResourcePath ?? "", name);
+    }
+
+    /// <summary>What to tell someone about a file that isn't heard, or null.</summary>
+    public static string? WhyNot(string file)
+    {
+        if (!File.Exists(file))
+        {
+            return "There is no such file";
+        }
+
+        using var sound = new NSSound(file, byRef: true);
+        return sound.Duration() > 0 ? null : "This Mac can't play that kind of file";
+    }
+
+    /// <summary>Plays the user's file for something if there is one, and AppleCat's if not.</summary>
+    public void Play(SoundEvent sound, IReadOnlyDictionary<SoundEvent, string> files, int volume)
+    {
+        var file = files.GetValueOrDefault(sound) is { } own && File.Exists(own) ? own : FileOf(sound);
+        if (_playing.Count >= Most || !File.Exists(file))
+        {
+            return;
+        }
+
+        // Ears hear steps of loudness, not of strength.
+        var one = new NSSound(file, byRef: true) { Volume = (float)Math.Pow(Math.Clamp(volume, 0, 100) / 100.0, 2) };
+        one.DidFinishPlaying += (_, _) => _playing.Remove(one);
+        if (one.Play())
+        {
+            _playing.Add(one);
+            NSTimer.CreateScheduledTimer(Longest, _ => one.Stop());
+        }
+        else
+        {
+            ErrorLog.Write(file + " couldn't be played");
+        }
+    }
+
+    public void Dispose() => _playing.ToList().ForEach(s => s.Stop());
+}

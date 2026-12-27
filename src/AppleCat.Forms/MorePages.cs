@@ -1,0 +1,391 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using AppleCat.Core;
+using AppleCat.Core.Extensions;
+using AppleCat.Irc.Protocol;
+using AppleCat.Irc.Session;
+using AppleCat.Irc.Text;
+
+namespace AppleCat.Forms;
+
+/// <summary>The windows besides settings and networks.</summary>
+public static class MorePages
+{
+    /// <summary>The most channels that are listed at once. More take longer to go through than another word to look for.</summary>
+    private const int MostChannels = 500;
+
+    /// <summary>What an address bar would show, and what the title of the window is.</summary>
+    public static string TitleOf(Conversation? shown) => shown is null ? "AppleCat" : shown.IsTalk ? $"{shown.Name}, {shown.Network.Title} - AppleCat" : $"{shown.Title} - AppleCat";
+
+    public static string StatusOf(ChatApp app, Conversation? shown)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        return (shown is null ? "Not connected" : Wording.StateOf(shown.Network)) + (app.Quiet.IsOn ? ". " + app.Quiet.Text : "");
+    }
+
+    /// <summary>What a conversation is called in the list of them, without its number of unread messages.</summary>
+    public static string NameOf(Conversation conversation)
+    {
+        ArgumentNullException.ThrowIfNull(conversation);
+        var c = conversation;
+        return c.Kind == ConversationKind.Server
+            ? c.Network.Title + (c.Network.IsConnected ? "" : $" ({Wording.State(c.Network.State).ToLowerInvariant()})")
+            : c.Name + (c.Kind == ConversationKind.Channel && !c.IsIn ? " (not joined)" : c.IsOnline == false ? " (offline)" : c.Away is not null ? " (away)" : "")
+                + (c.Encryption is { Length: > 0 } encryption ? $" ({encryption})" : "");
+    }
+
+    public static string UnreadOf(Conversation conversation)
+    {
+        ArgumentNullException.ThrowIfNull(conversation);
+        return conversation.Unread == 0 ? "" : conversation.Mentions > 0 ? $"{conversation.Unread} @" : $"{conversation.Unread}";
+    }
+
+    // ---- Lists to look something up in.
+
+    /// <summary>Looks through the history, and gives the message to go to, or null.</summary>
+    public static async Task<ChatLine?> SearchAsync(IDialogs dialogs, ChatApp app, Conversation where, string start)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(where);
+        const int Most = 200;
+        FoundLine[] found = [];
+        var list = new ListField("_Messages");
+        var isAgreed = await dialogs.ShowAsync(own => Pages.Of("Search history", f =>
+        {
+            var text = f.Text("_Text", start);
+            var isHere = f.Check($"_Only in {Field.Escape(where.Title)}", false);
+            async Task FindAsync()
+            {
+                if (text.Trimmed.Length == 0)
+                {
+                    own.Say("Type what to search for");
+                    return;
+                }
+
+                found = [.. (await app.History.SearchAsync(text.Trimmed, limit: Most))
+                    .Where(o => !isHere.Value || (o.NetworkId == where.Network.Config.Id && o.Conversation.Equals(where.Name, StringComparison.OrdinalIgnoreCase)))];
+                list.Fill(found.Select(o => RowOf(app, o)), 0, focuses: found.Length > 0);
+                own.Say(found.Length == 0 ? "Nothing found" : (found.Length == Most ? "The newest " : "") + Wording.Count(found.Length, "message", "messages"));
+            }
+
+            f.Buttons(new ButtonAction("_Search", FindAsync));
+            f.Add(list);
+            text.Entered = FindAsync;
+            if (start.Length > 0)
+            {
+                _ = FindAsync();
+            }
+        }, "_Go to message"));
+        if (!isAgreed || list.Selected < 0)
+        {
+            return null;
+        }
+
+        if (await app.OpenAsync(found[list.Selected]) is { } line)
+        {
+            return line;
+        }
+
+        dialogs.Say("That message isn't there any more");
+        return null;
+    }
+
+    private static string RowOf(ChatApp app, FoundLine one)
+    {
+        var network = app.Networks.Count > 1 ? app.Networks.FirstOrDefault(n => n.Config.Id == one.NetworkId)?.Title : null;
+        return $"{one.Line.Sender}{(one.Line.Kind == LineKind.Action ? " " : ": ")}{FormattedText.Strip(one.Line.Text)}, {one.Conversation}{(network is null ? "" : " on " + network)}, {Wording.Moment(one.Line.Time)}";
+    }
+
+    /// <summary>The channels of a network. The one that is chosen is joined.</summary>
+    public static async Task ListChannelsAsync(IDialogs dialogs, ChatNetwork network, string start)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(network);
+        var app = network.App;
+        List<ListedChannelEvent> found = [];
+        var list = new ListField("Cha_nnels");
+        Action<ChatNetwork>? listen = null;
+        var isAgreed = await dialogs.ShowAsync(own => Pages.Of($"Channels on {network.Title}", f =>
+        {
+            var text = f.Text("_Text", start);
+            var isByName = f.Choice("_Sort by", ["Number of users", "Name"], 0);
+            void Fill(bool says)
+            {
+                found = [.. network.FindChannels(text.Trimmed, isByName.Value == 1)];
+                var count = found.Count;
+                list.Fill(found.Take(MostChannels).Select(c => $"{c.Channel}, {Wording.Count(c.Users, "user", "users")}{(c.Topic.Length > 0 ? ": " + c.Topic : "")}"), 0);
+                if (says)
+                {
+                    own.Say(Wording.Count(count, "channel", "channels") + (count > MostChannels ? $", the first {MostChannels} listed" : ""));
+                }
+            }
+
+            async Task LoadAsync()
+            {
+                own.Say(await network.ListChannelsAsync() ? "Loading channels" : "Not connected");
+            }
+
+            listen = listed =>
+            {
+                if (listed == network)
+                {
+                    Fill(says: true);
+                }
+            };
+            app.ChannelsListed += listen;
+            text.Changed += () => Fill(says: false);
+            isByName.Changed += () => Fill(says: false);
+            f.Add(list);
+            f.Buttons(new ButtonAction("_Refresh", LoadAsync));
+            _ = LoadAsync();
+        }, "_Join"));
+        app.ChannelsListed -= listen;
+        if (isAgreed && list.Selected >= 0)
+        {
+            await app.JoinAsync(network, found[list.Selected].Channel);
+        }
+    }
+
+    /// <summary>Every command by category, with how it is used and examples.</summary>
+    public static Pages CommandHelp(ChatApp app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        var pages = new Pages("Commands") { IsReading = true };
+        void Add(string title, IEnumerable<string> intro, IEnumerable<(string Row, IEnumerable<string> About)> all)
+        {
+            var entries = all.ToList();
+            if (entries.Count == 0)
+            {
+                return;
+            }
+
+            var form = new Form();
+            foreach (var text in intro)
+            {
+                form.Note(Field.Escape(text));
+            }
+
+            var list = form.Add(new ListField(Field.Escape(title)));
+            var about = form.Add(new TextField("_About it", "") { HasLines = true, IsReadOnly = true });
+            list.Changed += () => about.Value = list.Selected < 0 ? "" : string.Join('\n', entries[list.Selected].About);
+            list.Fill(entries.Select(e => e.Row), 0);
+            pages.Add(title, form);
+        }
+
+        static string Row(Command c) => $"/{c.Name}: {c.About}";
+        static IEnumerable<string> About(Command c, HelpSection? section) =>
+        [
+            $"/{c.Name} {c.Usage}".TrimEnd(),
+            c.About + ".",
+            .. c.Aliases.Length > 0 ? [$"Also /{string.Join(", /", c.Aliases)}."] : Array.Empty<string>(),
+            .. Text(section),
+        ];
+        static IEnumerable<string> Text(HelpSection? section) => section is null ? [] : section.Paragraphs.Concat(section.Examples.Select(e => $"{e.Text}: {e.About}"));
+        foreach (var category in Help.Categories)
+        {
+            Add(category.Name, category.Paragraphs, category.Sections.Select(s => (s.Command is { } c ? Row(c) : s.Title, s.Command is { } same ? About(same, s) : Text(s))));
+        }
+
+        Add("Aliases", [], app.Settings.Aliases.OrderBy(a => a.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(a => ($"/{a.Key}", (IEnumerable<string>)[Commands.HasSecret(a.Value) ? "It has a password in it" : a.Value])));
+        return pages;
+    }
+
+    // ---- Backups.
+
+    public static async Task BackUpAsync(IDialogs dialogs, ChatApp app)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(app);
+        CheckField? history = null;
+        TextField? password = null;
+        if (!await dialogs.ShowAsync(_ =>
+        {
+            TextField? again = null;
+            var pages = Pages.Of("Back up", f =>
+            {
+                f.Note("Settings and scripts are always in the backup.");
+                history = f.Check("_History (not encrypted in the backup)", true);
+                f.Note("Saved passwords and encryption keys are only in the backup when you type a password for it.");
+                password = f.Secret("_Password (blank to leave them out)", "");
+                again = f.Secret("Password _again", "");
+            }, "_Back up…");
+            pages.WhyNot = () => password!.Value == again!.Value ? null : new(again, "The two passwords are not the same");
+            return pages;
+        }) || await dialogs.SaveFileAsync("Back up", $"AppleCat backup {app.Clock.GetLocalNow():yyyy-MM-dd}.zip") is not { } path)
+        {
+            return;
+        }
+
+        dialogs.Say("Backing up");
+        try
+        {
+            await Backup.CreateAsync(app, path, history!.Value, password!.Value);
+            dialogs.Say($"Backup saved{(password.Value.Length > 0 ? ", with your saved passwords" : ", without saved passwords")}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ErrorLog.Write(e);
+            await dialogs.TellAsync("The backup couldn't be made: " + e.Message);
+        }
+    }
+
+    /// <summary>Gets a backup ready to be restored. True when AppleCat has to start again to do it.</summary>
+    /// <param name="open">Opens the place where passwords are kept, in a folder.</param>
+    public static async Task<bool> RestoreAsync(IDialogs dialogs, string folder, Func<string, ISecretStore> open)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        if (await dialogs.OpenFileAsync("Restore a backup", "zip") is not { } path)
+        {
+            return false;
+        }
+
+        var problem = "";
+        while (true)
+        {
+            try
+            {
+                var contents = Backup.Look(path);
+                var what = "settings" + (contents.HasScripts ? ", scripts" : "") + (contents.HasHistory ? ", history" : "");
+                TextField? password = null;
+                if (!await dialogs.ShowAsync(_ => Pages.Of("Restore a backup", f =>
+                {
+                    if (problem.Length > 0)
+                    {
+                        f.Note(problem);
+                    }
+
+                    f.Note($"This replaces: {what}. AppleCat restarts to do it. What you have now is kept in the folder {Backup.Replaced}, beside your settings, until the next time you restore.");
+                    if (contents.HasPasswords)
+                    {
+                        password = f.Secret("_Password of the backup (blank to leave saved passwords as they are)", "");
+                    }
+                }, "_Restore")))
+                {
+                    return false;
+                }
+
+                dialogs.Say("Restoring");
+                await Backup.PrepareAsync(path, folder, password?.Value ?? "", open);
+                return true;
+            }
+            catch (WrongPasswordException)
+            {
+                problem = "That isn't the password of this backup.";
+                dialogs.Say(problem);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                ErrorLog.Write(e);
+                await dialogs.TellAsync("The backup can't be used, and nothing was changed: " + e.Message);
+                return false;
+            }
+        }
+    }
+
+    // ---- Others.
+
+    /// <summary>Shows what is in a package, and installs it when the user agrees.</summary>
+    public static async Task InstallAsync(IDialogs dialogs, ChatApp app, string path)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(app);
+        ExtensionPackage package;
+        try
+        {
+            package = ExtensionPackage.Open(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            await dialogs.TellAsync(e.Message);
+            return;
+        }
+
+        var info = package.Info;
+        if (app.Extensions.WhyNot(package) is { } problem)
+        {
+            await dialogs.TellAsync($"{info.Name} can't be installed: {problem}");
+            return;
+        }
+
+        static string Given(string text) => text.Length > 0 ? text : "not given";
+        string[] rows =
+        [
+            $"{info.Name} {info.Version}, {info.Kind}",
+            $"About: {Given(info.About)}",
+            $"Author: {Given(info.Author)}",
+            $"License: {Given(info.License)}",
+            "Uses: " + (info.IsPlugin ? "anything, as every plugin can" : package.Uses.Count == 0 ? "nothing outside AppleCat" : string.Join(", ", package.Uses)),
+        ];
+        if (await dialogs.ShowAsync(_ => Pages.Of((app.Extensions.Has(package) ? "Replace " : "Install ") + info.Name, f =>
+        {
+            f.Add(new ListField("_Details")).Fill(rows, 0);
+            f.Note("These details come from the package, and nobody has checked them. Only install what you trust.");
+        }, "_Install")))
+        {
+            if (app.Extensions.Install(package, loads: true) is { } failure)
+            {
+                await dialogs.TellAsync(failure);
+            }
+            else
+            {
+                dialogs.Say($"{info.Name} installed{(app.Extensions.Find(info.Name) is null ? "" : " and loaded")}");
+            }
+        }
+    }
+
+    /// <summary>Asks whether to trust a certificate, and connects again if so.</summary>
+    public static async Task AskAsync(IDialogs dialogs, CertificateQuestion question)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(question);
+        var (network, certificate) = question;
+        if (network.App.Networks.Contains(network) && !network.IsConnected && await dialogs.AgreesAsync(
+            $"The certificate of {network.Title} can't be trusted: {certificate.Problems}\n\n"
+            + $"Someone could be listening in, or the server made its own certificate. It says it is for {certificate.Subject}.\n\n"
+            + $"SHA-256 fingerprint: {certificate.Fingerprint}\n\nTrust this certificate from now on?", isRisky: true))
+        {
+            await network.AcceptCertificateAsync(certificate.Fingerprint);
+        }
+    }
+
+    /// <summary>Asks what matters most at the start. Leaving it out is fine: it is all in the settings too.</summary>
+    public static async Task SetUpAsync(IDialogs dialogs, SettingsHost host)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(host);
+        host.App.Settings.IsSetUp = true;
+        if (await dialogs.ShowAsync(own => SettingsPages.FirstSteps(host, own)))
+        {
+            host.App.ApplyPreferences();
+        }
+
+        host.App.SaveSoon();
+    }
+
+    public static async Task ShowSettingsAsync(IDialogs dialogs, SettingsHost host, string page)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(host);
+        if (await dialogs.ShowAsync(own => SettingsPages.Make(host, own, page)))
+        {
+            host.App.ApplyPreferences();
+        }
+    }
+}

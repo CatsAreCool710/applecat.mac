@@ -1,0 +1,53 @@
+#!/bin/sh
+#
+# AppleCat, an accessible IRC client for macOS
+# Copyright (C) 2026 Jeremiah Ticket
+#
+# This program is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free Software
+# Foundation, either version 3 of the License, or (at your option) any later
+# version.
+#
+# This program is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+# PARTICULAR PURPOSE. See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along with
+# this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Everything that must hold before a push: no secrets, sound scripts, good
+# commit messages, formatting, a build without warnings, and every test.
+# Tools that aren't installed are skipped with a note. Opens no window.
+#
+# Without a Mac, the app is only checked against Apple's interfaces.
+set -eu
+cd "$(dirname "$0")/.."
+
+has() {
+    command -v "$1" >/dev/null 2>&1 && return 0
+    echo "check: $1 isn't installed, so its check was skipped." >&2
+    return 1
+}
+
+if [ ! -d applecat.core/applecat.irc/src ]; then
+    echo "check: the libraries are missing. Run: git submodule update --init --recursive" >&2
+    exit 1
+fi
+
+if has gitleaks; then gitleaks git . --no-banner --redact --log-level warn; fi
+if has shellcheck; then shellcheck scripts/*.sh .githooks/*; fi
+scripts/commit-lint.sh HEAD
+scripts/headers.sh
+
+# Leaves nothing running afterwards, and leaves the computer some room.
+export MSBUILDDISABLENODEREUSE=1
+quiet="-maxcpucount:3 -p:UseSharedCompilation=false -verbosity:quiet -nologo"
+
+dotnet restore --locked-mode -verbosity:quiet
+dotnet format --verify-no-changes --no-restore
+# shellcheck disable=SC2086 # Several options.
+dotnet build --no-restore --configuration Release $quiet
+scripts/test.sh
+echo "check: all good"

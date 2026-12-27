@@ -1,0 +1,75 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using AppleCat.Core;
+
+namespace AppleCat.Mac;
+
+/// <summary>What the program is started with, and what it has when it is open.</summary>
+internal static class Start
+{
+    /// <summary>The folder with the settings: the one after <c>--data</c>, or else the usual place for them on a Mac.</summary>
+    public static string Folder(IReadOnlyList<string> args)
+    {
+        var at = args.ToList().IndexOf("--data");
+        return at >= 0 && at + 1 < args.Count ? Path.GetFullPath(args[at + 1]) : Path.Combine(Home, "Library", "Application Support", "AppleCat");
+    }
+
+    private static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    /// <summary>Makes the folder, which only the user can look into.</summary>
+    public static void Make(string folder)
+    {
+        if (!Directory.Exists(folder))
+        {
+            Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    /// <summary>Opens what is in a data folder. Its settings, passwords and history are read, but nothing is connected to yet.</summary>
+    public static Opened Open(string folder, ISpeaker speaker)
+    {
+        string? problem = null;
+        try
+        {
+            Backup.Finish(folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // What it has done so far stays, and the next start goes on with the rest.
+            ErrorLog.Write(e);
+            problem = "The backup isn't completely restored yet. AppleCat tries again when it next starts. " + e.Message;
+        }
+
+        var store = new SettingsStore(folder);
+        var settings = store.Load();
+        var secrets = MacSecrets.Open(folder);
+        var app = new ChatApp(settings, store, secrets, new PromiseStore(folder), new HistoryStore(Path.Combine(folder, "history.db")), speaker)
+        {
+            DataFolder = folder,
+            UsualLogFolder = Path.Combine(Home, "Documents", "AppleCat logs"),
+            Pause = static async () => await Task.Yield(),
+        };
+        app.Files.UsualFolder = Path.Combine(Home, "Downloads");
+        app.Failed += ErrorLog.Write;
+        return new(app, store.Problem ?? problem ?? secrets.Problem, store.IsOlder);
+    }
+}
+
+/// <param name="Problem">What to tell the user, or null.</param>
+/// <param name="IsOlder">The settings are those that were saved before the last ones.</param>
+internal sealed record Opened(ChatApp App, string? Problem, bool IsOlder);

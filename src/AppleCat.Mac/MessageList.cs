@@ -1,0 +1,241 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Collections.Specialized;
+using AppleCat.Core;
+using AppleCat.Forms;
+using AppleCat.Irc.Protocol;
+
+namespace AppleCat.Mac;
+
+/// <summary>How messages look, by the settings. It is made again when they change.</summary>
+internal sealed record MessageLook(Preferences Preferences, Func<ChatLine, ServerRules> Rules)
+{
+    public LineComposer Composer { get; } = new(Preferences, hasColors: true, Theme.Background);
+}
+
+/// <summary>
+/// The messages of a conversation. It follows new ones as long as its end is in sight, and stays
+/// where it is for whoever reads further up.
+/// </summary>
+internal sealed class MessageList
+{
+    private readonly HashSet<Conversation> _above = [];
+    private readonly NSObject[] _observers;
+    private Conversation? _conversation;
+    private bool _isFollowing = true;
+    private bool _isReading;
+    private bool _isScrollWaiting;
+    private NFloat _height;
+
+    public MessageList(Func<MessageLook> look)
+    {
+        Rows = new RowsView<ChatLine>("Messages", (cell, line) =>
+        {
+            var (now, rules) = (look(), look().Rules(line));
+            cell.Show(MessageText.Of(line, now.Preferences, now.Composer, rules), line.ToString());
+        }, line => look().Preferences.ShadesRows && line.IsShaded);
+        Rows.SelectionChanged += OnSelected;
+        Rows.Chosen += line => Chosen?.Invoke(line);
+        Rows.Table.Focused = isIn => _isReading = isIn || (_isReading && Rows.Index != Rows.Items.Count - 1);
+        var view = Rows.Scroll.ContentView;
+        view.PostsBoundsChangedNotifications = true;
+        Rows.Table.PostsFrameChangedNotifications = true;
+        _observers =
+        [
+            NSView.Notifications.ObserveBoundsChanged(view, (_, _) =>
+            {
+                // Rows being added isn't the user moving.
+                var height = Rows.Table.Frame.Height;
+                if (NFloat.Abs(height - _height) < 1)
+                {
+                    _isFollowing = view.Bounds.GetMaxY() >= height - 4;
+                }
+
+                _height = height;
+            }),
+            NSView.Notifications.ObserveFrameChanged(Rows.Table, (_, _) =>
+            {
+                _height = Rows.Table.Frame.Height;
+                if (_isFollowing)
+                {
+                    ScrollToEnd();
+                }
+            }),
+            NSScrollView.Notifications.ObserveDidLiveScroll(Rows.Scroll, (_, _) =>
+            {
+                if (view.Bounds.Y <= 0 && !HasFocus)
+                {
+                    OlderWanted?.Invoke(false);
+                }
+            }),
+        ];
+    }
+
+    public RowsView<ChatLine> Rows { get; }
+
+    public bool HasFocus => Rows.HasFocus;
+
+    /// <summary>The line that commands are about, or null when the user isn't at any.</summary>
+    public ChatLine? Selected => _isReading ? Rows.Selected : null;
+
+    /// <summary>The user is at the first line, and wants to go on from there.</summary>
+    public bool IsAtTop => Rows.Index <= 0;
+
+    public event Action<ChatLine>? Chosen;
+
+    /// <summary>Older messages are wanted. True when that was by keyboard, and so has to be said.</summary>
+    public event Action<bool>? OlderWanted;
+
+    public void AskForOlder() => OlderWanted?.Invoke(true);
+
+    public bool IsReadingAbove(Conversation conversation) => conversation == _conversation && (!_isFollowing || (HasFocus && Rows.Index < Rows.Items.Count - 1));
+
+    public void Show(Conversation? conversation)
+    {
+        if (_conversation is { } old)
+        {
+            old.Lines.CollectionChanged -= OnLinesChanged;
+            _above.Remove(old);
+            if (Selected is not null && Rows.Index < Rows.Items.Count - 1)
+            {
+                _above.Add(old);
+            }
+        }
+
+        _conversation = conversation;
+        _isReading = false;
+        Rows.Replace(0, Rows.Items.Count, conversation is null ? [] : [.. conversation.Lines]);
+        if (conversation is null)
+        {
+            return;
+        }
+
+        ShowName();
+        conversation.Lines.CollectionChanged += OnLinesChanged;
+        var place = conversation.Place is { } line ? Rows.Items.ToList().IndexOf(line) : -1;
+        Rows.Select(place, scrolls: false);
+        if (_above.Remove(conversation) && place >= 0)
+        {
+            _isReading = true;
+            _isFollowing = false;
+            Rows.ScrollTo(place);
+        }
+        else
+        {
+            GoToEnd();
+        }
+    }
+
+    public void ShowName() => Rows.Table.Name($"{_conversation?.Title} messages");
+
+    public void GoToEnd()
+    {
+        _isFollowing = true;
+        _isReading = HasFocus;
+        ScrollToEnd();
+    }
+
+    public void GoTo(ChatLine line, bool focuses = false)
+    {
+        _isFollowing = false;
+        _isReading = true;
+        Rows.Select(line);
+        if (focuses)
+        {
+            Rows.Focus();
+        }
+    }
+
+    /// <summary>Goes so many lines on, and gives the line that is now selected. From nowhere, one step is to the newest.</summary>
+    public ChatLine? Move(int by)
+    {
+        var count = Rows.Items.Count;
+        if (count == 0)
+        {
+            return null;
+        }
+
+        var isNowhere = !_isReading || Rows.Index < 0;
+        var at = isNowhere && Math.Abs(by) == 1 ? count - 1 : Math.Clamp((isNowhere ? count - 1 : Rows.Index) + by, 0, count - 1);
+        GoTo(Rows.Items[at]);
+        _isFollowing = at == count - 1;
+        return Rows.Items[at];
+    }
+
+    /// <summary>Goes into the list, to the last place there or the newest message.</summary>
+    public void Focus()
+    {
+        var startsAtNewest = _conversation?.Network.App.Preferences.ListStartsAtNewest == true;
+        if (startsAtNewest && !_isReading)
+        {
+            Rows.Select(Rows.Items.Count - 1);
+        }
+
+        Rows.Focus(otherwise: Rows.Items.Count - 1);
+        _isReading = true;
+    }
+
+    /// <summary>Stops listening to the scrolling.</summary>
+    public void Close() => NSNotificationCenter.DefaultCenter.RemoveObservers(_observers);
+
+    private void OnSelected()
+    {
+        if (_conversation is { } here && Rows.Selected is { } line)
+        {
+            here.Place = line;
+        }
+    }
+
+    private void OnLinesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        switch (e.Action)
+        {
+            case NotifyCollectionChangedAction.Add:
+                Rows.Replace(e.NewStartingIndex, 0, [.. e.NewItems!.Cast<ChatLine>()]);
+                break;
+            case NotifyCollectionChangedAction.Remove:
+                Rows.Replace(e.OldStartingIndex, e.OldItems!.Count, []);
+                break;
+            case NotifyCollectionChangedAction.Replace:
+                Rows.Replace(e.NewStartingIndex, e.OldItems!.Count, [.. e.NewItems!.Cast<ChatLine>()]);
+                break;
+            default:
+                Rows.Fill([.. _conversation!.Lines]);
+                break;
+        }
+    }
+
+    /// <summary>Once for however many lines came. With the keyboard in the list, only while the user is at its end.</summary>
+    private void ScrollToEnd()
+    {
+        if (_isScrollWaiting)
+        {
+            return;
+        }
+
+        _isScrollWaiting = true;
+        Views.Later(() =>
+        {
+            _isScrollWaiting = false;
+            if (_isFollowing && (!HasFocus || Rows.Items.Count - Rows.Index < 8))
+            {
+                Rows.ScrollTo(Rows.Items.Count - 1);
+            }
+        });
+    }
+}
