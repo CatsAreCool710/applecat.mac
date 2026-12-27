@@ -5,6 +5,8 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <!-- What is new, for the Help menu. -->
+    <EmbeddedResource Include="../../CHANGELOG.md" LogicalName="CHANGELOG.md" />
     <ProjectReference Include="../../applecat.core/src/AppleCat.Core/AppleCat.Core.csproj" />
   </ItemGroup>
 </Project>

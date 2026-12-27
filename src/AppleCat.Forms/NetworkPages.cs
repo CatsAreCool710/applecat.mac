@@ -36,11 +36,15 @@ public sealed class NetworkPages
     private readonly Dictionary<string, TextField> _checked = [];
 
     private readonly Dictionary<string, TextField> _secrets = [];
-    private CheckField? _forgetsCertificates;
+
+    /// <summary>The fingerprints of certificates that are trusted here. What is there already isn't looked at again.</summary>
+    private TextField? _trusted;
+    private readonly string _trustedBefore;
 
     private NetworkPages(ChatApp app, NetworkConfig config, bool isNew, IDialogs dialogs, string? channelKey)
     {
         (_app, _config, _dialogs) = (app, config, dialogs);
+        _trustedBefore = string.Join(' ', config.AcceptedCertificates);
         if (channelKey is not null)
         {
             _newKeys[config.Channels[0].Name] = channelKey;
@@ -78,7 +82,7 @@ public sealed class NetworkPages
         var config = network.Config.Copy();
         NetworkPages? made = null;
         if (await dialogs.ShowAsync(own => (made = new(app, config, isNew: false, own, null))._pages)
-            && NetworkEdits.Change(network, config, made!.SecretsTyped(), made._forgetsCertificates?.Value == true)
+            && NetworkEdits.Change(network, config, made!.SecretsTyped(), made.HasNewTrust ? config.AcceptedCertificates : null)
             && await dialogs.AgreesAsync("Reconnect now to use the changes?"))
         {
             await network.DisconnectAsync();
@@ -117,8 +121,10 @@ public sealed class NetworkPages
         ArgumentNullException.ThrowIfNull(app);
         ListField? list = null;
         Action? end = null;
+        ChatNetwork? bouncer = null;
         ChatNetwork? Selected() => list!.Selected < 0 ? null : app.Networks.ElementAtOrDefault(list.Selected);
-        var isAgreed = await dialogs.ShowAsync(own => Pages.Of("Networks", f =>
+        Pages? pages = null;
+        var isAgreed = await dialogs.ShowAsync(own => pages = Pages.Of("Networks", f =>
         {
             list = f.Add(new ListField("_Networks"));
             var atStart = f.Check("Auto-connect at _startup", false);
@@ -182,12 +188,7 @@ public sealed class NetworkPages
                     return;
                 }
 
-                var forgets = false;
-                if (!await own.ShowAsync(_ => Pages.Of("Remove " + network.Title, form =>
-                {
-                    form.Note($"Remove {network.Title} and its saved passwords?");
-                    form.Check("Also delete its _history on this computer (can't be undone)", false, v => forgets = v);
-                }, "_Remove")))
+                if (await AgreesToRemoveAsync(own, network) is not { } forgets)
                 {
                     return;
                 }
@@ -197,6 +198,27 @@ public sealed class NetworkPages
                 Watch();
                 Fill(next, focuses: true);
                 await removing;
+            }
+
+            async Task AddBouncerAsync()
+            {
+                if (await MakeBouncerAsync(own, app) is { } added)
+                {
+                    bouncer = added;
+                    pages!.Close();
+                }
+            }
+
+            // The order here is that of the conversations too.
+            void Move(int by)
+            {
+                if (Selected() is { } network)
+                {
+                    var hasMoved = app.MoveNetwork(network, by);
+                    Watch();
+                    Fill(network, focuses: false);
+                    own.Say(hasMoved ? $"{network.Title} is {app.Networks.IndexOf(network) + 1} of {app.Networks.Count}" : $"{network.Title} is {(by < 0 ? "first" : "last")} already");
+                }
             }
 
             list.Removed = () => _ = RemoveAsync();
@@ -216,10 +238,29 @@ public sealed class NetworkPages
                         Fill(added, focuses: true);
                     }
                 }),
+                new ButtonAction("Add _bouncer…", AddBouncerAsync),
+                new ButtonAction("_Import…", async () =>
+                {
+                    if (await ImportPages.AskAsync(own, app) is { Count: > 0 } added)
+                    {
+                        Watch();
+                        Fill(added[0], focuses: true);
+                    }
+                }));
+            f.Buttons(
                 new ButtonAction("_Edit…", EditSelectedAsync),
-                new ButtonAction("_Remove…", RemoveAsync));
+                new ButtonAction("_Remove…", RemoveAsync),
+                new ButtonAction("Move _up", () => Move(-1)),
+                new ButtonAction("Move do_wn", () => Move(1)));
         }, "_Connect"));
         end?.Invoke();
+        if (bouncer is not null)
+        {
+            _ = bouncer.ConnectAsync();
+            BouncerPages.Open(dialogs, bouncer);
+            return bouncer;
+        }
+
         if (!isAgreed || Selected() is not { } chosen)
         {
             return null;
@@ -236,6 +277,41 @@ public sealed class NetworkPages
         }
 
         return chosen;
+    }
+
+    /// <summary>Whether its history goes too, or null when it stays.</summary>
+    internal static async Task<bool?> AgreesToRemoveAsync(IDialogs dialogs, ChatNetwork network)
+    {
+        var forgets = false;
+        return await dialogs.ShowAsync(_ => Pages.Of("Remove " + network.Title, f =>
+        {
+            f.Note($"Remove {network.Title} and its saved passwords?");
+            f.Check("Also delete its _history on this computer (can't be undone)", false, v => forgets = v);
+        }, "_Remove")) ? forgets : null;
+    }
+
+    /// <summary>Asks for a bouncer itself, without choosing one of its networks. Those come next, in its window.</summary>
+    private static async Task<ChatNetwork?> MakeBouncerAsync(IDialogs dialogs, ChatApp app)
+    {
+        var config = new NetworkConfig();
+        TextField? password = null;
+        if (!await dialogs.ShowAsync(_ => Pages.Of("Add bouncer", f =>
+        {
+            f.Choice("_Kind", ["soju", "ZNC"], 0, v => config.Bouncer = v == 0 ? BouncerKind.Soju : BouncerKind.Znc);
+            f.Text("Server _address", "", v => config.Host = v, Parts.Word);
+            f.Text("_Port", "6697", v => config.Port = Port(v), Parts.Port);
+            f.Check("_Encrypt connection (TLS)", true, v => config.UseTls = v);
+            f.Text("_Username", "", v => config.BouncerUser = v, Parts.Word);
+            password = f.Add(new TextField("Pass_word", "") { IsSecret = true, WhyNot = Parts.Needed });
+            f.Text("Client _ID, a name for this computer (optional)", config.Device, v => config.Device = v, static d => d.Length == 0 ? null : Parts.Word(d));
+            f.Text("_Nick", app.UsualNick, v => config.Nick = v, Parts.Word);
+        })))
+        {
+            return null;
+        }
+
+        config.Name = ChatNetwork.NameOf(config.Bouncer);
+        return NetworkEdits.Add(app, config, new Dictionary<string, string> { [Secrets.Bouncer(config.Id)] = password!.Value });
     }
 
     // ---- The forms.
@@ -267,6 +343,7 @@ public sealed class NetworkPages
         var tls = f.Check("_Encrypt connection (TLS)", c.UseTls);
         _toConfig.Add(() => c.UseTls = tls.Value);
         Secret(f, "Server pass_word (if required)", Secrets.Server(c.Id));
+        _trusted = f.Text("_Trust the certificate with this fingerprint (blank to need a valid one)", _trustedBefore);
         f.Check("Auto-_connect at startup", c.ConnectAtStart, v => c.ConnectAtStart = v);
         f.Check("_Reconnect after losing the connection", c.Reconnects, v => c.Reconnects = v);
         var others = f.Lines("_Other servers, one per line, such as irc2.example.org 6697", c.OtherServers);
@@ -309,11 +386,6 @@ public sealed class NetworkPages
         Text(f, "Fallback encodin_g, such as windows-1251", c.OldEncoding, nameof(c.OldEncoding), v => c.OldEncoding = v);
         f.Check("_Write in that encoding too", c.SendsOldEncoding, v => c.SendsOldEncoding = v);
         f.Text("IRCv3 e_xtensions not to use, separated by spaces", string.Join(' ', c.UnwantedCapabilities), v => c.UnwantedCapabilities = [.. Words(v)]);
-        if (c.AcceptedCertificates.Count > 0)
-        {
-            _forgetsCertificates = f.Check("_Forget accepted certificates", false);
-        }
-
         return f;
     }
 
@@ -355,14 +427,14 @@ public sealed class NetworkPages
                     (c.BouncerNetwork, c.BouncerNetworkId) = (v, "");
                 }
             }),
-            bouncer.Text("Client _ID", c.Device, v => c.Device = v),
+            bouncer.Text("Client _ID, a name for this computer (optional)", c.Device, v => c.Device = v),
         ];
         Field[] ofZnc =
         [
             bouncer.Choice("_Playback", ["Missed messages", "All", "None"], (int)c.Playback, v => c.Playback = (PlaybackRange)v),
-            bouncer.Check("_Clear playback once received (affects your other clients)", c.ClearsPlayback, v => c.ClearsPlayback = v),
+            bouncer.Check("Cl_ear playback once received (affects your other clients)", c.ClearsPlayback, v => c.ClearsPlayback = v),
         ];
-        var usesCertificate = bouncer.Check("Log in with the certi_ficate instead of the password", c.UsesBouncerCertificate);
+        var usesCertificate = bouncer.Check("Log in with the _certificate instead of the password", c.UsesBouncerCertificate);
         Field[] ofSoju =
         [
             usesCertificate,
@@ -433,7 +505,7 @@ public sealed class NetworkPages
     private Form OnConnect()
     {
         var (f, c) = (new Form(), _config);
-        var channels = c.Channels.Select(channel => (channel.Name, channel.HasKey)).ToList();
+        var channels = c.Channels.Where(channel => !channel.IsLeft).Select(channel => (channel.Name, channel.HasKey)).ToList();
         var list = f.Add(new ListField("Auto-_join channels"));
         void Fill(int selected, bool focuses) => list.Fill(channels.Select(one => one.HasKey ? $"{one.Name}, with a key" : one.Name), selected, focuses);
         void Remove()
@@ -461,7 +533,10 @@ public sealed class NetworkPages
                 }
             }),
             new ButtonAction("_Remove", Remove));
-        f.Keep(() => c.Channels = [.. channels.Select(one => new ChannelConfig { Name = one.Name, HasKey = one.HasKey })]);
+
+        // Channels that are only kept open aren't in the list, and stay as they are.
+        f.Keep(() => c.Channels = [.. channels.Select(one => new ChannelConfig { Name = one.Name, HasKey = one.HasKey }),
+            .. c.Channels.Where(o => o.IsLeft && !channels.Exists(one => one.Name.Equals(o.Name, StringComparison.OrdinalIgnoreCase)))]);
         f.Lines("_Commands to run on connect, one per line", c.CommandsOnConnect, v => c.CommandsOnConnect = v);
         f.Variables(_dialogs, _app.AllVariables, hasPlace: false, "_Variables for commands");
         f.Number("_Wait before commands and joins (seconds)", c.JoinDelay, 0, 600, v => c.JoinDelay = v);
@@ -533,6 +608,8 @@ public sealed class NetworkPages
         Own(f, "Show hosts in joins, parts and _quits", "show_hosts");
         Own(f, "_Ban by default", "ban_type", Parts.BanKinds);
         Own(f, "_Open a private chat when you use /msg", "autocreate_own_query");
+        Own(f, "Mark me back when I _send a message", "back_on_message");
+        Own(f, "Answer private messages while I'm _away, once for each person", "away_answer");
         Maybe(f, "Send t_yping notifications", _config.SendsTyping, _app.Preferences.SendsTyping, v => _config.SendsTyping = v);
         return f;
     }
@@ -564,6 +641,7 @@ public sealed class NetworkPages
         Own(f, "Topic when you _join a channel", "speech_topic_on_join");
         Own(f, "T_yping notifications", "speech_typing");
         Own(f, "S_ummarize busy channels", "speech_summary");
+        f.Lines("_Don't speak messages containing (one per line, * is a wildcard)", c.SpeechFilters, v => c.SpeechFilters = v);
         f.Text("Spoken _name (blank for network name)", c.SpokenName, v => c.SpokenName = v);
         f.Formats(_dialogs, "Speech fo_rmats…", SpeechFormats.Speech, () => formats, v => formats = v, _app.Preferences.SpeechFormats);
         f.Keep(() => c.SpeechFormats = formats);
@@ -622,9 +700,25 @@ public sealed class NetworkPages
     private FieldProblem? WhyNot()
     {
         _toConfig.ForEach(k => k());
-        return NetworkEdits.WhyNot(_config, _secrets[Secrets.Account(_config.Id)].Value.Length > 0, _app.DataFolder) is not { } problem ? null
-            : new(_checked.GetValueOrDefault(problem.Field) ?? _checked[NetworkEdits.Password], problem.Text);
+        if (NetworkEdits.WhyNot(_config, _secrets[Secrets.Account(_config.Id)].Value.Length > 0, _app.DataFolder) is { } problem)
+        {
+            return new(_checked.GetValueOrDefault(problem.Field) ?? _checked[NetworkEdits.Password], problem.Text);
+        }
+
+        if (HasNewTrust)
+        {
+            if (OwnCertificate.ReadFingerprints(_trusted!.Value) is not { } trusted)
+            {
+                return new(_trusted, OwnCertificate.NoFingerprint);
+            }
+
+            _config.AcceptedCertificates = trusted;
+        }
+
+        return null;
     }
+
+    private bool HasNewTrust => _trusted!.Trimmed != _trustedBefore;
 
     /// <summary>Every secret as it is in the forms, by the name it is kept under.</summary>
     private Dictionary<string, string> SecretsTyped()

@@ -33,6 +33,7 @@ internal sealed class DialogWindow
     private readonly List<(NSView View, NSTabView? Tabs, List<FormView> Forms)> _views = [];
     private readonly NSView _place = new() { TranslatesAutoresizingMaskIntoConstraints = false };
     private readonly RowsView<string>? _categories;
+    private readonly FormView? _below;
     private readonly IDisposable _keys;
     private int _page;
 
@@ -63,12 +64,19 @@ internal sealed class DialogWindow
                 tabs.Add(new NSTabViewItem { Label = form.Title, View = page });
             }
 
+            tabs.DidSelect += (_, _) => FindOpenForm();
             _views.Add((tabs, tabs, views));
         }
 
         var cancel = Views.Button(_pages.IsReading ? "Close" : "Cancel", () => End(false));
         cancel.KeyEquivalent = "\u001b";
-        var buttons = Views.Row(8, cancel);
+        var buttons = Views.Row(8);
+        foreach (var extra in _pages.Extras)
+        {
+            buttons.AddArrangedSubview(Views.Button(extra.Label, () => _ = RunAsync(extra.Run())));
+        }
+
+        buttons.AddArrangedSubview(cancel);
         if (!_pages.IsReading)
         {
             var ok = Views.Button(_pages.Ok, Accept);
@@ -91,6 +99,18 @@ internal sealed class DialogWindow
                 _place.HeightAnchor.ConstraintEqualTo(row.HeightAnchor),
             ]);
             middle = row;
+        }
+
+        if (_pages.Below is { } more)
+        {
+            _below = new FormView(more, Accept, RunAsync);
+            var column = Views.Column(0);
+            column.Distribution = NSStackViewDistribution.Fill;
+            column.AddWide(middle);
+            column.AddWide(_below.View);
+            _below.View.HeightAnchor.ConstraintEqualTo(NFloat.Min(_below.Height + 8, 200)).Active = true;
+            middle.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Vertical);
+            middle = column;
         }
 
         // A sheet shows no title of its own, so it goes on top. VoiceOver says it when the window opens.
@@ -117,7 +137,20 @@ internal sealed class DialogWindow
         Reveal(0);
         _window.SetContentSize(isLarge ? new CGSize(780, 600) : new CGSize(540, NFloat.Clamp(_views[0].Forms[0].Height + 90, 160, 640)));
         _keys = Views.OnKey(_window, e => KeyNames.From(e) is { } keys && OnKey(keys));
-        _window.WillClose += (_, _) => Finish(false);
+        _window.WillClose += (_, _) =>
+        {
+            Finish(false);
+            _pages.OnClosed();
+        };
+        _window.DidBecomeKey += (_, _) =>
+        {
+            if (!_pages.IsClosed)
+            {
+                _pages.Activated?.Invoke();
+            }
+        };
+        _pages.Closing += () => End(false);
+        _pages.Going += field => GoTo(field);
     }
 
     /// <summary>Shows it until the user agrees or cancels.</summary>
@@ -137,6 +170,14 @@ internal sealed class DialogWindow
         if (_categories is not null)
         {
             _categories.Select(Math.Max(0, _pages.All.ToList().FindIndex(p => p.Title == _pages.Start)));
+        }
+
+        if (_pages.StartField is { } field)
+        {
+            GoTo(field);
+        }
+        else if (_categories is not null)
+        {
             _categories.Focus();
         }
         else
@@ -147,7 +188,7 @@ internal sealed class DialogWindow
         return _answer.Task;
     }
 
-    private bool OnKey(KeyChord keys) => keys.ToString() switch
+    private bool OnKey(KeyChord keys) => _pages.Pressed?.Invoke(keys) == true || keys.ToString() switch
     {
         "Ctrl+Tab" or "Ctrl+Page down" => MoveTab(1),
         "Ctrl+Shift+Tab" or "Ctrl+Page up" => MoveTab(-1),
@@ -188,6 +229,31 @@ internal sealed class DialogWindow
         {
             tabs?.SelectAt(at);
         }
+
+        FindOpenForm();
+    }
+
+    private void FindOpenForm()
+    {
+        var tabs = _pages.All[_page].Tabs;
+        _pages.OpenForm = tabs[_views[_page].Tabs is { Selected: { } open } view ? Math.Clamp((int)view.IndexOf(open), 0, tabs.Count - 1) : 0];
+    }
+
+    /// <summary>Opens the tab that a field is on, and gives it the keyboard.</summary>
+    private bool GoTo(Field field)
+    {
+        for (var page = 0; page < _views.Count; page++)
+        {
+            var tab = _pages.All[page].Tabs.ToList().FindIndex(t => t.Fields.Contains(field));
+            if (tab >= 0)
+            {
+                Reveal(page, tab);
+                _categories?.Select(page);
+                return _views[page].Forms[tab].Focus(field);
+            }
+        }
+
+        return _below?.Focus(field) == true;
     }
 
     private async void Accept()
@@ -204,20 +270,9 @@ internal sealed class DialogWindow
             return;
         }
 
-        for (var page = 0; page < _views.Count; page++)
-        {
-            var tab = _pages.All[page].Tabs.ToList().FindIndex(t => t.Fields.Contains(problem.Field));
-            if (tab >= 0)
-            {
-                Reveal(page, tab);
-                _categories?.Select(page);
-                await _dialogs.TellAsync(problem.Text);
-                _views[page].Forms[tab].Focus(problem.Field);
-                return;
-            }
-        }
-
+        GoTo(problem.Field);
         await _dialogs.TellAsync(problem.Text);
+        GoTo(problem.Field);
     }
 
     private void End(bool isAgreed)

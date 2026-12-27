@@ -125,29 +125,26 @@ internal static class Views
     }
 
     /// <summary>A box for text of several lines, in a view that scrolls.</summary>
-    public static (NSTextView Text, NSScrollView Scroll) TextBox(string name, string text, bool isEditable, bool hasBorder = true)
+    public static (NSTextView Text, NSScrollView Scroll) TextBox(string name, string text, bool isReadOnly, bool hasBorder = true, NSTextView? box = null)
     {
-        var view = new NSTextView(new CGRect(0, 0, 300, 80))
-        {
-            Value = text,
-            Editable = isEditable,
-            Selectable = true,
-            RichText = false,
-            AllowsUndo = isEditable,
-            Font = Theme.Control,
-            HorizontallyResizable = false,
-            VerticallyResizable = true,
-            AutoresizingMask = NSViewResizingMask.WidthSizable,
-            MaxSize = new CGSize(NFloat.MaxValue, NFloat.MaxValue),
-            TextContainerInset = new CGSize(2, 4),
+        var view = box ?? new NSTextView(new CGRect(0, 0, 300, 80));
+        (view.Value, view.Font, view.Selectable, view.RichText, view.AllowsUndo) = (text, Theme.Control, true, false, !isReadOnly);
+        (view.HorizontallyResizable, view.VerticallyResizable, view.AutoresizingMask) = (false, true, NSViewResizingMask.WidthSizable);
+        view.MaxSize = new CGSize(NFloat.MaxValue, NFloat.MaxValue);
+        view.TextContainerInset = new CGSize(2, 4);
 
-            // What is typed is sent as it is, commands and passwords among it.
-            AutomaticQuoteSubstitutionEnabled = false,
-            AutomaticDashSubstitutionEnabled = false,
-            AutomaticTextReplacementEnabled = false,
-            AutomaticSpellingCorrectionEnabled = false,
-            SmartInsertDeleteEnabled = false,
-        };
+        // What is typed is sent as it is, commands and passwords among it.
+        (view.AutomaticQuoteSubstitutionEnabled, view.AutomaticDashSubstitutionEnabled, view.AutomaticTextReplacementEnabled) = (false, false, false);
+        (view.AutomaticSpellingCorrectionEnabled, view.SmartInsertDeleteEnabled) = (false, false);
+
+        // A text view that can't be edited has no caret, and the arrows only scroll it. So this one
+        // takes the keys, and refuses every change.
+        view.Editable = true;
+        if (isReadOnly)
+        {
+            view.ShouldChangeTextInRange = static (_, _, _) => false;
+        }
+
         view.Name(name);
         view.TextContainer!.WidthTracksTextView = true;
         return (view, Scrolled(view, hasBorder));

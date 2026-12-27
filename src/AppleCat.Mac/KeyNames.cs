@@ -44,6 +44,8 @@ internal static partial class KeyNames
         ["messages"] = "Ctrl+Shift+M",
         ["last-query"] = "Ctrl+Shift+K",
         ["full-screen"] = "Ctrl+Shift+F",
+        ["channel-modes"] = "Ctrl+Alt+M",
+        ["files"] = "Ctrl+Alt+F",
     };
 
     /// <summary>The keys, or null for what no shortcut has.</summary>

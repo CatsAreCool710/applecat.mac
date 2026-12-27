@@ -107,6 +107,9 @@ public sealed class TextField(string label, string value) : Field(label)
 
     public bool IsReadOnly { get; init; }
 
+    /// <summary>It is what the window is for, and gets all the room there is.</summary>
+    public bool Fills { get; init; }
+
     /// <summary>What Enter does in it, instead of agreeing to the whole form.</summary>
     public Func<Task>? Entered { get; set; }
 
@@ -123,7 +126,14 @@ public sealed class TextField(string label, string value) : Field(label)
 public sealed class HeadingField(string text) : Field(text);
 
 /// <summary>A sentence that explains something.</summary>
-public sealed class NoteField(string text) : Field(text);
+public sealed class NoteField(string text) : Field(text)
+{
+    public string Text
+    {
+        get;
+        set => Set(ref field, value);
+    } = Plain(text);
+}
 
 /// <summary>Something that a button does.</summary>
 /// <param name="Spoken">What it is called for a screen reader, where its label alone doesn't say what it is for.</param>
@@ -133,12 +143,21 @@ public sealed record ButtonAction(string Label, Func<Task> Run, string? Spoken =
         : this(label, () => { run(); return Task.CompletedTask; }, spoken)
     {
     }
+
+    /// <summary>Whether it can be used now. Asked again when its buttons are refreshed.</summary>
+    public Func<bool>? CanRun { get; init; }
+
+    /// <summary>What it is called now, for one whose meaning changes.</summary>
+    public Func<string>? LabelNow { get; init; }
 }
 
 /// <summary>Buttons in a row.</summary>
 public sealed class ButtonsField(params ButtonAction[] buttons) : Field("")
 {
     public IReadOnlyList<ButtonAction> Buttons { get; } = buttons;
+
+    /// <summary>Looks again at which of them can be used and what they are called.</summary>
+    public void Refresh() => OnChanged();
 }
 
 /// <summary>A list with one thing in each row.</summary>
@@ -161,6 +180,12 @@ public sealed class ListField(string label) : Field(label)
 
     /// <summary>The Delete key.</summary>
     public Action? Removed { get; set; }
+
+    /// <summary>What Shift+F10 and a right click offer for the selected row.</summary>
+    public Func<IReadOnlyList<MenuEntry>>? Menu { get; set; }
+
+    /// <summary>It is as high as its rows need, for a short list among other fields.</summary>
+    public bool IsShort { get; init; }
 
     /// <summary>The rows are new. True when the list gets the keyboard.</summary>
     public event Action<bool>? Filled;
@@ -259,7 +284,10 @@ public sealed class Form(string title = "")
 
     public NoteField Note(string text) => Add(new NoteField(text));
 
-    public void Buttons(params ButtonAction[] buttons) => Add(new ButtonsField(buttons));
+    public ButtonsField Buttons(params ButtonAction[] buttons) => Add(new ButtonsField(buttons));
+
+    /// <summary>A text to read, with a caret. It is new whenever its value is set.</summary>
+    public TextField Reading(string label, string value = "", bool fills = false) => Add(new TextField(label, value) { HasLines = true, IsReadOnly = true, Fills = fills });
 
     /// <summary>Turns off everything that was added after a check box, while that isn't checked.</summary>
     public void Rest(CheckField box)
@@ -296,8 +324,62 @@ public sealed class Pages(string title)
     /// <summary>Looks at everything together, once each field is right by itself.</summary>
     public Func<FieldProblem?>? WhyNot { get; set; }
 
+    /// <summary>What stays under the categories, whichever is open.</summary>
+    public Form? Below { get; set; }
+
+    /// <summary>Buttons before the one that accepts, for what is about all of the window.</summary>
+    public List<ButtonAction> Extras { get; } = [];
+
     /// <summary>The category to start at.</summary>
     public string Start { get; set; } = "";
+
+    /// <summary>The field to start at, instead of the first one.</summary>
+    public Field? StartField { get; set; }
+
+    /// <summary>Keys that do something in this window alone. True when it did.</summary>
+    public Func<KeyChord, bool>? Pressed { get; set; }
+
+    /// <summary>The form that is on the screen. The view keeps it.</summary>
+    public Form? OpenForm { get; set; }
+
+    /// <summary>The window is in front again.</summary>
+    public Action? Activated { get; set; }
+
+    /// <summary>The window is gone, whichever way.</summary>
+    public event Action? Closed;
+
+    /// <summary>The program closes the window or goes to a field, which its view does.</summary>
+    public event Action? Closing;
+
+    /// <inheritdoc cref="Closing"/>
+    public event Action<Field>? Going;
+
+    public bool IsClosed { get; private set; }
+
+    public void Close() => Closing?.Invoke();
+
+    public void GoTo(Field field) => Going?.Invoke(field);
+
+    /// <summary>For the view, once.</summary>
+    public void OnClosed()
+    {
+        if (!IsClosed)
+        {
+            IsClosed = true;
+            Closed?.Invoke();
+        }
+    }
+
+    /// <summary>A window with a single form that is only to read or that does everything at once.</summary>
+    public static Pages Reading(string title, Action<Form> fill)
+    {
+        ArgumentNullException.ThrowIfNull(fill);
+        var pages = new Pages(title) { IsReading = true };
+        var form = new Form();
+        fill(form);
+        pages.Add("", form);
+        return pages;
+    }
 
     /// <summary>A window with a single form.</summary>
     public static Pages Of(string title, Action<Form> fill, string ok = "OK")
@@ -342,6 +424,9 @@ public interface IDialogs
     /// <summary>Shows forms until the user agrees or cancels. What they ask themselves goes through what they are made with.</summary>
     Task<bool> ShowAsync(Func<IDialogs, Pages> make);
 
+    /// <summary>Shows forms that stay open beside the window that asks, which goes on.</summary>
+    void Open(Func<IDialogs, Pages> make);
+
     /// <param name="isRisky">Enter alone doesn't agree.</param>
     Task<bool> AgreesAsync(string question, bool isRisky = false);
 
@@ -349,6 +434,9 @@ public interface IDialogs
 
     /// <param name="types">Endings such as zip. None for any file.</param>
     Task<string?> OpenFileAsync(string title, params string[] types);
+
+    /// <summary>Any number of files. None when it was cancelled.</summary>
+    Task<IReadOnlyList<string>> OpenFilesAsync(string title);
 
     Task<string?> SaveFileAsync(string title, string name);
 
@@ -359,6 +447,15 @@ public interface IDialogs
 
     /// <summary>Says something at once.</summary>
     void Say(string text);
+
+    /// <summary>Copies a text, and says that.</summary>
+    void Copy(string text, string said);
+
+    /// <summary>Opens an address in the browser.</summary>
+    void Browse(string address);
+
+    /// <summary>Shows a folder in the program that the system has for files.</summary>
+    void OpenPath(string folder);
 }
 
 /// <summary>Short questions.</summary>
@@ -380,6 +477,30 @@ public static class Dialogs
         TextField? first = null;
         TextField? second = null;
         return await dialogs.ShowAsync(_ => Pages.Of(title, f => (first, second) = (f.Text(label, value, null, whyNot), f.Text(secondLabel, "")))) ? (first!.Trimmed, second!.Trimmed) : null;
+    }
+
+    /// <summary>Asks for several things at once. They have the answers when it gives true.</summary>
+    public static Task<bool> AskFieldsAsync(this IDialogs dialogs, string title, string? note, params Field[] fields)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        return dialogs.ShowAsync(_ => Pages.Of(title, f =>
+        {
+            if (note is not null)
+            {
+                f.Note(note);
+            }
+
+            Array.ForEach(fields, field => f.Add(field));
+        }));
+    }
+
+    /// <summary>Says what is wrong with a field of a window that does things at once, and goes there.</summary>
+    public static async Task RefuseAsync(this IDialogs dialogs, Pages pages, Field field, string problem)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(pages);
+        await dialogs.TellAsync(problem);
+        pages.GoTo(field);
     }
 
     /// <summary>Lets the user pick one of several. Null when it was cancelled.</summary>

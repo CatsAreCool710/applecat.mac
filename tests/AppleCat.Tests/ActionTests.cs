@@ -36,6 +36,10 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public bool CanStayOnTop { get; init; } = true;
 
+    public bool CanOwnWindow { get; init; } = true;
+
+    public void ToggleOwnWindow(Conversation conversation) => Did.Add("own window " + conversation.Name);
+
     public string Input { get; set; } = "";
 
     public bool IsInMessages { get; set; }
@@ -76,9 +80,9 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public void ShowChannels(ChatNetwork network, string text) => Did.Add("channels");
 
-    public void Copy(string text, string said) => Did.Add("copy " + text);
+    public override void Copy(string text, string said) => Did.Add("copy " + text);
 
-    public void Browse(string address) => Did.Add("browse " + address);
+    public override void Browse(string address) => Did.Add("browse " + address);
 
     public Task ShowSettingsAsync(string page = "") => Task.CompletedTask;
 
@@ -147,8 +151,9 @@ public sealed class ActionTests
         Assert.Equal(8, actions.Menus.Count);
         foreach (var (title, entries) in actions.Menus)
         {
-            var keys = entries.OfType<AppAction>().Select(a => char.ToUpperInvariant(a.Title[a.Title.IndexOf('_', StringComparison.Ordinal) + 1])).ToList();
-            Assert.True(keys.Count == keys.Distinct().Count(), title);
+            var twice = entries.OfType<AppAction>().Where(a => a.Title.Contains('_', StringComparison.Ordinal))
+                .GroupBy(a => char.ToUpperInvariant(a.Title[a.Title.IndexOf('_', StringComparison.Ordinal) + 1])).Where(g => g.Count() > 1);
+            Assert.Equal("", string.Join('\n', twice.Select(g => $"{title}: {string.Join(" / ", g.Select(a => a.Title))}")));
         }
     });
 
@@ -224,7 +229,7 @@ public sealed class KeyStyleTests
         {
             KeyStyle.Names = ("Command", "Option");
             KeyStyle.Taken = new HashSet<string> { "Ctrl+M" };
-            KeyStyle.Usual = new Dictionary<string, string> { ["messages"] = "Ctrl+Shift+M" };
+            KeyStyle.Usual = new Dictionary<string, string> { ["messages"] = "Ctrl+Shift+M", ["channel-modes"] = "Ctrl+Alt+M" };
             var keys = KeyChord.Parse("Command+Option+Up")!.Value;
             Assert.Equal("Ctrl+Alt+Up", keys.ToString());
             Assert.Equal("Command+Option+Up", keys.Shown);

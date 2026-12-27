@@ -69,6 +69,30 @@ public static class MorePages
             + person.Nick + (more.Length > 0 ? $" ({more})" : "");
     }
 
+    /// <summary>What helps to find out what goes wrong, to send to whoever looks into it.</summary>
+    public static void ShowDebugReport(IDialogs dialogs, ChatApp app)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(app);
+        var report = DebugReport.Of(app);
+        dialogs.Open(own => Pages.Reading("Debug report", f =>
+        {
+            f.Reading("_Report", report, fills: true);
+            f.Buttons(new ButtonAction("_Copy", () => own.Copy(report, "Copied")));
+        }));
+    }
+
+    /// <summary>What changed in each version, newest first.</summary>
+    public static string WhatIsNew
+    {
+        get
+        {
+            using var stream = typeof(MorePages).Assembly.GetManifestResourceStream("CHANGELOG.md")!;
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd().Replace("**", "", StringComparison.Ordinal);
+        }
+    }
+
     // ---- Lists to look something up in.
 
     /// <summary>Looks through the history, and gives the message to go to, or null.</summary>
@@ -79,6 +103,7 @@ public static class MorePages
         ArgumentNullException.ThrowIfNull(where);
         const int Most = 200;
         FoundLine[] found = [];
+        var words = start;
         var list = new ListField("_Messages");
         var isAgreed = await dialogs.ShowAsync(own => Pages.Of("Search history", f =>
         {
@@ -92,6 +117,7 @@ public static class MorePages
                     return;
                 }
 
+                words = text.Trimmed;
                 found = [.. (await app.History.SearchAsync(text.Trimmed, limit: Most))
                     .Where(o => !isHere.Value || (o.NetworkId == where.Network.Config.Id && o.Conversation.Equals(where.Name, StringComparison.OrdinalIgnoreCase)))];
                 list.Fill(found.Select(o => RowOf(app, o)), 0, focuses: found.Length > 0);
@@ -113,6 +139,12 @@ public static class MorePages
 
         if (await app.OpenAsync(found[list.Selected]) is { } line)
         {
+            // The next older and newer ones are found with the keys for that.
+            if (app.Current is { } opened)
+            {
+                Finding.Start(opened, words, line);
+            }
+
             return line;
         }
 
@@ -120,7 +152,7 @@ public static class MorePages
         return null;
     }
 
-    private static string RowOf(ChatApp app, FoundLine one)
+    internal static string RowOf(ChatApp app, FoundLine one)
     {
         var network = app.Networks.Count > 1 ? app.Networks.FirstOrDefault(n => n.Config.Id == one.NetworkId)?.Title : null;
         return $"{one.Line.Sender}{(one.Line.Kind == LineKind.Action ? " " : ": ")}{FormattedText.Strip(one.Line.Text)}, {one.Conversation}{(network is null ? "" : " on " + network)}, {Wording.Moment(one.Line.Time)}";
@@ -320,55 +352,6 @@ public static class MorePages
     }
 
     // ---- Others.
-
-    /// <summary>Shows what is in a package, and installs it when the user agrees.</summary>
-    public static async Task InstallAsync(IDialogs dialogs, ChatApp app, string path)
-    {
-        ArgumentNullException.ThrowIfNull(dialogs);
-        ArgumentNullException.ThrowIfNull(app);
-        ExtensionPackage package;
-        try
-        {
-            package = ExtensionPackage.Open(path);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
-        {
-            await dialogs.TellAsync(e.Message);
-            return;
-        }
-
-        var info = package.Info;
-        if (app.Extensions.WhyNot(package) is { } problem)
-        {
-            await dialogs.TellAsync($"{info.Name} can't be installed: {problem}");
-            return;
-        }
-
-        static string Given(string text) => text.Length > 0 ? text : "not given";
-        string[] rows =
-        [
-            $"{info.Name} {info.Version}, {info.Kind}",
-            $"About: {Given(info.About)}",
-            $"Author: {Given(info.Author)}",
-            $"License: {Given(info.License)}",
-            "Uses: " + (info.IsPlugin ? "anything, as every plugin can" : package.Uses.Count == 0 ? "nothing outside AppleCat" : string.Join(", ", package.Uses)),
-        ];
-        if (await dialogs.ShowAsync(_ => Pages.Of((app.Extensions.Has(package) ? "Replace " : "Install ") + info.Name, f =>
-        {
-            f.Add(new ListField("_Details")).Fill(rows, 0);
-            f.Note("These details come from the package, and nobody has checked them. Only install what you trust.");
-        }, "_Install")))
-        {
-            if (app.Extensions.Install(package, loads: true) is { } failure)
-            {
-                await dialogs.TellAsync(failure);
-            }
-            else
-            {
-                dialogs.Say($"{info.Name} installed{(app.Extensions.Find(info.Name) is null ? "" : " and loaded")}");
-            }
-        }
-    }
 
     /// <summary>Asks whether to trust a certificate, and connects again if so.</summary>
     public static async Task AskAsync(IDialogs dialogs, CertificateQuestion question)

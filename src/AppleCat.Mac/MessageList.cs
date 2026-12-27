@@ -40,6 +40,8 @@ internal sealed class MessageList
     private bool _isFollowing = true;
     private bool _isReading;
     private bool _isScrollWaiting;
+    private bool _isCheckWaiting;
+    private ChatLine? _visited;
     private NFloat _height;
 
     public MessageList(Func<MessageLook> look)
@@ -51,7 +53,15 @@ internal sealed class MessageList
         }, line => look().Preferences.ShadesRows && line.IsShaded);
         Rows.SelectionChanged += OnSelected;
         Rows.Chosen += line => Chosen?.Invoke(line);
-        Rows.Table.Focused = isIn => _isReading = isIn || (_isReading && Rows.Index != Rows.Items.Count - 1);
+        Rows.Table.Focused = isIn =>
+        {
+            _isReading = isIn || (_isReading && Rows.Index != Rows.Items.Count - 1);
+            if (isIn && Rows.Index < 0)
+            {
+                // Tab only goes to the table. Commands, and going on from there, need a row.
+                Rows.Select(Rows.Items.Count - 1, scrolls: false);
+            }
+        };
         var view = Rows.Scroll.ContentView;
         view.PostsBoundsChangedNotifications = true;
         Rows.Table.PostsFrameChangedNotifications = true;
@@ -65,6 +75,8 @@ internal sealed class MessageList
                 {
                     _isFollowing = view.Bounds.GetMaxY() >= height - 4;
                 }
+
+                CheckSoon();
 
                 _height = height;
             }),
@@ -100,6 +112,60 @@ internal sealed class MessageList
 
     /// <summary>Older messages are wanted. True when that was by keyboard, and so has to be said.</summary>
     public event Action<bool>? OlderWanted;
+
+    /// <summary><see cref="IsFarBack"/> or <see cref="IsUnreadAway"/> changed.</summary>
+    public event Action? PlaceChanged;
+
+    /// <summary>So far up that a whole screen or more is below, and at least ten lines.</summary>
+    public bool IsFarBack { get; private set; }
+
+    /// <summary>The first unread line is out of sight, and the user hasn't been there yet.</summary>
+    public bool IsUnreadAway { get; private set; }
+
+    /// <summary>Looks at what is in sight.</summary>
+    public void CheckPlace()
+    {
+        var (isFar, isAway) = (false, false);
+        var seen = Rows.Table.RowsInRect(Rows.Table.VisibleRect());
+        if (_conversation is { } here && seen.Length > 0)
+        {
+            var end = (int)(seen.Location + seen.Length);
+            isFar = Rows.Items.Count - end >= Math.Max(10, (int)seen.Length);
+            if (here.FirstUnread is { } first && first != _visited && here.Lines.IndexOf(first) is >= 0 and var at)
+            {
+                var isInView = at >= (int)seen.Location && at < end;
+
+                // Behind other windows, nobody sees it.
+                if (Selected == first || (isInView && here.Network.App.IsReading(here)))
+                {
+                    _visited = first;
+                }
+                else
+                {
+                    isAway = !isInView;
+                }
+            }
+        }
+
+        if ((isFar, isAway) != (IsFarBack, IsUnreadAway))
+        {
+            (IsFarBack, IsUnreadAway) = (isFar, isAway);
+            PlaceChanged?.Invoke();
+        }
+    }
+
+    private void CheckSoon()
+    {
+        if (!_isCheckWaiting)
+        {
+            _isCheckWaiting = true;
+            Views.Later(() =>
+            {
+                _isCheckWaiting = false;
+                CheckPlace();
+            });
+        }
+    }
 
     public void AskForOlder() => OlderWanted?.Invoke(true);
 
@@ -195,6 +261,7 @@ internal sealed class MessageList
 
     private void OnSelected()
     {
+        CheckSoon();
         if (_conversation is { } here && Rows.Selected is { } line)
         {
             here.Place = line;

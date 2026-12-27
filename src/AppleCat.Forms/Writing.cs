@@ -120,9 +120,19 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         }
 
         var lines = text.TrimEnd().Split('\n').Length;
-        if (app.Preferences.PasteAsksFrom is > 0 and var many && lines >= many && !await dialogs.AgreesAsync($"Send {lines} lines to {here.Name}?"))
+        if (!IsCommand(text) && app.Preferences.PasteAsksFrom is > 0 and var many && lines >= many)
         {
-            return;
+            switch (await LongText.AskAsync(dialogs, here, lines))
+            {
+                case null:
+                    return;
+                case LongText.Way.AsFile:
+                    await UploadAsync(here, text);
+                    return;
+                case LongText.Way.InOneLine:
+                    text = Uploads.JoinLines(text);
+                    break;
+            }
         }
 
         // Gone at once, so that what is typed next isn't mixed with it. While a question was open,
@@ -148,7 +158,9 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         }
         finally
         {
-            // What couldn't be done comes back to be mended, unless something else is there by now.
+            // A message that couldn't be sent comes back, unless something else is there by now. A
+            // command doesn't: what was wrong is told, and Up brings it back to be mended.
+            isDone |= IsCommand(text);
             if (!isDone && IsAt(here) && box.Text.Length == 0)
             {
                 Put(text);
@@ -207,6 +219,33 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         _completion = known;
         app.Announcer.Answer(known.Chosen);
         return true;
+    }
+
+    /// <summary>Sends a long text as a file. It comes back when that didn't work.</summary>
+    private async Task UploadAsync(Conversation here, string text)
+    {
+        if (IsAt(here))
+        {
+            Put("");
+        }
+        else
+        {
+            here.Draft = "";
+        }
+
+        if (await app.Uploads.SendTextAsync(here, text))
+        {
+            return;
+        }
+
+        if (IsAt(here) && box.Text.Length == 0)
+        {
+            Put(text);
+        }
+        else if (!IsAt(here) && here.Draft.Length == 0)
+        {
+            here.Draft = text;
+        }
     }
 
     /// <summary>Goes through what was sent before: 1 for older, -1 for newer. False when there is no more.</summary>

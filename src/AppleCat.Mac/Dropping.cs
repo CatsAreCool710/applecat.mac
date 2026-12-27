@@ -1,0 +1,96 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+
+
+namespace AppleCat.Mac;
+
+/// <summary>Files and pictures from other programs, by dragging and by copying.</summary>
+internal static class Dropping
+{
+    public static string Files { get; } = NSPasteboardType.FileUrl.GetConstant()!;
+
+    /// <summary>The files that were copied or are being dragged.</summary>
+    public static IReadOnlyList<string> FilesOn(NSPasteboard board)
+    {
+        var kind = new ObjCRuntime.Class(typeof(NSUrl));
+        return [.. (board.ReadObjectsForClasses([kind], null) ?? []).OfType<NSUrl>().Where(u => u.IsFileUrl).Select(u => u.Path).OfType<string>()];
+    }
+
+    /// <summary>A picture that was copied without any text, as a PNG file.</summary>
+    public static byte[]? PictureOn(NSPasteboard board)
+    {
+        if (board.GetAvailableTypeFromArray([NSPasteboardType.String.GetConstant()!]) is not null)
+        {
+            return null;
+        }
+
+        if (board.GetDataForType(NSPasteboardType.Png.GetConstant()!) is { } png)
+        {
+            return png.ToArray();
+        }
+
+        // What was copied from the screen is often only there in this older kind.
+        return board.GetDataForType(NSPasteboardType.Tiff.GetConstant()!) is { } tiff && NSBitmapImageRep.ImageRepFromData(tiff) is NSBitmapImageRep picture
+            ? picture.RepresentationUsingTypeProperties(NSBitmapImageFileType.Png)?.ToArray() : null;
+    }
+}
+
+/// <summary>The whole of a window, which takes files that are dropped on it.</summary>
+internal sealed class DropView : NSView
+{
+    public DropView() => RegisterForDraggedTypes([Dropping.Files]);
+
+    public required Action<IReadOnlyList<string>> Dropped { get; init; }
+
+    public override NSDragOperation DraggingEntered(INSDraggingInfo sender) => NSDragOperation.Copy;
+
+    public override bool PerformDragOperation(INSDraggingInfo sender)
+    {
+        if (Dropping.FilesOn(sender.DraggingPasteboard) is not { Count: > 0 } files)
+        {
+            return false;
+        }
+
+        // The program that they come from waits until this is over.
+        Views.Later(() => Dropped(files));
+        return true;
+    }
+}
+
+/// <summary>The message box, which sends files instead of taking their names.</summary>
+internal sealed class MessageBox(Func<bool> paste, Action<IReadOnlyList<string>> dropped) : NSTextView(new CGRect(0, 0, 300, 80))
+{
+    public override void Paste(NSObject? sender)
+    {
+        if (!paste())
+        {
+            base.Paste(sender!);
+        }
+    }
+
+    public override bool PerformDragOperation(INSDraggingInfo sender)
+    {
+        if (Dropping.FilesOn(sender.DraggingPasteboard) is not { Count: > 0 } files)
+        {
+            return base.PerformDragOperation(sender);
+        }
+
+        Views.Later(() => dropped(files));
+        return true;
+    }
+}

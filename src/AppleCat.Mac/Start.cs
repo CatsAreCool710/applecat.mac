@@ -62,6 +62,7 @@ internal static class Start
         {
             DataFolder = folder,
             UsualLogFolder = Path.Combine(Home, "Documents", "AppleCat logs"),
+            MayCheckForUpdates = true,
             Pause = static async () => await Task.Yield(),
         };
         app.Files.UsualFolder = Path.Combine(Home, "Downloads");

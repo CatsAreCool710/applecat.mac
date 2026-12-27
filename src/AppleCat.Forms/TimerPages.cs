@@ -1,0 +1,97 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+
+using System.Globalization;
+using AppleCat.Core;
+
+namespace AppleCat.Forms;
+
+/// <summary>Commands that run after a time.</summary>
+public static class TimerPages
+{
+    private static readonly (string Name, int Seconds)[] Units = [("seconds", 1), ("minutes", 60), ("hours", 3600)];
+
+    public static void Open(IDialogs dialogs, ChatApp app, Conversation where)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(app);
+        dialogs.Open(own => Make(own, app, where));
+    }
+
+    private static Pages Make(IDialogs dialogs, ChatApp app, Conversation where)
+    {
+        var list = new ListField("_Timers");
+        var pages = Pages.Reading("Timers", f => Fill(f, list, dialogs, app, where));
+        pages.StartField = list;
+        return pages;
+    }
+
+    private static void Fill(Form f, ListField list, IDialogs dialogs, ChatApp app, Conversation where)
+    {
+        f.Note("A timer runs a command after a time, once or again and again. They end when AppleCat is closed.");
+        f.Add(list);
+        ButtonsField? buttons = null;
+        void Show(int selected, bool focuses)
+        {
+            list.Fill(app.Timers.Select(t => $"{t.Spoken}, in {t.Where.Title}"), selected, focuses);
+            buttons?.Refresh();
+        }
+
+        void Stop()
+        {
+            if (app.Timers.ElementAtOrDefault(list.Selected) is { } timer)
+            {
+                app.Timers.Remove(timer);
+                Show(list.Selected, focuses: true);
+                dialogs.Say($"{timer.Name} is stopped");
+            }
+        }
+
+        list.Removed = Stop;
+        buttons = f.Buttons(
+            new ButtonAction("_Add…", async () =>
+            {
+                if (await AddAsync(dialogs, app, where))
+                {
+                    Show(app.Timers.Count - 1, focuses: true);
+                }
+            }),
+            new ButtonAction("_Stop", Stop) { CanRun = () => app.Timers.Count > 0 });
+        Show(0, focuses: false);
+    }
+
+    private static async Task<bool> AddAsync(IDialogs dialogs, ChatApp app, Conversation where)
+    {
+        static Func<string, string?> Whole(int least) =>
+            text => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= least && n <= 100_000 ? null : $"Type a number from {least} to 100000";
+        static int Number(TextField field) => int.Parse(field.Trimmed, CultureInfo.InvariantCulture);
+        var number = Enumerable.Range(1, app.Timers.Count + 1).First(n => app.Timers.TrueForAll(t => t.Name != $"timer{n}"));
+        TextField text = new("_Command or message", "/speak Tea is ready") { WhyNot = Parts.Needed };
+        TextField after = new("_After", "5") { WhyNot = Whole(1) };
+        ChoiceField unit = new("_Unit", [.. Units.Select(u => u.Name)], 1);
+        TextField times = new("How _often, or 0 until stopped", "1") { WhyNot = Whole(0) };
+        TextField name = new("_Name", $"timer{number}") { WhyNot = Parts.Word };
+        if (!await dialogs.AskFieldsAsync("Add timer", null, text, after, unit, times, name))
+        {
+            return false;
+        }
+
+        app.StartTimer(name.Trimmed, text.Trimmed, TimeSpan.FromSeconds(Number(after) * (double)Units[unit.Value].Seconds), Number(times), where);
+        return true;
+    }
+}

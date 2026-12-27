@@ -37,6 +37,11 @@ internal class Answers : IDialogs
 
     public Queue<bool> Agrees { get; } = [];
 
+    /// <summary>Windows that nothing waits for.</summary>
+    public List<Pages> Opened { get; } = [];
+
+    public List<string> Copied { get; } = [];
+
     public Task<bool> ShowAsync(Func<IDialogs, Pages> make)
     {
         var pages = make(this);
@@ -50,6 +55,20 @@ internal class Answers : IDialogs
 
         return Task.FromResult(isAgreed);
     }
+
+    public void Open(Func<IDialogs, Pages> make) => Opened.Add(make(this));
+
+    public Task<IReadOnlyList<string>> OpenFilesAsync(string title) => Task.FromResult<IReadOnlyList<string>>([]);
+
+    public virtual void Copy(string text, string said)
+    {
+        Copied.Add(text);
+        Said.Add(said);
+    }
+
+    public virtual void Browse(string address) => Asked.Add(address);
+
+    public void OpenPath(string folder) => Asked.Add(folder);
 
     public Task<bool> AgreesAsync(string question, bool isRisky = false)
     {
@@ -335,7 +354,7 @@ public sealed class FormTests
             twice.AddRange(labels.Where(l => KeyOf(l) is not null).GroupBy(KeyOf).Where(g => g.Count() > 1).Select(g => $"{form.Title}: {string.Join(" / ", g)}"));
         }
 
-        Assert.Equal("", string.Join("\n", twice));
+        Assert.True(twice.Count == 0, string.Join("\n", twice));
     });
 }
 

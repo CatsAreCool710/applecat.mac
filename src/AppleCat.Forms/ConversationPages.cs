@@ -37,10 +37,30 @@ public static class ConversationPages
         ArgumentNullException.ThrowIfNull(conversation);
         var pages = new Pages($"{conversation.Title} settings");
         pages.Add("Speech and alerts", Alerts(conversation));
-        pages.Add("Messages", Messages(dialogs, conversation));
+        pages.Add(conversation.Kind == ConversationKind.Channel ? "Channel and messages" : "Messages", Messages(dialogs, conversation));
+        if (conversation.Kind == ConversationKind.Channel)
+        {
+            pages.Add("Joins, parts and quits", Traffic(conversation));
+        }
+
         if (conversation.IsTalk)
         {
-            pages.Add("History", History(conversation));
+            pages.Add("History", History(dialogs, conversation));
+        }
+
+        foreach (var extension in conversation.Network.App.Extensions.Loaded)
+        {
+            if (extension.SettingsOf(conversation) is { Count: > 0 } settings)
+            {
+                var form = new Form();
+                foreach (var setting in settings)
+                {
+                    SettingsPages.AddSetting(form, extension, setting, extension.Read(setting, conversation), v => extension.Change(setting, conversation, v));
+                }
+
+                SettingsPages.AddVariables(form, dialogs, extension, settings);
+                pages.Add(extension.Title, form);
+            }
         }
 
         return pages;
@@ -80,7 +100,12 @@ public static class ConversationPages
             Check(f, "Notifications for _every message", c.NotifiesAll, v => c.NotifiesAll = v);
         }
 
-        Check(f, "_Mute everything, including mentions", c.IsMuted, v => c.IsMuted = v);
+        Check(f, "_Mute everything, including mentions" + (c.MutedUntil is { } until && until != DoNotDisturb.Always ? $" (until {Wording.Until(until, DateTimeOffset.UtcNow)})" : ""), c.IsMuted, v => c.IsMuted = v);
+        if (c.IsTalk)
+        {
+            f.Lines("_Don't speak messages containing (one per line, * is a wildcard, mentions are still spoken)", c.SpeechFilters, v => c.SpeechFilters = v);
+        }
+
         if (c.Kind == ConversationKind.Channel)
         {
             f.Lines("Extra _highlight words, one per line (* is a wildcard)", c.MentionWords, v => c.MentionWords = v);
@@ -89,11 +114,41 @@ public static class ConversationPages
         return f;
     }
 
+    /// <summary>The levels that people mean most, as plain check boxes.</summary>
+    private static Form Traffic(Conversation c)
+    {
+        var f = new Form();
+        (string Show, string Speak, string Name, Levels Level)[] all =
+        [
+            ("Show _joins", "Speak j_oins", "Joins", Core.Levels.Joins), ("Show _parts", "Speak p_arts", "Parts", Core.Levels.Parts),
+            ("Show _quits", "Speak q_uits", "Quits", Core.Levels.Quits), ("Show _nick changes", "Speak nick _changes", "Nick changes", Core.Levels.Nicks),
+        ];
+
+        // What Settings or the network hide can't be shown from here.
+        var elsewhere = c.Network.App.Preferences.HiddenLevels | c.Network.Config.Hidden;
+        var hidden = all.Where(t => (elsewhere & t.Level) != Core.Levels.None).ToList();
+        foreach (var (show, _, _, level) in all.Except(hidden))
+        {
+            Check(f, show, (c.Hidden & level) == Core.Levels.None, v => c.Hidden = v ? c.Hidden & ~level : c.Hidden | level);
+        }
+
+        foreach (var (_, speak, _, level) in all.Except(hidden))
+        {
+            Check(f, speak, (c.SpokenLevels & level) != Core.Levels.None, v => c.SpokenLevels = v ? c.SpokenLevels | level : c.SpokenLevels & ~level);
+        }
+
+        f.Note("What isn't shown isn't spoken either." + (hidden.Count == 0 ? ""
+            : $" Hidden levels, in Settings or this network's settings, already hide these everywhere: {string.Join(", ", hidden.Select(t => Parts.Lower(t.Name)))}."));
+        return f;
+    }
+
     private static Form Messages(IDialogs dialogs, Conversation c)
     {
         var f = new Form();
         if (c.Kind == ConversationKind.Channel)
         {
+            Check(f, "_Join on connect", c.JoinsOnConnect, v => c.JoinsOnConnect = v);
+            Check(f, "_Tell this channel when I go away with /away, and when I'm back", c.TellsAway, v => c.TellsAway = v);
             f.Lines("Message _filters, one per line (* is a wildcard, mentions still show)", c.Filters, v => c.Filters = v);
         }
 
@@ -102,11 +157,15 @@ public static class ConversationPages
         return f;
     }
 
-    private static Form History(Conversation c)
+    private static Form History(IDialogs dialogs, Conversation c)
     {
         var f = new Form();
         Check(f, "_Save message history", c.IsKept, v => c.IsKept = v);
         Check(f, "_Log to a text file", c.IsLogged, v => c.IsLogged = v);
+        var (network, key) = (c.Network, c.Network.HistoryKey(c.Name));
+        f.Buttons(
+            new ButtonAction("_Export history…", () => HistoryPages.ExportAsync(dialogs, network.App, network.Config.Id, key, network.Title, c.Title)),
+            new ButtonAction("_Delete history…", () => HistoryPages.DeleteAsync(dialogs, network.App, network.Config.Id, key, c.Title)));
         return f;
     }
 }

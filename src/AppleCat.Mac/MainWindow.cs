@@ -55,6 +55,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private readonly WriteBox _box;
     private readonly RowsView<Person> _people;
     private readonly NSSplitView _split = new() { IsVertical = true, DividerStyle = NSSplitViewDividerStyle.Thin, TranslatesAutoresizingMaskIntoConstraints = false };
+    private readonly NSButton _toUnread;
+    private readonly NSButton _toLatest;
     private readonly NSTextField _status = Views.Label("", wraps: false);
     private readonly NSTextField _caption = Views.Label("", wraps: false);
     private readonly NSStackView _bar;
@@ -63,7 +65,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private Conversation? _shown;
     private ChatNetwork? _shownNetwork;
     private string? _arriving;
-    private long _captionAt;
+    private long _captionUntil;
     private long _frameAt;
     private bool _hasWidths;
     private bool _isLoadingOlder;
@@ -72,17 +74,19 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private Task? _leaving;
 
     /// <param name="left">Called when everything is saved and the window is gone.</param>
-    private MainWindow(NSWindow window, Speaker speaker, Opened opened, string folder, Action left)
+    /// <param name="main">The main window, for one that has a conversation of its own.</param>
+    private MainWindow(NSWindow window, Speaker speaker, Opened opened, string folder, Action left, MainWindow? main, Conversation? conversation, WindowPlace place)
         : base(() => window, text => opened.App.Announcer.Answer(text))
     {
         (_window, _speaker, _opened, _app, _folder, _left) = (window, speaker, opened, opened.App, folder, left);
+        (_main, _place) = (main, place);
         Theme.Use(_app.Preferences);
-        _outside = new Outside(_app, where =>
+        _outside = main?._outside ?? new Outside(_app, where =>
         {
-            Present();
+            Front.Present();
             Go(where, focusesBox: true);
         });
-        _watch = new ConnectionWatch(_app);
+        _watch = main?._watch ?? new ConnectionWatch(_app);
         speaker.Preferences = () => _app.Preferences;
 
         _look = NewLook();
@@ -91,20 +95,22 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _messages = new MessageList(() => _look);
         _people = new RowsView<Person>("Nick list", (cell, p) =>
             cell.Show(MorePages.TextOf(p, _app.Preferences), p.Spoken, 2, isBold: false, _app.Preferences.NickListSize / (NFloat)100));
-        _box = new WriteBox(_app, this, RunAsync);
-        (_topic, _topicPart) = Views.TextBox("Topic", "", isEditable: false, hasBorder: false);
+        _box = new WriteBox(_app, this, RunAsync, Paste, files => _ = RunAsync(_actions!.OfferAsync(files)));
+        (_topic, _topicPart) = Views.TextBox("Topic", "", isReadOnly: true, hasBorder: false);
         _topic.DoCommandBySelector = static (box, command) => FormView.LeavesWithTab(box, command);
         _topicHeight = _topicPart.HeightAnchor.ConstraintEqualTo(24);
         _topicHeight.Active = true;
         _actions = new ChatActions(_app, this) { IdleTime = static () => null };
         _replyBar = Views.Row(8, _replyText, Views.Button("Cancel reply", _actions.CancelReply));
+        _toUnread = Views.Button("Jump to first unread", _actions.GoToFirstUnread);
+        _toLatest = Views.Button("Jump to latest", GoToLatest);
         _bar = Views.Row(8, _status, _caption);
         BuildLayout();
         BuildMenus();
         Listen();
         UsePreferences();
         FillConversations();
-        ShowConversation(_app.Current);
+        ShowConversation(conversation, isQuiet: main is not null);
     }
 
     /// <summary>AppleCat is to start again after ending, as a backup was restored.</summary>
@@ -142,7 +148,11 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     {
         var speaker = new Speaker();
         var opened = Start.Open(folder, speaker);
-        var place = opened.App.Settings.Window;
+        return new MainWindow(Frame(opened.App.Settings.Window), speaker, opened, folder, left, null, opened.App.Current, opened.App.Settings.Window);
+    }
+
+    private static NSWindow Frame(WindowPlace place)
+    {
         var window = Views.Window("AppleCat", (NFloat)Math.Max(400, place.Width), (NFloat)Math.Max(300, place.Height));
         window.ContentMinSize = new CGSize(400, 300);
         window.CollectionBehavior |= NSWindowCollectionBehavior.FullScreenPrimary;
@@ -152,7 +162,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             window.IsZoomed = true;
         }
 
-        return new MainWindow(window, speaker, opened, folder, left);
+        return window;
     }
 
     /// <summary>Shows the window, and connects to what is connected to at the start.</summary>
@@ -163,6 +173,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         Present();
         FocusBox();
         PlaceDividers();
+        OpenAgain();
         NSRunLoop.Main.AddTimer(NSTimer.CreateRepeatingTimer(1, _ => Tick()), NSRunLoopMode.Common);
         if (_opened.Problem is { } problem)
         {
@@ -226,6 +237,16 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _speaker.Dispose();
     }
 
+    /// <summary>For a window of its own that is gone: it shares everything else with the main one.</summary>
+    private void DisposeOwn()
+    {
+        _app.PreferencesChanged -= UsePreferences;
+        _actions.Changed -= BuildMenus;
+        _actions.Dispose();
+        _listeners.ForEach(l => l.Dispose());
+        _messages.Close();
+    }
+
     // ---- Layout.
 
     private void BuildLayout()
@@ -237,7 +258,11 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
         var middle = Views.Column(2);
         middle.Distribution = NSStackViewDistribution.Fill;
-        foreach (var view in new NSView[] { _topicPart, _messages.Rows.Scroll, _typing, _replyBar, _box.Scroll })
+        _typing.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Horizontal);
+        (_toUnread.Hidden, _toLatest.Hidden) = (true, true);
+
+        // The buttons are in a line that is always there, so that the messages don't jump themselves.
+        foreach (var view in new NSView[] { _topicPart, _messages.Rows.Scroll, Views.Row(8, _typing, _toUnread, _toLatest), _replyBar, _box.Scroll })
         {
             middle.AddWide(view);
         }
@@ -246,15 +271,20 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _messages.Rows.Scroll.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Vertical);
         _messages.Rows.Scroll.HeightAnchor.ConstraintGreaterThanOrEqualTo(60).Active = true;
 
-        _split.AddArrangedSubview(_conversations.Scroll);
+        if (_main is null)
+        {
+            _split.AddArrangedSubview(_conversations.Scroll);
+        }
+
         _split.AddArrangedSubview(middle);
         _split.AddArrangedSubview(_people.Scroll);
-        _split.SetHoldingPriority(200, 1);
+        _split.SetHoldingPriority(200, _main is null ? 1 : 0);
         _conversations.Scroll.WidthAnchor.ConstraintGreaterThanOrEqualTo(80).Active = true;
         middle.WidthAnchor.ConstraintGreaterThanOrEqualTo(200).Active = true;
         _people.Scroll.WidthAnchor.ConstraintGreaterThanOrEqualTo(60).Active = true;
 
-        var content = _window.ContentView!;
+        var content = new DropView { Dropped = files => _ = RunAsync(_actions.OfferAsync(files)) };
+        _window.ContentView = content;
         var whole = Views.Column(0);
         whole.AddWide(_split);
         whole.AddWide(_bar);
@@ -262,8 +292,16 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         content.Fill(whole);
     }
 
-    private void BuildMenus() => NSApplication.SharedApplication.MainMenu =
-        Menus.Bar(_actions, () => _leaving is null && _window.AttachedSheet is null && (NSApplication.SharedApplication.KeyWindow is not { } front || front == _window));
+    /// <summary>A Mac has one menu bar, for the window in front.</summary>
+    private void BuildMenus()
+    {
+        if (Front == this)
+        {
+            NSApplication.SharedApplication.MainMenu = MakeMenus();
+        }
+    }
+
+    private NSMenu MakeMenus() => Menus.Bar(_actions, () => _leaving is null && _window.AttachedSheet is null && (NSApplication.SharedApplication.KeyWindow is not { } front || front == _window));
 
     private MessageLook NewLook() => new(_app.Preferences, line => _shown is null ? ServerRules.Default : ChatApp.HomeOf(_shown, line).Network.Rules);
 
@@ -305,20 +343,20 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
     // ---- What happens.
 
-    private void Listen()
+    /// <summary>What happens in the whole program, which is for the main window to pass on.</summary>
+    private void ListenToAll()
     {
         _app.Client = _actions;
-        _app.MayOpen = () => _box.Text.Trim().Length == 0;
-        _app.IsBeingReadAbove = _messages.IsReadingAbove;
-        _app.PreferencesChanged += UsePreferences;
-        _actions.Changed += BuildMenus;
+        _app.MayOpen = () => Front._box.Text.Trim().Length == 0;
+        _app.IsBeingReadAbove = c => All.Any(w => w._messages.IsReadingAbove(c));
         _app.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ChatApp.Current))
             {
-                ShowConversation(_app.Current);
+                FollowCurrent();
             }
         };
+        _app.Announcer.Answered += text => Views.Later(() => Front.ShowCaption(text, seconds: 10));
         _app.WhoisArrived += (_, whois) => ShowText(whois.User.Nick, string.Join('\n', Wording.Whois(whois, _app.Clock.GetUtcNow())));
         _app.WindowAsked += OnWindowAsked;
         _app.LineAsked += (_, line) => GoToLine(line);
@@ -332,21 +370,42 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         {
             if (_app.Preferences.FlashesWindow && alert.Kind is AlertKind.Mention or AlertKind.PrivateMessage)
             {
-                ShowFrame(isShown: true);
+                foreach (var window in All)
+                {
+                    window.ShowFrame(isShown: true);
+                }
             }
         };
         _app.Sounded += sound =>
         {
             if (_app.Preferences.ShowsSounds)
             {
-                _caption.StringValue = "♪ " + Sounds.Of(sound).Name;
-                _captionAt = Environment.TickCount64;
+                Front.ShowCaption("♪ " + Sounds.Of(sound).Name, seconds: 5);
             }
         };
 
         _app.Networks.CollectionChanged += OnNetworksChanged;
         _app.Windows.CollectionChanged += OnConversationsChanged;
         WatchNetworks();
+        _listeners.Add(NSApplication.Notifications.ObserveDidBecomeActive((_, _) => OnActive()));
+        _listeners.Add(NSApplication.Notifications.ObserveDidResignActive((_, _) => OnActive()));
+
+        // The system has no other way to say this. Without it, nothing happens.
+        var system = NSDistributedNotificationCenter.DefaultCenter;
+        _listeners.Add(system.AddObserver(new NSString("com.apple.screenIsLocked"), _ => Views.Later(() => _app.ComputerLocked(true))));
+        _listeners.Add(system.AddObserver(new NSString("com.apple.screenIsUnlocked"), _ => Views.Later(() => _app.ComputerLocked(false))));
+    }
+
+    private void Listen()
+    {
+        if (_main is null)
+        {
+            ListenToAll();
+        }
+
+        _app.PreferencesChanged += UsePreferences;
+        _actions.Changed += BuildMenus;
+        _messages.PlaceChanged += ShowJumps;
         _conversations.Chosen += c => Go(c, focusesBox: true);
 
         // A click opens a conversation at once. The arrow keys only look through the list.
@@ -361,12 +420,19 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
         _window.WindowShouldClose = window =>
         {
-            _ = RunAsync(ExitAsync());
+            if (_main is null)
+            {
+                _ = RunAsync(ExitAsync());
+            }
+            else
+            {
+                CloseOwn();
+            }
+
             return false;
         };
+        _window.DidBecomeKey += (_, _) => OnFront();
         _listeners.Add(Views.OnKey(_window, OnKey));
-        _listeners.Add(NSApplication.Notifications.ObserveDidBecomeActive((_, _) => OnActive()));
-        _listeners.Add(NSApplication.Notifications.ObserveDidResignActive((_, _) => OnActive()));
         _listeners.Add(NSApplication.SharedApplication.AddObserver("effectiveAppearance", NSKeyValueObservingOptions.New, _ => Views.Later(() =>
         {
             var was = Theme.IsDark;
@@ -376,6 +442,34 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
                 UsePreferences();
             }
         })));
+    }
+
+    /// <summary>Shows something at the bottom of the window for a while.</summary>
+    private void ShowCaption(string text, int seconds)
+    {
+        _caption.StringValue = text.ReplaceLineEndings(" ");
+        _captionUntil = Environment.TickCount64 + (seconds * 1000);
+    }
+
+    /// <summary>The buttons below the messages are only there while they lead somewhere.</summary>
+    private void ShowJumps()
+    {
+        foreach (var (button, isWanted) in new[] { (_toUnread, _messages.IsUnreadAway), (_toLatest, _messages.IsFarBack) })
+        {
+            if (!isWanted && IsIn(button))
+            {
+                // The keyboard would be nowhere.
+                _messages.Focus();
+            }
+
+            button.Hidden = !isWanted;
+        }
+    }
+
+    private void GoToLatest()
+    {
+        _messages.Move(1_000_000);
+        _messages.Focus();
     }
 
     private void OnActive()
@@ -398,17 +492,30 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _app.Tick();
         _watch.Tick();
         _outside.Update();
+        foreach (var window in All)
+        {
+            window.TickHere();
+        }
+    }
+
+    private void TickHere()
+    {
         _box.Writing.Tick();
-        Measure();
+        _messages.CheckPlace();
+        if (Front == this)
+        {
+            Measure();
+        }
+
         if (_frameAt > 0 && Environment.TickCount64 - _frameAt > 1000)
         {
             ShowFrame(isShown: false);
         }
 
-        if (_captionAt > 0 && Environment.TickCount64 - _captionAt > 5000)
+        if (_captionUntil > 0 && Environment.TickCount64 > _captionUntil)
         {
             _caption.StringValue = "";
-            _captionAt = 0;
+            _captionUntil = 0;
         }
     }
 
@@ -462,7 +569,10 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private void OnNetworkChanged(object? sender, PropertyChangedEventArgs e)
     {
         FillSoon();
-        ShowState();
+        foreach (var window in All)
+        {
+            window.ShowState();
+        }
     }
 
     /// <summary>Once for however many conversations came or went.</summary>
@@ -476,6 +586,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
                 _isFillWaiting = false;
                 FillConversations();
                 _conversations.Refresh();
+                SettleWindows();
             });
         }
     }
@@ -493,7 +604,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
     // ---- What is shown.
 
-    private void ShowConversation(Conversation? next)
+    private void ShowConversation(Conversation? next, bool isQuiet = false)
     {
         if (_shown is { } old)
         {
@@ -518,7 +629,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         ShowTyping();
         ShowReply();
         ShowState();
-        if (next is not null && IsActive)
+        if (next is not null && !isQuiet && IsActive)
         {
             Say(_arriving ?? next.Spoken);
         }
@@ -541,6 +652,11 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
                 break;
             case nameof(Conversation.Network) or nameof(Conversation.Name) or nameof(Conversation.IsIn):
                 _shownNetwork = _shown!.Network;
+                if (_main is not null)
+                {
+                    _app.Rename(_place, _shown);
+                }
+
                 _messages.ShowName();
                 ShowState();
                 break;
@@ -588,10 +704,14 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _split.LayoutSubtreeIfNeeded();
         if (_split.Frame.Width is var width && width > 0)
         {
-            _split.SetPositionOfDivider(p.TreeWidth, 0);
+            if (_main is null)
+            {
+                _split.SetPositionOfDivider(p.TreeWidth, 0);
+            }
+
             if (!_people.Scroll.Hidden)
             {
-                _split.SetPositionOfDivider(NFloat.Max(p.TreeWidth + 200, width - p.NickListWidth), 1);
+                _split.SetPositionOfDivider(NFloat.Max((_main is null ? p.TreeWidth : 0) + 200, width - p.NickListWidth), _main is null ? 1 : 0);
             }
 
             _hasWidths = true;
@@ -606,7 +726,11 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             return;
         }
 
-        _app.Preferences.TreeWidth = (int)_conversations.Scroll.Frame.Width;
+        if (_main is null)
+        {
+            _app.Preferences.TreeWidth = (int)_conversations.Scroll.Frame.Width;
+        }
+
         if (!_people.Scroll.Hidden)
         {
             _app.Preferences.NickListWidth = (int)_people.Scroll.Frame.Width;

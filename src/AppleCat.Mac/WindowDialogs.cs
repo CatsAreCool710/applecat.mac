@@ -25,6 +25,9 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
 {
     public Task<bool> ShowAsync(Func<IDialogs, Pages> make) => new DialogWindow(Front, say, make).ShowAsync();
 
+    /// <summary>What isn't a question has a window of its own.</summary>
+    public void Open(Func<IDialogs, Pages> make) => _ = ShowAsync(make);
+
     private NSWindow Front => Views.FrontOf(owner());
 
     public async Task<bool> AgreesAsync(string question, bool isRisky = false)
@@ -63,6 +66,16 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
         }
 
         return PickAsync(panel, title);
+    }
+
+    public Task<IReadOnlyList<string>> OpenFilesAsync(string title)
+    {
+        var panel = NSOpenPanel.OpenPanel;
+        (panel.CanChooseFiles, panel.CanChooseDirectories, panel.AllowsMultipleSelection) = (true, false, true);
+        var answer = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        (panel.Title, panel.Message) = (title, title);
+        panel.BeginSheet(Front, result => answer.SetResult(result == (nint)(long)NSModalResponse.OK ? [.. panel.Urls.Select(u => u.Path).OfType<string>()] : []));
+        return answer.Task;
     }
 
     public Task<string?> SaveFileAsync(string title, string name)
@@ -126,6 +139,41 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
     }
 
     public void Say(string text) => say(text);
+
+    public void Copy(string text, string said)
+    {
+        var board = NSPasteboard.GeneralPasteboard;
+        board.ClearContents();
+        board.SetStringForType(text, NSPasteboardType.String.GetConstant()!);
+        say(said);
+    }
+
+    public void Browse(string address)
+    {
+        // An address comes from others. Only a page is opened, and never a program or a file.
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var page) || (page.Scheme != Uri.UriSchemeHttp && page.Scheme != Uri.UriSchemeHttps && page.Scheme != Uri.UriSchemeMailto))
+        {
+            say("That can't be opened in the browser");
+            return;
+        }
+
+        if (NSUrl.FromString(page.AbsoluteUri) is not { } url || !NSWorkspace.SharedWorkspace.OpenUrl(url))
+        {
+            say("The browser didn't open");
+        }
+    }
+
+    public void OpenPath(string folder)
+    {
+        if (!Directory.Exists(folder))
+        {
+            say("That folder isn't there any more");
+        }
+        else if (!NSWorkspace.SharedWorkspace.OpenUrl(NSUrl.CreateFileUrl(folder, true, null)))
+        {
+            say("The Finder didn't open");
+        }
+    }
 
     private static NSAlert Make(string text)
     {

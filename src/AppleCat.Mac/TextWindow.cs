@@ -25,8 +25,22 @@ internal static class TextWindow
     public static void Show(string title, string text, bool startsAtEnd)
     {
         var window = Views.Window(title, 640, 480);
-        var (view, scroll) = Views.TextBox(title, text, isEditable: false, hasBorder: false);
-        window.ContentView!.Fill(scroll);
+        var (view, scroll) = Views.TextBox(title, text, isReadOnly: true, hasBorder: false);
+        view.DoCommandBySelector = static (box, command) => FormView.LeavesWithTab(box, command);
+        var close = Views.Button("_Close", window.Close);
+        var content = window.ContentView!;
+        content.AddSubview(scroll);
+        content.AddSubview(close);
+        close.TranslatesAutoresizingMaskIntoConstraints = false;
+        NSLayoutConstraint.ActivateConstraints(
+        [
+            scroll.LeadingAnchor.ConstraintEqualTo(content.LeadingAnchor),
+            scroll.TrailingAnchor.ConstraintEqualTo(content.TrailingAnchor),
+            scroll.TopAnchor.ConstraintEqualTo(content.TopAnchor),
+            close.TopAnchor.ConstraintEqualTo(scroll.BottomAnchor, 8),
+            close.TrailingAnchor.ConstraintEqualTo(content.TrailingAnchor, -16),
+            close.BottomAnchor.ConstraintEqualTo(content.BottomAnchor, -12),
+        ]);
         IDisposable? keys = null;
         keys = Views.OnKey(window, e =>
         {

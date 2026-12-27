@@ -15,6 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Globalization;
 using AppleCat.Core;
 using AppleCat.Forms;
 
@@ -133,8 +134,14 @@ internal sealed partial class MainWindow
         if (conversation != _app.Current)
         {
             // Taken before it is opened, which marks it as read.
-            _arriving = said ?? conversation.Spoken;
+            Main._arriving = said ?? conversation.Spoken;
             _app.Current = conversation;
+        }
+
+        if (Front != this)
+        {
+            Front.Present();
+            Front.FocusBox();
         }
     }
 
@@ -144,15 +151,20 @@ internal sealed partial class MainWindow
 
     public void GoToLine(ChatLine line)
     {
-        Present();
-        _messages.GoTo(line, focuses: true);
+        Front.Present();
+        Front._messages.GoTo(line, focuses: true);
     }
 
     public ChatLine? MoveMessage(int by) => _messages.Move(by);
 
     public void MoveArea(int by)
     {
-        List<(NSView Area, Action Focus)> areas = [(_conversations.Table, () => _conversations.Focus())];
+        List<(NSView Area, Action Focus)> areas = [];
+        if (_main is null)
+        {
+            areas.Add((_conversations.Table, () => _conversations.Focus()));
+        }
+
         if (!_topicPart.Hidden)
         {
             areas.Add((_topic, () => _window.MakeFirstResponder(_topic)));
@@ -198,11 +210,30 @@ internal sealed partial class MainWindow
         FocusBox();
     }
 
+    /// <summary>Files and pictures that were copied are sent. Text is for the message box itself.</summary>
+    private bool Paste()
+    {
+        var board = NSPasteboard.GeneralPasteboard;
+        if (Dropping.FilesOn(board) is { Count: > 0 } files)
+        {
+            _ = RunAsync(_actions.OfferAsync(files));
+            return true;
+        }
+
+        if (Dropping.PictureOn(board) is { } picture)
+        {
+            _ = RunAsync(_actions.OfferPictureAsync(picture));
+            return true;
+        }
+
+        return false;
+    }
+
     private void OnUploaded(Conversation where, string link)
     {
-        if (where == _shown)
+        if (All.FirstOrDefault(w => w._shown == where) is { } window)
         {
-            _box.Writing.InsertText(link);
+            window._box.Writing.InsertText(link);
         }
         else
         {
@@ -228,41 +259,18 @@ internal sealed partial class MainWindow
 
     public Task BackUpAsync() => MorePages.BackUpAsync(this, _app);
 
-    public Task InstallAsync(string package) => MorePages.InstallAsync(this, _app, package);
+    public Task InstallAsync(string package) => ExtensionPages.InstallAsync(this, _app, package);
 
     public async Task RestoreAsync()
     {
         if (await MorePages.RestoreAsync(this, _folder, MacSecrets.Open))
         {
-            StartsAgain = true;
+            Main.StartsAgain = true;
             await LeaveAsync();
         }
     }
 
     public void ShowAbout() => ShowPages(About.Make(_folder));
-
-    public void Copy(string text, string said)
-    {
-        var board = NSPasteboard.GeneralPasteboard;
-        board.ClearContents();
-        board.SetStringForType(text, NSPasteboardType.String.GetConstant()!);
-        Say(said);
-    }
-
-    public void Browse(string address)
-    {
-        // An address comes from others. Only a page is opened, and never a program or a file.
-        if (!Uri.TryCreate(address, UriKind.Absolute, out var page) || (page.Scheme != Uri.UriSchemeHttp && page.Scheme != Uri.UriSchemeHttps && page.Scheme != Uri.UriSchemeMailto))
-        {
-            Say("That can't be opened in the browser");
-            return;
-        }
-
-        if (NSUrl.FromString(page.AbsoluteUri) is not { } url || !NSWorkspace.SharedWorkspace.OpenUrl(url))
-        {
-            Say("The browser didn't open");
-        }
-    }
 
     private async Task SearchAsync(Conversation where, string text)
     {
@@ -274,8 +282,24 @@ internal sealed partial class MainWindow
 
     private void OnWindowAsked(WindowRequest request, Conversation where, string text)
     {
+        if (Front != this)
+        {
+            Front.OnWindowAsked(request, where, text);
+            return;
+        }
+
         switch (request)
         {
+            case WindowRequest.View:
+                if (RecentMessages.At(where, int.Parse(text, CultureInfo.InvariantCulture)) is { } viewed)
+                {
+                    _actions.View(viewed);
+                }
+
+                break;
+            case WindowRequest.DebugReport:
+                MorePages.ShowDebugReport(this, _app);
+                break;
             case WindowRequest.Help:
                 ShowPages(MorePages.CommandHelp(_app));
                 break;
@@ -311,7 +335,7 @@ internal sealed partial class MainWindow
         {
             while (_certificates.TryDequeue(out var question))
             {
-                await MorePages.AskAsync(this, question);
+                await MorePages.AskAsync(Front, question);
             }
         }
         finally
@@ -345,29 +369,32 @@ internal sealed partial class MainWindow
 
     public async Task ExitAsync()
     {
-        if (_leaving is null && (!_app.Preferences.AsksBeforeExit || !_app.Networks.Any(n => n.IsConnected) || await AgreesAsync("Exit AppleCat?")))
+        if (_main is not null)
+        {
+            await _main.ExitAsync();
+        }
+        else if (_leaving is null && (!_app.Preferences.AsksBeforeExit || !_app.Networks.Any(n => n.IsConnected) || await AgreesAsync("Exit AppleCat?")))
         {
             await LeaveAsync();
         }
     }
 
-    public Task LeaveAsync() => _leaving ??= LeaveNowAsync();
+    public Task LeaveAsync() => _main?.LeaveAsync() ?? (_leaving ??= LeaveNowAsync());
 
     private async Task LeaveNowAsync()
     {
         try
         {
-            _box.Writing.Keep();
-            KeepWidths();
-            var place = _app.Settings.Window;
-            place.IsMaximized = _window.IsZoomed;
-            if (!_window.IsZoomed && !IsFullScreen && _window.ContentView is { } content)
+            foreach (var window in All)
             {
-                (place.Width, place.Height) = (content.Frame.Width, content.Frame.Height);
+                window.KeepPlace();
             }
 
             _app.SaveSoon();
-            _window.OrderOut(null);
+            foreach (var window in All)
+            {
+                window._window.OrderOut(null);
+            }
 
             // Saying goodbye takes a moment, but a server that doesn't answer isn't waited for.
             await _app.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));

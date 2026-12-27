@@ -33,7 +33,7 @@ public static class Parts
         ArgumentNullException.ThrowIfNull(form);
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(keep);
-        var text = form.Text(label, LevelText.Write(value), t => keep(Read(t)), WhyNot);
+        var text = form.Text(label, LevelText.Write(value), t => keep(Read(t)), WhyNotLevels);
         var name = text.Name;
         form.Buttons(new ButtonAction("Choose…", async () =>
         {
@@ -65,7 +65,26 @@ public static class Parts
 
     public static string? Needed(string text) => string.IsNullOrWhiteSpace(text) ? "This can't be blank" : null;
 
-    private static string? WhyNot(string text)
+    /// <summary>For one word, which can't be left empty either.</summary>
+    public static string? Word(string text) => string.IsNullOrEmpty(text) || text.Any(char.IsWhiteSpace) ? "Type one word, without spaces" : null;
+
+    internal static string? Port(string text) => ushort.TryParse(text, out var port) && port > 0 ? null : "Type a port from 1 to 65535";
+
+    /// <summary>The shortcut letters go to the first letter that no other label has.</summary>
+    internal static string WithLetter(string label, HashSet<char> taken)
+    {
+        for (var i = 0; i < label.Length; i++)
+        {
+            if (char.IsAsciiLetter(label[i]) && taken.Add(char.ToUpperInvariant(label[i])))
+            {
+                return $"{Field.Escape(label[..i])}_{Field.Escape(label[i..])}";
+            }
+        }
+
+        return Field.Escape(label);
+    }
+
+    internal static string? WhyNotLevels(string text)
     {
         var levels = Core.Levels.None;
         return LevelText.Change(text, ref levels) is { } wrong ? $"There is no level {wrong}" : null;
@@ -81,7 +100,7 @@ public static class Parts
 
     private static void LevelsForm(Form form, Levels levels, Action<Levels> keep)
     {
-        var text = form.Text("_Levels", LevelText.Write(levels), t => keep(Read(t)), WhyNot);
+        var text = form.Text("_Levels", LevelText.Write(levels), t => keep(Read(t)), WhyNotLevels);
         var list = form.Add(new ListField("L_evels to choose"));
         void Fill(bool focuses) => list.Fill(LevelText.Each.Select(l => $"{LevelText.About(l)} ({LevelText.Name(l)}), {((Read(text.Value) & l) != 0 ? "on" : "off")}"), Math.Max(0, list.Selected), focuses);
         void Turn()

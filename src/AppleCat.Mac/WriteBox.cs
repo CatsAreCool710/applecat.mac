@@ -30,9 +30,11 @@ internal sealed class WriteBox : ITextBox
     private readonly NSLayoutConstraint _height;
     private int _length;
 
-    public WriteBox(ChatApp app, IDialogs dialogs, Func<Task, Task> run)
+    /// <param name="paste">Pastes files or a picture. False when there are none.</param>
+    /// <param name="dropped">Files were dropped on it.</param>
+    public WriteBox(ChatApp app, IDialogs dialogs, Func<Task, Task> run, Func<bool> paste, Action<IReadOnlyList<string>> dropped)
     {
-        (View, Scroll) = Views.TextBox("Message", "", isEditable: true);
+        (View, Scroll) = Views.TextBox("Message", "", isReadOnly: false, box: new MessageBox(paste, dropped));
         View.ContinuousSpellCheckingEnabled = true;
         View.GetUndoManager = _ => _undo;
         Writing = new Writing(app, dialogs, this);

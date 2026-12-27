@@ -85,7 +85,7 @@ public sealed class WritingTests
     });
 
     [Fact]
-    public void What_could_not_be_done_comes_back() => OneThread.Run(async () =>
+    public void A_command_leaves_the_box_even_when_nobody_knows_it() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
         var box = new TestBox();
@@ -93,6 +93,8 @@ public sealed class WritingTests
         writing.Show(app.Network.OpenChat("ann"));
         writing.Put("/nosuchcommandatall");
         await writing.SendAsync();
+        Assert.Equal("", box.Text);
+        Assert.True(writing.GoBack(1));
         Assert.Equal("/nosuchcommandatall", box.Text);
     });
 

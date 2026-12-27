@@ -1,0 +1,615 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+
+using AppleCat.Core;
+using AppleCat.Core.Extensions;
+
+namespace AppleCat.Forms;
+
+/// <summary>The scripts and plugins in their folders, on a tab each: which are loaded, what they do and use, and which have updates.</summary>
+public sealed class ExtensionPages
+{
+    private readonly ChatApp _app;
+    private readonly IDialogs _dialogs;
+    private readonly Func<string, Task>? _openSettings;
+    private readonly Pages _pages;
+    private readonly Kind[] _kinds;
+    private bool _isBusy;
+
+    private ExtensionPages(IDialogs dialogs, ChatApp app, Func<string, Task>? openSettings)
+    {
+        (_dialogs, _app, _openSettings) = (dialogs, app, openSettings);
+        _kinds = [new(this, isPlugin: true), new(this, isPlugin: false)];
+
+        // Scripts are first to see only when there are no plugins.
+        _pages = new("Scripts and plugins") { IsReading = true };
+        _pages.Add("Scripts and plugins", [.. _kinds.Select(k => k.Form)]);
+        _pages.Extras.AddRange(
+        [
+            new("Update _all", async () =>
+            {
+                if (app.Catalog.Updates.Count > 0)
+                {
+                    await UpdateAsync(app.Catalog.Updates);
+                }
+                else
+                {
+                    dialogs.Say("No updates");
+                }
+            }),
+            new("_Get more…", async () =>
+            {
+                await CatalogPages.ShowAsync(dialogs, app);
+                Refresh();
+            }),
+            new("_Install from file…", async () =>
+            {
+                if (await dialogs.OpenFileAsync("Install a script or plugin", ExtensionPackage.Ending.TrimStart('.')) is { } file)
+                {
+                    await InstallAsync(dialogs, app, file);
+                }
+            }),
+            new("Open _folder", () =>
+            {
+                var folder = _pages.OpenForm == _kinds[1].Form ? app.Extensions.ScriptFolder : app.Extensions.PluginFolder;
+                Directory.CreateDirectory(folder);
+                dialogs.OpenPath(folder);
+            }),
+        ]);
+        app.Extensions.Changed += Refresh;
+        app.Catalog.Changed += Refresh;
+        _pages.Closed += () =>
+        {
+            app.Extensions.Changed -= Refresh;
+            app.Catalog.Changed -= Refresh;
+        };
+
+        // Files can have come or gone while another program was in front.
+        _pages.Activated = Refresh;
+        Refresh();
+        _pages.StartField = _kinds[_kinds[0].Rows.Count == 0 && _kinds[1].Rows.Count > 0 ? 1 : 0].List;
+        _ = LookForUpdatesAsync();
+    }
+
+    /// <summary>Opens the window beside the one that asks.</summary>
+    /// <param name="openSettings">Opens the settings at a page.</param>
+    public static void Open(IDialogs dialogs, ChatApp app, Func<string, Task>? openSettings = null)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(app);
+        dialogs.Open(own => new ExtensionPages(own, app, openSettings)._pages);
+    }
+
+    /// <summary>Opening this window is asking for what is new, unless the user wants no such checks.</summary>
+    private async Task LookForUpdatesAsync()
+    {
+        if (_app.Preferences.ExtensionCheck == UpdateCheck.Never)
+        {
+            return;
+        }
+
+        var problem = await _app.Catalog.RefreshAsync();
+        if (_pages.IsClosed)
+        {
+            return;
+        }
+
+        Refresh();
+        if (problem is not null)
+        {
+            _app.Announcer.Hint("Couldn't look for updates. " + problem);
+        }
+        else if (_app.Catalog.Updates is { Count: > 0 } updates)
+        {
+            _app.Announcer.Hint($"{Wording.Count(updates.Count, "update", "updates")}: {string.Join(", ", updates.Select(u => $"{u.Info.Name} {u.Info.Version}"))}");
+        }
+    }
+
+    private void Refresh() => Array.ForEach(_kinds, k => k.Refresh());
+
+    private async Task UpdateAsync(IReadOnlyList<CatalogItem> items)
+    {
+        if (_isBusy)
+        {
+            _dialogs.Say("Still busy with the last one");
+            return;
+        }
+
+        _isBusy = true;
+        List<string> problems = [];
+        try
+        {
+            _dialogs.Say("Updating");
+            foreach (var item in items)
+            {
+                if (await _app.Catalog.InstallAsync(item, loads: false) is { } problem)
+                {
+                    problems.Add(problem);
+                }
+            }
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+
+        if (_pages.IsClosed)
+        {
+            return;
+        }
+
+        Refresh();
+        if (problems.Count > 0)
+        {
+            await _dialogs.TellAsync(string.Join('\n', problems));
+        }
+        else
+        {
+            _dialogs.Say(items.Count == 1 ? $"{items[0].Info.Name} updated to {items[0].Info.Version}" : $"{items.Count} updates installed");
+        }
+    }
+
+    /// <summary>What an update brings, or without one, what changed until now. True when the user wants the update.</summary>
+    public static async Task<bool> ShowNewsAsync(IDialogs dialogs, string name, string about, IReadOnlyList<ExtensionChange> changes, bool canUpdate)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(changes);
+        var text = $"{about}\n\n{(changes.Count > 0 ? ExtensionChange.TextOf(changes) : "Its author hasn't written what is new.")}";
+        return await dialogs.ShowAsync(_ => Text($"What's new in {name}", text, canUpdate));
+
+        static Pages Text(string title, string text, bool canUpdate)
+        {
+            var form = new Form();
+            form.Reading("_Changes", text, fills: true);
+            var pages = new Pages(title) { IsReading = !canUpdate, Ok = "_Update" };
+            pages.Add("", form);
+            return pages;
+        }
+    }
+
+    /// <summary>One tab: the plugins or the scripts.</summary>
+    private sealed class Kind
+    {
+        private readonly ExtensionPages _all;
+        private readonly bool _isPlugin;
+        private readonly TextField _about;
+        private readonly ButtonsField _buttons;
+
+        public Kind(ExtensionPages all, bool isPlugin)
+        {
+            (_all, _isPlugin) = (all, isPlugin);
+            Form = new(isPlugin ? "Plugins" : "Scripts");
+            List = Form.Add(new ListField(isPlugin ? "_Plugins" : "_Scripts"));
+            _about = Form.Reading("_Details");
+            _buttons = Form.Buttons(
+                new ButtonAction("_Load", ToggleAsync) { CanRun = () => Selected is not null, LabelNow = () => Selected?.IsLoaded == true ? "Un_load" : "_Load" },
+                new ButtonAction("_Reload", LoadAsync) { CanRun = () => Selected?.IsLoaded == true },
+                new ButtonAction("_Update", UpdateAsync) { CanRun = () => Selected?.Update is not null },
+                new ButtonAction("What's _new…", ShowNewsAsync) { CanRun = HasNews },
+                new ButtonAction("Re_move…", RemoveAsync) { CanRun = () => Selected is not null });
+            List.Changed += Show;
+            List.Chosen = ToggleAsync;
+            List.Removed = () => _ = RemoveAsync();
+            List.Menu = Menu;
+        }
+
+        public Form Form { get; }
+
+        public ListField List { get; }
+
+        public List<Row> Rows { get; private set; } = [];
+
+        private ChatApp App => _all._app;
+
+        private IDialogs Dialogs => _all._dialogs;
+
+        private Row? Selected => Rows.ElementAtOrDefault(List.Selected);
+
+        public void Refresh()
+        {
+            var before = Selected?.Name;
+            List<Row> rows = [.. App.Extensions.Available(_isPlugin).Select(n => new Row(n, App.Extensions.InfoOf(n, _isPlugin).Version,
+                App.Extensions.Find(n) is { } found && found.IsPlugin == _isPlugin,
+                App.Catalog.Find(n, _isPlugin) is { } item && App.Catalog.IsUpdate(item) ? item.Info.Version : null))];
+            if (!rows.SequenceEqual(Rows))
+            {
+                Rows = rows;
+                List.Fill(rows.Select(r => r.ToString()), rows.FindIndex(r => r.Name == before) is >= 0 and var at ? at : Math.Max(0, List.Selected));
+            }
+
+            Show();
+        }
+
+        private void Show()
+        {
+            _buttons.Refresh();
+            _about.Value = Selected is not { } row ? $"No {(_isPlugin ? "plugins" : "scripts")} yet. Get more has those on AppleCat's site"
+                : (row.Update is { } update ? $"Update to {update} available\n{Changes(row)}\n" : "") + App.Extensions.Describe(row.Name, _isPlugin);
+        }
+
+        private CatalogItem ItemOf(Row row) => App.Catalog.Find(row.Name, _isPlugin)!;
+
+        private string Changes(Row row) => App.Catalog.News(ItemOf(row)) is { Count: > 0 } news ? ExtensionChange.TextOf(news) + "\n" : "";
+
+        private bool HasNews() => Selected is { } row && (row.Update is not null || !App.Extensions.InfoOf(row.Name, _isPlugin).Changes.IsEmpty);
+
+        private Task UpdateAsync() => Selected is { Update: not null } row ? _all.UpdateAsync([ItemOf(row)]) : Task.CompletedTask;
+
+        private async Task ShowNewsAsync()
+        {
+            if (Selected is not { } row)
+            {
+                return;
+            }
+
+            var has = $"You have {(row.Version.Length > 0 ? row.Version : "a version without a number")}.";
+            if (row.Update is { } update ? await ExtensionPages.ShowNewsAsync(Dialogs, row.Name, $"{has} {update} is available.", App.Catalog.News(ItemOf(row)), canUpdate: !_all._isBusy)
+                : await ExtensionPages.ShowNewsAsync(Dialogs, row.Name, has, App.Extensions.InfoOf(row.Name, _isPlugin).Changes, canUpdate: false))
+            {
+                await UpdateAsync();
+            }
+        }
+
+        private List<MenuEntry> Menu()
+        {
+            if (Selected is not { } row)
+            {
+                return [];
+            }
+
+            var menu = new List<MenuEntry>();
+            if (row.Update is { } update && !_all._isBusy)
+            {
+                menu.Add(new($"_Update to {Field.Escape(update)}", () => _ = UpdateAsync()));
+            }
+
+            if (HasNews())
+            {
+                menu.Add(new("What's _new…", () => _ = ShowNewsAsync()));
+            }
+
+            menu.Add(new(row.IsLoaded ? "Un_load" : "_Load", () => _ = ToggleAsync()));
+            if (row.IsLoaded)
+            {
+                menu.Add(new("_Reload", () => _ = LoadAsync()));
+            }
+
+            if (_all._openSettings is { } open && App.Extensions.Find(row.Name) is { OwnSettings.Count: > 0 } loaded && loaded.IsPlugin == _isPlugin)
+            {
+                menu.Add(new("_Settings…", () => _ = open(loaded.Title)));
+            }
+
+            if (App.Catalog.Find(row.Name, _isPlugin) is { } item)
+            {
+                menu.Add(new("Open _web page", () => Dialogs.Browse(Catalog.PageOf(item.Info).ToString())));
+            }
+
+            menu.Add(new("Re_move…", () => _ = RemoveAsync()));
+            return menu;
+        }
+
+        private async Task ToggleAsync()
+        {
+            if (Selected is { IsLoaded: true } row)
+            {
+                App.Extensions.TurnOff(row.Name);
+                Dialogs.Say($"{row.Name} unloaded");
+            }
+            else
+            {
+                await LoadAsync();
+            }
+        }
+
+        private async Task LoadAsync()
+        {
+            if (Selected is not { } row)
+            {
+                return;
+            }
+
+            if (App.Extensions.Load(row.Name, _isPlugin) is { } problem)
+            {
+                await Dialogs.TellAsync(problem);
+            }
+            else
+            {
+                Dialogs.Say(App.Extensions.Greeting(row.Name));
+            }
+        }
+
+        private async Task RemoveAsync()
+        {
+            if (Selected is not { } row || !await Dialogs.AgreesAsync($"Delete {row.Name} from this computer?\n\nIts settings are kept.", isRisky: true))
+            {
+                return;
+            }
+
+            if (App.Extensions.Remove(row.Name, _isPlugin) is { } problem)
+            {
+                await Dialogs.TellAsync(problem);
+            }
+            else
+            {
+                Dialogs.Say($"{row.Name} removed");
+            }
+        }
+    }
+
+    private sealed record Row(string Name, string Version, bool IsLoaded, string? Update)
+    {
+        public override string ToString() => $"{Name}{(Version.Length > 0 ? " " + Version : "")}, {(IsLoaded ? "loaded" : "not loaded")}{(Update is null ? "" : $", update to {Update} available")}";
+    }
+
+    // ---- A package.
+
+    /// <summary>Opens a package and asks about it. Says so when it can't be read or installed.</summary>
+    public static async Task InstallAsync(IDialogs dialogs, ChatApp app, string path)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(app);
+        ExtensionPackage package;
+        try
+        {
+            package = ExtensionPackage.Open(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            await dialogs.TellAsync(e.Message);
+            return;
+        }
+
+        var info = package.Info;
+        if (app.Extensions.WhyNot(package) is { } problem)
+        {
+            await dialogs.TellAsync($"{info.Name} can't be installed: {problem}.");
+            return;
+        }
+
+        var loads = true;
+        if (!await dialogs.ShowAsync(_ => Pages.Of($"Install {info.Name}", f =>
+        {
+            f.Reading("_Details", TextOf(app.Extensions, package), fills: true);
+            if (app.Extensions.Find(info.Name) is null)
+            {
+                f.Check("_Load it now and each time AppleCat starts", true, v => loads = v);
+            }
+        }, app.Extensions.Has(package) ? "_Replace" : "_Install")))
+        {
+            return;
+        }
+
+        if (app.Extensions.Install(package, loads) is { } failure)
+        {
+            await dialogs.TellAsync(failure);
+        }
+        else
+        {
+            dialogs.Say($"{info.Name} installed{(app.Extensions.Find(info.Name) is null ? "" : " and loaded")}");
+        }
+    }
+
+    private static string TextOf(ExtensionList all, ExtensionPackage package)
+    {
+        static string Given(string text) => text.Length > 0 ? text : "not given";
+        var info = package.Info;
+        List<string> lines = [$"{info.Name}{(info.Version.Length > 0 ? " " + info.Version : "")}, {info.Kind}"];
+        if (info.About.Length > 0)
+        {
+            lines.Add(info.About);
+        }
+
+        lines.AddRange(["", "Author: " + Given(info.Author), "License: " + Given(info.License)]);
+        if (info.Website.Length > 0)
+        {
+            lines.Add("Website: " + info.Website);
+        }
+
+        lines.Add("Uses: " + (info.IsPlugin ? "anything, as every plugin can" : package.Uses.Count == 0 ? "nothing outside AppleCat" : string.Join(", ", package.Uses)));
+        if (all.Has(package))
+        {
+            var old = all.InfoOf(info.Name, info.IsPlugin).Version;
+            lines.Add($"Replaces: {(old.Length > 0 ? "version " + old : "the one you have")}. Its settings are kept");
+            if (info.Changes.Where(c => old.Length == 0 || ProgramVersion.IsNewer(c.Version, old)).ToList() is { Count: > 0 } changes)
+            {
+                lines.AddRange(["", ExtensionChange.TextOf(changes)]);
+            }
+        }
+
+        lines.AddRange(["", "These details come from the package, and nobody has checked them. Only install what you trust."]);
+        return string.Join('\n', lines);
+    }
+}
+
+/// <summary>The scripts and plugins on AppleCat's site.</summary>
+public sealed class CatalogPages
+{
+    private readonly ChatApp _app;
+    private readonly IDialogs _dialogs;
+    private readonly Pages _pages;
+    private readonly ListField _list;
+    private readonly TextField _search;
+    private readonly TextField _about;
+    private readonly ButtonsField _buttons;
+    private List<Row> _rows = [];
+    private string _state = "Getting the list…";
+    private bool _isBusy;
+
+    private CatalogPages(IDialogs dialogs, ChatApp app)
+    {
+        (_dialogs, _app) = (dialogs, app);
+        var f = new Form();
+        _search = f.Text("_Find", "");
+        _list = f.Add(new ListField("_Scripts and plugins"));
+        _about = f.Reading("_Details", _state);
+        _buttons = f.Buttons(
+            new ButtonAction("_Install", InstallAsync) { CanRun = () => Selected is not null, LabelNow = InstallLabel },
+            new ButtonAction("Update _all", UpdateAllAsync) { CanRun = () => app.Catalog.Updates.Count > 0 },
+            new ButtonAction("Open _web page", OpenPage) { CanRun = () => Selected is not null });
+        _pages = new("Get scripts and plugins") { IsReading = true };
+        _pages.Add("", f);
+        _search.Changed += Refresh;
+        _list.Changed += Show;
+        _list.Chosen = InstallAsync;
+        _list.Menu = () => Selected is null ? [] : [new(InstallLabel(), () => _ = InstallAsync()), new("Open _web page", OpenPage)];
+        Refresh();
+        _ = LoadAsync();
+    }
+
+    public static Task ShowAsync(IDialogs dialogs, ChatApp app)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(app);
+        return dialogs.ShowAsync(own => new CatalogPages(own, app)._pages);
+    }
+
+    private Row? Selected => _rows.ElementAtOrDefault(_list.Selected);
+
+    private string InstallLabel() => Selected is not { } row ? "_Install" : row.IsUpdate ? "_Update" : row.Here is not null ? "_Install again" : "_Install";
+
+    private void OpenPage()
+    {
+        if (Selected is { } row)
+        {
+            _dialogs.Browse(Catalog.PageOf(row.Item.Info).ToString());
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        var problem = await _app.Catalog.RefreshAsync();
+        if (_pages.IsClosed)
+        {
+            return;
+        }
+
+        _state = problem ?? "";
+        Refresh();
+        var count = Wording.Count(_app.Catalog.Items.Length, "script or plugin", "scripts and plugins");
+        _dialogs.Say(problem ?? (_app.Catalog.Updates.Count is > 0 and var updates ? $"{count}, {Wording.Count(updates, "update", "updates")}" : count));
+    }
+
+    /// <summary>Those to update first, then the rest by kind and name.</summary>
+    private void Refresh()
+    {
+        var text = _search.Trimmed;
+        var before = Selected?.Item.Info;
+        bool Has(string where) => where.Contains(text, StringComparison.CurrentCultureIgnoreCase);
+        _rows = [.. _app.Catalog.Items.Where(i => Has(i.Info.Name) || Has(i.Info.About) || Has(i.Info.Group))
+            .Select(i => new Row(i, _app.Catalog.VersionHere(i), _app.Catalog.IsUpdate(i))).OrderByDescending(r => r.IsUpdate)];
+        _list.Fill(_rows.Select(r => r.ToString()), Math.Max(0, _rows.FindIndex(r => before is not null && r.Item.Info.Name == before.Name && r.Item.Info.IsPlugin == before.IsPlugin)));
+        Show();
+    }
+
+    private void Show()
+    {
+        _buttons.Refresh();
+        _about.Value = Selected is { } row ? TextOf(row) : _state.Length > 0 ? _state : "Nothing found";
+    }
+
+    private string TextOf(Row row)
+    {
+        var info = row.Item.Info;
+        List<string> lines =
+        [
+            info.About, "", $"Version: {info.Version}{(row.Here is { Length: > 0 } here && here != info.Version ? $" (you have {here})" : "")}",
+            "Author: " + info.Author, "License: " + info.License,
+            "Uses: " + (info.IsPlugin ? "anything, as every plugin can" : row.Item.Uses.IsEmpty ? "nothing outside AppleCat" : string.Join(", ", row.Item.Uses)),
+        ];
+        if (info.Needs.Length > 0)
+        {
+            lines.Add($"Needs: AppleCat {info.Needs} or later");
+        }
+
+        // Before an update only what it brings.
+        IReadOnlyList<ExtensionChange> changes = row.IsUpdate ? _app.Catalog.News(row.Item) : info.Changes;
+        if (changes.Count > 0)
+        {
+            lines.InsertRange(row.IsUpdate ? 0 : lines.Count, row.IsUpdate ? [ExtensionChange.TextOf(changes), ""] : ["", ExtensionChange.TextOf(changes)]);
+        }
+
+        return string.Join('\n', lines);
+    }
+
+    private Task InstallAsync() => Selected is not { } row ? Task.CompletedTask : WorkAsync(async () =>
+    {
+        var name = row.Item.Info.Name;
+        _dialogs.Say($"Getting {name}");
+        if (await _app.Catalog.InstallAsync(row.Item, loads: row.Here is null) is { } problem)
+        {
+            return problem;
+        }
+
+        _dialogs.Say(row.IsUpdate ? $"{name} updated to {row.Item.Info.Version}" : _app.Extensions.Find(name) is null ? $"{name} installed" : $"{name} installed and loaded");
+        return null;
+    });
+
+    private Task UpdateAllAsync() => WorkAsync(async () =>
+    {
+        List<string> problems = [];
+        var updates = _app.Catalog.Updates;
+        _dialogs.Say("Updating");
+        foreach (var item in updates)
+        {
+            if (await _app.Catalog.InstallAsync(item, loads: false) is { } problem)
+            {
+                problems.Add(problem);
+            }
+        }
+
+        _dialogs.Say(Wording.Count(updates.Count - problems.Count, "update installed", "updates installed"));
+        return problems.Count > 0 ? string.Join('\n', problems) : null;
+    });
+
+    /// <summary>One at a time. The buttons stay on meanwhile, so that none loses the keyboard.</summary>
+    private async Task WorkAsync(Func<Task<string?>> work)
+    {
+        if (_isBusy)
+        {
+            _dialogs.Say("Still busy with the last one");
+            return;
+        }
+
+        _isBusy = true;
+        string? problem;
+        try
+        {
+            problem = await work();
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+
+        if (_pages.IsClosed)
+        {
+            return;
+        }
+
+        Refresh();
+        if (problem is not null)
+        {
+            await _dialogs.TellAsync(problem);
+        }
+    }
+
+    private sealed record Row(CatalogItem Item, string? Here, bool IsUpdate)
+    {
+        public override string ToString() => $"{Item.Info.Name} {Item.Info.Version}, {Item.Info.Kind}{(IsUpdate ? $", update{(Here is { Length: > 0 } ? $", you have {Here}" : "")}" : Here is not null ? ", installed" : "")}";
+    }
+}

@@ -24,6 +24,7 @@ namespace AppleCat.Mac;
 internal sealed class FormView
 {
     private readonly Dictionary<Field, NSView> _controls = [];
+    private readonly Form _form;
     private readonly NSStackView _stack = Views.Column(10);
     private readonly Action _accept;
     private readonly Func<Task, Task> _run;
@@ -32,7 +33,7 @@ internal sealed class FormView
     /// <param name="run">Runs what a button does, and says what went wrong.</param>
     public FormView(Form form, Action accept, Func<Task, Task> run)
     {
-        (_accept, _run) = (accept, run);
+        (_form, _accept, _run) = (form, accept, run);
         _stack.EdgeInsets = new NSEdgeInsets(16, 16, 16, 16);
         foreach (var field in form.Fields)
         {
@@ -47,10 +48,10 @@ internal sealed class FormView
                 view.Hidden = !field.IsShown;
                 if (control is NSTextView box)
                 {
-                    box.Editable = field is TextField { IsReadOnly: false, IsEnabled: true };
+                    box.Editable = field.IsEnabled;
                 }
 
-                foreach (var part in control is NSControl one ? [one] : field is ButtonsField ? view.Subviews.OfType<NSControl>() : [])
+                if (control is NSControl part)
                 {
                     part.Enabled = field.IsEnabled;
                 }
@@ -70,11 +71,11 @@ internal sealed class FormView
     public NFloat Height => _stack.FittingSize.Height;
 
     /// <summary>Gives a field the keyboard, or the first that takes it.</summary>
-    public void Focus(Field? field = null)
+    public bool Focus(Field? field = null)
     {
         if (View.Window is not { } window)
         {
-            return;
+            return false;
         }
 
         foreach (var control in field is null ? [.. _controls.Values] : _controls.TryGetValue(field, out var one) ? [one] : Array.Empty<NSView>())
@@ -82,9 +83,11 @@ internal sealed class FormView
             if (!control.IsHiddenOrHasHiddenAncestor && control.AcceptsFirstResponder() && window.MakeFirstResponder(control))
             {
                 control.ScrollRectToVisible(control.Bounds);
-                return;
+                return true;
             }
         }
+
+        return false;
     }
 
     private (NSView View, NSView? Control) Make(Field field) => field switch
@@ -94,12 +97,25 @@ internal sealed class FormView
         TextField { HasLines: true } lines => Lines(lines),
         TextField text => Make(text),
         HeadingField => (Views.Heading(field.Name), null),
-        NoteField => (Views.Label(field.Name), null),
+        NoteField note => (Note(note), null),
         ButtonsField buttons => (Buttons(buttons), null),
         ListField list => Make(list),
         PreviewField preview => (Preview(preview), null),
         _ => throw new NotSupportedException(field.GetType().Name),
     };
+
+    private static NSTextField Note(NoteField field)
+    {
+        var label = Views.Label(field.Text);
+        field.Changed += () =>
+        {
+            if (label.StringValue != field.Text)
+            {
+                label.StringValue = field.Text;
+            }
+        };
+        return label;
+    }
 
     private static (NSView View, NSView? Control) Make(CheckField field)
     {
@@ -180,7 +196,7 @@ internal sealed class FormView
 
     private static (NSView View, NSView? Control) Lines(TextField field)
     {
-        var (box, scroll) = Views.TextBox(field.Name, field.Value, !field.IsReadOnly);
+        var (box, scroll) = Views.TextBox(field.Name, field.Value, isReadOnly: field.IsReadOnly);
         box.TextDidChange += (_, _) => field.Value = box.Value;
         field.Changed += () =>
         {
@@ -190,7 +206,7 @@ internal sealed class FormView
             }
         };
         box.DoCommandBySelector = (_, command) => LeavesWithTab(box, command);
-        scroll.HeightAnchor.ConstraintEqualTo(100).Active = true;
+        scroll.HeightAnchor.ConstraintEqualTo(field.Fills ? 330 : 100).Active = true;
         return Labeled(field, box, scroll);
     }
 
@@ -216,6 +232,24 @@ internal sealed class FormView
         foreach (var action in field.Buttons)
         {
             var button = Views.Button(action.Label, () => _ = _run(action.Run()));
+            void Update()
+            {
+                var hadFocus = button.Window?.FirstResponder == button;
+                button.Enabled = field.IsEnabled && (action.CanRun?.Invoke() ?? true);
+                if (hadFocus && !button.Enabled)
+                {
+                    // The keyboard would be nowhere.
+                    Focus(_form.Fields.Take(_form.Fields.IndexOf(field)).LastOrDefault(f => f is ListField) ?? _form.Fields[0]);
+                }
+
+                if (action.LabelNow?.Invoke() is { } now && Field.Plain(now) != button.Title)
+                {
+                    button.Title = Field.Plain(now);
+                }
+            }
+
+            field.Changed += Update;
+            Update();
             if (action.Spoken is { } spoken)
             {
                 button.Name(spoken);
@@ -234,7 +268,7 @@ internal sealed class FormView
         void Fill(bool focuses)
         {
             isFilling = true;
-            rows.Fill([.. field.Rows.Select((text, at) => new Line(at, text))]);
+            rows.Fill([.. field.Rows.Select(text => new Line(text))]);
             rows.Select(field.Selected);
             if (focuses)
             {
@@ -260,9 +294,14 @@ internal sealed class FormView
                 field.Selected = rows.Index;
             }
         };
+        if (field.Menu is { } menu)
+        {
+            rows.Table.MenuWanted = () => rows.Index >= 0 ? Menus.Of(menu()) : null;
+        }
+
         rows.Chosen += line =>
         {
-            field.Selected = line.At;
+            field.Selected = rows.Index;
             if (field.Chosen is { } chosen)
             {
                 _ = _run(chosen());
@@ -275,12 +314,18 @@ internal sealed class FormView
         rows.Pressed = keys =>
         {
             // On a Mac, the key that deletes is the one above Return.
+            if (keys.ToString() == "Shift+F10" && field.Menu is not null)
+            {
+                rows.Table.ShowMenu();
+                return true;
+            }
+
             var act = keys.ToString() switch { "Space" => field.Toggled, "Delete" or "Backspace" => field.Removed, _ => null };
             act?.Invoke();
             return act is not null;
         };
         rows.Scroll.BorderType = NSBorderType.BezelBorder;
-        rows.Scroll.HeightAnchor.ConstraintEqualTo(220).Active = true;
+        rows.Scroll.HeightAnchor.ConstraintEqualTo(field.IsShort ? 110 : 220).Active = true;
         return Labeled(field, rows.Table, rows.Scroll);
     }
 
@@ -310,5 +355,5 @@ internal sealed class FormView
         return column;
     }
 
-    private sealed record Line(int At, string Text);
+    private sealed record Line(string Text);
 }
