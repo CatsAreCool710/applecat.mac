@@ -128,6 +128,13 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - Text that is only to read, such as the topic, a log or a page of the guide, no longer changes when you type in it.
 - A window of a conversation that was closed no longer uses time and memory.
 - VoiceOver no longer stops at an empty line above the message box, where it says who is typing, or at one in the status bar.
+- The time is shown after the message when you choose that. It always came first.
+- Show sound names in the status bar can be changed on the Hearing tab of Accessibility too. The Sounds page put it back.
+- The raw log keeps to its last 5,000 lines after a burst of them.
+- A network can't have the same server twice, which lost its password. Channels in its list compare as the network does, so #a[ and #a{ are the same, and one that is only kept open keeps its key and commands when you add it. When a name is refused, Cancel goes to the one in the list.
+- Saving a layout, or ignoring someone, asks before it replaces what is there.
+- A network's name keeps its underscores when AppleCat asks whether to remove it and its history.
+- A pasted command is asked about wherever it was pasted, also in front of, inside or after what you typed. It stays a pasted one when you type on, undo, or go to another conversation and back, which could make it run without the question.
 - Copy and Paste in the Edit menu work from the message list too. They did nothing there.
 - Channel tools show the topic with its colors and styles, so that changing a word of it keeps them. The field follows a topic that someone else sets, unless you are typing there, and one that is the same as before isn't sent.
 - An alias, a timer or a channel to join on connecting can't take the name of another one any more, which was replaced without a word. The window says so.

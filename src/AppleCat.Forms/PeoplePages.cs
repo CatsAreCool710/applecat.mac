@@ -150,6 +150,15 @@ public sealed class PeoplePages
             return;
         }
 
+        // There is one entry for each mask, so this one would take the place of what is there. One for
+        // lines with a certain text is another entry.
+        if (_network.IgnoredEntries.FirstOrDefault(i => i.IsEverywhere == isEverywhere.Value && i.Mask.Equals(mask.Trimmed, StringComparison.OrdinalIgnoreCase) && !i.Description.Contains(", lines with ", StringComparison.Ordinal)) is { } known
+            && !await _dialogs.AgreesAsync($"There is an entry for this already:\n\n{known.Description}\n\nReplace it?", isRisky: true))
+        {
+            Refresh(known.Mask);
+            return;
+        }
+
         var until = Times[time.Value].Time;
         if (await Commands.TypedAsync(_network.App, _network.Server, $"/ignore {(isEverywhere.Value ? "-all " : "")}{(until.Length > 0 ? $"-time {until} " : "")}{mask.Trimmed} {levels.Trimmed}"))
         {

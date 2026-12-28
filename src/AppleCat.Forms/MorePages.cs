@@ -420,10 +420,10 @@ public static partial class MorePages
                 {
                     if (problem.Length > 0)
                     {
-                        f.Note(problem);
+                        f.Note(Field.Escape(problem));
                     }
 
-                    f.Note(contents.Replaces + " AppleCat restarts to do it.");
+                    f.Note(Field.Escape(contents.Replaces) + " AppleCat restarts to do it.");
                     if (contents.HasPasswords)
                     {
                         password = f.Secret("_Password of the backup (blank to leave saved passwords as they are)", "");

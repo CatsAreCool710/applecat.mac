@@ -141,10 +141,9 @@ public sealed class WritingTests
         var writing = new Writing(app.App, dialogs, box);
         var ann = app.Network.OpenChat("ann");
         writing.Show(ann);
-        writing.Put("/echo one");
-        writing.WasPasted();
+        Paste(writing, box, "/echo one");
         await writing.SendAsync();
-        Assert.Single(dialogs.Asked);
+        Assert.StartsWith("You pasted this command:", Assert.Single(dialogs.Asked), StringComparison.Ordinal);
         Assert.Equal("/echo one", box.Text);
         dialogs.Agrees.Enqueue(true);
         await writing.SendAsync();
@@ -154,8 +153,7 @@ public sealed class WritingTests
         writing.Put("/echo two");
         await writing.SendAsync();
         app.App.Preferences.AsksAboutPastedCommands = false;
-        writing.Put("/echo three");
-        writing.WasPasted();
+        Paste(writing, box, "/echo three");
         await writing.SendAsync();
         Assert.Equal(2, dialogs.Asked.Count);
         Assert.Contains("three", ann.Lines[^1].PlainText, StringComparison.Ordinal);
@@ -220,6 +218,176 @@ public sealed class WritingTests
     });
 
     /// <summary>Types as someone would, letter by letter.</summary>
+    [Theory]
+    [InlineData("one", 0, "/echo ", true)]
+    [InlineData("/ec one", 3, "ho", true)]
+    [InlineData("/", 1, "echo one", true)]
+    [InlineData("echo one", 0, "/", true)]
+    [InlineData("/echo ", 6, "one", false)]
+    [InlineData("/echo two", 6, "one /and ", false)]
+    [InlineData("/echo", 5, " one", false)]
+    public void It_counts_whether_the_name_of_the_command_was_pasted(string typed, int at, string pasted, bool asks) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var (box, dialogs) = (new TestBox(), new Answers());
+        var writing = new Writing(app.App, dialogs, box);
+        writing.Show(app.Network.OpenChat("ann"));
+        Type(writing, box, typed);
+        box.Put(box.Text, at);
+        Paste(writing, box, pasted);
+
+        // What is typed after it changes nothing.
+        box.Put(box.Text, box.Text.Length);
+        Type(writing, box, " more");
+        dialogs.Agrees.Enqueue(true);
+        await writing.SendAsync();
+        Assert.Equal(asks ? 1 : 0, dialogs.Asked.Count);
+        Assert.Equal("", box.Text);
+    });
+
+    [Fact]
+    public void A_command_stays_pasted_through_what_is_done_to_it() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var (box, dialogs) = (new TestBox(), new Answers());
+        var writing = new Writing(app.App, dialogs, box);
+        var (ann, bob) = (app.Network.OpenChat("ann"), app.Network.OpenChat("bob"));
+        writing.Show(ann);
+        Type(writing, box, "/echo before");
+        await writing.SendAsync();
+        Paste(writing, box, "/echo one");
+
+        // Another paste, and writing in the middle of its name.
+        Paste(writing, box, " two");
+        box.Put(box.Text, 3);
+        Type(writing, box, "x");
+        Set(writing, box, "/echo one two", 3);
+        await AsksAsync();
+
+        // Going to another conversation, sending there and back. What is typed there isn't asked about.
+        writing.Show(bob);
+        Type(writing, box, "/echo two");
+        var asked = dialogs.Asked.Count;
+        await writing.SendAsync();
+        Assert.Equal(asked, dialogs.Asked.Count);
+        writing.Show(ann);
+        await AsksAsync();
+
+        // Another window, going through what was sent before, and something added while another is open.
+        Assert.True(writing.GoBack(1));
+        Assert.True(writing.GoBack(-1));
+        await AsksAsync();
+        writing.Show(bob);
+        ann.Draft += " https://example.org/1";
+        var other = new Writing(app.App, dialogs, new TestBox());
+        other.Show(ann);
+        asked = dialogs.Asked.Count;
+        await other.SendAsync();
+        Assert.Equal(asked + 1, dialogs.Asked.Count);
+        writing.Show(ann);
+        await AsksAsync();
+
+        // Taking it out and typing the same is typing.
+        Set(writing, box, "", 0);
+        Type(writing, box, "/echo one");
+        asked = dialogs.Asked.Count;
+        await writing.SendAsync();
+        Assert.Equal((asked, ""), (dialogs.Asked.Count, box.Text));
+
+        async Task AsksAsync()
+        {
+            var (before, text) = (dialogs.Asked.Count, box.Text);
+            await writing.SendAsync();
+            Assert.Equal((before + 1, text), (dialogs.Asked.Count, box.Text));
+        }
+    });
+
+    [Fact]
+    public void Undo_brings_a_pasted_command_back_as_one() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var (box, dialogs) = (new TestBox(), new Answers());
+        var writing = new Writing(app.App, dialogs, box);
+        writing.Show(app.Network.OpenChat("ann"));
+        Paste(writing, box, "/echo one");
+        Set(writing, box, "", 0);
+        Undo("/echo one");
+        await writing.SendAsync();
+        Assert.Single(dialogs.Asked);
+
+        // A step that was never seen by itself.
+        Undo("/echo o");
+        await writing.SendAsync();
+        Assert.Equal(2, dialogs.Asked.Count);
+
+        // What was typed comes back as that.
+        writing.Put("");
+        Type(writing, box, "/echo two");
+        Set(writing, box, "", 0);
+        Undo("/echo two");
+        await writing.SendAsync();
+        Assert.Equal((2, ""), (dialogs.Asked.Count, box.Text));
+
+        void Undo(string text)
+        {
+            box.Put(text, text.Length);
+            writing.WasBroughtBack();
+            writing.Changed(isTyped: false);
+        }
+    });
+
+    [Fact]
+    public void Tab_and_suggestions_finish_a_pasted_name_as_pasted() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var (box, dialogs) = (new TestBox(), new Answers());
+        var writing = new Writing(app.App, dialogs, box);
+        writing.Show(app.Network.OpenChat("ann"));
+        Paste(writing, box, "/ech");
+        Assert.True(writing.Complete(1));
+        Assert.StartsWith("/echo", box.Text, StringComparison.Ordinal);
+        Type(writing, box, "one");
+        await writing.SendAsync();
+        Assert.Single(dialogs.Asked);
+
+        // The same after typing it.
+        writing.Put("");
+        Type(writing, box, "/ech");
+        Assert.True(writing.Complete(1));
+        Type(writing, box, "one");
+        await writing.SendAsync();
+        Assert.Single(dialogs.Asked);
+    });
+
+    [Fact]
+    public void A_command_from_the_last_time_is_asked_about_since_nobody_knows_who_wrote_it() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var (box, dialogs) = (new TestBox(), new Answers());
+        var ann = app.Network.OpenChat("ann");
+        ann.Draft = "/echo one";
+        var writing = new Writing(app.App, dialogs, box);
+        writing.Show(ann);
+        await writing.SendAsync();
+        Assert.StartsWith("This command was left here before", Assert.Single(dialogs.Asked), StringComparison.Ordinal);
+        Assert.Equal("/echo one", box.Text);
+    });
+
+    /// <summary>Changes the text as the user does.</summary>
+    private static void Set(Writing writing, TestBox box, string text, int caret)
+    {
+        box.Put(text, caret);
+        writing.Changed(isTyped: false);
+    }
+
+    private static void Paste(Writing writing, TestBox box, string text)
+    {
+        var start = box.Caret;
+        box.Put(box.Text[..start] + text + box.Text[start..], start + text.Length);
+        writing.WasPasted(start, start + text.Length);
+        writing.Changed(isTyped: false);
+    }
+
     private static void Type(Writing writing, TestBox box, string text)
     {
         foreach (var letter in text)
@@ -322,6 +490,13 @@ public sealed class WritingTests
         var text = box.Text;
         Assert.False(writing.EnterTakesSuggestion());
         Assert.Equal(text, box.Text);
+
+        // The start of a nick too, and a whole one is sent.
+        writing.Put("");
+        Type(writing, box, "@an");
+        Assert.True(writing.EnterTakesSuggestion());
+        Assert.Contains("ann", box.Text, StringComparison.Ordinal);
+        Assert.False(writing.EnterTakesSuggestion());
     });
 
     [Fact]
