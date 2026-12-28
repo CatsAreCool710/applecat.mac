@@ -32,8 +32,10 @@ internal static class Painting
     {
         if (IsNeeded)
         {
-            window.BackgroundColor = Pick(Theme.Colors.Back, NSColor.WindowBackground);
-            window.TitlebarAppearsTransparent = Theme.IsPainted;
+            // The title bar shows what is behind it, or has the look of the system. Its text is light or
+            // dark with the look that the program has, which goes by the same colors.
+            window.BackgroundColor = Pick(Theme.TitleBar?.Back ?? Theme.Colors.Back, NSColor.WindowBackground);
+            window.TitlebarAppearsTransparent = Theme.TitleBar is not null;
 
             // A sheet has a background of the system's in front of its own.
             Fill(window.ContentView!);
@@ -52,7 +54,7 @@ internal static class Painting
         var c = Theme.Colors;
         switch (view)
         {
-            case SampleView or TabStrip.TabButton or NSScroller:
+            case SampleView or TabStrip.TabButton or SplitSizer or NSScroller:
                 return;
             case KeyTable table:
                 table.BackgroundColor = Pick(c.Back, NSColor.ControlBackground);

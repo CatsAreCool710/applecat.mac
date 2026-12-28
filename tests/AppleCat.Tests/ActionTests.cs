@@ -48,6 +48,10 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public bool CanOwnWindow { get; init; } = true;
 
+    public bool IsOwnWindow { get; init; }
+
+    public Conversation? Chosen { get; set; }
+
     public void ToggleOwnWindow(Conversation conversation) => Did.Add("own window " + conversation.Name);
 
     public string Input { get; set; } = "";

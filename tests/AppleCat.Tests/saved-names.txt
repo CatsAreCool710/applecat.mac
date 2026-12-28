@@ -19,6 +19,7 @@ key channels
 key chat
 key clear
 key close
+key close_split
 key color
 key commands
 key connect
@@ -80,6 +81,7 @@ key new_window
 key next
 key next_area
 key next_network
+key next_split
 key nick_list
 key notifications_here
 key open_irc_links
@@ -92,6 +94,7 @@ key previous
 key previous_activity
 key previous_area
 key previous_network
+key previous_split
 key raw
 key react
 key read_as_text
@@ -114,10 +117,13 @@ key sounds_here
 key speech
 key speech_background
 key speech_here
+key split_below
+key split_beside
 key start_at_login
 key status
 key status_bar
 key strikethrough
+key swap_splits
 key timers
 key topic
 key topic_bar

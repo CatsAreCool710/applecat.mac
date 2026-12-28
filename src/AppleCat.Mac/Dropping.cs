@@ -24,6 +24,18 @@ internal static class Dropping
 {
     public static string Files { get; } = NSPasteboardType.FileUrl.GetConstant()!;
 
+    /// <summary>A conversation that is dragged to another place in its list. Nothing else takes it.</summary>
+    public const string Row = "io.github.applecat.row";
+
+    /// <summary>What goes along with the mouse. Which conversation it is, only the list needs to know.</summary>
+    public static NSPasteboardItem NewRow()
+    {
+        var item = new NSPasteboardItem();
+        using var nothing = NSData.FromArray([0]);
+        item.SetDataForType(nothing, Row);
+        return item;
+    }
+
     /// <summary>The files that were copied or are being dragged.</summary>
     public static IReadOnlyList<string> FilesOn(NSPasteboard board)
     {
@@ -55,7 +67,8 @@ internal sealed class DropView : NSView
 {
     public DropView() => RegisterForDraggedTypes([Dropping.Files]);
 
-    public required Action<IReadOnlyList<string>> Dropped { get; init; }
+    /// <summary>Files, and where in the window they were dropped.</summary>
+    public required Action<IReadOnlyList<string>, CGPoint> Dropped { get; init; }
 
     public override NSDragOperation DraggingEntered(INSDraggingInfo sender) => NSDragOperation.Copy;
 
@@ -67,7 +80,8 @@ internal sealed class DropView : NSView
         }
 
         // The program that they come from waits until this is over.
-        Views.Later(() => Dropped(files));
+        var place = sender.DraggingLocation;
+        Views.Later(() => Dropped(files, place));
         return true;
     }
 }

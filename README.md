@@ -37,7 +37,7 @@ Conversations are on the left, messages with the message box below them in the m
 - Where Option types a sign such as @ on your keyboard, it still does.
 - Notifications have buttons to reply, to mark as read and to mute. The icon in the Dock shows how many mentions and private messages wait.
 - It follows the dark or light appearance of the system, unless you choose one in the settings. Color themes, an accent color and every single color are on the Colors tab of its Appearance page.
-- Below the message box are buttons for formatting, color and emoji, which are two groups with the arrow keys inside. Tab reaches them when Keyboard navigation is on in the settings of macOS, and all of it is in the Edit menu too. Conversations can be tabs, and pictures of people can be shown.
+- Below the message box are buttons for formatting, color and emoji, which are two groups with the arrow keys inside. Tab reaches them when Keyboard navigation is on in the settings of macOS, and all of it is in the Edit menu too. Conversations can be tabs, or up to four beside each other, and pictures of people can be shown.
 - The settings have a page for accessibility, with zoom, high contrast, bold text, shapes before nicks, larger buttons, a frame around the window for mentions, and the system's own voice.
 - It can keep running when its window is closed. A click on its icon in the Dock brings the window back.
 - Help, Check for updates looks for a newer version, shows what is new, and installs it if you want that.

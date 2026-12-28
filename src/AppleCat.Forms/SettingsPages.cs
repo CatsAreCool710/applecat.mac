@@ -98,6 +98,12 @@ public enum WindowTraits
 
     /// <summary>The window can stay in front of other programs.</summary>
     OnTop = 8,
+
+    /// <summary>The title bar takes colors from a program.</summary>
+    TitleBar = 16,
+
+    /// <summary>What is behind a window can be seen through it.</summary>
+    SeeThrough = 32,
 }
 
 /// <summary>The voices to choose from, and what lets one of them speak with a speed, volume and pitch.</summary>
@@ -647,8 +653,12 @@ public sealed class SettingsPages
         AddDensity(f);
         var fonts = FontsWith(_p.WindowFont);
         Pick(f, "Window _font", fonts, Array.FindIndex(fonts, n => n.Equals(_p.WindowFont, StringComparison.OrdinalIgnoreCase)), (p, v) => p.WindowFont = v <= 0 ? "" : fonts[v]);
-        f.Note("For lists, menus, dialogs and the status bar. Messages have a font of their own, on the tab Message list.");
-        f.Check("Title bar in the colors of the th_eme", _p.ColorsTitleBar, v => _p.ColorsTitleBar = v);
+        f.Note("For lists, dialogs, the message box and the status bar. Messages have a font of their own, on the tab Message list.");
+        if (Has(WindowTraits.TitleBar))
+        {
+            f.Check("Title bar in the colors of the th_eme", _p.ColorsTitleBar, v => _p.ColorsTitleBar = v);
+        }
+
         f.Check("Sho_w topic bar", _p.ShowsTopic, v => _p.ShowsTopic = v);
         f.Check("Show _conversation list", _p.ShowsConversations, v => _p.ShowsConversations = v);
         f.Choice("Conversation _tabs", ["None", "Above the messages", "Below the messages"], (int)_p.ConversationTabs, v => _p.ConversationTabs = (TabPlace)v);
@@ -740,8 +750,16 @@ public sealed class SettingsPages
         }));
         Percent(f, "_Strength of the picture", _strengths, _p.BackgroundStrength, (p, v) => p.BackgroundStrength = v);
         f.Note("A picture makes messages harder to read. It is made as faint as text needs, so a strong one can look the same as a weaker one.");
-        Percent(f, "Window opacit_y", _opacities, _p.WindowOpacity, (p, v) => p.WindowOpacity = v);
-        f.Note("Less than 100% shows what is behind the window, and makes all text harder to read. Dialogs stay solid. With high contrast, there is neither this nor a picture.");
+        if (Has(WindowTraits.SeeThrough))
+        {
+            Percent(f, "Window opacit_y", _opacities, _p.WindowOpacity, (p, v) => p.WindowOpacity = v);
+            f.Note("Less than 100% shows what is behind the window, and makes all text harder to read. Dialogs stay solid. With high contrast, there is neither this nor a picture.");
+        }
+        else
+        {
+            f.Note("With high contrast, there is no picture.");
+        }
+
         Pick(f, "Mo_ving pictures", ["Never", "While pointed at or selected", "Always, for a few seconds"], (int)_p.Animations, (p, v) => p.Animations = (Motion)v);
         f.Note("For GIF files in messages, pictures of people and the picture window. Movement can distract or make people dizzy. When the system is set to reduce motion, nothing moves.");
         return f;

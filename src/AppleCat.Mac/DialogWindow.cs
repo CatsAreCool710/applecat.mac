@@ -62,6 +62,9 @@ internal sealed class DialogWindow
             }
 
             var tabs = new NSTabView { TranslatesAutoresizingMaskIntoConstraints = false };
+
+            // The user's font, in the size that the system's tabs are made for.
+            tabs.Font = NSFontManager.SharedFontManager.ConvertFont(Theme.Control, NSFont.SystemFontSize) ?? Theme.Control;
             tabs.Name(title);
             foreach (var (form, view) in forms.Zip(views))
             {

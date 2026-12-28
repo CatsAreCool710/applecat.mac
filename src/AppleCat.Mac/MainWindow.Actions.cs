@@ -31,7 +31,7 @@ internal sealed partial class MainWindow
         WhyNotSound = SoundPlayer.WhyNot,
         Devices = SoundDevices.Names(),
         Fonts = NSFontManager.SharedFontManager.AvailableFontFamilies,
-        Traits = WindowTraits.ThickFocus | WindowTraits.LargeTargets | WindowTraits.Frame | WindowTraits.OnTop,
+        Traits = WindowTraits.ThickFocus | WindowTraits.LargeTargets | WindowTraits.Frame | WindowTraits.OnTop | WindowTraits.TitleBar | WindowTraits.SeeThrough,
         Voice = _speaker.Voices,
         HasSpelling = true,
         UpdatesItself = true,
@@ -212,13 +212,17 @@ internal sealed partial class MainWindow
             areas.Add((_tabs.View, _tabs.Focus));
         }
 
-        if (!_topicPart.Hidden)
+        foreach (var pane in _area.Seen)
         {
-            areas.Add((_topic, () => _window.MakeFirstResponder(_topic)));
+            if (!pane.TopicPart.Hidden)
+            {
+                areas.Add((pane.Topic, () => _window.MakeFirstResponder(pane.Topic)));
+            }
+
+            areas.Add((pane.Messages.Rows.Table, pane.Messages.Focus));
+            areas.Add((pane.Box.View, () => _window.MakeFirstResponder(pane.Box.View)));
         }
 
-        areas.Add((_messages.Rows.Table, _messages.Focus));
-        areas.Add((_box.View, FocusBox));
         if (!_people.Scroll.Hidden)
         {
             areas.Add((_people.Table, () => _people.Focus()));
@@ -233,14 +237,14 @@ internal sealed partial class MainWindow
         areas[at < 0 ? areas.FindIndex(a => a.Area == _box.View) : (at + by + areas.Count) % areas.Count].Focus();
     }
 
-    private async Task LoadOlderAsync(bool isAsked)
+    private async Task LoadOlderAsync(ChatPane pane, bool isAsked)
     {
-        if (_isLoadingOlder || _shown is not { } shown)
+        if (pane.IsLoadingOlder || pane.Shown is not { } shown)
         {
             return;
         }
 
-        _isLoadingOlder = true;
+        pane.IsLoadingOlder = true;
         try
         {
             // The list itself keeps what is on the screen where it is.
@@ -248,7 +252,7 @@ internal sealed partial class MainWindow
         }
         finally
         {
-            _isLoadingOlder = false;
+            pane.IsLoadingOlder = false;
         }
     }
 
@@ -285,9 +289,9 @@ internal sealed partial class MainWindow
 
     private void OnUploaded(Conversation where, string link)
     {
-        if (All.FirstOrDefault(w => w._shown == where) is { } window)
+        if (All.Select(w => w.PaneOf(where)).FirstOrDefault(p => p is not null) is { } pane)
         {
-            window._box.Writing.InsertText(link);
+            pane.Box.Writing.InsertText(link);
         }
         else
         {

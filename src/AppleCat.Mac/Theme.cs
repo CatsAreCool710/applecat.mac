@@ -61,6 +61,9 @@ internal static partial class Theme
         ? app.EffectiveAppearance.FindBestMatch([NSAppearance.NameAqua, NSAppearance.NameDarkAqua]) == NSAppearance.NameDarkAqua
         : NSUserDefaults.StandardUserDefaults.StringForKey("AppleInterfaceStyle") == "Dark";
 
+    /// <summary>What a title bar has in the colors of the theme, or null when it is left to the system.</summary>
+    public static TitleBarColors? TitleBar { get; private set; }
+
     /// <summary>The font of labels and lists.</summary>
     public static NSFont Control { get; private set; } = NSFont.SystemFontOfSize(NSFont.SystemFontSize)!;
 
@@ -73,11 +76,14 @@ internal static partial class Theme
     public static void Use(Preferences p)
     {
         var app = NSApplication.SharedApplication;
-        var before = (Colors, IsPainted);
+        var before = (Colors, IsPainted, TitleBar);
         (_hasLargeTargets, _isCompact) = (p.HasLargeTargets, p.IsCompact);
         MessageSpace = p.Spacing switch { MessageSpacing.Tight => _isCompact ? 0 : 1, MessageSpacing.Relaxed => 7, _ => 3 };
         OutlineWidth = (p.HasHighContrast ? 3 : 2) * (p.HasThickFocus ? 2 : 1);
         (Colors, IsPainted) = (ColorsOf(p), Follows(p));
+
+        // With the colors of the system, the title bar has them already.
+        TitleBar = IsPainted ? TitleBarColors.Of(p, Colors, isContrast: false) : null;
         var look = !IsPainted && p.Theme == ThemeChoice.System ? null : (Colors.IsDark, p.HasHighContrast) switch
         {
             // AppKit has its own look with strong contrast, for every control.
@@ -94,10 +100,10 @@ internal static partial class Theme
         }
 
         var size = NSFont.SystemFontSize * (NFloat)p.TextScale;
-        Control = NSFont.SystemFontOfSize(size)!;
-        Box = NSFont.SystemFontOfSize(size * p.BoxSize / 100)!;
+        Control = FontOf(p.WindowFont, size);
+        Box = FontOf(p.WindowFont, size * p.BoxSize / 100);
         Messages = FontsOf(p);
-        if (before != (Colors, IsPainted))
+        if (before != (Colors, IsPainted, TitleBar))
         {
             Changed?.Invoke();
         }
@@ -123,10 +129,20 @@ internal static partial class Theme
     public static (NSFont Plain, NSFont Bold) FontsOf(Preferences p)
     {
         var size = NSFont.SystemFontSize * (NFloat)p.TextScale * p.MessageSize / 100;
-        var plain = p.Font.Length == 0 ? null : NSFontManager.SharedFontManager.FontWithFamily(p.Font, default, 5, size);
-        plain ??= NSFont.SystemFontOfSize(size)!;
+        var plain = FontOf(p.Font, size);
         return (plain, Bold(plain));
     }
+
+    /// <summary>A font by its name, or that of the system where there is no such font, or no name.</summary>
+    private static NSFont FontOf(string name, NFloat size) =>
+        (name.Length == 0 ? null : NSFontManager.SharedFontManager.FontWithFamily(name, default, 5, size)) ?? NSFont.SystemFontOfSize(size)!;
+
+    /// <summary>
+    /// How solid a window is, from 0 to 1. Whoever has the system put more contrast into everything, or
+    /// have nothing shine through, has solid ones.
+    /// </summary>
+    public static NFloat OpacityOf(Preferences p) =>
+        WindowOpacity.Of(p, Shown(p).HasHighContrast || NSWorkspace.SharedWorkspace.AccessibilityDisplayShouldReduceTransparency) / (NFloat)100;
 
     /// <summary>The same font in bold, or as it is when it has no bold.</summary>
     public static NSFont Bold(NSFont font) => NSFontManager.SharedFontManager.ConvertFont(font, NSFontTraitMask.Bold) ?? font;
