@@ -200,8 +200,9 @@ public static class RawPages
                 var selected = list.Selected;
                 if (lines.Count > Most + 500)
                 {
-                    lines.RemoveRange(0, 500);
-                    selected -= 500;
+                    // All that is too much, as nothing may come after this for a long time.
+                    selected -= lines.Count - Most;
+                    lines.RemoveRange(0, lines.Count - Most);
                 }
 
                 list.Fill(lines, isAtEnd ? lines.Count - 1 : Math.Max(0, selected));

@@ -132,6 +132,7 @@ public sealed class SettingsPages
 
     private ChoiceField? _volume;
     private ChoiceField? _zoom;
+    private CheckField? _soundNames;
     private int[] _volumes = [];
     private string _theme;
     private readonly List<string> _problems = [];
@@ -698,7 +699,7 @@ public sealed class SettingsPages
     private Form Hearing()
     {
         var f = new Form("Hearing");
-        f.Check("Sho_w sound names in the status bar", _p.ShowsSounds, v => _p.ShowsSounds = v);
+        _soundNames = f.Check("Sho_w sound names in the status bar", _p.ShowsSounds, v => _p.ShowsSounds = v);
         if (Has(WindowTraits.Frame))
         {
             f.Check("Show a _frame around the window for mentions and private messages", _p.FlashesWindow, v => _p.FlashesWindow = v);
@@ -1198,7 +1199,7 @@ public sealed class SettingsPages
         f.Check("Look up the titles of lin_ks in new messages", _p.ShowsLinkTitles, v => _p.ShowsLinkTitles = v);
         f.Check("Show the _pictures of links in new messages, too", _p.ShowsLinkPictures, v => _p.ShowsLinkPictures = v);
         f.Number("_Most width of these pictures, in pixels", _p.LinkPictureWidth, 80, 1200, v => _p.LinkPictureWidth = v);
-        f.Note("For titles and pictures, the sites of the links see your address, or that of your proxy. Without this, the menu of a message can still look up its link or show its picture.");
+        f.Note("For titles and pictures, AppleCat asks the sites of the links as soon as a message comes, and they see your address, or that of your proxy. Without this, the menu of a message can still look up its link or show its picture.");
         return f;
     }
 
@@ -1344,7 +1345,11 @@ public sealed class SettingsPages
         _volume = Amount(f, "_Volume", [10, 20, 30, 40, 50, 60, 70, 80, 90, 100], Percentage, _p.SoundVolume, v => _p.SoundVolume = v, out _volumes);
         f.Choice("_Play message and event sounds for", ["Current conversation", "All conversations"], (int)_p.SoundPlace, v => _p.SoundPlace = (SoundPlace)v);
         f.Check("Play sounds when AppleCat is in the bac_kground", _p.PlaysSoundsInBackground, v => _p.PlaysSoundsInBackground = v);
-        f.Check("Sho_w sound names in the status bar", _p.ShowsSounds, v => _p.ShowsSounds = v);
+
+        // The same setting as under Hearing. Only one of them keeps it, and each follows the other.
+        var names = f.Check("Sho_w sound names in the status bar", _soundNames!.Value);
+        names.Changed += () => _soundNames.Value = names.Value;
+        _soundNames.Changed += () => names.Value = _soundNames.Value;
         f.Check("Pla_y the typing sound when AppleCat is in the background", _p.PlaysTypingInBackground, v => _p.PlaysTypingInBackground = v);
         f.Check("Play sounds of mentions and private messages in the conversation I'm _reading", _p.PlaysWhenReading, v => _p.PlaysWhenReading = v);
         f.Check("Play sounds of _joins, parts and quits that aren't shown", _p.SoundsHiddenEvents, v => _p.SoundsHiddenEvents = v);

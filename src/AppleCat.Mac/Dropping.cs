@@ -81,6 +81,9 @@ internal sealed class MessageBox(Func<bool> paste, Action<IReadOnlyList<string>>
     /// <summary>The keyboard goes elsewhere.</summary>
     public Action? Left { get; set; }
 
+    /// <summary>What changes now comes from the clipboard, another program or a drag, and nobody typed it.</summary>
+    public bool IsPasting { get; private set; }
+
     public override bool ResignFirstResponder()
     {
         Left?.Invoke();
@@ -94,7 +97,7 @@ internal sealed class MessageBox(Func<bool> paste, Action<IReadOnlyList<string>>
     {
         if (!paste())
         {
-            base.Paste(sender!);
+            Pasting(() => base.Paste(sender!));
         }
     }
 
@@ -103,18 +106,58 @@ internal sealed class MessageBox(Func<bool> paste, Action<IReadOnlyList<string>>
     {
         if (!paste())
         {
-            base.PasteAsPlainText(sender!);
+            Pasting(() => base.PasteAsPlainText(sender!));
         }
+    }
+
+    /// <summary>Control+Y brings back what Control+K took out, which can be from another box.</summary>
+    public void Yanks()
+    {
+        // AppKit does it right after this, and has nothing to override.
+        IsPasting = true;
+        Views.Later(() => IsPasting = false);
+    }
+
+    /// <summary>Services put their text in this way.</summary>
+    public override bool ReadSelectionFromPasteboard(NSPasteboard pboard)
+    {
+        var isDone = false;
+        Pasting(() => isDone = base.ReadSelectionFromPasteboard(pboard));
+        return isDone;
+    }
+
+    public override bool ReadSelectionFromPasteboard(NSPasteboard pboard, string type)
+    {
+        var isDone = false;
+        Pasting(() => isDone = base.ReadSelectionFromPasteboard(pboard, type));
+        return isDone;
     }
 
     public override bool PerformDragOperation(INSDraggingInfo sender)
     {
         if (Dropping.FilesOn(sender.DraggingPasteboard) is not { Count: > 0 } files)
         {
-            return base.PerformDragOperation(sender);
+            var isDone = false;
+            Pasting(() => isDone = base.PerformDragOperation(sender));
+            return isDone;
         }
 
         Views.Later(() => dropped(files));
         return true;
+    }
+
+    private void Pasting(Action insert)
+    {
+        // One of these can go through another.
+        var before = IsPasting;
+        IsPasting = true;
+        try
+        {
+            insert();
+        }
+        finally
+        {
+            IsPasting = before;
+        }
     }
 }
