@@ -119,6 +119,9 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- Adding or renaming a channel or a server to one that a network has already is refused, and takes you to the one there. It lost its key, commands or password. Channels compare as the network does, so #a[ and #a{ are the same.
+- Saving a layout, or ignoring someone, asks before it replaces what is there.
+- A network's name keeps its underscores when AppleCat asks whether to remove it and its history.
 - A pasted command is asked about wherever it was pasted, also in front of, inside or after what you typed. It stays a pasted one when you type on, undo, or go to another conversation and back, which could make it run without the question.
 - Copy and Paste in the Edit menu work from the message list too. They did nothing there.
 - Channel tools show the topic with its colors and styles, so that changing a word of it keeps them. The field follows a topic that someone else sets, unless you are typing there, and one that is the same as before isn't sent.

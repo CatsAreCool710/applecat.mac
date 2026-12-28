@@ -100,6 +100,22 @@ public sealed class PagesTests
         });
         await buttons["Save as…"].Run();
         Assert.Equal(["evening"], list.Rows);
+
+        // One that is there isn't replaced without a yes.
+        app.App.Settings.Layouts["evening"].Places.Clear();
+        foreach (var isAgreed in new[] { false, true })
+        {
+            window.Next.Enqueue(asked =>
+            {
+                FieldsOf(asked).OfType<TextField>().Single().Value = "Evening";
+                return true;
+            });
+            window.Agrees.Enqueue(isAgreed);
+            await buttons["Save as…"].Run();
+            Assert.Equal("There is a layout evening already. Replace it?", window.Asked[^1]);
+            Assert.Equal(isAgreed, app.App.Settings.Layouts.Single().Value.Places.Count > 0);
+        }
+
         app.App.Layouts.Step(ann, 1);
         Assert.True(app.App.Numbered.ToList().IndexOf(ann) > app.App.Numbered.ToList().IndexOf(bob));
         await list.Chosen!();
