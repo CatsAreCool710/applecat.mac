@@ -36,13 +36,22 @@ internal sealed partial class MainWindow
         HasSpelling = true,
         UpdatesItself = true,
         Waiting = "Show how many wait _on the icon in the Dock",
-        Switches =
-        [
-            // The system starts it without saying where the data is, and so with the usual folder.
-            .. Start.Unusual(_folder) is null ? [new SystemSwitch("_Start AppleCat when I log in", () => Registration.StartsAtLogin, Registration.SetStartsAtLogin)] : Array.Empty<SystemSwitch>(),
-            new("Open irc: _links in AppleCat", () => Registration.OpensLinks(Start.Unusual(_folder)), isOn => Registration.SetOpensLinks(isOn, Start.Unusual(_folder))),
-        ],
+        Switches = Switches,
     };
+
+    private SystemSwitch[] _switches = [];
+
+    /// <summary>The same ones each time, as the menus ask them often.</summary>
+    public IReadOnlyList<SystemSwitch> Switches => _switches.Length > 0 ? _switches : _switches =
+    [
+        // The system starts it without saying where the data is, and so with the usual folder.
+        .. Start.Unusual(_folder) is null ? [new SystemSwitch("start_at_login", "_Start AppleCat when I log in", () => Registration.StartsAtLogin, Registration.SetStartsAtLogin)] : Array.Empty<SystemSwitch>(),
+        new("open_irc_links", "Open irc: _links in AppleCat", () => Registration.OpensLinks(Start.Unusual(_folder)), isOn => Registration.SetOpensLinks(isOn, Start.Unusual(_folder))),
+    ];
+
+    public bool IsOwnWindow => _main is not null;
+
+    public TimeSpan DoubleClickTime => TimeSpan.FromSeconds(NSEvent.DoubleClickInterval);
 
     // ---- Keys.
 
@@ -57,6 +66,11 @@ internal sealed partial class MainWindow
         if (KeyNames.From(pressed) is not { } keys)
         {
             return GoOnInBox(pressed);
+        }
+
+        if (_actions.HasBegun)
+        {
+            return _actions.Press(keys, pressed.IsARepeat);
         }
 
         switch (keys.ToString())

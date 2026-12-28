@@ -113,7 +113,7 @@ public static partial class MorePages
         }
 
         app.Inform($"This is AppleCat {now}. You had {before} before");
-        return app.Preferences.ShowsWhatIsNew && Changelog.Since(Changelog.Read(ReadChanges()), before) is { Length: > 0 } news ? TextOf(news) : null;
+        return app.Preferences.ShowsWhatIsNew && Changelog.Since(Changelog.Read(ReadChanges()), before) is { Length: > 0 } news ? news : null;
     }
 
     private static string ReadChanges()
@@ -123,8 +123,8 @@ public static partial class MorePages
         return reader.ReadToEnd();
     }
 
-    /// <summary>What changed in each version, newest first.</summary>
-    public static string WhatIsNew => TextOf(ReadChanges());
+    /// <summary>What changed in each version, newest first, as Markdown.</summary>
+    public static string WhatIsNew => ReadChanges();
 
     [GeneratedRegex("^#{1,6} +", RegexOptions.Multiline)]
     private static partial Regex HeadingMarks();

@@ -32,7 +32,7 @@ public sealed class SavedNamesTests
     public void No_action_that_people_have_a_key_for_goes_away() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
-        IClientActions actions = new ChatActions(app.App, new TestWindow(app.App) { Updates = new TestUpdates() });
+        IClientActions actions = new ChatActions(app.App, new TestWindow(app.App) { Updates = new TestUpdates(), Switches = [.. new[] { "start_at_login", "open_irc_links" }.Select(n => new SystemSwitch(n, n, () => false, _ => null))] });
         SavedNames.Check(List, "key ", actions.Actions.Select(a => "key " + a.Name));
     });
 

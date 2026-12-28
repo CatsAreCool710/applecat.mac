@@ -73,6 +73,7 @@ key move_down
 key move_up
 key mute_for
 key mute_here
+key network_settings
 key networks
 key new_window
 key next
@@ -80,6 +81,7 @@ key next_area
 key next_network
 key nick_list
 key notifications_here
+key open_irc_links
 key operator
 key own_profile
 key own_window
@@ -111,6 +113,7 @@ key sounds_here
 key speech
 key speech_background
 key speech_here
+key start_at_login
 key status
 key status_bar
 key strikethrough

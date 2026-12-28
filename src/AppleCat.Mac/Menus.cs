@@ -143,7 +143,11 @@ internal static class Menus
         var item = new NSMenuItem(Field.Plain(action.Title), "", (_, _) => Views.Later(action.Run), item =>
         {
             item.State = action.IsOn?.Invoke() == true ? NSCellStateValue.On : NSCellStateValue.Off;
-            return isUsable() && action.CanRun();
+            var canRun = isUsable() && action.CanRun();
+
+            // What a script has for other conversations would only be in the way here.
+            item.Hidden = action.IsAdded && !canRun;
+            return canRun;
         });
         if (actions.KeysOf(action) is { } keys)
         {

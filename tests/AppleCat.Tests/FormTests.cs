@@ -173,7 +173,7 @@ public sealed class FormTests
     {
         await using var app = new TestApp();
         var dialogs = new Answers();
-        var host = new SettingsHost(app.App, []) { Switches = [new("_Start at login", () => false, _ => "It can't"), new("_Links", () => false, _ => null)] };
+        var host = new SettingsHost(app.App, []) { Switches = [new("start", "_Start at login", () => false, _ => "It can't"), new("links", "_Links", () => false, _ => null)] };
         bool Change(Pages pages)
         {
             Find<CheckField>(pages, "Start at login").Value = true;

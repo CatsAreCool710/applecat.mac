@@ -186,7 +186,7 @@ public sealed class PagesTests
     [Fact]
     public void What_is_new_comes_with_the_program()
     {
-        Assert.Contains("\nAdded\n", MorePages.WhatIsNew.ReplaceLineEndings("\n"), StringComparison.Ordinal);
-        Assert.DoesNotContain("**", MorePages.WhatIsNew, StringComparison.Ordinal);
+        Assert.Contains("\nAdded\n", MorePages.TextOf(MorePages.WhatIsNew).ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.DoesNotContain("**", MorePages.TextOf(MorePages.WhatIsNew), StringComparison.Ordinal);
     }
 }

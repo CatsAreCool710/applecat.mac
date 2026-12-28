@@ -6,6 +6,11 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- A shortcut can have any number of keys, such as Command+K, C, X, also for what is in the menus. Each step is spoken, and Escape cancels it.
+- Pages of scripts and what is new have their headings in a list beside the text, and their links below it.
+- Network settings is in the AppleCat menu. Starting at login and opening irc: links can have shortcuts too.
+- Several files can be chosen to upload at once.
+- Go to conversation says the first match while you type, and adds the network when there are several.
 - AppleCat looks for newer versions of itself, as often as the settings say, and tells what is new. It installs one only when you choose that, or type `/update`: it checks the download, exits, puts the new version in its place and starts again. If that fails, the version you had stays.
 - The setup asks how often to look for updates.
 - Pictures of links can be shown below the messages, with the settings `link_pictures` and `link_picture_width`, or for one conversation with `pictures`. A click makes one larger. The title of a page is shown there too, with `link_titles`.
@@ -92,6 +97,10 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- Changing the topic starts from its colors and formatting, which were lost before.
+- Irc: links that may be fake are asked about first, as links to the web are.
+- Reply is in the menu of messages from servers that give them no id.
+- Pressing a number key twice counts the time that the system has for a double click, if that is longer.
 - A command to run after joining keeps a semicolon in it, written as `;;`. It was split in two each time you saved the channel.
 - A password for NickServ, or in a command on connecting, isn't sent to another server of a network that has no encryption when the first one has.
 - When Off-the-Record didn't start because the other person didn't answer, the first message after it is held back.

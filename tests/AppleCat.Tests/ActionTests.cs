@@ -38,6 +38,8 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public IProgramUpdates? Updates { get; init; }
 
+    public IReadOnlyList<SystemSwitch> Switches { get; init; } = [];
+
     public bool IsFullScreen { get; set; }
 
     public bool CanStayOnTop { get; init; } = true;

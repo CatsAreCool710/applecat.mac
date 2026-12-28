@@ -37,10 +37,11 @@ public sealed record Shortcut(string Keys, string Does, string Name, AppAction? 
 public sealed class ShortcutEdits(IReadOnlyList<AppAction> actions, Preferences preferences)
 {
     /// <summary>The keys of actions that aren't the usual ones, by the names of those. The terminal has its own among them.</summary>
-    public Dictionary<string, string> OfActions { get; } = new(preferences.Keys);
+    public Dictionary<string, string> OfActions { get; } = preferences.Keys.ToDictionary(k => k.Key, k => Shortcuts.Split(k.Value).Length > 1 ? "" : k.Value);
 
-    /// <summary>Commands by their keys.</summary>
-    public Dictionary<string, string> OfCommands { get; } = new(preferences.CommandKeys);
+    /// <summary>Commands by their keys. Actions that were given several keys are among them.</summary>
+    public Dictionary<string, string> OfCommands { get; } =
+        new(KeyMap.Longer(preferences.Keys).Where(k => !preferences.CommandKeys.ContainsKey(k.Keys)).DistinctBy(k => k.Keys).Select(k => KeyValuePair.Create(k.Keys, k.Command)).Concat(preferences.CommandKeys));
 
     private KeyMap Map => new(actions, OfActions);
 

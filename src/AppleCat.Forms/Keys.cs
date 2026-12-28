@@ -124,19 +124,19 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
     private bool IsFunctionKey => Key.Length > 1 && Key[0] == 'F' && int.TryParse(Key.AsSpan(1), out _);
 
     /// <summary>
-    /// A shortcut as it is saved, which can have a second key, as in Ctrl+K, C. Null for what isn't one.
+    /// A shortcut as it is saved, which can have more keys, as in Ctrl+K, C. Null for what isn't one.
     /// </summary>
     public static string? Sequence(string text)
     {
         var parts = Shortcuts.Split(text).Select(Parse).ToList();
-        return parts.Count is 1 or 2 && parts.TrueForAll(p => p is not null) && parts[0]!.Value.IsUsable ? string.Join(", ", parts) : null;
+        return parts.TrueForAll(p => p is not null) && parts[0]!.Value.IsUsable ? string.Join(", ", parts) : null;
     }
 
     /// <summary>Why a text can't be a shortcut, or null when it can.</summary>
     public static string? WhyNot(string text)
     {
         var parts = Shortcuts.Split(text).Select(Parse).ToList();
-        return parts.Count > 2 || parts.Contains(null) ? $"{text} isn't a shortcut. {KeyStyle.In("Type it as in Ctrl+Shift+A, F9 or Ctrl+D, C")}" : parts[0]!.Value.Problem;
+        return parts.Contains(null) ? $"{text} isn't a shortcut. {KeyStyle.In("Type it as in Ctrl+Shift+A, F9 or Ctrl+D, C")}" : parts[0]!.Value.Problem;
     }
 
     public static KeyChord? Parse(string text)
@@ -226,6 +226,10 @@ public sealed class KeyMap
             }
         }
     }
+
+    /// <summary>Actions that were given several keys, as other versions of AppleCat save them. Here these are kept as commands.</summary>
+    public static IEnumerable<(string Keys, string Command)> Longer(IReadOnlyDictionary<string, string> changed) =>
+        changed.Where(k => Shortcuts.Split(k.Value).Length > 1).Select(k => (KeyChord.Sequence(k.Value), "/" + k.Key)).Where(k => k.Item1 is not null)!;
 
     public AppAction? Find(KeyChord keys) => _byKeys.GetValueOrDefault(keys);
 

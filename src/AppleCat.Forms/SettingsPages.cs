@@ -25,8 +25,9 @@ using AppleCat.Irc.Net;
 namespace AppleCat.Forms;
 
 /// <summary>Something that the system remembers, and not our settings, such as starting when the user logs in.</summary>
+/// <param name="Id">What it is called for commands and keys. That is saved, so it has to stay.</param>
 /// <param name="Write">Gives what went wrong, or null.</param>
-public sealed record SystemSwitch(string Label, Func<bool> Read, Func<bool, string?> Write);
+public sealed record SystemSwitch(string Id, string Label, Func<bool> Read, Func<bool, string?> Write);
 
 /// <summary>A setting that only this system has.</summary>
 /// <param name="Choices">What its choices are called here, in their order. Empty when it is a text.</param>
