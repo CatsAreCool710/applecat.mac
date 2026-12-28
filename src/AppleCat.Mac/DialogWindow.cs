@@ -87,7 +87,7 @@ internal sealed class DialogWindow
         var middle = _place;
         if (isLarge)
         {
-            _categories = new RowsView<string>("Categories", static (cell, s) => cell.Show(s, s, 4));
+            _categories = new RowsView<string>("Categories", static (cell, s) => cell.Show(s, s, new() { Indent = 4 }));
             _categories.Fill([.. _pages.All.Select(p => p.Title)]);
             _categories.SelectionChanged += () => Reveal(Math.Max(0, _categories.Index));
             var row = Views.Row(0, _categories.Scroll, _place);
@@ -137,8 +137,11 @@ internal sealed class DialogWindow
         Reveal(0);
         _window.SetContentSize(isLarge ? new CGSize(780, 600) : new CGSize(540, NFloat.Clamp(_views[0].Forms[0].Height + 90, 160, 640)));
         _keys = Views.OnKey(_window, e => KeyNames.From(e) is { } keys && OnKey(keys));
+        Theme.Changed += Paint;
+        Paint();
         _window.WillClose += (_, _) =>
         {
+            Theme.Changed -= Paint;
             Finish(false);
             _pages.OnClosed();
         };
@@ -187,6 +190,14 @@ internal sealed class DialogWindow
         }
 
         return _answer.Task;
+    }
+
+    /// <summary>Those of the other categories aren't in the window.</summary>
+    private void Paint()
+    {
+        Painting.Paint(_window);
+        _views.ForEach(v => Painting.Paint(v.View));
+        _categories?.Refresh();
     }
 
     private bool OnKey(KeyChord keys) => _pages.Pressed?.Invoke(keys) == true || keys.ToString() switch

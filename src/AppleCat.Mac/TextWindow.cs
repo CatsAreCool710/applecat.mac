@@ -52,7 +52,14 @@ internal static class TextWindow
             window.Close();
             return true;
         });
-        window.WillClose += (_, _) => keys.Dispose();
+        void Paint() => Painting.Paint(window);
+        Theme.Changed += Paint;
+        window.WillClose += (_, _) =>
+        {
+            Theme.Changed -= Paint;
+            keys.Dispose();
+        };
+        Paint();
         Views.Keep(window);
         window.Center();
         window.MakeKeyAndOrderFront(null);

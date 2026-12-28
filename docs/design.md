@@ -38,6 +38,15 @@ How it is used here:
 - **A conversation can have a window of its own.** The window in front decides which conversation is the open one, and the menu bar belongs to that window.
 - **Text that is only to read can be "edited",** but every change is refused. Otherwise a text view has no caret, and the arrows only scroll.
 - **Whether the screen is locked** comes from a notice that the system sends to all programs, but doesn't document. If it ever stops, nobody is set away by it, and nothing else changes.
+- **The controls have the system's colors** until the user has a color theme, a color of their own or high contrast. Then `Painting` tells each kind of control the user's, as AppKit has no way to say it once for all. Text is always made readable on what it is on: 4.5 to 1, or 7 to 1 with high contrast or the system's Increase contrast.
+- **Which color the system has** comes from the app's own appearance, or from the system's settings while AppleCat has another. That such a setting changed is told to all programs, but isn't documented. If it ever stops, the colors follow at the next start.
+- **The selected message is drawn by us,** with an outline while the list has the keyboard. The system's own selection would cover the colors in it.
+- **Nothing moves or blinks,** so there is nothing to leave out with Reduce motion.
+- **How a message will look is above the box and not in it.** The box keeps plain text, which VoiceOver and the undo of the system know. The line can't have the keyboard, and VoiceOver doesn't come across it.
+- **The buttons for formatting are one segmented control,** which has the arrow keys, the states and the names of its parts from the system.
+- **Tabs of conversations are buttons in a group of tabs.** AppKit's own tabs open what the arrow keys go to, and that would mark each conversation as read on the way.
+- **What comes up at a nick** is only for the mouse. Details in the menu has the same, for the keyboard and VoiceOver.
+- **A color is chosen in the system's own window,** which opens with sliders and numbers. It has no way to agree or to cancel, so AppleCat adds two buttons. A color can be typed too, without that window.
 - **Each notification belongs to a conversation,** and goes away when that is read.
 
 What was left out, and why:

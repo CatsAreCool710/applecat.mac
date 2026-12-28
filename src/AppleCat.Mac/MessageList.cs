@@ -18,18 +18,8 @@
 using System.Collections.Specialized;
 using AppleCat.Core;
 using AppleCat.Forms;
-using AppleCat.Irc.Protocol;
 
 namespace AppleCat.Mac;
-
-/// <summary>How messages look, by the settings. It is made again when they change.</summary>
-internal sealed record MessageLook(Preferences Preferences, Func<ChatLine, ServerRules> Rules)
-{
-    public LineComposer Composer { get; } = new(Preferences, hasColors: true, Theme.Background);
-
-    /// <summary>How wide the list is.</summary>
-    public Func<NFloat> Width { get; init; } = static () => 0;
-}
 
 /// <summary>
 /// The messages of a conversation. It follows new ones as long as its end is in sight, and stays
@@ -53,11 +43,13 @@ internal sealed class MessageList
     {
         Rows = new RowsView<ChatLine>("Messages", (cell, line) =>
         {
-            var (now, rules) = (look(), look().Rules(line));
-            cell.Show(MessageText.Of(line, now.Preferences, now.Composer, rules, now.Width() - 16), line.ToString());
-        }, line => look().Preferences.ShadesRows && line.IsShaded);
+            var (text, nick) = MessageText.Of(line, look());
+            cell.Show(text, line.ToString(), nick);
+        }, line => look().BackOf(line));
         Rows.SelectionChanged += OnSelected;
         Rows.Chosen += line => Chosen?.Invoke(line);
+        Rows.Table.Pointed = point => Rows.At(point) is var (line, cell, _) && look().Home(line) is { } home && cell?.NickPlace is { } its
+            && Rows.Table.ConvertRectFromView(its, cell) is var place && place.Contains(point) ? new(home, line.Sender, place) : null;
         Rows.Table.Focused = isIn =>
         {
             _isReading = isIn || (_isReading && Rows.Index != Rows.Items.Count - 1);

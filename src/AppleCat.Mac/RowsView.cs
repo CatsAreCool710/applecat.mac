@@ -16,9 +16,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.ComponentModel;
+using AppleCat.Core;
 using AppleCat.Forms;
 
 namespace AppleCat.Mac;
+
+/// <summary>What a row looks like, apart from its text.</summary>
+internal sealed record RowStyle
+{
+    public static RowStyle Plain { get; } = new();
+
+    public NFloat Indent { get; init; } = 2;
+
+    public bool IsBold { get; init; }
+
+    /// <summary>Less important than the others. The text says why.</summary>
+    public bool IsDim { get; init; }
+
+    /// <summary>How large it is, beside the rest of the window.</summary>
+    public NFloat Scale { get; init; } = 1;
+
+    /// <summary>What goes before the text, as high as that. It is for the eye only.</summary>
+    public NSImage? Picture { get; init; }
+
+    /// <summary>The whole text comes up when the mouse points at it, since it can be cut off.</summary>
+    public bool HasTip { get; init; } = true;
+}
 
 /// <summary>
 /// What is seen of a row. For VoiceOver it is one piece of text, whatever is in it, so that a row
@@ -29,7 +52,13 @@ internal sealed class RowCell : NSTableCellView
     private readonly NSTextField _text = Views.Label("");
     private readonly NSLayoutConstraint? _top;
     private readonly NSLayoutConstraint? _bottom;
-    private NSLayoutConstraint? _left;
+    private readonly NSLayoutConstraint? _left;
+    private (PictureView View, NSLayoutConstraint Left, NSLayoutConstraint Width, NSLayoutConstraint Height)? _picture;
+    private NSRange _nick;
+    private bool _isDim;
+
+    /// <summary>The colors are in the text itself.</summary>
+    private bool _isMessage;
 
     public RowCell()
     {
@@ -38,36 +67,50 @@ internal sealed class RowCell : NSTableCellView
         this.Fill(_text, 3);
         _top = Constraints.FirstOrDefault(c => c.FirstAttribute == NSLayoutAttribute.Top);
         _bottom = Constraints.FirstOrDefault(c => c.FirstAttribute == NSLayoutAttribute.Bottom);
+        _left = Constraints.FirstOrDefault(c => c.FirstAttribute == NSLayoutAttribute.Leading);
         TextField = _text;
         AccessibilityElement = true;
         AccessibilityRole = NSAccessibilityRoles.StaticTextRole;
     }
 
-    /// <param name="scale">How large it is, beside the rest of the window.</param>
-    public void Show(string text, string spoken, NFloat indent, bool isBold, NFloat scale)
+    /// <summary>The system says that the row is selected in its own color, or no longer.</summary>
+    public override NSBackgroundStyle BackgroundStyle
     {
-        var font = isBold ? Theme.Bold(Theme.Control) : Theme.Control;
-        _text.Font = scale == 1 ? font : NSFontManager.SharedFontManager.ConvertFont(font, font.PointSize * scale) ?? font;
+        get => base.BackgroundStyle;
+        set
+        {
+            base.BackgroundStyle = value;
+            ShowColor();
+        }
+    }
+
+    public void Show(string text, string spoken, RowStyle? style = null)
+    {
+        style ??= RowStyle.Plain;
+        var font = style.IsBold ? Theme.Bold(Theme.Control) : Theme.Control;
+        _text.Font = style.Scale == 1 ? font : NSFontManager.SharedFontManager.ConvertFont(font, font.PointSize * style.Scale) ?? font;
         _text.StringValue = text;
-        ToolTip = text;
+        ToolTip = style.HasTip ? text : null;
 
         // The system gives the tip to VoiceOver as help, and that would say it all again.
         AccessibilityHelp = "";
         _text.LineBreakMode = NSLineBreakMode.TruncatingTail;
         _text.MaximumNumberOfLines = 1;
-        _left ??= Constraints.FirstOrDefault(c => c.FirstAttribute == NSLayoutAttribute.Leading);
+        var room = ShowPicture(style);
         if (_left is not null)
         {
-            _left.Constant = 3 + indent;
+            _left.Constant = 1 + style.Indent + room;
         }
 
+        (_isMessage, _isDim) = (false, style.IsDim);
+        ShowColor();
         Say(spoken);
     }
 
-    public void Show(string text, string spoken, NFloat indent = default, bool isBold = false) => Show(text, spoken, indent, isBold, 1);
-
-    public void Show(NSAttributedString text, string spoken)
+    /// <param name="nick">Where in the text the nick is that there is more to know about.</param>
+    public void Show(NSAttributedString text, string spoken, NSRange nick)
     {
+        (_isMessage, _nick) = (true, nick);
         _text.AttributedStringValue = text;
         if (_top is not null && _bottom is not null)
         {
@@ -75,6 +118,65 @@ internal sealed class RowCell : NSTableCellView
         }
 
         Say(spoken);
+    }
+
+    /// <summary>Where the nick of a message is on the screen, in this view.</summary>
+    public CGRect? NickPlace
+    {
+        get
+        {
+            if (_nick.Length == 0 || _nick.Location + _nick.Length > _text.AttributedStringValue.Length)
+            {
+                return null;
+            }
+
+            // The control doesn't say where its letters are, so they are laid out once more in the same way.
+            using var storage = new NSTextStorage(_text.AttributedStringValue);
+            using var layout = new NSLayoutManager();
+            using var container = new NSTextContainer(new CGSize(_text.Bounds.Width, NFloat.MaxValue)) { LineFragmentPadding = 2 };
+            layout.AddTextContainer(container);
+            storage.AddLayoutManager(layout);
+            return ConvertRectFromView(layout.GetBoundingRect(layout.GetGlyphRange(_nick), container), _text);
+        }
+    }
+
+    /// <summary>How much room the picture before the text takes.</summary>
+    private NFloat ShowPicture(RowStyle style)
+    {
+        if (style.Picture is not { Size: var size } picture || size.Height < 1)
+        {
+            if (_picture is var (old, _, _, _))
+            {
+                old.Hidden = true;
+            }
+
+            return 0;
+        }
+
+        if (_picture is null)
+        {
+            var view = new PictureView();
+            AddSubview(view);
+            view.CenterYAnchor.ConstraintEqualTo(CenterYAnchor).Active = true;
+            _picture = (view, view.LeadingAnchor.ConstraintEqualTo(LeadingAnchor), view.WidthAnchor.ConstraintEqualTo(16), view.HeightAnchor.ConstraintEqualTo(16));
+            NSLayoutConstraint.ActivateConstraints([_picture.Value.Left, _picture.Value.Width, _picture.Value.Height]);
+        }
+
+        var (its, left, width, height) = _picture.Value;
+        (its.Image, its.Hidden) = (picture, false);
+        height.Constant = NFloat.Ceiling(_text.Font!.PointSize * 1.3f);
+        width.Constant = NFloat.Ceiling(height.Constant * size.Width / size.Height);
+        left.Constant = 3 + style.Indent;
+        return width.Constant + 8;
+    }
+
+    private void ShowColor()
+    {
+        if (!_isMessage)
+        {
+            _text.TextColor = BackgroundStyle == NSBackgroundStyle.Emphasized ? NSColor.AlternateSelectedControlText
+                : _isDim ? Theme.Colors.Dim.ToColor() : Theme.IsPainted ? Theme.Colors.Text.ToColor() : NSColor.Label;
+        }
     }
 
     /// <summary>VoiceOver's way to press something: the same as Enter.</summary>
@@ -122,6 +224,42 @@ internal sealed class KeyTable : NSTableView
     /// <summary>It got the keyboard, or lost it.</summary>
     public Action<bool>? Focused { get; set; }
 
+    /// <summary>Who is at a place in the table, for what comes up when the mouse points there.</summary>
+    public Func<CGPoint, NickAt?>? Pointed
+    {
+        get;
+        set
+        {
+            if (field is null && value is not null)
+            {
+                AddTrackingArea(new NSTrackingArea(CGRect.Empty, NSTrackingAreaOptions.MouseMoved | NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInKeyWindow | NSTrackingAreaOptions.InVisibleRect, this, null));
+            }
+
+            field = value;
+        }
+    }
+
+    public override void MouseMoved(NSEvent theEvent)
+    {
+        base.MouseMoved(theEvent);
+        if (Pointed is { } pointed)
+        {
+            NickCards.Point(this, pointed(ConvertPointFromView(theEvent.LocationInWindow, null)));
+        }
+    }
+
+    public override void MouseExited(NSEvent theEvent)
+    {
+        base.MouseExited(theEvent);
+        NickCards.Hide();
+    }
+
+    public override void MouseDown(NSEvent theEvent)
+    {
+        NickCards.Hide();
+        base.MouseDown(theEvent);
+    }
+
     /// <summary>Shows the menu of the selected row, below it.</summary>
     public void ShowMenu()
     {
@@ -148,6 +286,7 @@ internal sealed class KeyTable : NSTableView
 
     public override void KeyDown(NSEvent theEvent)
     {
+        NickCards.Hide();
         if (KeyNames.From(theEvent) is not { } keys || Pressed?.Invoke(keys) != true)
         {
             base.KeyDown(theEvent);
@@ -171,6 +310,7 @@ internal sealed class KeyTable : NSTableView
 
     public override NSMenu? MenuForEvent(NSEvent theEvent)
     {
+        NickCards.Hide();
         var row = GetRow(ConvertPointFromView(theEvent.LocationInWindow, null));
         if (row >= 0)
         {
@@ -181,21 +321,53 @@ internal sealed class KeyTable : NSTableView
     }
 }
 
-/// <summary>The part behind a row of messages, whose colors must stay readable when it is selected.</summary>
-internal sealed class ShadedRow(Func<NSView, bool> isShaded) : NSTableRowView
+/// <summary>What is behind a row of messages.</summary>
+/// <param name="HasLine">Something new begins here, and a line at the top shows it.</param>
+internal readonly record struct RowBack(Rgb Color, bool HasLine = false);
+
+/// <summary>
+/// The part behind a row. It is AppKit's own, except for messages and with the user's colors. Those
+/// must stay readable when the row is selected, and the outline shows that the keyboard is there.
+/// </summary>
+internal sealed class ListRow(Func<NSView, RowBack?>? back) : NSTableRowView
 {
-    public override NSBackgroundStyle InteriorBackgroundStyle => NSBackgroundStyle.Normal;
+    private bool IsOurs => back is not null || Theme.IsPainted;
+
+    public override NSBackgroundStyle InteriorBackgroundStyle => IsOurs ? NSBackgroundStyle.Normal : base.InteriorBackgroundStyle;
 
     public override void DrawBackground(CGRect dirtyRect)
     {
-        (isShaded(this) ? Theme.Shade : Theme.Background).ToColor().SetFill();
+        if (!IsOurs)
+        {
+            base.DrawBackground(dirtyRect);
+            return;
+        }
+
+        var its = back?.Invoke(this) ?? new(Theme.Colors.Back);
+        its.Color.ToColor().SetFill();
         NSGraphics.RectFill(Bounds);
+        if (its.HasLine)
+        {
+            Theme.Attention.ToColor().SetFill();
+            NSGraphics.RectFill(new CGRect(0, 0, Bounds.Width, 2));
+        }
     }
 
     public override void DrawSelection(CGRect dirtyRect)
     {
-        Theme.Selection.ToColor().SetFill();
+        if (!IsOurs)
+        {
+            base.DrawSelection(dirtyRect);
+            return;
+        }
+
+        Theme.Colors.Selected.ToColor().SetFill();
         NSGraphics.RectFill(Bounds);
+        if (Emphasized)
+        {
+            Theme.Colors.Accent.ToColor().SetFill();
+            NSGraphics.FrameRect(Bounds, Theme.OutlineWidth);
+        }
     }
 }
 
@@ -212,8 +384,8 @@ internal sealed class RowsView<T>
     private bool _isChanging;
 
     /// <param name="name">What the list is called.</param>
-    /// <param name="isShaded">For messages: whether a row has a shade behind it.</param>
-    public RowsView(string name, Action<RowCell, T> show, Func<T, bool>? isShaded = null)
+    /// <param name="back">For messages: what is behind a row.</param>
+    public RowsView(string name, Action<RowCell, T> show, Func<T, RowBack>? back = null)
     {
         _show = show;
         _source = new TableSource(() => _items.Count, (cell, at) => _show(cell, _items[at]), () =>
@@ -222,15 +394,15 @@ internal sealed class RowsView<T>
             {
                 SelectionChanged?.Invoke();
             }
-        }, isShaded is null ? null : at => at < _items.Count && isShaded(_items[at]));
+        }, back is null ? null : at => at < _items.Count ? back(_items[at]) : null);
         Table = new KeyTable
         {
             HeaderView = null,
             AllowsEmptySelection = true,
             AllowsMultipleSelection = false,
-            AllowsTypeSelect = isShaded is null,
-            UsesAutomaticRowHeights = isShaded is not null,
-            RowHeight = isShaded is null ? Theme.RowHeight : 22,
+            AllowsTypeSelect = back is null,
+            UsesAutomaticRowHeights = back is not null,
+            RowHeight = back is null ? Theme.RowHeight : 22,
             Style = NSTableViewStyle.FullWidth,
             IntercellSpacing = new CGSize(0, 0),
             ColumnAutoresizingStyle = NSTableViewColumnAutoresizingStyle.Uniform,
@@ -273,6 +445,10 @@ internal sealed class RowsView<T>
 
     /// <summary>The selected row, or -1.</summary>
     public int Index => (int)Table.SelectedRow;
+
+    /// <summary>What is at a place in the table, and where its row is.</summary>
+    public (T Item, RowCell? Cell, CGRect Place)? At(CGPoint point) => Table.GetRow(point) is >= 0 and var row && row < _items.Count
+        ? (_items[(int)row], Table.GetView(0, row, false) as RowCell, Table.RectForRow(row)) : null;
 
     public T? Selected => Index is >= 0 and var at && at < _items.Count ? _items[at] : null;
 
@@ -388,6 +564,7 @@ internal sealed class RowsView<T>
         {
             Table.ReloadData(NSIndexSet.FromNSRange(new NSRange(0, _items.Count)), NSIndexSet.FromIndex(0));
             Table.NoteHeightOfRowsWithIndexesChanged(NSIndexSet.FromNSRange(new NSRange(0, _items.Count)));
+            Table.EnumerateAvailableRowViews(static (row, _) => row.NeedsDisplay = true);
         }
     }
 
@@ -428,7 +605,7 @@ internal sealed class RowsView<T>
 }
 
 /// <summary>What AppKit asks about a table. It can't call a generic class, so this one stands between.</summary>
-internal sealed class TableSource(Func<int> count, Action<RowCell, int> show, Action selected, Func<int, bool>? isShaded) : NSTableViewSource
+internal sealed class TableSource(Func<int> count, Action<RowCell, int> show, Action selected, Func<int, RowBack?>? back) : NSTableViewSource
 {
     public override nint GetRowCount(NSTableView tableView) => count();
 
@@ -444,7 +621,7 @@ internal sealed class TableSource(Func<int> count, Action<RowCell, int> show, Ac
     }
 
     public override NSTableRowView GetRowView(NSTableView tableView, nint row) =>
-        isShaded is null ? new NSTableRowView() : new ShadedRow(view => tableView.RowForView(view) is >= 0 and var at && isShaded((int)at));
+        new ListRow(back is null ? null : view => tableView.RowForView(view) is >= 0 and var at ? back((int)at) : null);
 
     public override void SelectionDidChange(NSNotification notification) => selected();
 }

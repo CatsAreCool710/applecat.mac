@@ -15,6 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using AppleCat.Core;
 using AppleCat.Forms;
 
 namespace AppleCat.Mac;
@@ -274,4 +275,38 @@ internal static class Views
     {
         public override bool IsFlipped => true;
     }
+}
+
+/// <summary>A picture for the eye only, which fills its view. VoiceOver doesn't come across a view without a role.</summary>
+internal sealed class PictureView : NSView
+{
+    public PictureView() => TranslatesAutoresizingMaskIntoConstraints = false;
+
+    public NSImage? Image
+    {
+        get;
+        set
+        {
+            field = value;
+            NeedsDisplay = true;
+        }
+    }
+
+    public override void DrawRect(CGRect dirtyRect) => Image?.Draw(Bounds);
+}
+
+/// <summary>Parts beside each other, which can be made wider. The line between them can have a color of the user's.</summary>
+internal sealed class PartsView : NSSplitView
+{
+    public Rgb? Line
+    {
+        get;
+        set
+        {
+            field = value;
+            NeedsDisplay = true;
+        }
+    }
+
+    public override NSColor DividerColor => Line?.ToColor() ?? base.DividerColor;
 }

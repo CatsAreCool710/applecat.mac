@@ -6,6 +6,15 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- What happens with a text that is too long for one message can be chosen on the new Writing page of Settings: ask, upload it, join it into one line, send it, or put it on a paste site. `/paste` puts a file or a text there.
+- Colors for what you write are all there: the 99 numbered ones by name, any exact color, and a background, with a line that shows how it looks. Command+Shift+J finds an emoji by its name, for the message box and for reactions.
+- Color themes can be chosen, saved from the colors you have, added from a file, given to others and removed, on the new Colors page of Settings. There is an accent color, and every color can be changed there, also those of the windows and the 16 that people use in messages. The window follows them, and high contrast, in all its parts.
+- How formatted text will look can be shown above the message box, and buttons for formatting, color and emoji below it. Text that people type as \*bold\* or \_underlined\_ can be shown that way.
+- Conversations can be tabs in a row above or below the messages, besides the list.
+- How fast many lines are sent, how many messages of one person are spam, and whether whoever sends it is ignored for a while can be set, and what marks a message that goes on in the next line.
+- Pictures of people and of networks can be shown. This is off at first, since the sites they are on see your IP address.
+- People who are away are dimmer in the nick list, and pointing at a nick shows what is known about them. Details in the menu of a nick has the same.
+- Messages have more contrast while Increase contrast is on in the settings of macOS.
 - Option+Shift+Up and Option+Shift+Down go through the messages that mention you. Command+Shift+H lists all mentions, Command+Shift+R marks everything as read, Command+Option+K goes to the last viewed conversation, and F2 changes the topic.
 - Text can be struck through, with Command+Shift+X, in letters of equal width, or with reversed colors, and Command+O goes back to plain text. All of it is under Format in the Edit menu.
 - Settings has a Connection page: prefer IPv4 or IPv6, how long to wait and how often to try again, which channels to join then, and one proxy for all networks and the web. Each network can have its own, and `/set` changes all of it.

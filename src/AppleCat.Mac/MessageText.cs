@@ -21,35 +21,93 @@ using AppleCat.Irc.Protocol;
 
 namespace AppleCat.Mac;
 
+/// <summary>How messages look, by the settings. It is made again when they change.</summary>
+/// <param name="Home">Where a line is from. Null in a preview.</param>
+internal sealed record MessageLook(Preferences Preferences, WindowColors Colors, Func<ChatLine, Conversation?> Home)
+{
+    private readonly LineComposer _usual = new(Preferences, hasColors: true, Theme.Hardest(Preferences, Colors, isMention: false));
+    private readonly LineComposer _mention = new(Preferences, hasColors: true, Theme.Hardest(Preferences, Colors, isMention: true));
+
+    /// <summary>The look with some preferences, which needn't be in use.</summary>
+    public static MessageLook Of(Preferences p, Func<ChatLine, Conversation?>? home = null) => new(Theme.Shown(p), Theme.ColorsOf(p), home ?? (static _ => null));
+
+    /// <summary>For what is on the usual background, and isn't in the list.</summary>
+    public LineComposer Written { get; } = new(Preferences, hasColors: true, Colors.Back);
+
+    public (NSFont Plain, NSFont Bold) Fonts { get; } = Theme.FontsOf(Preferences);
+
+    /// <summary>How wide the list is, or 0 when that isn't known.</summary>
+    public Func<NFloat> Width { get; init; } = static () => 0;
+
+    /// <summary>Mentions have another background, which their colors have to be readable on.</summary>
+    public LineComposer ComposerFor(ChatLine line) => IsMention(line) ? _mention : _usual;
+
+    public ServerRules Rules(ChatLine line) => Home(line)?.Network.Rules ?? ServerRules.Default;
+
+    /// <summary>The color of plain text in a line, or of its time.</summary>
+    public Rgb TextOf(ChatLine line, bool isTime = false) => Theme.InMessages(Preferences, Colors, Theme.Hardest(Preferences, Colors, IsMention(line)), isTime);
+
+    public RowBack BackOf(ChatLine line) => new(IsMention(line) ? Colors.Mention : Preferences.ShadesRows && line.IsShaded ? Colors.Shade : Colors.Back, line.Kind == LineKind.NewMessages);
+
+    private static bool IsMention(ChatLine line) => line is { IsMention: true, IsChat: true };
+}
+
 /// <summary>Puts a message together as one text, in the user's layout.</summary>
 internal static class MessageText
 {
     /// <summary>Goes to a new line without starting a new paragraph, which would lose the indent.</summary>
     private const char LineSeparator = '\u2028';
 
-    /// <param name="width">How wide it can be, or 0 when that isn't known.</param>
-    public static NSAttributedString Of(ChatLine line, Preferences p, LineComposer composer, ServerRules rules, NFloat width = default)
+    /// <returns>The text, and where the nick of whoever wrote it is in there.</returns>
+    public static (NSAttributedString Text, NSRange Nick) Of(ChatLine line, MessageLook look)
     {
+        var p = look.Preferences;
+        var ink = new Ink(look.TextOf(line), look.BackOf(line).Color, look.Fonts);
         var all = new NSMutableAttributedString();
-        void Add(string text, Look look = default) => all.Append(new NSAttributedString(Plain(text), Attributes(look)));
+        var nick = new NSRange(0, 0);
+        void Add(string text, Look its = default) => all.Append(ink.Write(text, its));
         void AddAll(IReadOnlyList<Piece> pieces)
         {
-            foreach (var (text, look) in pieces)
+            foreach (var piece in pieces)
             {
-                Add(text, look);
+                var start = all.Length;
+                Add(piece.Text, piece.Look);
+                if (piece.IsNick)
+                {
+                    nick = new NSRange(start, all.Length - start);
+                }
             }
         }
 
-        var (time, head, body) = composer.Compose(line, rules);
-        var dim = new Look(Theme.Dim);
+        var (time, head, body) = look.ComposerFor(line).Compose(line, look.Rules(line));
+        if (line.Kind == LineKind.NewMessages)
+        {
+            body = [.. body.Select(b => b with { Look = b.Look with { IsBold = true } })];
+        }
+
+        var picture = (head.Any(h => h.IsNick) || body.Any(b => b.IsNick)) && look.Home(line) is { } home
+            ? Pictures.ReadRound(home.Network.App.Avatars.Of(home.Network, line.Sender)) : null;
+        var side = NFloat.Ceiling(ink.Fonts.Plain.Ascender - ink.Fonts.Plain.Descender);
+        void AddPicture()
+        {
+            if (picture is not null)
+            {
+                // It is as high as the letters, so that no row gets higher with it.
+                all.Append(NSAttributedString.FromAttachment(new NSTextAttachment { Image = picture, Bounds = new CGRect(0, ink.Fonts.Plain.Descender, side, side) }));
+                Add(" ");
+            }
+        }
+
+        var dim = new Look(look.TextOf(line, isTime: true));
         using var paragraph = new NSMutableParagraphStyle { LineHeightMultiple = p.LineHeight / (NFloat)100 };
         if (p.Layout == MessageLayout.Columns && line.IsChat)
         {
-            // The nick ends where its column ends, and the text goes on below itself.
-            var nicks = (time.Length == 0 ? 0 : WidthOf(time) + 8) + (NFloat)(p.NickColumnWidth * p.TextScale * p.MessageSize / 100);
+            // The nick ends where its column ends, and the text goes on below itself. With pictures, there is room for those.
+            var nicks = (time.Length == 0 ? 0 : ink.WidthOf(time) + 8) + (NFloat)(p.NickColumnWidth * p.TextScale * p.MessageSize / 100) + (p.ShowsAvatars ? side + 4 : 0);
             paragraph.TabStops = [new(NSTextTabType.Right, nicks), new(NSTextTabType.Left, nicks + 8)];
             paragraph.HeadIndent = nicks + 8;
             Add(time + "\t", dim);
+            AddPicture();
             AddAll(head);
             Add("\t");
         }
@@ -60,6 +118,7 @@ internal static class MessageText
                 Add(time + " ", dim);
             }
 
+            AddPicture();
             if (head.Count > 0)
             {
                 AddAll(head);
@@ -69,7 +128,10 @@ internal static class MessageText
 
         if (p.FitsArt && line is { IsChat: true, IsDeleted: false } && TextArt.Is(line.ShownPlainText))
         {
-            all.Append(Whole(body, width - (paragraph.HeadIndent > 0 ? paragraph.HeadIndent : time.Length > 0 ? WidthOf(time + " ") : 0)));
+            var before = paragraph.HeadIndent > 0 ? paragraph.HeadIndent : (time.Length > 0 ? ink.WidthOf(time + " ") : 0) + (picture is null || head.Count > 0 ? 0 : side + 4);
+            var start = all.Length;
+            AddAll(body);
+            Fit(all, new NSRange(start, all.Length - start), ink.Fonts.Plain.PointSize, look.Width() - 16 - before);
         }
         else
         {
@@ -77,52 +139,62 @@ internal static class MessageText
         }
 
         all.AddAttribute(NSStringAttributeKey.ParagraphStyle, paragraph, new NSRange(0, all.Length));
+        return (all, nick);
+    }
+
+    /// <summary>Text on the usual background of messages, such as what is still being written.</summary>
+    public static NSAttributedString Of(IReadOnlyList<Piece> pieces, MessageLook look)
+    {
+        var ink = new Ink(Theme.InMessages(look.Preferences, look.Colors, look.Colors.Back), look.Colors.Back, look.Fonts);
+        var all = new NSMutableAttributedString();
+        foreach (var piece in pieces)
+        {
+            all.Append(ink.Write(piece.Text, piece.Look));
+        }
+
         return all;
     }
 
     /// <summary>Letters that are all as wide, and so small that the line fits. Below a third nobody can see what it is.</summary>
-    private static NSMutableAttributedString Whole(IReadOnlyList<Piece> pieces, NFloat room)
+    private static void Fit(NSMutableAttributedString all, NSRange part, NFloat usual, NFloat room)
     {
-        var all = new NSMutableAttributedString();
-        foreach (var (text, look) in pieces)
-        {
-            all.Append(new NSAttributedString(Plain(text), Attributes(look)));
-        }
-
-        void Use(NFloat size) => all.AddAttribute(NSStringAttributeKey.Font, NSFont.MonospacedSystemFont(size, NSFontWeight.Regular)!, new NSRange(0, all.Length));
-        var usual = Theme.Messages.Plain.PointSize;
+        void Use(NFloat size) => all.AddAttribute(NSStringAttributeKey.Font, NSFont.MonospacedSystemFont(size, NSFontWeight.Regular)!, part);
         Use(usual);
-        if (room > 0 && all.Size.Width is var wide && wide > room)
+        if (room > 0 && all.Substring(part.Location, part.Length).Size.Width is var wide && wide > room)
         {
             Use(NFloat.Max(usual / 3, NFloat.Floor(usual * room / wide)));
         }
-
-        return all;
     }
 
     /// <summary>One item stays one paragraph, whatever is in it.</summary>
     internal static string Plain(string text) =>
         string.Concat(text.ReplaceLineEndings(LineSeparator.ToString()).Select(c => char.IsControl(c) && c != '\t' ? '\uFFFD' : c));
 
-    private static NFloat WidthOf(string text)
+    /// <summary>What a line is written with, and on.</summary>
+    private readonly record struct Ink(Rgb Text, Rgb Back, (NSFont Plain, NSFont Bold) Fonts)
     {
-        using var measured = new NSAttributedString(text, Attributes(default));
-        return measured.Size.Width;
-    }
+        public NSAttributedString Write(string text, Look look) => new(Plain(text), Attributes(look));
 
-    private static NSStringAttributes Attributes(Look look)
-    {
-        var (front, back) = look.IsReversed ? (look.Back ?? Theme.Background, look.Front ?? Theme.Text) : (look.Front ?? Theme.Text, look.Back);
-        return new()
+        public NFloat WidthOf(string text)
         {
-            Font = look.IsBold ? Theme.Messages.Bold : Theme.Messages.Plain,
-            ForegroundColor = front.ToColor(),
-            BackgroundColor = back?.ToColor(),
-            UnderlineStyle = look.IsUnderlined || look.Link is not null ? (int)NSUnderlineStyle.Single : null,
-            StrikethroughStyle = look.IsStruck ? (int)NSUnderlineStyle.Single : null,
+            using var measured = Write(text, default);
+            return measured.Size.Width;
+        }
 
-            // Not every font has an italic, but every one can lean.
-            Obliqueness = look.IsItalic ? 0.2f : null,
-        };
+        private NSStringAttributes Attributes(Look look)
+        {
+            var (front, back) = look.IsReversed ? (look.Back ?? Back, look.Front ?? Text) : (look.Front ?? Text, look.Back);
+            return new()
+            {
+                Font = look.IsBold ? Fonts.Bold : Fonts.Plain,
+                ForegroundColor = front.ToColor(),
+                BackgroundColor = back?.ToColor(),
+                UnderlineStyle = look.IsUnderlined || look.Link is not null ? (int)NSUnderlineStyle.Single : null,
+                StrikethroughStyle = look.IsStruck ? (int)NSUnderlineStyle.Single : null,
+
+                // Not every font has an italic, but every one can lean.
+                Obliqueness = look.IsItalic ? 0.2f : null,
+            };
+        }
     }
 }

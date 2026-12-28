@@ -45,7 +45,13 @@ internal sealed class FormView
 
             void Update()
             {
+                var hadFocus = !field.IsShown && !view.Hidden && view.Window?.FirstResponder is NSView at && at.IsDescendantOf(view);
                 view.Hidden = !field.IsShown;
+                if (hadFocus)
+                {
+                    FocusBefore(field);
+                }
+
                 if (control is NSTextView box)
                 {
                     box.Editable = field.IsEnabled;
@@ -54,6 +60,7 @@ internal sealed class FormView
                 if (control is NSControl part)
                 {
                     part.Enabled = field.IsEnabled;
+                    Painting.Paint(part);
                 }
             }
 
@@ -89,6 +96,16 @@ internal sealed class FormView
         return false;
     }
 
+    /// <summary>What had the keyboard can't have it any longer, and it would be nowhere. So something before it gets it.</summary>
+    private void FocusBefore(Field gone, Func<Field, bool>? isWanted = null)
+    {
+        var last = _form.Fields.Take(_form.Fields.IndexOf(gone)).LastOrDefault(f => f.IsShown && _controls.ContainsKey(f) && (isWanted?.Invoke(f) ?? true));
+        if (last is null || !Focus(last))
+        {
+            Focus();
+        }
+    }
+
     private (NSView View, NSView? Control) Make(Field field) => field switch
     {
         CheckField check => Make(check),
@@ -102,6 +119,7 @@ internal sealed class FormView
         PreviewField preview => (Preview(preview), null),
         PictureField picture => (Picture(picture), null),
         LiveField live => (Live(live), null),
+        SampleField sample => (Sample(sample), null),
         _ => throw new NotSupportedException(field.GetType().Name),
     };
 
@@ -239,14 +257,15 @@ internal sealed class FormView
                 button.Enabled = field.IsEnabled && (action.CanRun?.Invoke() ?? true);
                 if (hadFocus && !button.Enabled)
                 {
-                    // The keyboard would be nowhere.
-                    Focus(_form.Fields.Take(_form.Fields.IndexOf(field)).LastOrDefault(f => f is ListField) ?? _form.Fields[0]);
+                    FocusBefore(field, static f => f is ListField);
                 }
 
                 if (action.LabelNow?.Invoke() is { } now && Field.Plain(now) != button.Title)
                 {
                     button.Title = Field.Plain(now);
                 }
+
+                Painting.Paint(button);
             }
 
             field.Changed += Update;
@@ -264,12 +283,12 @@ internal sealed class FormView
 
     private (NSView View, NSView? Control) Make(ListField field)
     {
-        var rows = new RowsView<Line>(field.Name, static (cell, line) => cell.Show(line.Text, line.Text));
+        var rows = new RowsView<Line>(field.Name, static (cell, line) => cell.Show(line.Text, line.Text, new() { Picture = Pictures.Of(line.Signs) }));
         var isFilling = false;
         void Fill(bool focuses)
         {
             isFilling = true;
-            rows.Fill([.. field.Rows.Select(text => new Line(text))]);
+            rows.Fill([.. field.Rows.Select((text, i) => new Line(text, field.Signs?.Invoke(i) ?? []))]);
             rows.Select(field.Selected);
             if (focuses)
             {
@@ -368,6 +387,7 @@ internal sealed class FormView
             var inner = new FormView(shown, _accept, _run);
             inner._stack.EdgeInsets = new NSEdgeInsets(0, 0, 0, 0);
             place.AddWide(inner._stack);
+            Painting.Paint(inner._stack);
             if (hadFocus)
             {
                 // The keyboard would be nowhere.
@@ -393,12 +413,12 @@ internal sealed class FormView
 
         void Show()
         {
-            var look = field.Look;
-            var composer = new LineComposer(look, hasColors: true, Theme.Background);
-            foreach (var (label, line) in lines.Zip(SampleLines.For(look)))
+            // Any of the colors can be another than the window has.
+            var look = MessageLook.Of(field.Look);
+            foreach (var (label, line) in lines.Zip(SampleLines.For(look.Preferences)))
             {
-                label.BackgroundColor = Theme.Background.ToColor();
-                label.AttributedStringValue = MessageText.Of(line, look, composer, Irc.Protocol.ServerRules.Default);
+                label.BackgroundColor = look.BackOf(line).Color.ToColor();
+                label.AttributedStringValue = MessageText.Of(line, look).Text;
             }
         }
 
@@ -407,5 +427,31 @@ internal sealed class FormView
         return column;
     }
 
-    private sealed record Line(string Text);
+    /// <summary>What it shows is said by the fields beside it, so it isn't read once more.</summary>
+    private static SampleView Sample(SampleField field)
+    {
+        var view = new SampleView();
+        void Show()
+        {
+            var look = MessageLook.Of(field.Look);
+            view.Show(field.Pieces(look.Written), look);
+        }
+
+        field.Changed += Show;
+        Show();
+        return view;
+    }
+
+    private sealed class Line(string text, IReadOnlyList<RowSign> signs) : IEquatable<Line>
+    {
+        public string Text => text;
+
+        public IReadOnlyList<RowSign> Signs => signs;
+
+        public bool Equals(Line? other) => other is not null && text == other.Text && signs.SequenceEqual(other.Signs);
+
+        public override bool Equals(object? obj) => Equals(obj as Line);
+
+        public override int GetHashCode() => text.GetHashCode(StringComparison.Ordinal);
+    }
 }

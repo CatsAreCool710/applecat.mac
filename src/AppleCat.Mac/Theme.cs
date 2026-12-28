@@ -19,29 +19,31 @@ using AppleCat.Core;
 
 namespace AppleCat.Mac;
 
-/// <summary>Colors and fonts. The controls look as the system has them, and only the messages have colors of their own.</summary>
-internal static class Theme
+/// <summary>
+/// Colors and fonts. The controls look as the system has them until the user has a color theme,
+/// colors of their own or high contrast, and then all of the window follows those. The messages
+/// always have colors of their own, so that what is written on them can be read for certain.
+/// </summary>
+internal static partial class Theme
 {
-    private static readonly Rgb Light = Rgb.White;
-    private static readonly Rgb Dark = new(0x1E, 0x1E, 0x1E);
-
-    private static bool _hasFullContrast;
     private static bool _hasLargeTargets;
     private static bool _isCompact;
     private static string? _look;
 
-    public static bool IsDark { get; private set; }
+    /// <summary>What the controls look like is new.</summary>
+    public static event Action? Changed;
 
-    /// <summary>What messages are written on.</summary>
-    public static Rgb Background => !IsDark ? Light : HasHighContrast ? Rgb.Black : Dark;
+    /// <summary>What everything is drawn with that the system doesn't draw.</summary>
+    public static WindowColors Colors { get; private set; } = WindowColors.Light;
 
-    public static bool HasHighContrast { get; private set; }
-
-    /// <summary>Times and other details, which are less important than the rest.</summary>
-    public static Rgb Dim => _hasFullContrast || HasHighContrast ? Text : IsDark ? new(0xA8, 0xA8, 0xA8) : new(0x5C, 0x5C, 0x5C);
+    /// <summary>The controls have the user's colors too, and not those of the system.</summary>
+    public static bool IsPainted { get; private set; }
 
     /// <summary>What shows that someone wants the user.</summary>
-    public static Rgb Mention => IsDark ? new(0xFF, 0x9D, 0x5C) : new(0xB3, 0x47, 0x00);
+    public static Rgb Attention => IsPainted ? Colors.Accent : Colors.IsDark ? new(0xFF, 0x9D, 0x5C) : new(0xB3, 0x47, 0x00);
+
+    /// <summary>How wide the outline is around what has the keyboard, where AppKit draws none.</summary>
+    public static NFloat OutlineWidth { get; private set; } = 2;
 
     /// <summary>The space above and below a message.</summary>
     public static NFloat MessageSpace { get; private set; } = 3;
@@ -54,14 +56,10 @@ internal static class Theme
 
     public static NSControlSize ButtonSize => _hasLargeTargets ? NSControlSize.Large : NSControlSize.Regular;
 
-    public static Rgb Text => IsDark ? Rgb.White : Rgb.Black;
-
-    public static Rgb Selection => IsDark ? new(0x26, 0x4F, 0x78) : new(0xCC, 0xE4, 0xF7);
-
-    public static Rgb Shade => IsDark ? new(0x2A, 0x2A, 0x2A) : new(0xF3, 0xF3, 0xF3);
-
-    /// <summary>The user has the whole system dark.</summary>
-    private static bool IsSystemDark => NSUserDefaults.StandardUserDefaults.StringForKey("AppleInterfaceStyle") == "Dark";
+    /// <summary>What to go by where the user goes by the system. While AppleCat has a look of its own, only the settings of the system say it.</summary>
+    public static bool IsSystemDark => NSApplication.SharedApplication is { Appearance: null } app
+        ? app.EffectiveAppearance.FindBestMatch([NSAppearance.NameAqua, NSAppearance.NameDarkAqua]) == NSAppearance.NameDarkAqua
+        : NSUserDefaults.StandardUserDefaults.StringForKey("AppleInterfaceStyle") == "Dark";
 
     /// <summary>The font of labels and lists.</summary>
     public static NSFont Control { get; private set; } = NSFont.SystemFontOfSize(NSFont.SystemFontSize)!;
@@ -75,14 +73,18 @@ internal static class Theme
     public static void Use(Preferences p)
     {
         var app = NSApplication.SharedApplication;
-        (HasHighContrast, _hasFullContrast, _hasLargeTargets, _isCompact) = (p.HasHighContrast, p.HasFullContrast, p.HasLargeTargets, p.IsCompact);
+        var before = (Colors, IsPainted);
+        (_hasLargeTargets, _isCompact) = (p.HasLargeTargets, p.IsCompact);
         MessageSpace = p.Spacing switch { MessageSpacing.Tight => _isCompact ? 0 : 1, MessageSpacing.Relaxed => 7, _ => 3 };
-        var look = p.Theme switch
+        OutlineWidth = (p.HasHighContrast ? 3 : 2) * (p.HasThickFocus ? 2 : 1);
+        (Colors, IsPainted) = (ColorsOf(p), Follows(p));
+        var look = !IsPainted && p.Theme == ThemeChoice.System ? null : (Colors.IsDark, p.HasHighContrast) switch
         {
-            ThemeChoice.Light => NameOf(isDark: false),
-            ThemeChoice.Dark => NameOf(isDark: true),
-            _ when p.HasHighContrast => NameOf(IsSystemDark),
-            _ => null,
+            // AppKit has its own look with strong contrast, for every control.
+            (true, true) => NSAppearance.NameAccessibilityHighContrastDarkAqua,
+            (true, _) => NSAppearance.NameDarkAqua,
+            (_, true) => NSAppearance.NameAccessibilityHighContrastAqua,
+            _ => NSAppearance.NameAqua,
         };
         if (look?.ToString() != _look)
         {
@@ -91,23 +93,39 @@ internal static class Theme
             app.Appearance = look is null ? null : NSAppearance.GetAppearance(look);
         }
 
-        IsDark = app.EffectiveAppearance.FindBestMatch([NSAppearance.NameAqua, NSAppearance.NameDarkAqua]) == NSAppearance.NameDarkAqua;
-
-        // AppKit has its own look with strong contrast, for every control.
-        NSString NameOf(bool isDark) => (isDark, p.HasHighContrast) switch
-        {
-            (true, true) => NSAppearance.NameAccessibilityHighContrastDarkAqua,
-            (true, _) => NSAppearance.NameDarkAqua,
-            (_, true) => NSAppearance.NameAccessibilityHighContrastAqua,
-            _ => NSAppearance.NameAqua,
-        };
         var size = NSFont.SystemFontSize * (NFloat)p.TextScale;
         Control = NSFont.SystemFontOfSize(size)!;
         Box = NSFont.SystemFontOfSize(size * p.BoxSize / 100)!;
-        size = size * p.MessageSize / 100;
+        Messages = FontsOf(p);
+        if (before != (Colors, IsPainted))
+        {
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>The colors of some preferences, which needn't be in use.</summary>
+    public static WindowColors ColorsOf(Preferences p) => WindowColors.Of(Shown(p), IsSystemDark);
+
+    /// <summary>The preferences as they are shown. Whoever has the system increase the contrast has more of it in the messages too.</summary>
+    public static Preferences Shown(Preferences p)
+    {
+        if (p.HasHighContrast || !NSWorkspace.SharedWorkspace.AccessibilityDisplayShouldIncreaseContrast)
+        {
+            return p;
+        }
+
+        var shown = new Settings { Preferences = p }.Copy().Preferences;
+        shown.HasHighContrast = true;
+        return shown;
+    }
+
+    /// <summary>The font of messages with some preferences, plain and bold.</summary>
+    public static (NSFont Plain, NSFont Bold) FontsOf(Preferences p)
+    {
+        var size = NSFont.SystemFontSize * (NFloat)p.TextScale * p.MessageSize / 100;
         var plain = p.Font.Length == 0 ? null : NSFontManager.SharedFontManager.FontWithFamily(p.Font, default, 5, size);
         plain ??= NSFont.SystemFontOfSize(size)!;
-        Messages = (plain, Bold(plain));
+        return (plain, Bold(plain));
     }
 
     /// <summary>The same font in bold, or as it is when it has no bold.</summary>

@@ -110,13 +110,17 @@ internal sealed partial class MainWindow
     /// <summary>The menu of the list that has the keyboard. False where the control has its own.</summary>
     private bool ShowMenu()
     {
-        if (_window.FirstResponder is not KeyTable table)
+        switch (_window.FirstResponder)
         {
-            return false;
+            case KeyTable table:
+                table.ShowMenu();
+                return true;
+            case TabStrip.TabButton tab:
+                tab.ShowMenu();
+                return true;
+            default:
+                return false;
         }
-
-        table.ShowMenu();
-        return true;
     }
 
     public void ShowMessageMenu()
@@ -179,6 +183,11 @@ internal sealed partial class MainWindow
             areas.Add((_conversations.Table, () => _conversations.Focus()));
         }
 
+        if (!_tabs.View.Hidden && _app.Preferences.ConversationTabs == TabPlace.Top)
+        {
+            areas.Add((_tabs.View, _tabs.Focus));
+        }
+
         if (!_topicPart.Hidden)
         {
             areas.Add((_topic, () => _window.MakeFirstResponder(_topic)));
@@ -189,6 +198,11 @@ internal sealed partial class MainWindow
         if (!_people.Scroll.Hidden)
         {
             areas.Add((_people.Table, () => _people.Focus()));
+        }
+
+        if (!_tabs.View.Hidden && _app.Preferences.ConversationTabs == TabPlace.Bottom)
+        {
+            areas.Add((_tabs.View, _tabs.Focus));
         }
 
         var at = areas.FindIndex(a => IsIn(a.Area));

@@ -48,6 +48,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private readonly List<IDisposable> _listeners = [];
 
     private readonly RowsView<Conversation> _conversations;
+    private readonly TabStrip _tabs = new();
     private readonly NSTextView _topic;
     private readonly NSScrollView _topicPart;
     private readonly NSLayoutConstraint _topicHeight;
@@ -55,14 +56,17 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private readonly NSTextField _typing = Views.Label(" ", wraps: false);
     private readonly NSTextField _replyText = Views.Label("", wraps: false);
     private readonly NSStackView _replyBar;
+    private readonly SampleView _preview = new() { Hidden = true };
     private readonly WriteBox _box;
+    private readonly FormatBar _formatBar;
     private readonly RowsView<Person> _people;
-    private readonly NSSplitView _split = new() { IsVertical = true, DividerStyle = NSSplitViewDividerStyle.Thin, TranslatesAutoresizingMaskIntoConstraints = false };
+    private readonly PartsView _split = new() { IsVertical = true, DividerStyle = NSSplitViewDividerStyle.Thin, TranslatesAutoresizingMaskIntoConstraints = false };
     private readonly NSButton _toUnread;
     private readonly NSButton _toLatest;
     private readonly NSTextField _status = Views.Label("", wraps: false);
     private readonly NSTextField _caption = Views.Label("", wraps: false);
     private readonly NSStackView _bar;
+    private readonly NSStackView _whole = Views.Column(0);
 
     private MessageLook _look;
     private Conversation? _shown;
@@ -74,6 +78,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private bool _isLoadingOlder;
     private bool _isAsking;
     private bool _isFillWaiting;
+    private bool _arePicturesNew;
     private Task? _leaving;
     private NSObject? _awake;
 
@@ -95,16 +100,32 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
         _look = NewLook();
         _conversations = new RowsView<Conversation>("Conversations", (cell, c) =>
-            cell.Show((c.Unread > 0 ? MorePages.UnreadOf(c) + " " : "") + MorePages.NameOf(c), c.Spoken, c.IsTalk ? 16 : 2, c.Unread > 0, _app.Preferences.TreeSize / (NFloat)100));
+            cell.Show((c.Unread > 0 ? MorePages.UnreadOf(c) + " " : "") + MorePages.NameOf(c), c.Spoken, new()
+            {
+                Indent = c.IsTalk ? 16 : 2,
+                IsBold = c.Unread > 0,
+                Scale = _app.Preferences.TreeSize / (NFloat)100,
+                Picture = c.Kind == ConversationKind.Server ? Pictures.ReadRound(_app.Avatars.OfNetwork(c.Network)) : null,
+            }));
         _messages = new MessageList(() => _look);
         _people = new RowsView<Person>("Nick list", (cell, p) =>
-            cell.Show(MorePages.TextOf(p, _app.Preferences), p.Spoken, 2, isBold: false, _app.Preferences.NickListSize / (NFloat)100));
+            cell.Show(MorePages.TextOf(p, _app.Preferences), p.Spoken, new()
+            {
+                // The words after the nick say it too.
+                IsDim = p.IsAway && _app.Preferences.DimsAway,
+                Scale = _app.Preferences.NickListSize / (NFloat)100,
+                Picture = _shown is { } here ? Pictures.ReadRound(_app.Avatars.Of(here.Network, p.Nick)) : null,
+
+                // Pointing at the nick shows more than its text.
+                HasTip = !_app.Preferences.ShowsNickCards,
+            }));
         _box = new WriteBox(_app, this, _speaker, RunAsync, Paste, files => _ = RunAsync(_actions!.OfferAsync(files)), step => _messages.Page(step, _app.Preferences.ScrollsHalfPages));
         (_topic, _topicPart) = Views.TextBox("Topic", "", isReadOnly: true, hasBorder: false);
         _topic.DoCommandBySelector = static (box, command) => FormView.LeavesWithTab(box, command);
         _topicHeight = _topicPart.HeightAnchor.ConstraintEqualTo(24);
         _topicHeight.Active = true;
         _actions = new ChatActions(_app, this) { IdleTime = static () => TimeSpan.FromSeconds(CGEventSource.GetSecondsSinceLastEventType(CGEventSourceStateID.CombinedSession, AnyInput)) };
+        _formatBar = new FormatBar(_box, _actions);
         _replyBar = Views.Row(8, _replyText, Views.Button("Cancel reply", _actions.CancelReply));
         _toUnread = Views.Button("Jump to first unread", _actions.GoToFirstUnread);
         _toLatest = Views.Button("Jump to latest", GoToLatest);
@@ -250,7 +271,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private void DisposeOwn()
     {
         _app.PreferencesChanged -= UsePreferences;
-        _actions.Changed -= BuildMenus;
+        _actions.Changed -= OnActionsChanged;
         _actions.Dispose();
         _listeners.ForEach(l => l.Dispose());
         _messages.Close();
@@ -260,7 +281,6 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
     private void BuildLayout()
     {
-        _typing.TextColor = NSColor.SecondaryLabel;
         _replyText.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Horizontal);
         _status.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Horizontal);
         (_replyBar.EdgeInsets, _bar.EdgeInsets) = (new NSEdgeInsets(2, 8, 2, 8), new NSEdgeInsets(2, 8, 4, 8));
@@ -271,10 +291,14 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         (_toUnread.Hidden, _toLatest.Hidden) = (true, true);
 
         // The buttons are in a line that is always there, so that the messages don't jump themselves.
-        foreach (var view in new NSView[] { _topicPart, _messages.Rows.Scroll, Views.Row(8, _typing, _toUnread, _toLatest), _replyBar, _box.Scroll })
+        foreach (var view in new NSView[] { _topicPart, _messages.Rows.Scroll, Views.Row(8, _typing, _toUnread, _toLatest), _replyBar, _preview, _box.Scroll })
         {
             middle.AddWide(view);
         }
+
+        // As wide as its buttons and no wider.
+        middle.AddArrangedSubview(_formatBar.View);
+        (_formatBar.View.LeadingAnchor.ConstraintEqualTo(middle.LeadingAnchor, 8)).Active = true;
 
         // The messages get what room is left.
         _messages.Rows.Scroll.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Vertical);
@@ -294,11 +318,12 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
         var content = new DropView { Dropped = files => _ = RunAsync(_actions.OfferAsync(files)) };
         _window.ContentView = content;
-        var whole = Views.Column(0);
-        whole.AddWide(_split);
-        whole.AddWide(_bar);
+        _whole.AddWide(_split);
+        _whole.AddWide(_tabs.View);
+        _whole.AddWide(_bar);
+        _tabs.View.Hidden = true;
         _split.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Vertical);
-        content.Fill(whole);
+        content.Fill(_whole);
     }
 
     /// <summary>A Mac has one menu bar, for the window in front.</summary>
@@ -312,15 +337,19 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
     private NSMenu MakeMenus() => Menus.Bar(_actions, () => _leaving is null && _window.AttachedSheet is null && (NSApplication.SharedApplication.KeyWindow is not { } front || front == _window));
 
-    private MessageLook NewLook() => new(_app.Preferences, line => _shown is null ? ServerRules.Default : ChatApp.HomeOf(_shown, line).Network.Rules) { Width = () => _messages.Rows.Table.Frame.Width };
+    private MessageLook NewLook() => MessageLook.Of(_app.Preferences, line => _shown is null ? null : ChatApp.HomeOf(_shown, line)) with { Width = () => _messages.Rows.Table.Frame.Width };
 
     private void UsePreferences()
     {
         var p = _app.Preferences;
         Theme.Use(p);
+        _app.IsSystemDark = Theme.IsSystemDark;
         _look = NewLook();
+        NickCards.Hide();
         _box.CheckSpelling(p);
-        _messages.Rows.Table.BackgroundColor = Theme.Background.ToColor();
+        Painting.Paint(_window);
+        _split.Line = Theme.IsPainted ? Theme.Colors.Line : null;
+        _messages.Rows.Table.BackgroundColor = Theme.Colors.Back.ToColor();
         _messages.Rows.Table.GridStyleMask = p.HasDividers ? NSTableViewGridStyle.SolidHorizontalLine : NSTableViewGridStyle.None;
         (_box.View.Font, _topic.Font) = (Theme.Box, Theme.Control);
 
@@ -360,6 +389,84 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         ShowTopic();
         ShowState();
         _bar.Hidden = !p.ShowsStatusBar;
+        PlaceTabs();
+        _formatBar.Use();
+        if (p.ShowsFormatBar)
+        {
+            _formatBar.View.Hidden = false;
+        }
+        else
+        {
+            Hide(_formatBar.View);
+        }
+
+        _formatBar.Update();
+        ShowPreview();
+        _typing.TextColor = Theme.IsPainted ? Theme.Colors.Dim.ToColor() : NSColor.SecondaryLabel;
+    }
+
+    /// <summary>Shows the conversations as tabs, above or below everything else, or not at all.</summary>
+    private void PlaceTabs()
+    {
+        var place = _main is null ? _app.Preferences.ConversationTabs : TabPlace.None;
+        if (place == TabPlace.None)
+        {
+            Hide(_tabs.View);
+            return;
+        }
+
+        // Moving it takes the keyboard from it, so it is only moved when it has to be.
+        var at = place == TabPlace.Top ? 0 : 1;
+        if (_whole.ArrangedSubviews[at] != _tabs.View)
+        {
+            _whole.RemoveArrangedSubview(_tabs.View);
+            _whole.InsertArrangedSubview(_tabs.View, at);
+        }
+
+        _tabs.View.Hidden = false;
+        _tabs.Refresh();
+    }
+
+    /// <summary>
+    /// Shows how a message with formatting will look, while it is written. The box itself keeps plain
+    /// text, which is what gets sent.
+    /// </summary>
+    private void ShowPreview()
+    {
+        var pieces = _app.Preferences.ShowsFormatPreview ? _look.Written.Preview(_box.Text) : [];
+        if (pieces.Count > 0)
+        {
+            _preview.Show(pieces, _look);
+        }
+
+        _preview.Hidden = pieces.Count == 0;
+    }
+
+    /// <summary>The keys or the commands of the user are other ones now.</summary>
+    private void OnActionsChanged()
+    {
+        BuildMenus();
+        _formatBar.Use();
+    }
+
+    /// <summary>A picture came that some row waits for. Many come together, and all are shown at once.</summary>
+    private void OnPictureCame(ChatNetwork network)
+    {
+        if (!_arePicturesNew)
+        {
+            _arePicturesNew = true;
+            Views.Later(() =>
+            {
+                _arePicturesNew = false;
+                foreach (var window in All)
+                {
+                    window._conversations.Refresh();
+                    window._tabs.Refresh();
+                    window._people.Refresh();
+                    window._messages.Rows.Refresh();
+                }
+            });
+        }
     }
 
     // ---- What happens.
@@ -394,6 +501,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             Views.Later(() => _ = AskAboutCertificatesAsync());
         };
         _app.Uploads.Finished += OnUploaded;
+        _app.Avatars.Came += OnPictureCame;
         _app.Alerted += alert =>
         {
             if (_app.Preferences.FlashesWindow && alert.Kind is AlertKind.Mention or AlertKind.PrivateMessage)
@@ -438,6 +546,11 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         var system = NSDistributedNotificationCenter.DefaultCenter;
         _listeners.Add(system.AddObserver(new NSString("com.apple.screenIsLocked"), _ => Views.Later(() => _app.ComputerLocked(true))));
         _listeners.Add(system.AddObserver(new NSString("com.apple.screenIsUnlocked"), _ => Views.Later(() => _app.ComputerLocked(false))));
+
+        // While AppleCat has a look of its own, its appearance doesn't follow the system's, but its colors can.
+        _listeners.Add(system.AddObserver(new NSString("AppleInterfaceThemeChangedNotification"), _ => Views.Later(OnSystemLook)));
+        _listeners.Add(NSApplication.SharedApplication.AddObserver("effectiveAppearance", NSKeyValueObservingOptions.New, _ => Views.Later(OnSystemLook)));
+        _listeners.Add(NSWorkspace.SharedWorkspace.NotificationCenter.AddObserver(NSWorkspace.DisplayOptionsDidChangeNotification, _ => Views.Later(OnSystemLook)));
     }
 
     private void Listen()
@@ -448,13 +561,18 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         }
 
         _app.PreferencesChanged += UsePreferences;
-        _actions.Changed += BuildMenus;
+        _actions.Changed += OnActionsChanged;
         _messages.PlaceChanged += ShowJumps;
         _conversations.Chosen += c => Go(c, focusesBox: true);
 
         // A click opens a conversation at once. The arrow keys only look through the list.
         _conversations.Table.Activated += (_, _) => Go(_conversations.Selected);
         _conversations.MiddleClicked += c => Views.Later(() => _actions.MiddleClick(c));
+        _tabs.Chosen += c => Go(c, focusesBox: true);
+        _tabs.MiddleClicked += c => Views.Later(() => _actions.MiddleClick(c));
+        _tabs.MenuWanted = c => Menus.Of(_actions.ConversationMenu(c));
+        _box.Moved += ShowPreview;
+        _people.Table.Pointed = point => _shown is { } here && _people.At(point) is var (person, _, place) ? new(here, person.Nick, place) : null;
         _people.Chosen += p => _actions.ChooseNick(p.Nick);
         _messages.Chosen += _ => _actions.ChooseMessage();
         _messages.OlderWanted += isAsked => _ = RunAsync(LoadOlderAsync(isAsked));
@@ -479,15 +597,21 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _window.DidBecomeKey += (_, _) => OnFront();
         _listeners.Add(Views.OnKey(_window, OnKey));
         _listeners.Add(Views.OnCommandWheel(_window, _actions.Zoom));
-        _listeners.Add(NSApplication.SharedApplication.AddObserver("effectiveAppearance", NSKeyValueObservingOptions.New, _ => Views.Later(() =>
+    }
+
+    /// <summary>The system is dark or light now, or its contrast is another.</summary>
+    private void OnSystemLook()
+    {
+        var was = Theme.Colors;
+        Theme.Use(_app.Preferences);
+        _app.IsSystemDark = Theme.IsSystemDark;
+        if (was != Theme.Colors)
         {
-            var was = Theme.IsDark;
-            Theme.Use(_app.Preferences);
-            if (was != Theme.IsDark)
+            foreach (var window in All)
             {
-                UsePreferences();
+                window.UsePreferences();
             }
-        })));
+        }
     }
 
     /// <summary>Shows something at the bottom of the window for a while.</summary>
@@ -587,7 +711,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         content.WantsLayer = true;
         if (content.Layer is { } layer)
         {
-            layer.BorderColor = Theme.Mention.ToColor().CGColor;
+            layer.BorderColor = Theme.Attention.ToColor().CGColor;
             layer.BorderWidth = isShown ? 6 : 0;
             _frameAt = isShown ? Environment.TickCount64 : 0;
         }
@@ -660,6 +784,12 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         if (!_conversations.HasFocus && _shown is not null)
         {
             _conversations.Select(_shown);
+        }
+
+        if (_main is null)
+        {
+            _tabs.Fill([.. _app.Conversations]);
+            _tabs.Open(_shown);
         }
     }
 

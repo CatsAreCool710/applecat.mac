@@ -33,6 +33,7 @@ internal sealed class WriteBox : ITextBox
     private readonly Speaker _speaker;
     private readonly NSUndoManager _undo = new();
     private readonly NSLayoutConstraint _height;
+    private readonly Action _move;
     private int _length;
 
     /// <param name="paste">Pastes files or a picture. False when there are none.</param>
@@ -56,6 +57,26 @@ internal sealed class WriteBox : ITextBox
 
             Writing.Changed(isTyped: _length == before + 1);
         };
+
+        // One for all that a key changes.
+        var isMoving = false;
+        void Move()
+        {
+            if (!isMoving)
+            {
+                isMoving = true;
+                Views.Later(() =>
+                {
+                    isMoving = false;
+                    Moved?.Invoke();
+                });
+            }
+        }
+
+        // Every change of the text moves the caret too, or is told as one.
+        View.TextDidChange += (_, _) => Move();
+        View.DidChangeSelection += (_, _) => Move();
+        _move = Move;
 
         // What comes here is already past the input method, so keys that put a letter together aren't among it.
         View.DoCommandBySelector = (box, command) =>
@@ -100,6 +121,9 @@ internal sealed class WriteBox : ITextBox
         void Send() => _ = run(Writing.SendAsync());
     }
 
+    /// <summary>The text, the caret or what is selected is new.</summary>
+    public event Action? Moved;
+
     public NSTextView View { get; }
 
     public NSScrollView Scroll { get; }
@@ -130,7 +154,11 @@ internal sealed class WriteBox : ITextBox
 
         View.SetSelectedRange(new NSRange(caret, 0));
         View.ScrollRangeToVisible(new NSRange(caret, 0));
+        _move();
     }
+
+    /// <summary>Selects a part of the text.</summary>
+    public void Select(int start, int length) => View.SetSelectedRange(new NSRange(start, length));
 
     /// <summary>VoiceOver says nothing by itself of what <see cref="Put"/> does.</summary>
     public void Read(string text, bool waits = false)

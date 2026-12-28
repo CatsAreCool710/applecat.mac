@@ -15,6 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using AppleCat.Core;
 using AppleCat.Forms;
 using UniformTypeIdentifiers;
 
@@ -148,6 +149,10 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
         say(text.StringValue);
         return answer.Task;
     }
+
+    public bool HasColorPicker => true;
+
+    public Task<Rgb?> AskColorAsync(string title, Rgb now) => ColorPicker.AskAsync(Front, title, now);
 
     public void Say(string text) => say(text);
 
