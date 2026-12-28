@@ -148,6 +148,7 @@ internal sealed class FormView
         PictureField picture => Picture(picture),
         LiveField live => (Live(live), null),
         SampleField sample => (Sample(sample), null),
+        ThemeField theme => (new ThemeExampleView(theme), null),
         _ => throw new NotSupportedException(field.GetType().Name),
     };
 
@@ -193,13 +194,23 @@ internal sealed class FormView
         var box = new NSPopUpButton(CGRect.Empty, false) { Font = Theme.Control, TranslatesAutoresizingMaskIntoConstraints = false };
         box.Name(field.Name);
 
-        // Straight to the menu: the button itself leaves out what is there twice.
-        foreach (var choice in field.Choices)
+        void Fill()
         {
-            box.Menu!.AddItem(new NSMenuItem(choice));
+            // Straight to the menu: the button itself leaves out what is there twice.
+            box.Menu!.RemoveAllItems();
+            foreach (var choice in field.Choices)
+            {
+                box.Menu.AddItem(new NSMenuItem(choice));
+            }
         }
 
-        void Show() => box.SelectItem(field.Value);
+        void Show() => box.SelectItem(Math.Min(field.Value, field.Choices.Count - 1));
+        Fill();
+        field.Filled += () =>
+        {
+            Fill();
+            Show();
+        };
         box.Activated += (_, _) => field.Value = (int)box.IndexOfSelectedItem;
         field.Changed += Show;
         Show();
@@ -261,7 +272,7 @@ internal sealed class FormView
             box.ScrollRangeToVisible(new(place, 0));
         };
         box.DoCommandBySelector = (_, command) => LeavesWithTab(box, command);
-        return field.Fills ? Filling(field, box, scroll, 330) : Sized(field, box, scroll, 100);
+        return field.Fills ? Filling(field, box, scroll, 330) : Sized(field, box, scroll, field.IsShort ? 60 : 100);
     }
 
     private static (NSView View, NSView? Control) Sized(Field field, NSView control, NSView around, NFloat height)

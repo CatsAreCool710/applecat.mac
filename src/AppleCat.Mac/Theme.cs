@@ -16,6 +16,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using AppleCat.Core;
+using AppleCat.Forms;
 
 namespace AppleCat.Mac;
 
@@ -39,6 +40,9 @@ internal static partial class Theme
     /// <summary>The controls have the user's colors too, and not those of the system.</summary>
     public static bool IsPainted { get; private set; }
 
+    /// <summary>The colors of conversations and people in lists.</summary>
+    public static RowColors Rows { get; private set; } = RowsOf(new(), WindowColors.Light, isPainted: false);
+
     /// <summary>What shows that someone wants the user.</summary>
     public static Rgb Attention => IsPainted ? Colors.Accent : Colors.IsDark ? new(0xFF, 0x9D, 0x5C) : new(0xB3, 0x47, 0x00);
 
@@ -61,6 +65,22 @@ internal static partial class Theme
         ? app.EffectiveAppearance.FindBestMatch([NSAppearance.NameAqua, NSAppearance.NameDarkAqua]) == NSAppearance.NameDarkAqua
         : NSUserDefaults.StandardUserDefaults.StringForKey("AppleInterfaceStyle") == "Dark";
 
+    /// <summary>The accent color that is chosen in the settings of the system.</summary>
+    private static Rgb? SystemAccent
+    {
+        get
+        {
+            if (NSColor.ControlAccent.UsingColorSpace(NSColorSpace.SRGBColorSpace) is not { } color)
+            {
+                return null;
+            }
+
+            static byte Of(NFloat part) => (byte)Math.Round(Math.Clamp((double)part, 0, 1) * 255);
+            color.GetRgba(out var red, out var green, out var blue, out _);
+            return new(Of(red), Of(green), Of(blue));
+        }
+    }
+
     /// <summary>The font of labels and lists.</summary>
     public static NSFont Control { get; private set; } = NSFont.SystemFontOfSize(NSFont.SystemFontSize)!;
 
@@ -73,11 +93,13 @@ internal static partial class Theme
     public static void Use(Preferences p)
     {
         var app = NSApplication.SharedApplication;
+        Accents.System = SystemAccent;
         var before = (Colors, IsPainted);
         (_hasLargeTargets, _isCompact) = (p.HasLargeTargets, p.IsCompact);
         MessageSpace = p.Spacing switch { MessageSpacing.Tight => _isCompact ? 0 : 1, MessageSpacing.Relaxed => 7, _ => 3 };
         OutlineWidth = (p.HasHighContrast ? 3 : 2) * (p.HasThickFocus ? 2 : 1);
         (Colors, IsPainted) = (ColorsOf(p), Follows(p));
+        Rows = RowsOf(Shown(p), Colors, IsPainted);
         var look = !IsPainted && p.Theme == ThemeChoice.System ? null : (Colors.IsDark, p.HasHighContrast) switch
         {
             // AppKit has its own look with strong contrast, for every control.

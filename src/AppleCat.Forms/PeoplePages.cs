@@ -23,12 +23,16 @@ namespace AppleCat.Forms;
 /// <summary>Those whom the user ignores, their friends, and others who are treated in a way of their own.</summary>
 public sealed class PeoplePages
 {
+    /// <summary>The kind that has a color for each. What comes after it is on the server.</summary>
+    private const int Colors = 4;
+
     private static readonly (string Name, string Note)[] Kinds =
     [
         ("Ignored", "What they send is hidden. A mask such as *!*@host counts for everyone with that address."),
         ("Friends", "You are told when they come online and go offline."),
         ("Accounts whose files are accepted", "Small files from these accounts are received without asking."),
         ("Relay bots", "Bots that pass on messages from elsewhere. Their messages show who wrote them."),
+        ("Nick colors", "Nicks that you gave a color. The others have an automatic one, unless that is off in Settings."),
         ("Silenced on the server", "The server doesn't pass on what these masks send, so it doesn't reach your other programs either."),
         ("Allowed to write to you", "While you have user mode +g, only these nicks can send you private messages."),
     ];
@@ -54,21 +58,25 @@ public sealed class PeoplePages
     {
         (_dialogs, _network) = (dialogs, network);
         var f = new Form();
-        _kinds = [.. Enumerable.Range(0, Kinds.Length).Where(k => k < 4 || network.Lists.Has(OnServer(k)))];
+        _kinds = [.. Enumerable.Range(0, Kinds.Length).Where(k => k <= Colors || network.Lists.Has(OnServer(k)))];
         _kind = f.Choice("_List", [.. _kinds.Select(k => Kinds[k].Name)], 0);
         _note = f.Note("");
         _list = f.Add(new ListField("_Entries"));
-        _buttons = f.Buttons(new ButtonAction("_Add…", AddAsync), new ButtonAction("_Remove", RemoveAsync) { CanRun = () => _rows.Count > 0 });
+        _buttons = f.Buttons(
+            new ButtonAction("_Add…", AddAsync),
+            new ButtonAction("_Change…", ChangeAsync) { CanRun = () => Kind == Colors && _rows.Count > 0 },
+            new ButtonAction("_Remove", RemoveAsync) { CanRun = () => _rows.Count > 0 });
+        _list.Chosen = ChangeAsync;
         _list.Removed = () => _ = RemoveAsync();
         _kind.Changed += () =>
         {
             Refresh();
-            if (Kind > 3)
+            if (Kind > Colors)
             {
                 _ = AskServerAsync();
             }
         };
-        _pages = new($"Ignored, friends and relay bots: {network.Title}") { IsReading = true };
+        _pages = new($"Ignored, friends, relay bots and nick colors: {network.Title}") { IsReading = true };
         _pages.Add("", f);
         Refresh();
     }
@@ -82,7 +90,7 @@ public sealed class PeoplePages
 
     private int Kind => _kinds[_kind.Value];
 
-    private static ServerListKind OnServer(int kind) => kind == 4 ? ServerListKind.Silence : ServerListKind.Accept;
+    private static ServerListKind OnServer(int kind) => kind == 5 ? ServerListKind.Silence : ServerListKind.Accept;
 
     /// <summary>Asks for the list again, since the server can shorten or refuse what it was sent.</summary>
     private async Task AskServerAsync(string? to = null)
@@ -107,6 +115,7 @@ public sealed class PeoplePages
             1 => Plain(c.Friends),
             2 => Plain(c.TrustedSenders),
             3 => Plain(c.Bridges),
+            Colors => [.. c.NickColors.Select(n => new Row(n.Nick, n.ToString()))],
             _ => Plain(_onServer.GetValueOrDefault(OnServer(Kind)) ?? []),
         };
         _note.Text = Kinds[Kind].Note;
@@ -123,12 +132,18 @@ public sealed class PeoplePages
             return;
         }
 
-        if (await _dialogs.AskAsync("Add", kind switch { 2 => "_Account", 4 => "_Mask, such as ann!*@* or *!*@example.org", _ => "_Nick" }, "", Parts.Word) is not { } name)
+        if (kind == Colors)
+        {
+            await ChangeColorAsync("");
+            return;
+        }
+
+        if (await _dialogs.AskAsync("Add", kind switch { 2 => "_Account", 5 => "_Mask, such as ann!*@* or *!*@example.org", _ => "_Nick" }, "", Parts.Word) is not { } name)
         {
             return;
         }
 
-        if (kind > 3)
+        if (kind > Colors)
         {
             await _network.Lists.ChangeAsync(OnServer(kind), name, isAdded: true);
             await AskServerAsync(name);
@@ -137,6 +152,18 @@ public sealed class PeoplePages
 
         Set(name, isOn: true);
         Refresh(name, focuses: true);
+    }
+
+    private Task ChangeAsync() => Kind == Colors && _rows.ElementAtOrDefault(_list.Selected) is { } row ? ChangeColorAsync(row.Name) : Task.CompletedTask;
+
+    /// <summary>Another color for a nick, or a color for one that has none yet.</summary>
+    private async Task ChangeColorAsync(string nick)
+    {
+        if (await NickColorPages.ChangeAsync(_dialogs, _network, nick) is { } its)
+        {
+            Refresh(its, focuses: true);
+            _dialogs.Say(NickColorPages.SaidOf(_network, its));
+        }
     }
 
     private async Task IgnoreAsync()
@@ -168,7 +195,7 @@ public sealed class PeoplePages
             return;
         }
 
-        if (Kind > 3)
+        if (Kind > Colors)
         {
             await _network.Lists.ChangeAsync(OnServer(Kind), row.Name, isAdded: false);
             await AskServerAsync();
@@ -197,6 +224,9 @@ public sealed class PeoplePages
                 break;
             case 2:
                 _network.SetTrustedSender(name, isOn);
+                break;
+            case Colors:
+                _network.SetNickColor(name, "");
                 break;
             default:
                 _network.SetBridge(name, isOn);

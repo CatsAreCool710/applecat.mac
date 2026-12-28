@@ -25,8 +25,8 @@ namespace AppleCat.Mac;
 /// <param name="Home">Where a line is from. Null in a preview.</param>
 internal sealed record MessageLook(Preferences Preferences, WindowColors Colors, Func<ChatLine, Conversation?> Home)
 {
-    private readonly LineComposer _usual = new(Preferences, hasColors: true, Theme.Hardest(Preferences, Colors, isMention: false)) { HasIcons = true, TakesClicks = true };
-    private readonly LineComposer _mention = new(Preferences, hasColors: true, Theme.Hardest(Preferences, Colors, isMention: true)) { HasIcons = true, TakesClicks = true };
+    private readonly LineComposer _usual = new(Preferences, hasColors: true, Theme.Hardest(Preferences, Colors, isMention: false)) { HasIcons = true, TakesClicks = true, HomeOf = l => Home(l)?.Network };
+    private readonly LineComposer _mention = new(Preferences, hasColors: true, Theme.Hardest(Preferences, Colors, isMention: true)) { HasIcons = true, TakesClicks = true, HomeOf = l => Home(l)?.Network };
 
     /// <summary>The look with some preferences, which needn't be in use.</summary>
     public static MessageLook Of(Preferences p, Func<ChatLine, Conversation?>? home = null) => new(Theme.Shown(p), Theme.ColorsOf(p), home ?? (static _ => null));

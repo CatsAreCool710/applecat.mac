@@ -49,6 +49,9 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
     /// <summary>Where the words after the start of a long message lead, which show all of it. No address begins like this.</summary>
     public const string More = " more";
 
+    /// <summary>The network that a line is from, for the colors that the user gave to nicks there.</summary>
+    public Func<ChatLine, ChatNetwork?>? HomeOf { get; init; }
+
     /// <summary>What shows the line has a mouse to click on its links.</summary>
     public bool TakesClicks { get; init; }
 
@@ -167,7 +170,7 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
         // The shape only helps the eye. What is said about a message is without it.
         var shape = preferences.ShowsNickShapes && line.Sender.Length > 0 ? ReadableColors.ShapeOf(line.Sender) + " " : "";
         return new(shape + line.Sender, new(
-            !hasColors ? null : preferences.ColorsNicks && !line.IsOwn ? ReadableColors.ForNick(line.Sender, background, Contrast) : Chat(line.IsOwn ? "own_nick" : "nick"),
+            !hasColors ? null : NickColors.Of(HomeOf?.Invoke(line), line.Sender, line.IsOwn, preferences, background, Contrast) ?? Chat(line.IsOwn ? "own_nick" : "nick"),
             IsBold: true))
         { IsNick = true };
     }

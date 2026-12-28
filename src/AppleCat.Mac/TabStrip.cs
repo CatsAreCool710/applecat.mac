@@ -221,7 +221,10 @@ internal sealed class TabStrip
             Font = c.Unread > 0 ? Theme.Bold(Theme.Control) : Theme.Control;
             ControlSize = Theme.ButtonSize;
             Bordered = !Theme.IsPainted;
-            Painting.Title(this, text, Theme.Colors.Text);
+
+            // With the look of the system, the open one is on a color of the system's.
+            var news = isOpen && !Theme.IsPainted ? null : Theme.Rows.Of(c.Activity);
+            Painting.Title(this, text, news ?? Theme.Colors.Text, isOwn: news is not null);
             Image = c.Kind == ConversationKind.Server && Pictures.ReadRound(c.Network.App.Avatars.OfNetwork(c.Network)) is { } icon ? Small(icon) : null!;
             FocusRingType = Theme.IsPainted ? NSFocusRingType.None : NSFocusRingType.Default;
             ToolTip = text;
@@ -276,6 +279,12 @@ internal sealed class TabStrip
             {
                 Theme.Colors.Accent.ToColor().SetFill();
                 NSGraphics.RectFill(new CGRect(0, IsFlipped ? Bounds.Height - 3 : 0, Bounds.Width, 3));
+            }
+
+            if (Theme.Rows.MarkOf(Conversation) is { } mark)
+            {
+                mark.ToColor().SetFill();
+                NSGraphics.RectFill(new CGRect(0, 4, MarkView.Wide, Bounds.Height - 8));
             }
 
             if (Theme.IsPainted && Window is { IsKeyWindow: true } window && window.FirstResponder == this)

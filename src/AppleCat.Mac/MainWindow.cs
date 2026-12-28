@@ -124,6 +124,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             cell.Show($"{_tree.UnreadOf(c)} {MorePages.NameOf(c)}".TrimStart(), _tree.Spoken(c), new()
             {
                 IsBold = _tree.UnreadOf(c).Length > 0,
+                Color = Theme.Rows.Of(_tree.ActivityOf(c)),
+                Mark = Theme.Rows.MarkOf(c),
                 Scale = _app.Preferences.TreeSize / (NFloat)100,
                 Picture = (c.Kind == ConversationKind.Server ? Pictures.ReadRound(_app.Avatars.OfNetwork(c.Network)) : null)
                     ?? (_app.Preferences.ShowsIcons ? Pictures.OfIcon(Icons.Of(c.Kind), Theme.Colors.Dim) : null),
@@ -134,6 +136,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             {
                 // The words after the nick say it too.
                 IsDim = p.IsAway && _app.Preferences.DimsAway,
+                Color = _shown is null ? null : Theme.Rows.OfNick(_shown.Network, p.Nick),
+                Colored = MorePages.PartsOf(p, _app.Preferences) is var (before, nick, _) ? before.Length..(before.Length + nick.Length) : default,
                 Scale = _app.Preferences.NickListSize / (NFloat)100,
                 Picture = Pictures.Beside(_shown is { } here ? Pictures.ReadRound(_app.Avatars.Of(here.Network, p.Nick)) : null, Pictures.OfIcons(
                     [.. MorePages.RoleIconsOf(p, _app.Preferences).Select(r => (r.Icon, _app.Preferences.ColorsRoles ? Theme.Chat(_app.Preferences, Theme.Colors, r.Color) : Theme.Colors.Text))])),
@@ -674,6 +678,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         };
         _app.Uploads.Finished += OnUploaded;
         _app.Avatars.Came += OnPictureCame;
+        _app.ColorsChanged += OnPictureCame;
         _app.Alerted += alert =>
         {
             if (_app.Preferences.FlashesWindow && alert.Kind is AlertKind.Mention or AlertKind.PrivateMessage)
@@ -730,6 +735,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         // While AppleCat has a look of its own, its appearance doesn't follow the system's, but its colors can.
         _listeners.Add(system.AddObserver(new NSString("AppleInterfaceThemeChangedNotification"), _ => Views.Later(OnSystemLook)));
         _listeners.Add(NSApplication.SharedApplication.AddObserver("effectiveAppearance", NSKeyValueObservingOptions.New, _ => Views.Later(OnSystemLook)));
+        _listeners.Add(NSColor.Notifications.ObserveSystemColorsChanged((_, _) => Views.Later(OnSystemLook)));
         _listeners.Add(NSWorkspace.SharedWorkspace.NotificationCenter.AddObserver(NSWorkspace.DisplayOptionsDidChangeNotification, _ => Views.Later(OnSystemLook)));
     }
 
@@ -818,7 +824,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _listeners.Add(Views.OnCommandWheel(_window, _actions.Zoom));
     }
 
-    /// <summary>The system is dark or light now, or its contrast is another.</summary>
+    /// <summary>The system is dark or light now, or its contrast or its accent color is another.</summary>
     private void OnSystemLook()
     {
         var was = Theme.Colors;

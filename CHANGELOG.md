@@ -6,6 +6,9 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- The Colors tab shows a small AppleCat in the colors that you choose, and says the same in words. You can have one color theme for day and one for night, and choose the accent color from a list, with that of your Mac among them.
+- Color themes have a window of their own, with an example and the colors of each in words. The colors of a theme can be changed there. The color manager says how well each color stands out, makes it lighter or darker, and saves the colors as a theme.
+- You can give a nick a color of your own, with Nick color in its menu, and a network one that marks its conversations. Conversations with something new are colored in the list and the tabs, by whether it is a message, a private message or a mention, and `/set activity_colors off` turns that off.
 - Settings has the thicker outline around what has the keyboard, on the page for accessibility. It could only be set with `/set thick_focus`.
 - F1 opens AppleCat help, a guide to all of it, which Command+F searches. The commands are on Shift+F1 now.
 - Settings has the other format for copying, with one of your own, on the Copying tab of Messages. The Events tab of Sounds says which profile its sounds belong to.

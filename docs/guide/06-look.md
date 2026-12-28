@@ -16,16 +16,17 @@ Joins, parts and quits in a row can be one line, such as "3 joined, 1 left". Ent
 
 ## Colors
 
-The Colors tab, under Appearance in Settings, has everything about colors. An example at the top shows messages in the colors that you choose.
+The Colors tab, under Appearance in Settings, has everything about colors. An example at the top shows a small AppleCat in the colors that you choose, and What it looks like has the same in words.
 
 - **Color theme:** a theme is light or dark by itself, and goes before the light or dark one chosen above it. These come with AppleCat:
-  - Paper is light, warm and calm.
-  - Midnight is dark blue.
-  - Green terminal and Amber terminal are dark.
+  - Light ones: Paper, Lilac, Cotton candy, Sky, Mint, Peach and Pearl.
+  - Dark ones: Midnight, Twilight, Berry, Blueberry, Ocean, Forest, Ember, Sunset, Cocoa, Slate, Black, Green terminal and Amber terminal.
   - One light and one dark are for people who are color blind.
-- **Your own themes:** you can save the colors you have now as a theme, export a theme to a file to give to others, and add one from such a file.
-- **Accent color:** the color of what stands out. Type a name such as orange, or a number such as #FF8800.
-- **Change colors:** a color of your own for each part of messages and windows, and for the first 16 colors that people put in messages. Those of a theme, and the usual ones, stay for the rest.
+- **Day and night:** you can choose one color theme for day and one for night. AppleCat changes between them when your system changes between light and dark.
+- **Manage color themes:** a list of all themes, each with an example and its colors in words. You can use one, change its colors, save the colors you have now as a theme, export one to a file to give to others, and add one from such a file. Those that come with AppleCat stay as they are: changing one makes a new one.
+- **Accent color:** the color of what stands out. It can be that of the theme, that of your Mac, one from the list, or another one by name or number, such as #FF8800.
+- **Color manager:** a color of your own for each part of messages and windows, for conversations with something new, and for the first 16 colors that people put in messages. Those of a theme, and the usual ones, stay for the rest. For each it says the color in words and how well it stands out, and there are buttons to make it lighter or darker. The colors can be saved as a theme there too.
+- **Unread conversations:** in the list and the tabs, those with unread messages, private messages and mentions each have a color. The number and the @ before the name say the same. Color conversations with unread messages turns the colors off, as does `/set activity_colors off`.
 
 Your own colors go before those of a theme. Text is made lighter or darker when it couldn't be read on its background.
 
@@ -33,9 +34,15 @@ By command:
 
 - `/colortheme` lists the themes, and `/colortheme Midnight` uses one. `/colortheme default` goes back to the usual colors.
 - `/colortheme save My colors` keeps the colors you have now. `/colortheme export My colors` makes a file of them, and `/colortheme add` with the path of a file adds a theme.
+- `/colortheme day Paper` and `/colortheme night Midnight` choose one for day and one for night.
 - `/set color.accent orange` changes the accent color.
 - `/set color.link orange` changes the color of links, and `/set color` lists all of them. `/colors -reset -yes` puts all back.
 - `/colors` shows the 16 usual colors for messages with their numbers, and `/colors -all` all 99.
+
+### Nicks and networks
+
+- **A nick:** Nick color, in the menu of a nick, gives someone a color of your own, in messages and in the nick list. They keep it even when nicks aren't colored. Ignored, friends, relay bots and nick colors, in the Tools menu, has all of them. By command: `/nick_color ann purple`, and `/nick_color ann default` for the automatic color.
+- **A network:** the settings of a network have a color for its mark, a bar beside each of its conversations in the list and the tabs. By command: `/network set color blue`.
 
 ### In what you write
 

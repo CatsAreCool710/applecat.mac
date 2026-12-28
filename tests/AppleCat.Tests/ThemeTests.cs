@@ -16,6 +16,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using AppleCat.Core;
+using AppleCat.Core.Tests;
 using AppleCat.Mac;
 
 namespace AppleCat.Tests;
@@ -56,4 +57,51 @@ public sealed class ThemeTests
             }
         }
     }
+
+    [Fact]
+    public void The_accent_color_of_the_system_leaves_the_controls_to_the_system()
+    {
+        var before = Accents.System;
+        try
+        {
+            Accents.System = Rgb.From(0x336699);
+            Assert.False(Theme.Follows(new() { FollowsSystemAccent = true }));
+            Assert.True(Theme.Follows(new() { FollowsSystemAccent = true, ColorTheme = ColorThemes.Own[0] }));
+            Assert.True(Theme.Follows(new() { Colors = { ["accent"] = "#112233" } }));
+        }
+        finally
+        {
+            Accents.System = before;
+        }
+    }
+
+    /// <summary>The system's own lists, selected rows, tabs and windows have these colors.</summary>
+    [Theory]
+    [InlineData(false, new[] { 0xFFFFFF, 0xECECEC, 0xDCDCDC })]
+    [InlineData(true, new[] { 0x1E1E1E, 0x323232, 0x464646 })]
+    public void Colors_in_lists_can_be_read_where_the_system_draws_them(bool isDark, int[] behind) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        foreach (var isStrong in new[] { false, true })
+        {
+            // While the system increases the contrast, the controls are still its own.
+            var preferences = new Preferences { HasHighContrast = isStrong };
+            var rows = Theme.RowsOf(preferences, WindowColors.Of(preferences, isDark), isPainted: false);
+            var least = isStrong ? ReadableColors.Strong : ReadableColors.Enough;
+            foreach (var kind in Enum.GetValues<ActivityKind>())
+            {
+                Check(rows.Of(kind), least);
+            }
+
+            foreach (var color in new[] { "#FFFF00", "#000080", "#808080", "#FFFFFF", "#000000" })
+            {
+                app.Network.SetNickColor("ann", color);
+                app.Network.Config.Color = color;
+                Check(rows.OfNick(app.Network, "ann"), least);
+                Check(rows.MarkOf(app.Network.Server), ReadableColors.Mark);
+            }
+        }
+
+        void Check(Rgb? color, double least) => Assert.All(behind, b => Assert.True(color is not { } its || ReadableColors.Contrast(Rgb.From(b), its) >= least, $"{color} on {b:X6}"));
+    });
 }

@@ -16,14 +16,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using AppleCat.Core;
+using AppleCat.Forms;
 
 namespace AppleCat.Mac;
 
 /// <summary>What is worked out from the user's colors. The other part gives it to AppKit, and this one is tested without a Mac.</summary>
 internal static partial class Theme
 {
-    /// <summary>The user has colors for more than the messages, or wants high contrast.</summary>
-    public static bool Follows(Preferences p) => p.HasHighContrast || p.ColorTheme is not null || ChatColors.Window.Any(c => ChatColors.OwnOf(p, c.Name) is not null);
+    /// <summary>
+    /// The user has colors for more than the messages, or wants high contrast. The accent color of the
+    /// system is none of theirs, since the controls have it by themselves.
+    /// </summary>
+    public static bool Follows(Preferences p) => p.HasHighContrast || p.ColorTheme is not null
+        || ChatColors.Window.Any(c => ChatColors.OwnOf(p, c.Name) is not null && !(c.Name == "accent" && p.FollowsSystemAccent && !p.Colors.ContainsKey(c.Name)));
+
+    /// <summary>
+    /// What is new, nicks and networks, in the colors that they have in lists. Where the system draws the
+    /// list, a selected row, a tab or the window, they are on its colors, light or dark.
+    /// </summary>
+    public static RowColors RowsOf(Preferences p, WindowColors colors, bool isPainted) => isPainted ? new(p, colors)
+        : colors.IsDark ? new(p, colors, Rgb.From(0x1E1E1E), Rgb.From(0x323232), Rgb.From(0x464646))
+        : new(p, colors, Rgb.White, Rgb.From(0xECECEC), Rgb.From(0xDCDCDC));
 
     /// <summary>
     /// The background that messages are hardest to read on. What can be read there can be read on the
