@@ -123,6 +123,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - Passwords from a backup are there after restoring it. They were encrypted with the wrong key, and couldn't be read.
 - Starting AppleCat by a symbolic link to your data folder finds your passwords, and comes to the AppleCat that is running with that folder.
 - An irc: link opens with the data folder that you chose for links, also while AppleCat runs with another one.
+- Quit in the menu of the Dock asks before AppleCat exits while you are connected, as Command+Q does. Logging out of the Mac doesn't ask.
 - Longer explanations in windows can be reached with Tab, gone through by letter and word, and copied.
 - Text that is only to read, such as the topic, a log or a page of the guide, no longer changes when you type in it.
 - A window of a conversation that was closed no longer uses time and memory.

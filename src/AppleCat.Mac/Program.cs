@@ -174,6 +174,14 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
     private static bool IsLogin => NSAppleEventManager.SharedAppleEventManager.CurrentAppleEvent is { } opened
         && opened.ParamDescriptorForKeyword(Code("prdt"))?.EnumCodeValue() == Code("lgit");
 
+    /// <summary>The system ends every program, because the user logs out, restarts or shuts down. A question would stop that.</summary>
+    internal static bool IsLogout(NSAppleEventDescriptor? quit) =>
+        (quit?.AttributeDescriptorForKeyword(Code("why?")) ?? quit?.ParamDescriptorForKeyword(Code("why?"))) is { } why
+        && (LogoutReasons.Contains(why.EnumCodeValue()) || LogoutReasons.Contains(why.TypeCodeValue));
+
+    /// <summary>Quit all, log out, log out at once, restart and shut down, with or without the system's own question before.</summary>
+    private static readonly uint[] LogoutReasons = [.. new[] { "quia", "logo", "rlgo", "rrst", "rsdn", "rest", "shut" }.Select(Code)];
+
     /// <summary>The four letters by which the system calls something in its events.</summary>
     private static uint Code(string letters) => letters.Aggregate(0u, (sum, letter) => (sum << 8) | letter);
 
@@ -257,6 +265,14 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
         if (_hasEnded || _window is null)
         {
             return NSApplicationTerminateReply.Now;
+        }
+
+        if (_window.HasToAsk && !IsLogout(NSAppleEventManager.SharedAppleEventManager.CurrentAppleEvent))
+        {
+            // While the system waits for an answer, it lets nothing else happen here. So it is no for now, and
+            // after a yes from the user AppleCat ends by itself.
+            _window.AskToExit();
+            return NSApplicationTerminateReply.Cancel;
         }
 
         _isAsked = true;
