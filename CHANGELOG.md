@@ -26,3 +26,15 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - Networks can be imported from other programs, and accounts registered.
 - Encryption, saved history and the raw log each have a window.
 - AppleCat for the Mac, with networks, conversations, the nick list, search, backups and every setting.
+
+### Fixed
+
+- The app can be built on a Mac. A list of packages for other systems was in the way.
+- You are marked away by yourself after the time you chose.
+- Command+V sends files and pictures that were copied.
+- The settings for spelling are there: whether it is checked, in which language, and words of your own.
+- Option types letters and signs in the message box, such as ł and €, instead of going to a conversation. Shortcuts that you choose yourself go first.
+- Escape means no for risky questions too.
+- Notifications come as soon as you allow them in System Settings, and don't stay when you read the conversation at that moment.
+- `irc:` links open with the data folder of the AppleCat that you turned them on in.
+- `/input` puts its text where the cursor is.

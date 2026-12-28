@@ -29,6 +29,16 @@ internal static class Start
         return at >= 0 && at + 1 < args.Count ? Path.GetFullPath(args[at + 1]) : Path.Combine(Home, "Library", "Application Support", "AppleCat");
     }
 
+    /// <summary>The folder, or null when it is the one that AppleCat takes by itself.</summary>
+    public static string? Unusual(string folder) => folder == Folder([]) ? null : folder;
+
+    /// <summary>The link after <c>--link</c>, which only AppleCat gives itself.</summary>
+    public static string Link(IReadOnlyList<string> args)
+    {
+        var at = args.ToList().IndexOf("--link");
+        return at >= 0 && at + 1 < args.Count ? args[at + 1] : "";
+    }
+
     private static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     /// <summary>Makes the folder, which only the user can look into.</summary>

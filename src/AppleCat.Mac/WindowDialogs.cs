@@ -45,6 +45,17 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
             no.KeyEquivalent = "\u001b";
         }
 
+        // A button has one key, and with a risky question that of No is Return.
+        using var escape = Views.OnKey(alert.Window, e =>
+        {
+            if (!isRisky || KeyNames.From(e) != new KeyChord("Escape", KeyModifiers.None))
+            {
+                return false;
+            }
+
+            no.PerformClick(alert);
+            return true;
+        });
         return await AskAsync(alert) == (nint)(long)NSAlertButtonReturn.First;
     }
 

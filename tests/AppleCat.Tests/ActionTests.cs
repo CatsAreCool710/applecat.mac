@@ -67,6 +67,8 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public void Insert(string text) => Input += text;
 
+    public void InsertAsIs(string text) => Input += text;
+
     public void Format(char code, string name, string value = "") => Did.Add("format " + name + value);
 
     public void ShowMessageMenu() => Did.Add("menu");

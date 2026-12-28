@@ -43,6 +43,18 @@ public sealed class KeyTests
     public void Option_still_types_the_signs_that_only_it_can_type(int place, string letter, string typed, KeyModifiers modifiers) =>
         Assert.Null(KeyNames.From(place, letter, typed, modifiers, hasControl: false));
 
+    [Theory]
+    [InlineData("Alt+L", "ł", true)]
+    [InlineData("Alt+E", "€", true)]
+    [InlineData("Alt+Shift+O", "Ø", true)]
+    [InlineData("Alt+E", "", true)]
+    [InlineData("Alt+1", "¡", false)]
+    [InlineData("Alt+Up", "\uF700", false)]
+    [InlineData("Ctrl+Alt+F", "ƒ", false)]
+    [InlineData("Ctrl+L", "l", false)]
+    public void Option_types_letters_in_a_text(string keys, string typed, bool expected) =>
+        Assert.Equal(expected, KeyNames.CanType(KeyChord.Parse(keys)!.Value, typed));
+
     [Fact]
     public void Control_belongs_to_VoiceOver_except_with_Tab()
     {

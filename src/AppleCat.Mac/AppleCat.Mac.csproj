@@ -22,8 +22,12 @@
     <ApplicationId>io.github.applecat.AppleCat</ApplicationId>
     <ApplicationTitle>AppleCat</ApplicationTitle>
     <CodesignEntitlements>Entitlements.plist</CodesignEntitlements>
-    <!-- The workload's own packages depend on the version of Xcode. -->
+    <!--
+      The workload's own packages depend on the version of Xcode, so there is no list of them. The one
+      beside this file is for other systems, and NuGet refuses to go on when it finds that here.
+    -->
     <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+    <NuGetLockFilePath>$(MSBuildProjectDirectory)/obj/no-packages.lock.json</NuGetLockFilePath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(IsOnMac)' != 'true'">
     <TargetFramework>net11.0</TargetFramework>

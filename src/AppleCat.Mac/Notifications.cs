@@ -32,7 +32,6 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
 
     private readonly Dictionary<Conversation, Alert> _shown = [];
     private readonly UNUserNotificationCenter _center = UNUserNotificationCenter.Current;
-    private Task<bool>? _isAllowed;
 
     public Notifications()
     {
@@ -48,12 +47,15 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
     /// <summary>One was opened, or one of its buttons pressed: what it was about, what to do ("open", "reply", "read" or "mute"), and what was typed.</summary>
     public event Action<Alert, string, string>? Chosen;
 
-    /// <summary>Shows it. The system asks the user the first time whether it may.</summary>
+    /// <summary>
+    /// Shows it. The system asks the user the first time whether it may, and after that answers by
+    /// itself, with what is in System Settings by then.
+    /// </summary>
     public async Task ShowAsync(Alert alert, bool hasSeveralNetworks)
     {
         try
         {
-            if (!await (_isAllowed ??= AskAsync()))
+            if (!await AskAsync())
             {
                 return;
             }
@@ -69,6 +71,12 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
             };
             using var request = UNNotificationRequest.FromIdentifier(IdOf(where), content, null);
             await _center.AddNotificationRequestAsync(request);
+            if (_shown.GetValueOrDefault(where) is null)
+            {
+                // Read in the meantime.
+                _center.RemovePendingNotificationRequests([IdOf(where)]);
+                _center.RemoveDeliveredNotifications([IdOf(where)]);
+            }
         }
         catch (NSErrorException e)
         {

@@ -27,7 +27,14 @@ internal static class Registration
 
     public static bool StartsAtLogin => SMAppService.MainApp.Status == SMAppServiceStatus.Enabled;
 
-    public static bool OpensLinks => Schemes.All(s => NSUrl.FromString(s + "://irc.example.org") is { } link
+    /// <summary>Where the folder with the data is kept that links open with, when it isn't the usual one.</summary>
+    private const string LinksFolder = "LinksFolder";
+
+    /// <summary>The system starts AppleCat for a link without saying where the data is, so that is known from here.</summary>
+    public static string? FolderForLinks => NSUserDefaults.StandardUserDefaults.StringForKey(LinksFolder) is { Length: > 0 } folder ? folder : null;
+
+    /// <param name="folder">The folder with the data, when it isn't the usual one.</param>
+    public static bool OpensLinks(string? folder) => FolderForLinks == folder && Schemes.All(s => NSUrl.FromString(s + "://irc.example.org") is { } link
         && NSWorkspace.SharedWorkspace.UrlForApplication(link)?.Path?.TrimEnd('/') == NSBundle.MainBundle.BundlePath.TrimEnd('/'));
 
     /// <summary>Gives what went wrong, or null.</summary>
@@ -44,11 +51,21 @@ internal static class Registration
     }
 
     /// <summary>The system asks the user whether AppleCat may open irc: links.</summary>
-    public static string? SetOpensLinks(bool isOn)
+    /// <param name="folder">The folder with the data, when it isn't the usual one.</param>
+    public static string? SetOpensLinks(bool isOn, string? folder)
     {
         if (!isOn)
         {
             return "To open irc: links in another program, choose it in that program's settings";
+        }
+
+        if (folder is null)
+        {
+            NSUserDefaults.StandardUserDefaults.RemoveObject(LinksFolder);
+        }
+        else
+        {
+            NSUserDefaults.StandardUserDefaults.SetString(folder, LinksFolder);
         }
 
         _ = AskAsync();

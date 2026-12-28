@@ -30,7 +30,7 @@ internal static class Program
         {
             Start.Make(folder);
             ErrorLog.Path = Path.Combine(folder, "errors.log");
-            var instance = SingleInstance.Start(folder, "");
+            var instance = SingleInstance.Start(folder, Start.Link(args));
             if (instance is null)
             {
                 // The one that is running comes to the front.
@@ -53,7 +53,7 @@ internal static class Program
                 SynchronizationContext.SetSynchronizationContext(new MainThread());
             }
 
-            using var program = new AppDelegate(folder, instance);
+            using var program = new AppDelegate(folder, instance, args.Contains("--data")) { Link = Start.Link(args) };
             NSApplication.SharedApplication.Delegate = program;
             NSApplication.SharedApplication.Run();
             return 0;
@@ -78,16 +78,30 @@ internal sealed class MainThread : SynchronizationContext
 }
 
 /// <summary>What the system tells the program: that it has started, what to open, and that it is to end.</summary>
-internal sealed class AppDelegate(string folder, SingleInstance instance) : NSApplicationDelegate
+/// <param name="isChosen">The folder was given at the start.</param>
+internal sealed class AppDelegate(string folder, SingleInstance instance, bool isChosen) : NSApplicationDelegate
 {
     private MainWindow? _window;
     private NSObject? _activity;
-    private string? _link;
     private bool _hasEnded;
     private bool _isAsked;
 
+    /// <summary>What to open once everything is there.</summary>
+    public string? Link { get; set; }
+
     public override void DidFinishLaunching(NSNotification notification)
     {
+        if (Link is { Length: > 0 } link && !isChosen && Registration.FolderForLinks is { } other && other != folder)
+        {
+            // The system started this one for a link, and links belong to another folder. The one there takes it.
+            _hasEnded = true;
+            instance.StopListening();
+            instance.Dispose();
+            using var there = Process.Start("/usr/bin/open", ["-n", "-a", NSBundle.MainBundle.BundlePath, "--args", "--data", other, "--link", link]);
+            NSApplication.SharedApplication.Terminate(this);
+            return;
+        }
+
         // The menu has its own entry for this, with keys that can be changed.
         NSUserDefaults.StandardUserDefaults.SetBool(false, "NSFullScreenMenuItemEverywhere");
 
@@ -107,7 +121,7 @@ internal sealed class AppDelegate(string folder, SingleInstance instance) : NSAp
             return;
         }
 
-        _ = _window.BeginAsync(_link);
+        _ = _window.BeginAsync(Link is { Length: > 0 } ? Link : null);
         _ = instance.ListenAsync(text => BeginInvokeOnMainThread(() => _window.Called(text)));
     }
 
@@ -124,7 +138,7 @@ internal sealed class AppDelegate(string folder, SingleInstance instance) : NSAp
 
             if (_window is null)
             {
-                _link = text;
+                Link = text;
             }
             else
             {

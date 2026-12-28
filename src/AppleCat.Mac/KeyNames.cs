@@ -77,6 +77,15 @@ internal static partial class KeyNames
             : letter.Length == 1 && KeyChord.Parse(letter) is { } key ? new(key.Key, modifiers) : null;
     }
 
+    /// <summary>
+    /// The key types something with Option: a letter that is on no key of its own, such as ł, a sign such
+    /// as €, or an accent for the next letter, which types nothing yet. With numbers it goes to
+    /// conversations and messages, as those signs are rarely wanted.
+    /// </summary>
+    public static bool CanType(KeyChord keys, string typed) =>
+        (keys.Modifiers & ~KeyModifiers.Shift) == KeyModifiers.Alt && keys.Key.Length == 1 && char.IsAsciiLetter(keys.Key[0])
+        && (typed.Length == 0 || typed[0] is > ' ' and not '\u007f' and not (>= '\uF700' and <= '\uF8FF'));
+
     /// <summary>AppKit has a letter of its own for every key.</summary>
     internal static string Letter(string key) => key switch
     {

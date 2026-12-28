@@ -35,7 +35,6 @@ internal sealed class WriteBox : ITextBox
     public WriteBox(ChatApp app, IDialogs dialogs, Func<Task, Task> run, Func<bool> paste, Action<IReadOnlyList<string>> dropped)
     {
         (View, Scroll) = Views.TextBox("Message", "", isReadOnly: false, box: new MessageBox(paste, dropped));
-        View.ContinuousSpellCheckingEnabled = true;
         View.GetUndoManager = _ => _undo;
         Writing = new Writing(app, dialogs, this);
         View.TextDidChange += (_, _) =>
@@ -114,6 +113,22 @@ internal sealed class WriteBox : ITextBox
 
         View.SetSelectedRange(new NSRange(caret, 0));
         View.ScrollRangeToVisible(new NSRange(caret, 0));
+    }
+
+    /// <summary>Marks words that are spelled wrong, or doesn't.</summary>
+    public void CheckSpelling(Preferences preferences)
+    {
+        View.ContinuousSpellCheckingEnabled = preferences.ChecksSpelling;
+        var checker = NSSpellChecker.SharedSpellChecker;
+        var language = preferences.SpellingLanguage.Trim();
+        checker.AutomaticallyIdentifiesLanguages = language.Length == 0;
+        if (language.Length > 0)
+        {
+            // The system writes en_US where others write en-US. One that it doesn't have changes nothing.
+            checker.Language = language.Replace('-', '_');
+        }
+
+        checker.SetIgnoredWords([.. preferences.SpellingWords], View.SpellCheckerDocumentTag());
     }
 
     /// <summary>The box grows with what is in it, up to a few lines.</summary>

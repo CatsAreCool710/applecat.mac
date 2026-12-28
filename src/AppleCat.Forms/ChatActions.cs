@@ -62,6 +62,9 @@ public interface IChatWindow : IDialogs
     /// <summary>Puts a text in the message box, at the cursor.</summary>
     void Insert(string text);
 
+    /// <summary>The same, with nothing added around it.</summary>
+    void InsertAsIs(string text);
+
     /// <summary>Puts the character for bold and the like around what is selected, or at the cursor.</summary>
     void Format(char code, string name, string value = "");
 
@@ -388,6 +391,8 @@ public sealed class ChatActions : IClientActions, IDisposable
         get => _window.Input;
         set => _window.Input = value;
     }
+
+    void IClientActions.Insert(string text) => _window.InsertAsIs(text);
 
     string? IClientActions.Bind(string action, string? keys)
     {

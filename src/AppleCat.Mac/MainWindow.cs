@@ -31,6 +31,9 @@ namespace AppleCat.Mac;
 /// </summary>
 internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposable
 {
+    /// <summary>For the system, this means any key and the mouse.</summary>
+    private const CGEventType AnyInput = (CGEventType)uint.MaxValue;
+
     private readonly NSWindow _window;
     private readonly Opened _opened;
     private readonly ChatApp _app;
@@ -101,7 +104,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _topic.DoCommandBySelector = static (box, command) => FormView.LeavesWithTab(box, command);
         _topicHeight = _topicPart.HeightAnchor.ConstraintEqualTo(24);
         _topicHeight.Active = true;
-        _actions = new ChatActions(_app, this) { IdleTime = static () => null };
+        _actions = new ChatActions(_app, this) { IdleTime = static () => TimeSpan.FromSeconds(CGEventSource.GetSecondsSinceLastEventType(CGEventSourceStateID.CombinedSession, AnyInput)) };
         _replyBar = Views.Row(8, _replyText, Views.Button("Cancel reply", _actions.CancelReply));
         _toUnread = Views.Button("Jump to first unread", _actions.GoToFirstUnread);
         _toLatest = Views.Button("Jump to latest", GoToLatest);
@@ -316,6 +319,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         var p = _app.Preferences;
         Theme.Use(p);
         _look = NewLook();
+        _box.CheckSpelling(p);
         _messages.Rows.Table.BackgroundColor = Theme.Background.ToColor();
         _messages.Rows.Table.GridStyleMask = p.HasDividers ? NSTableViewGridStyle.SolidHorizontalLine : NSTableViewGridStyle.None;
         foreach (var box in new[] { _box.View, _topic })

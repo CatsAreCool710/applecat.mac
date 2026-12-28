@@ -89,6 +89,15 @@ internal sealed class MessageBox(Func<bool> paste, Action<IReadOnlyList<string>>
         }
     }
 
+    /// <summary>What Command+V does here.</summary>
+    public override void PasteAsPlainText(NSObject? sender)
+    {
+        if (!paste())
+        {
+            base.PasteAsPlainText(sender!);
+        }
+    }
+
     public override bool PerformDragOperation(INSDraggingInfo sender)
     {
         if (Dropping.FilesOn(sender.DraggingPasteboard) is not { Count: > 0 } files)

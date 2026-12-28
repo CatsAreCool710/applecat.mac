@@ -48,9 +48,9 @@ Nothing here has been seen or heard on a Mac:
 - Every window: how it looks, light and dark, and in large text.
 - Following new messages, and staying in place when older ones are loaded above.
 - Conversations with a window of their own: that the menu bar and the keyboard follow the window in front, and that they are back after a restart.
-- Dropping and pasting files and pictures, and locking the screen, which can set you away.
+- Dropping and pasting files and pictures. Being marked away when the screen is locked, or the Mac is not used for a while.
 - Text that is only to read: that the arrows move through it, and nothing can be typed there.
-- The message box: Return, Shift+Return, Tab, Up and Down, undo, and input methods.
+- The message box: Return, Shift+Return, Tab, Up and Down, undo, spelling, letters with Option, and input methods.
 - Shortcuts, menus, and the menu of an item, by keyboard, mouse and VoiceOver.
 - The keychain, notifications and their buttons, sounds, the system's voice, the Dock.
 - Starting at login, `irc:` links, and opening packages in the Finder.

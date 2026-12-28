@@ -31,11 +31,12 @@ internal sealed partial class MainWindow
         Fonts = NSFontManager.SharedFontManager.AvailableFontFamilies,
         Traits = WindowTraits.LargeTargets | WindowTraits.Frame | WindowTraits.OnTop,
         Voice = _speaker.Voices,
+        HasSpelling = true,
         Waiting = "Show how many wait _on the icon in the Dock",
         Switches =
         [
             new("_Start AppleCat when I log in", () => Registration.StartsAtLogin, Registration.SetStartsAtLogin),
-            new("Open irc: _links in AppleCat", () => Registration.OpensLinks, Registration.SetOpensLinks),
+            new("Open irc: _links in AppleCat", () => Registration.OpensLinks(Start.Unusual(_folder)), isOn => Registration.SetOpensLinks(isOn, Start.Unusual(_folder))),
         ],
     };
 
@@ -76,9 +77,13 @@ internal sealed partial class MainWindow
             case "Shift+F10":
                 return ShowMenu();
             default:
-                return _actions.Press(keys, pressed.IsARepeat) || GoOnInBox(pressed);
+                // Option types letters and signs, which is what it is for in a text. Only keys that the user chose go first.
+                return (!(IsIn(_box.View) && KeyNames.CanType(keys, pressed.Characters ?? "") && !IsChosen(keys)) && _actions.Press(keys, pressed.IsARepeat)) || GoOnInBox(pressed);
         }
     }
+
+    private bool IsChosen(KeyChord keys) => _app.Preferences.Keys.ContainsValue(keys.ToString())
+        || _app.Preferences.CommandKeys.Keys.Any(k => Shortcuts.Split(k)[0] == keys.ToString());
 
     /// <summary>What is typed in the messages is meant for the message box.</summary>
     private bool GoOnInBox(NSEvent pressed)
@@ -203,6 +208,8 @@ internal sealed partial class MainWindow
     // ---- The message box.
 
     public void Insert(string text) => _box.Writing.InsertName(text);
+
+    public void InsertAsIs(string text) => _box.Writing.GoOnWith(text);
 
     public void Format(char code, string name, string value = "")
     {
