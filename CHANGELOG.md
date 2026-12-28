@@ -6,6 +6,9 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- A network can have several servers, each with its own password, port and kind of address. They are tried in turn. They are in a list in the network's settings, where you can choose which is the first.
+- `/network add -nick ann Example irc.example.org` adds a network with all that goes with it, and `/server` and `/channel` do so for its servers and channels. Add, modify, remove and list work with all three. A server can be typed in any usual way, such as `irc.example.org:+6697`.
+- Channels of a network can have commands to run after joining, only when a certain bot is there if you like, and can be kept without joining them.
 - What happens with a text that is too long for one message can be chosen on the new Writing page of Settings: ask, upload it, join it into one line, send it, or put it on a paste site. `/paste` puts a file or a text there.
 - Colors for what you write are all there: the 99 numbered ones by name, any exact color, and a background, with a line that shows how it looks. Command+Shift+J finds an emoji by its name, for the message box and for reactions.
 - Color themes can be chosen, saved from the colors you have, added from a file, given to others and removed, on the new Colors page of Settings. There is an accent color, and every color can be changed there, also those of the windows and the 16 that people use in messages. The window follows them, and high contrast, in all its parts.

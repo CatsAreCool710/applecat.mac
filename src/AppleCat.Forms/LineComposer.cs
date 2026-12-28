@@ -116,8 +116,11 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
             return;
         }
 
-        to.AddRange(FormattedText.Parse(line.Text).Select(s => new Piece(s.Text, Dress(usual, s.Style))));
+        AddFormatted(to, line.Text, usual);
     }
+
+    /// <summary>Text with the codes for colors and styles in it, such as a topic, on whatever is behind it.</summary>
+    public void AddFormatted(List<Piece> to, string text, Look usual) => to.AddRange(FormattedText.Parse(text).Select(s => new Piece(s.Text, Dress(usual, s.Style))));
 
     /// <summary>Where a line in a window of the user's is from.</summary>
     public void AddFrom(List<Piece> to, ChatLine line)
@@ -338,8 +341,8 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
 
         if (!preferences.ShowsColors || !hasColors)
         {
-            // Reversing needs no colors.
-            return look with { IsReversed = style.Reversed && preferences.ShowsColors };
+            // Reversing needs no colors. In what is reversed already, it is the other way round.
+            return look with { IsReversed = look.IsReversed ^ (style.Reversed && preferences.ShowsColors) };
         }
 
         var (front, back) = style.Reversed ? (style.Background, style.Foreground) : (style.Foreground, style.Background);
@@ -360,7 +363,7 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
             };
         }
 
-        return front is { } own ? look with { Front = ReadableColors.On(background, ChatColors.Of(preferences, own), Contrast) } : look;
+        return front is { } own ? look with { Front = ReadableColors.On(look.Back ?? background, ChatColors.Of(preferences, own), Contrast) } : look;
     }
 
     /// <summary>In the order that the user's own formats give.</summary>

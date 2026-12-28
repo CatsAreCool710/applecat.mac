@@ -453,6 +453,80 @@ public sealed class FormTests
         Assert.Equal(before, Text(app.Network.Config));
     });
 
+    private static void Press(Pages pages, string label) =>
+        Assert.True(FieldsOf(pages).OfType<ButtonsField>().SelectMany(b => b.Buttons).Single(b => Field.Plain(b.Label) == label).Run().IsCompletedSuccessfully);
+
+    [Fact]
+    public void A_network_can_have_several_servers_with_their_own_passwords() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp(new NetworkConfig { Name = "Net", Host = "irc.example.org", Nick = "me", OtherServers = ["irc2.example.org 6697", "irc3.example.org"] });
+        var (network, answers) = (app.Network, new Answers());
+        var id = network.Config.Id;
+        app.Secrets.Keep(Secrets.Server(id), "one");
+        answers.Next.Enqueue(pages =>
+        {
+            var list = Find<ListField>(pages, "Other servers, tried in turn when that one can't be reached");
+            Assert.Equal(["irc2.example.org 6697", "irc3.example.org 6697"], list.Rows);
+
+            // What was typed with the address counts more than the fields after it.
+            answers.Next.Enqueue(asked =>
+            {
+                Find<TextField>(asked, "Server address").Value = "irc4.example.org:+7000";
+                Find<TextField>(asked, "Password (if required)").Value = "four";
+                Find<ChoiceField>(asked, "IP version").Value = 1;
+                return true;
+            });
+            Press(pages, "Add server…");
+            Assert.Equal("irc4.example.org 7000, only IPv4, with a password", list.Rows[list.Selected]);
+            list.Selected = 0;
+            Press(pages, "Remove server");
+            list.Selected = 1;
+            Press(pages, "Make it the first");
+            Assert.Equal(("irc4.example.org", "7000", "four"), (Find<TextField>(pages, "Server address").Value, Find<TextField>(pages, "Port").Value, Find<TextField>(pages, "Server password (if required)").Value));
+            Assert.Equal(["irc3.example.org 6697", "irc.example.org 6697, with a password"], list.Rows);
+
+            // Looking for problems twice changes nothing.
+            Assert.Null(pages.Check());
+            return true;
+        });
+        await NetworkPages.EditAsync(answers, app.App, network);
+        var c = network.Config;
+        Assert.Equal(["irc4.example.org", "irc3.example.org", "irc.example.org"], c.Servers.Select(s => s.Host));
+        Assert.Equal((7000, AddressKind.IPv4), (c.Port, c.Servers[0].AddressKind));
+        Assert.Equal(["four", "", "one"], c.Servers.Select(s => app.Secrets.Find(NetworkEdits.PasswordName(c, s)) ?? ""));
+        Assert.Null(app.Secrets.Find(Secrets.OtherServer(id, "irc2.example.org", 6697)));
+    });
+
+    [Fact]
+    public void A_channel_can_be_kept_without_joining_it_and_has_commands_for_a_bot() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp(new NetworkConfig { Name = "Net", Host = "irc.example.org", Nick = "me", Channels = [new() { Name = "#cats" }, new() { Name = "#dogs" }] });
+        var (network, answers) = (app.Network, new Answers());
+        answers.Next.Enqueue(pages =>
+        {
+            var list = Find<ListField>(pages, "Channels");
+            list.Selected = 0;
+            answers.Next.Enqueue(asked =>
+            {
+                Find<TextField>(asked, "Key (optional)").Value = "secret";
+                Find<CheckField>(asked, "Join when connecting").Value = false;
+                Find<TextField>(asked, "Commands to run after joining, with ; between them").Value = "msg $0 op PASSWORD";
+                Find<TextField>(asked, "Only when one of these bots is there, nicks or masks (blank for always, @ in front for an op)").Value = "bot";
+                return true;
+            });
+            Press(pages, "Edit…");
+            Assert.Equal(["#cats, with a key, with commands, not joined when connecting", "#dogs"], list.Rows);
+            return true;
+        });
+        await NetworkPages.EditAsync(answers, app.App, network);
+        var c = network.Config;
+        Assert.Equal([("#cats", true, "bot"), ("#dogs", false, "")], c.Channels.Select(one => (one.Name, one.HasKey, one.Bots)));
+        Assert.Equal((false, true), (NetworkEdits.JoinsOnConnect(c, "#cats"), NetworkEdits.JoinsOnConnect(c, "#dogs")));
+        Assert.Equal("secret", app.Secrets.Find(Secrets.ChannelKey(c.Id, "#cats")));
+        Assert.Contains("PASSWORD", app.Secrets.Find(Secrets.ChannelCommand(c.Id, "#cats")), StringComparison.Ordinal);
+        Assert.DoesNotContain("PASSWORD", Text(app.App.Settings), StringComparison.Ordinal);
+    });
+
     [Fact]
     public void A_network_needs_an_address_and_keeps_its_passwords_apart() => OneThread.Run(async () =>
     {

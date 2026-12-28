@@ -30,7 +30,9 @@ public sealed class NetworkPages
     private readonly NetworkConfig _config;
     private readonly IDialogs _dialogs;
     private readonly Pages _pages;
-    private readonly Dictionary<string, string> _newKeys = [];
+
+    /// <summary>The passwords and commands of servers and channels that are new here, by the names they are kept under.</summary>
+    private readonly Dictionary<string, string> _newSecrets = [];
 
     /// <summary>The fields of what the core may refuse, by the names it has for them.</summary>
     private readonly Dictionary<string, TextField> _checked = [];
@@ -41,13 +43,16 @@ public sealed class NetworkPages
     private TextField? _trusted;
     private readonly string _trustedBefore;
 
+    /// <summary>Says which channels are joined on connecting.</summary>
+    private Action<NetworkConfig>? _setJoins;
+
     private NetworkPages(ChatApp app, NetworkConfig config, bool isNew, IDialogs dialogs, string? channelKey)
     {
         (_app, _config, _dialogs) = (app, config, dialogs);
         _trustedBefore = string.Join(' ', config.AcceptedCertificates);
         if (channelKey is not null)
         {
-            _newKeys[config.Channels[0].Name] = channelKey;
+            _newSecrets[Secrets.ChannelKey(config.Id, config.Channels[0].Name)] = channelKey;
         }
 
         _pages = new(isNew ? "Add network" : $"Edit {config}");
@@ -81,9 +86,16 @@ public sealed class NetworkPages
         ArgumentNullException.ThrowIfNull(network);
         var config = network.Config.Copy();
         NetworkPages? made = null;
-        if (await dialogs.ShowAsync(own => (made = new(app, config, isNew: false, own, null))._pages)
-            && NetworkEdits.Change(network, config, made!.SecretsTyped(), made.HasNewTrust ? config.AcceptedCertificates : null)
-            && await dialogs.AgreesAsync("Reconnect now to use the changes?"))
+        if (!await dialogs.ShowAsync(own => (made = new(app, config, isNew: false, own, null))._pages))
+        {
+            return;
+        }
+
+        var needsConnecting = NetworkEdits.Change(network, config, made!.SecretsTyped(), made.HasNewTrust ? config.AcceptedCertificates : null);
+
+        // A network that is open keeps what it knows about its conversations, so this has to be said to it.
+        made._setJoins?.Invoke(network.Config);
+        if (needsConnecting && await dialogs.AgreesAsync("Reconnect now to use the changes?"))
         {
             await network.DisconnectAsync();
             await network.ConnectAsync();
@@ -347,17 +359,137 @@ public sealed class NetworkPages
     {
         var (f, c) = (new Form("Server"), _config);
         f.Text("_Name", c.Name, v => c.Name = v);
-        Text(f, "Server _address", c.Host, nameof(c.Host), v => c.Host = v);
-        Text(f, "_Port", c.Port.ToString(CultureInfo.InvariantCulture), nameof(c.Port), v => c.Port = Port(v));
+        var host = Text(f, "Server _address", c.Host, nameof(c.Host), v => c.Host = v);
+        var port = Text(f, "_Port", c.Port.ToString(CultureInfo.InvariantCulture), nameof(c.Port), v => c.Port = Port(v));
         var tls = f.Check("_Encrypt connection (TLS)", c.UseTls);
         _toConfig.Add(() => c.UseTls = tls.Value);
-        Secret(f, "Server pass_word (if required)", Secrets.Server(c.Id));
+        var password = f.Secret("Server pass_word (if required)", Secret(Secrets.Server(c.Id)));
         _trusted = f.Text("_Trust the certificate with this fingerprint (blank to need a valid one)", _trustedBefore);
         f.Check("Auto-_connect at startup", c.ConnectAtStart, v => c.ConnectAtStart = v);
-        var others = f.Lines("_Other servers, one per line, such as irc2.example.org 6697", c.OtherServers);
-        _checked[nameof(c.OtherServers)] = others;
-        _toConfig.Add(() => c.OtherServers = others.Lines);
+        OtherServers(f, host, port, tls, password);
         return f;
+    }
+
+    /// <summary>The servers after the first one, whose fields are above them.</summary>
+    private void OtherServers(Form f, TextField host, TextField port, CheckField tls, TextField password)
+    {
+        var c = _config;
+        var firstOptions = c.ServerOptions;
+        var others = c.Servers.Skip(1).Select(s => new ServerRow(s, Secret(NetworkEdits.PasswordName(c, s)) ?? "")).ToList();
+        var list = f.Add(new ListField("_Other servers, tried in turn when that one can't be reached") { IsShort = true });
+        void Fill(int selected, bool focuses) => list.Fill(others.Select(o => o.Server.Describe(tls.Value) + (o.Password.Length > 0 ? ", with a password" : "")), selected, focuses);
+
+        // The server in the fields, or null while there is none.
+        ServerRow? First() => host.Trimmed.Length == 0 || TypedServer.ReadPort(port.Trimmed) is not { } typed ? null
+            : new((ServerEntry.Read($"x {firstOptions}") ?? new ServerEntry("x")) with { Host = host.Trimmed, Port = typed.Number, UsesTls = tls.Value }, password.Value);
+        List<ServerRow> All() => First() is { } first ? [first, .. others] : [];
+
+        async Task ChangeAsync(int at)
+        {
+            if (await AskServerAsync(at < 0 ? null : others[at], tls.Value) is not { } changed)
+            {
+                return;
+            }
+
+            if (at < 0)
+            {
+                at = others.Count;
+                others.Add(changed);
+            }
+            else
+            {
+                others[at] = changed;
+            }
+
+            Fill(at, focuses: true);
+        }
+
+        Task ChangeSelectedAsync() => list.Selected < 0 ? Task.CompletedTask : ChangeAsync(list.Selected);
+        void Remove()
+        {
+            if (list.Selected >= 0)
+            {
+                others.RemoveAt(list.Selected);
+                Fill(list.Selected, focuses: true);
+            }
+        }
+
+        // What was in the fields goes into the list.
+        void MakeFirst()
+        {
+            if (list.Selected < 0)
+            {
+                return;
+            }
+
+            var (at, isEncrypted) = (list.Selected, tls.Value);
+            var chosen = others[at];
+            if (First() is { } first)
+            {
+                others[at] = first;
+            }
+            else
+            {
+                others.RemoveAt(at);
+            }
+
+            (host.Value, port.Value, password.Value) = (chosen.Server.Host, chosen.Server.PortIn(isEncrypted).ToString(CultureInfo.InvariantCulture), chosen.Password);
+            (tls.Value, firstOptions) = (chosen.Server.IsEncrypted(isEncrypted), chosen.Server.Options);
+            Fill(at, focuses: true);
+            _dialogs.Say($"{chosen.Server.Host} is the first server");
+        }
+
+        Fill(0, focuses: false);
+        list.Chosen = ChangeSelectedAsync;
+        list.Removed = Remove;
+        f.Buttons(
+            new ButtonAction("Add ser_ver…", () => ChangeAsync(-1)),
+            new ButtonAction("E_dit server…", ChangeSelectedAsync),
+            new ButtonAction("_Remove server", Remove),
+            new ButtonAction("Ma_ke it the first", MakeFirst));
+
+        // Before the fields of the first go into the settings, as the old servers have to be known.
+        var before = All();
+        var hasPlaced = false;
+        _toConfig.Insert(0, () =>
+        {
+            var now = All();
+            if (now.Count > 0 && (hasPlaced || !now.SequenceEqual(before)))
+            {
+                hasPlaced = true;
+                NetworkEdits.PlaceServers(c, [.. now.Select(s => (s.Server, s.Password))], _newSecrets);
+            }
+        });
+    }
+
+    private async Task<ServerRow?> AskServerAsync(ServerRow? old, bool isFirstEncrypted)
+    {
+        ServerRow? made = null;
+        var its = old?.Server;
+        return await _dialogs.ShowAsync(_ => Pages.Of(old is null ? "Add server" : "Edit server", f =>
+        {
+            var host = f.Text("Server _address", its?.Host ?? "", null, static t => TypedServer.Read(t) is { Server: null, Problem: { } wrong } ? wrong : null);
+            var port = f.Text("_Port", (its?.PortIn(isFirstEncrypted) ?? 6697).ToString(CultureInfo.InvariantCulture), null,
+                static t => TypedServer.ReadPort(t.Trim()) is null ? "The port is a number from 1 to 65535, usually 6697" : null);
+            var tls = f.Check("_Encrypt connection (TLS)", its?.IsEncrypted(isFirstEncrypted) != false);
+            var password = f.Secret("Pass_word (if required)", old?.Password);
+            var kind = f.Choice("_IP version", ["As for the network", "IPv4 only", "IPv6 only"], (int)(its?.AddressKind ?? AddressKind.Any));
+            var local = f.Text("_Local address (blank for that of the network)", its?.LocalAddress ?? "", null,
+                static t => t.Trim().Length > 0 && !IsAddress(t.Trim()) ? "Type one of this computer's addresses, such as 192.168.1.20" : null);
+            f.Keep(() =>
+            {
+                // An address with its port, or a link, counts more than the field with the usual one.
+                var typed = TypedServer.Read(host.Trimmed).Server!;
+                made = new(
+                    new ServerEntry(typed.Host, typed.Port ?? TypedServer.ReadPort(port.Trimmed)!.Value.Number)
+                    {
+                        UsesTls = typed.UsesTls ?? tls.Value,
+                        AddressKind = kind.Value == 0 ? null : (AddressKind)kind.Value,
+                        LocalAddress = local.Trimmed,
+                    },
+                    password.Value.Length > 0 ? password.Value : typed.Password ?? "");
+            });
+        })) ? made : null;
     }
 
     private Form Reconnecting()
@@ -531,42 +663,75 @@ public sealed class NetworkPages
     private Form OnConnect()
     {
         var (f, c) = (new Form(), _config);
-        var channels = c.Channels.Where(channel => !channel.IsLeft).Select(channel => (channel.Name, channel.HasKey)).ToList();
-        var list = f.Add(new ListField("Auto-_join channels"));
-        void Fill(int selected, bool focuses) => list.Fill(channels.Select(one => one.HasKey ? $"{one.Name}, with a key" : one.Name), selected, focuses);
+        var channels = c.Channels.Where(channel => !channel.IsLeft)
+            .Select(one => new ChannelRow(one.Name, one.HasKey, NetworkEdits.JoinsOnConnect(c, one.Name), one.Bots, Secret(Secrets.ChannelCommand(c.Id, one.Name)) ?? "")).ToList();
+        var list = f.Add(new ListField("C_hannels"));
+        void Fill(int selected, bool focuses) => list.Fill(channels.Select(one => one.ToString()), selected, focuses);
+        void Forget(ChannelRow gone) => _newSecrets[Secrets.ChannelKey(c.Id, gone.Name)] = _newSecrets[Secrets.ChannelCommand(c.Id, gone.Name)] = "";
         void Remove()
         {
             if (list.Selected >= 0)
             {
-                _newKeys[channels[list.Selected].Name] = "";
+                Forget(channels[list.Selected]);
                 channels.RemoveAt(list.Selected);
                 Fill(list.Selected, focuses: true);
             }
         }
 
-        Fill(0, focuses: false);
-        list.Removed = Remove;
-        f.Buttons(
-            new ButtonAction("_Add…", async () =>
+        async Task ChangeAsync(ChannelRow? old)
+        {
+            if (await AskChannelAsync(old) is not { } changed)
             {
-                if (await _dialogs.AskAsync("Add channel", "_Channel", "#", "_Key (optional)", static n => ServerRules.Default.ReadChannelName(n) is null ? "Invalid channel name" : null) is var (typed, key))
-                {
-                    var name = ServerRules.Default.ReadChannelName(typed)!;
-                    channels.RemoveAll(one => one.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-                    channels.Add((name, key.Length > 0));
-                    _newKeys[name] = key;
-                    Fill(channels.Count - 1, focuses: true);
-                }
-            }),
-            new ButtonAction("_Remove", Remove));
+                return;
+            }
+
+            var at = old is null ? channels.Count : channels.IndexOf(old);
+            if (old is not null && !old.Name.Equals(changed.Row.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                Forget(old);
+            }
+
+            channels.RemoveAll(one => one == old || one.Name.Equals(changed.Row.Name, StringComparison.OrdinalIgnoreCase));
+            channels.Insert(at = Math.Min(at, channels.Count), changed.Row);
+            _newSecrets[Secrets.ChannelKey(c.Id, changed.Row.Name)] = changed.Key;
+            _newSecrets[Secrets.ChannelCommand(c.Id, changed.Row.Name)] = changed.Row.Commands;
+            Fill(at, focuses: true);
+        }
+
+        Task ChangeSelectedAsync() => list.Selected < 0 ? Task.CompletedTask : ChangeAsync(channels[list.Selected]);
+        Fill(0, focuses: false);
+        list.Chosen = ChangeSelectedAsync;
+        list.Removed = Remove;
+        f.Buttons(new ButtonAction("_Add…", () => ChangeAsync(null)), new ButtonAction("_Edit…", ChangeSelectedAsync), new ButtonAction("_Remove", Remove));
 
         // Channels that are only kept open aren't in the list, and stay as they are.
-        f.Keep(() => c.Channels = [.. channels.Select(one => new ChannelConfig { Name = one.Name, HasKey = one.HasKey }),
-            .. c.Channels.Where(o => o.IsLeft && !channels.Exists(one => one.Name.Equals(o.Name, StringComparison.OrdinalIgnoreCase)))]);
+        f.Keep(() =>
+        {
+            c.Channels = [.. channels.Select(one => new ChannelConfig { Name = one.Name, HasKey = one.HasKey, Bots = one.Bots }),
+                .. c.Channels.Where(o => o.IsLeft && !channels.Exists(one => one.Name.Equals(o.Name, StringComparison.OrdinalIgnoreCase)))];
+            _setJoins!(c);
+        });
+        _setJoins = config => channels.ForEach(one => NetworkEdits.SetJoinsOnConnect(config, one.Name, one.Joins));
         f.Lines("_Commands to run on connect, one per line", c.CommandsOnConnect, v => c.CommandsOnConnect = v);
         f.Variables(_dialogs, _app.AllVariables, hasPlace: false, "_Variables for commands");
         f.Number("_Wait before commands and joins (seconds)", c.JoinDelay, 0, 600, v => c.JoinDelay = v);
         return f;
+    }
+
+    /// <summary>A channel with all that goes with it.</summary>
+    private async Task<(ChannelRow Row, string Key)?> AskChannelAsync(ChannelRow? old)
+    {
+        (ChannelRow Row, string Key)? made = null;
+        var keyName = old is { HasKey: true } ? Secrets.ChannelKey(_config.Id, old.Name) : "";
+        return await _dialogs.ShowAsync(_ => Pages.Of(old is null ? "Add channel" : "Edit channel", f =>
+        {
+            var name = f.Text("_Channel", old?.Name ?? "#", null, static n => ServerRules.Default.ReadChannelName(n.Trim()) is null ? "Invalid channel name" : null);
+            var key = f.Secret("_Key (optional)", keyName.Length == 0 ? "" : _newSecrets.GetValueOrDefault(keyName) ?? Secret(keyName));
+            var joins = f.Check("_Join when connecting", old?.Joins != false);
+            var commands = f.Text("Commands to _run after joining, with ; between them", old?.Commands ?? "");
+            var bots = f.Text("Only when one of these _bots is there, nicks or masks (blank for always, @ in front for an op)", old?.Bots ?? "");
+            f.Keep(() => made = (new(ServerRules.Default.ReadChannelName(name.Trimmed)!, key.Value.Length > 0, joins.Value, bots.Trimmed, string.Join("; ", NetworkDraft.ReadCommands(commands.Trimmed))), key.Value));
+        })) ? made : null;
     }
 
     /// <summary>One that is as in the settings unless it differs from them here.</summary>
@@ -808,11 +973,20 @@ public sealed class NetworkPages
     private Dictionary<string, string> SecretsTyped()
     {
         var typed = _secrets.ToDictionary(s => s.Key, s => s.Value.Value);
-        foreach (var (channel, key) in _newKeys)
+        foreach (var (name, value) in _newSecrets)
         {
-            typed[Secrets.ChannelKey(_config.Id, channel)] = key;
+            typed.TryAdd(name, value);
         }
 
         return typed;
+    }
+
+    private static bool IsAddress(string text) => System.Net.IPAddress.TryParse(text, out _);
+
+    private sealed record ServerRow(ServerEntry Server, string Password);
+
+    private sealed record ChannelRow(string Name, bool HasKey, bool Joins, string Bots, string Commands)
+    {
+        public override string ToString() => $"{Name}{(HasKey ? ", with a key" : "")}{(Commands.Length > 0 ? ", with commands" : "")}{(Joins ? "" : ", not joined when connecting")}";
     }
 }
