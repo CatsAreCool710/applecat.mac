@@ -15,6 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using AppleCat.Core;
 using AppleCat.Core.Tests;
 using AppleCat.Forms;
 
