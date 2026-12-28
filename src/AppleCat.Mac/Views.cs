@@ -167,6 +167,13 @@ internal static class Views
     public static (NSTextView Text, NSScrollView Scroll) TextBox(string name, string text, bool isReadOnly, bool hasBorder = true, NSTextView? box = null)
     {
         var view = box ?? new NSTextView(new CGRect(0, 0, 300, 80));
+        Prepare(view, name, text, isReadOnly);
+        return (view, Scrolled(view, hasBorder));
+    }
+
+    /// <summary>Makes a view of the system a box for plain text, with a caret even when it is only to read.</summary>
+    public static void Prepare(NSTextView view, string name, string text, bool isReadOnly)
+    {
         (view.Value, view.Font, view.Selectable, view.RichText, view.AllowsUndo) = (text, Theme.Control, true, false, !isReadOnly);
         (view.HorizontallyResizable, view.VerticallyResizable, view.AutoresizingMask) = (false, true, NSViewResizingMask.WidthSizable);
         view.MaxSize = new CGSize(NFloat.MaxValue, NFloat.MaxValue);
@@ -181,12 +188,12 @@ internal static class Views
         view.Editable = true;
         if (isReadOnly)
         {
-            view.ShouldChangeTextInRange = static (_, _, _) => false;
+            // AppKit asks in this way when it can, and then never for a single range.
+            view.ShouldChangeTextInRanges = static (_, _, _) => false;
         }
 
         view.Name(name);
         view.TextContainer!.WidthTracksTextView = true;
-        return (view, Scrolled(view, hasBorder));
     }
 
     public static void Fill(this NSView outer, NSView inner, NFloat margin = default)

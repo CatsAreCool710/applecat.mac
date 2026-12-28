@@ -119,6 +119,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- Longer explanations in windows can be reached with Tab, gone through by letter and word, and copied.
+- Text that is only to read, such as the topic, a log or a page of the guide, no longer changes when you type in it.
 - VoiceOver no longer stops at an empty line above the message box, where it says who is typing, or at one in the status bar.
 - Copy and Paste in the Edit menu work from the message list too. They did nothing there.
 - Channel tools show the topic with its colors and styles, so that changing a word of it keeps them. The field follows a topic that someone else sets, unless you are typing there, and one that is the same as before isn't sent.

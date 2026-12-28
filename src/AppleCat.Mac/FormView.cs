@@ -23,6 +23,9 @@ namespace AppleCat.Mac;
 /// <summary>Shows the fields of a form under each other.</summary>
 internal sealed class FormView
 {
+    /// <summary>About how many letters fit beside each other in a window with a form.</summary>
+    private const int LineLength = 90;
+
     private readonly Dictionary<Field, NSView> _controls = [];
     private readonly Form _form;
     private readonly NSStackView _stack = Views.Column(10);
@@ -111,7 +114,8 @@ internal sealed class FormView
             return false;
         }
 
-        foreach (var control in field is null ? [.. _controls.Values] : _controls.TryGetValue(field, out var one) ? [one] : Array.Empty<NSView>())
+        // A note can have it, but the window opens at what there is to do.
+        foreach (var control in field is null ? _controls.OrderBy(c => c.Key is NoteField).Select(c => c.Value) : _controls.TryGetValue(field, out var one) ? [one] : Array.Empty<NSView>())
         {
             if (!control.IsHiddenOrHasHiddenAncestor && control.AcceptsFirstResponder() && window.MakeFirstResponder(control))
             {
@@ -126,7 +130,7 @@ internal sealed class FormView
     /// <summary>What had the keyboard can't have it any longer, and it would be nowhere. So something before it gets it.</summary>
     private void FocusBefore(Field gone, Func<Field, bool>? isWanted = null)
     {
-        var last = _form.Fields.Take(_form.Fields.IndexOf(gone)).LastOrDefault(f => f.IsShown && _controls.ContainsKey(f) && (isWanted?.Invoke(f) ?? true));
+        var last = _form.Fields.Take(_form.Fields.IndexOf(gone)).LastOrDefault(f => f is not NoteField && f.IsShown && _controls.ContainsKey(f) && (isWanted?.Invoke(f) ?? true));
         if (last is null || !Focus(last))
         {
             Focus();
@@ -140,6 +144,7 @@ internal sealed class FormView
         TextField { HasLines: true } lines => Lines(lines),
         TextField text => Make(text),
         HeadingField => (Views.Heading(field.Name), null),
+        NoteField { Text.Length: > LineLength } note => LongNote(note),
         NoteField note => (Note(note), null),
         ButtonsField buttons => (Buttons(buttons), null),
         ListField list => Make(list),
@@ -150,6 +155,66 @@ internal sealed class FormView
         SampleField sample => (Sample(sample), null),
         _ => throw new NotSupportedException(field.GetType().Name),
     };
+
+    /// <summary>
+    /// Instructions of more than a line. They are text with a caret, to go through by word and to copy from,
+    /// as VoiceOver says a label only as a whole and the keyboard doesn't come to it at all.
+    /// </summary>
+    private (NSView View, NSView? Control) LongNote(NoteField field)
+    {
+        var box = new NoteBox();
+        Views.Prepare(box, "Note", field.Text, isReadOnly: true);
+        (box.DrawsBackground, box.ContinuousSpellCheckingEnabled, box.TextColor) = (false, false, NSColor.Label);
+        (box.TextContainerInset, box.TextContainer!.LineFragmentPadding) = (CGSize.Empty, 0);
+        box.TranslatesAutoresizingMaskIntoConstraints = false;
+        box.DoCommandBySelector = (_, command) =>
+        {
+            if (command.Name != "insertNewline:")
+            {
+                return LeavesWithTab(box, command);
+            }
+
+            _accept();
+            return true;
+        };
+        field.Changed += () =>
+        {
+            if (box.Value != field.Text)
+            {
+                box.Value = field.Text;
+                box.InvalidateIntrinsicContentSize();
+            }
+        };
+        return (box, box);
+    }
+
+    /// <summary>As high as its text is at its width.</summary>
+    private sealed class NoteBox() : NSTextView(new CGRect(0, 0, 480, 40))
+    {
+        public override CGSize IntrinsicContentSize
+        {
+            get
+            {
+                if (LayoutManager is not { } layout || TextContainer is not { } container)
+                {
+                    return base.IntrinsicContentSize;
+                }
+
+                layout.EnsureLayoutForTextContainer(container);
+                return new CGSize(NoIntrinsicMetric, NFloat.Ceiling(layout.GetUsedRect(container).Height));
+            }
+        }
+
+        public override void SetFrameSize(CGSize newSize)
+        {
+            var isOther = newSize.Width != Frame.Width;
+            base.SetFrameSize(newSize);
+            if (isOther)
+            {
+                InvalidateIntrinsicContentSize();
+            }
+        }
+    }
 
     private static NSTextField Note(NoteField field)
     {
