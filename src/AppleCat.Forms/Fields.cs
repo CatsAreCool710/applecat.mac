@@ -82,13 +82,24 @@ public sealed class CheckField(string label, bool value) : Field(label)
 /// <summary>One of several.</summary>
 public sealed class ChoiceField(string label, IReadOnlyList<string> choices, int value) : Field(label)
 {
-    public IReadOnlyList<string> Choices { get; } = choices;
+    public IReadOnlyList<string> Choices { get; private set; } = choices;
 
     public int Value
     {
         get;
         set => Set(ref field, value);
     } = Math.Clamp(value, 0, Math.Max(0, choices.Count - 1));
+
+    /// <summary>There are others to choose from.</summary>
+    public event Action? Filled;
+
+    /// <summary>Gives others to choose from, and the one of them that is chosen.</summary>
+    public void Fill(IReadOnlyList<string> choices, int value)
+    {
+        Choices = choices;
+        Filled?.Invoke();
+        Value = Math.Clamp(value, 0, Math.Max(0, choices.Count - 1));
+    }
 }
 
 public sealed class TextField(string label, string value) : Field(label)
@@ -109,6 +120,9 @@ public sealed class TextField(string label, string value) : Field(label)
 
     /// <summary>It is what the window is for, and gets all the room there is.</summary>
     public bool Fills { get; init; }
+
+    /// <summary>It has room for a sentence or two, where it has several lines.</summary>
+    public bool IsShort { get; init; }
 
     /// <summary>What Enter does in it, instead of agreeing to the whole form.</summary>
     public Func<Task>? Entered { get; set; }

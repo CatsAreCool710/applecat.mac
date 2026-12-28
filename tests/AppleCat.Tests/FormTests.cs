@@ -1071,7 +1071,7 @@ public sealed class FormTests
             return true;
         });
         var changed = await ColorPages.ChangeAsync(answers, preferences, isSystemDark: false);
-        Assert.Equal(new Dictionary<string, string> { ["irc4"] = "#FFA500" }, changed);
+        Assert.Equal(new Dictionary<string, string> { ["irc4"] = "#FFA500" }, changed!.Colors);
 
         // Only what comes back is new.
         Assert.Equal("#112233", preferences.Colors["link"]);
@@ -1099,39 +1099,292 @@ public sealed class FormTests
     });
 
     [Fact]
-    public void Color_themes_are_saved_chosen_and_removed() => OneThread.Run(async () =>
+    public void A_color_is_made_lighter_and_said_with_its_contrast() => OneThread.Run(async () =>
+    {
+        var answers = new Answers();
+        Preferences? saved = null;
+        answers.Next.Enqueue(p =>
+        {
+            var list = Find<ListField>(p, "Colors");
+            var about = Find<TextField>(p, "The selected color, in words");
+            Assert.True(about.IsReadOnly);
+            Assert.Contains(ColorWords.Contrast(WindowColors.Of(new(), false).Text, WindowColors.Of(new(), false).Back), about.Value, StringComparison.Ordinal);
+            list.Selected = ChatColors.Every.ToList().FindIndex(c => c.Name == "link");
+            var name = Find<TextField>(p, "Color name");
+            name.Value = "#000080";
+            Assert.EndsWith("dark blue", list.Rows[list.Selected], StringComparison.Ordinal);
+            _ = Button(p, "Lighter").Run();
+            Assert.Equal("#1F1F8F", name.Value);
+            _ = Button(p, "Darker").Run();
+            Assert.Equal("#1B1B7E", name.Value);
+            Assert.Equal(2, answers.Said.Count(t => t.EndsWith(name.Value, StringComparison.Ordinal) || t.EndsWith("#1F1F8F", StringComparison.Ordinal)));
+            name.Value = "#FFFF00";
+            Assert.Contains("too little to read", about.Value, StringComparison.Ordinal);
+
+            // What isn't a color yet can't be kept as a theme.
+            name.Value = "nothing";
+            _ = Button(p, "Save as a theme…").Run();
+            Assert.Null(saved);
+            Find<TextField>(p, "Color name").Value = "#1B1B7E";
+            _ = Button(p, "Save as a theme…").Run();
+            return true;
+        });
+        var changed = await ColorPages.ChangeAsync(answers, new(), isSystemDark: false, save: (_, its) =>
+        {
+            saved = its;
+            return Task.CompletedTask;
+        });
+        Assert.Equal("#1B1B7E", saved!.Colors["link"]);
+        Assert.Equal("#1B1B7E", changed!.Colors["link"]);
+    });
+
+    [Fact]
+    public void Color_themes_are_saved_changed_used_and_removed() => OneThread.Run(async () =>
     {
         var folder = Directory.CreateTempSubdirectory("applecat-tests-");
         await using var app = new TestApp(folder: folder.FullName);
         app.App.Preferences.Colors["accent"] = "#FF8800";
         var answers = new Answers();
         var pages = SettingsPages.Make(new(app.App, []), answers);
-        var list = Find<ListField>(pages, "Color theme");
-        Assert.StartsWith("None", list.Rows[0], StringComparison.Ordinal);
-        list.Selected = 1;
-        Assert.False(Button(pages, "Remove").CanRun!());
+        var used = Find<ChoiceField>(pages, "Color theme");
+        Assert.StartsWith("None", used.Choices[0], StringComparison.Ordinal);
+        used.Value = 1;
         answers.Next.Enqueue(p =>
         {
-            Find<TextField>(p, "Name").Value = "Mine";
-            return true;
+            // Those that come with AppleCat stay as they are.
+            var list = Find<ListField>(p, "Color themes");
+            var words = Find<TextField>(p, "What it looks like");
+            Assert.EndsWith(", in use", list.Rows[list.Selected], StringComparison.Ordinal);
+            Assert.False(Button(p, "Remove").CanRun!());
+            var before = words.Value;
+            list.Selected = (list.Selected + 1) % list.Rows.Count;
+            Assert.NotEqual(before, words.Value);
+            Name("Mine");
+            _ = Button(p, "Save current colors as…").Run();
+            Assert.StartsWith("Mine", list.Rows[list.Selected], StringComparison.Ordinal);
+            Assert.True(Button(p, "Remove").CanRun!());
+
+            // One of the user's own is changed where it is.
+            answers.Next.Enqueue(colors =>
+            {
+                Assert.Equal("Colors of Mine", colors.Title);
+                Find<ListField>(colors, "Colors").Selected = ChatColors.Every.ToList().FindIndex(c => c.Name == "link");
+                Find<TextField>(colors, "Color name").Value = "#112233";
+                return true;
+            });
+            _ = Button(p, "Change colors…").Run();
+            _ = Button(p, "Use").Run();
+            return false;
         });
-        await Button(pages, "Save current colors as…").Run();
+        await Button(pages, "Manage color themes…").Run();
         var mine = ColorThemes.Find(folder.FullName, "Mine")!;
         Assert.Equal("#FF8800", mine.Colors["accent"]);
         Assert.Equal("#FAF4E8", mine.Colors["background"]);
+        Assert.Equal("#112233", mine.Colors["link"]);
 
         // It is chosen with OK, and there at once.
-        list.Selected = list.Rows.ToList().FindIndex(r => r.StartsWith("Mine", StringComparison.Ordinal));
+        Assert.Equal("Mine", used.Choices[used.Value]);
         Assert.Null(app.App.Preferences.ColorTheme);
         Assert.Null(pages.Check());
         pages.Accept();
         Assert.Equal("Mine", app.App.Preferences.ColorTheme!.Name);
         Assert.Equal("#FF8800", app.App.Preferences.Colors["accent"]);
+
+        // One that comes with AppleCat gives a new one.
         answers.Agrees.Enqueue(true);
-        await Button(pages, "Remove").Run();
+        answers.Next.Enqueue(p =>
+        {
+            var list = Find<ListField>(p, "Color themes");
+            _ = Button(p, "Remove").Run();
+            Assert.DoesNotContain(list.Rows, r => r.StartsWith("Mine", StringComparison.Ordinal));
+            list.Selected = 0;
+            answers.Next.Enqueue(_ => true);
+            Name("Mine too");
+            _ = Button(p, "Change colors…").Run();
+            Assert.StartsWith("Mine too", list.Rows[list.Selected], StringComparison.Ordinal);
+            return false;
+        });
+        await Button(pages, "Manage color themes…").Run();
         Assert.Null(ColorThemes.Find(folder.FullName, "Mine"));
-        Assert.Equal(0, list.Selected);
+        Assert.NotNull(ColorThemes.Find(folder.FullName, "Mine too"));
+        Assert.Equal(0, used.Value);
         folder.Delete(recursive: true);
+
+        void Name(string name) => answers.Next.Enqueue(p =>
+        {
+            Find<TextField>(p, "Name").Value = name;
+            return true;
+        });
+    });
+
+    [Fact]
+    public void Day_and_night_can_have_color_themes_of_their_own() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var p = app.App.Preferences;
+        var pages = SettingsPages.Make(new(app.App, []), new Answers());
+        var (one, both) = (Find<ChoiceField>(pages, "Color theme"), Find<CheckField>(pages, "One color theme for day"));
+        var (day, night) = (Find<ChoiceField>(pages, "Color theme for day"), Find<ChoiceField>(pages, "Color theme for night"));
+        var words = Find<TextField>(pages, "What it looks like");
+        Assert.False(both.Value);
+        Assert.False(day.IsShown);
+        var usual = words.Value;
+        Assert.Equal(ColorThemeExample.Words(p, app.App.IsSystemDark), usual);
+        one.Value = 3;
+        both.Value = true;
+        Assert.True(day.IsShown && night.IsShown && !one.IsShown);
+        Assert.Equal((3, 3), (day.Value, night.Value));
+
+        // The example shows the one for now.
+        var third = words.Value;
+        (app.App.IsSystemDark ? day : night).Value = 1;
+        Assert.Equal(third, words.Value);
+        (app.App.IsSystemDark ? night : day).Value = 2;
+        Assert.NotEqual(third, words.Value);
+        Assert.Null(pages.Check());
+        pages.Accept();
+        var (now, other) = (ColorThemes.List(app.App.DataFolder)[1].Name, ColorThemes.List(app.App.DataFolder)[0].Name);
+        Assert.Equal(app.App.IsSystemDark ? (other, now) : (now, other), (p.DayColorTheme, p.NightColorTheme));
+        Assert.Equal(now, p.ColorTheme!.Name);
+
+        // And back to one for both.
+        pages = SettingsPages.Make(new(app.App, []), new Answers());
+        Find<CheckField>(pages, "One color theme for day").Value = false;
+        pages.Accept();
+        Assert.False(ColorThemes.HasDayAndNight(p));
+        Assert.Equal(now, p.ColorTheme!.Name);
+    });
+
+    [Fact]
+    public void The_accent_color_is_chosen_from_a_list() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var p = app.App.Preferences;
+        var before = Accents.System;
+        try
+        {
+            // Nothing to follow is nothing to choose.
+            Accents.System = null;
+            Assert.DoesNotContain("Same as the system", Find<ChoiceField>(SettingsPages.Make(new(app.App, []), new Answers()), "Accent color").Choices);
+            Accents.System = Rgb.From(0x336699);
+            Assert.Equal("system", Choose("Same as the system"));
+            Assert.Equal("theme", Choose("That of the color theme"));
+            Assert.Equal(Accents.All[2].Name, Choose(char.ToUpperInvariant(Accents.All[2].Name[0]) + Accents.All[2].Name[1..]));
+
+            var pages = SettingsPages.Make(new(app.App, []), new Answers());
+            var (accent, typed) = (Find<ChoiceField>(pages, "Accent color"), Find<TextField>(pages, "Accent color name"));
+            Assert.False(typed.IsShown);
+            accent.Value = accent.Choices.Count - 1;
+            Assert.True(typed.IsShown);
+            Assert.NotEmpty(typed.Value);
+            typed.Value = "nothing";
+            Assert.NotNull(pages.Check());
+            typed.Value = "#123456";
+            Assert.Null(pages.Check());
+            pages.Accept();
+            Assert.Equal("#123456", Accents.Read(p));
+            pages = SettingsPages.Make(new(app.App, []), new Answers());
+            Assert.Equal("#123456", Find<TextField>(pages, "Accent color name").Value);
+        }
+        finally
+        {
+            Accents.System = before;
+        }
+
+        string Choose(string label)
+        {
+            var pages = SettingsPages.Make(new(app.App, []), new Answers());
+            var accent = Find<ChoiceField>(pages, "Accent color");
+            accent.Value = accent.Choices.ToList().IndexOf(label);
+            pages.Accept();
+            return Accents.Read(p);
+        }
+    });
+
+    [Fact]
+    public void A_nick_gets_a_color_of_its_own() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var answers = new Answers();
+        answers.Next.Enqueue(p =>
+        {
+            Assert.Equal("Color of ann", p.Title);
+            var color = Find<TextField>(p, "Color name");
+            color.Value = "nothing";
+            Assert.NotNull(p.Check());
+            color.Value = "purple";
+            return true;
+        });
+        await NickColorPages.AskAsync(answers, app.Network, "ann");
+        Assert.Equal("ann: purple", answers.Said[^1]);
+        Assert.NotNull(app.Network.ColorOf("ann"));
+
+        // It is in the window with the ignored, and changed and removed there.
+        PeoplePages.Open(answers, app.Network);
+        var pages = answers.Opened[^1];
+        var kinds = Find<ChoiceField>(pages, "List");
+        kinds.Value = kinds.Choices.ToList().IndexOf("Nick colors");
+        var list = Find<ListField>(pages, "Entries");
+        Assert.StartsWith("ann", Assert.Single(list.Rows), StringComparison.Ordinal);
+        answers.Next.Enqueue(p =>
+        {
+            Find<TextField>(p, "Nick").Value = "bob";
+            Assert.NotNull(p.Check());
+            Find<TextField>(p, "Color name").Value = "#336699";
+            return true;
+        });
+        await Button(pages, "Add…").Run();
+        Assert.Equal(2, list.Rows.Count);
+        Assert.StartsWith("bob", list.Rows[list.Selected], StringComparison.Ordinal);
+        answers.Next.Enqueue(p =>
+        {
+            _ = Button(p, "Automatic").Run();
+            return true;
+        });
+        await Button(pages, "Change…").Run();
+        Assert.Null(app.Network.ColorOf("bob"));
+        list.Selected = 0;
+        await Button(pages, "Remove").Run();
+        Assert.Null(app.Network.ColorOf("ann"));
+        Assert.Empty(app.Network.Config.NickColors);
+    });
+
+    [Fact]
+    public void Colors_in_lists_can_be_read_on_every_row() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var network = app.Network;
+        Rgb[] tried = [Rgb.Black, Rgb.White, Rgb.From(0xFFFF00), Rgb.From(0x000080), Rgb.From(0x808080), Rgb.From(0xFF0000)];
+        Rgb[] more = [Rgb.From(0xDCDCDC), Rgb.From(0xECECEC)];
+        foreach (var theme in ColorThemes.Own.Prepend(null))
+        {
+            foreach (var (isDark, isHigh) in new[] { (false, false), (true, false), (false, true), (true, true) })
+            {
+                var preferences = new Preferences { ColorTheme = theme, HasHighContrast = isHigh };
+                var colors = WindowColors.Of(preferences, isDark);
+                var rows = colors.IsDark ? new RowColors(preferences, colors) : new RowColors(preferences, colors, more);
+                Rgb[] behind = colors.IsDark ? [colors.Back, colors.Selected] : [colors.Back, colors.Selected, .. more];
+                foreach (var kind in Enum.GetValues<ActivityKind>())
+                {
+                    Check(rows.Of(kind), isHigh ? ReadableColors.Strong : ReadableColors.Enough);
+                }
+
+                foreach (var color in tried)
+                {
+                    network.SetNickColor("ann", ChatColors.Write(color));
+                    Check(rows.OfNick(network, "ann"), isHigh ? ReadableColors.Strong : ReadableColors.Enough);
+                    network.Config.Color = ChatColors.Write(color);
+                    Check(rows.MarkOf(network.Server), ReadableColors.Mark);
+                }
+
+                void Check(Rgb? color, double least) => Assert.All(behind, b => Assert.True(color is not { } its || ReadableColors.Contrast(b, its) >= least, $"{theme?.Name}, dark {isDark}, high {isHigh}: {color} on {b}"));
+            }
+        }
+
+        Assert.Null(new RowColors(new() { ColorsActivity = false }, WindowColors.Of(new(), false)).Of(ActivityKind.Mention));
+        Assert.Null(new RowColors(new(), WindowColors.Of(new(), false)).OfNick(network, "nobody"));
+        network.Config.Color = "";
+        Assert.Null(new RowColors(new(), WindowColors.Of(new(), false)).MarkOf(network.Server));
     });
 
     [Fact]
@@ -1152,10 +1405,29 @@ public sealed class FormTests
             return false;
         });
         await NetworkPages.EditAsync(answers, app.App, app.Network);
-        List<string> twice = [];
-        foreach (var form in all.SelectMany(p => p.All).SelectMany(p => p.Tabs))
+        foreach (var show in new Func<Task>[]
         {
-            var labels = form.Fields.SelectMany(f => f is ButtonsField b ? b.Buttons.Select(x => x.Label) : [f.Label]);
+            () => ColorThemePages.ManageAsync(answers, app.App.DataFolder, new(), "", false),
+            () => ColorPages.ChangeAsync(answers, new(), false, save: static (_, _) => Task.CompletedTask),
+            () => NickColorPages.ChangeAsync(answers, app.Network, ""),
+            () => NickColorPages.ChangeAsync(answers, app.Network, "ann"),
+        })
+        {
+            answers.Next.Enqueue(p =>
+            {
+                all.Add(p);
+                return false;
+            });
+            await show();
+        }
+
+        PeoplePages.Open(answers, app.Network);
+        all.AddRange(answers.Opened);
+        List<string> twice = [];
+        foreach (var (isReading, form) in all.SelectMany(p => p.All.SelectMany(x => x.Tabs).Select(t => (p.IsReading, t))))
+        {
+            // What is only read has a button to close it besides.
+            var labels = form.Fields.SelectMany(f => f is ButtonsField b ? b.Buttons.Select(x => x.Label) : [f.Label]).Concat(isReading ? ["_Close"] : []);
             twice.AddRange(labels.Where(l => KeyOf(l) is not null).GroupBy(KeyOf).Where(g => g.Count() > 1).Select(g => $"{form.Title}: {string.Join(" / ", g)}"));
         }
 

@@ -26,13 +26,14 @@ namespace AppleCat.Mac;
 /// <param name="Found">What is searched for in the messages now.</param>
 internal sealed record MessageLook(Preferences Preferences, WindowColors Colors, Func<ChatLine, Conversation?> Home, Func<FoundWords?>? Found = null)
 {
-    private readonly LineComposer _usual = Make(Preferences, Colors, Found, isMention: false);
-    private readonly LineComposer _mention = Make(Preferences, Colors, Found, isMention: true);
+    private readonly LineComposer _usual = Make(Preferences, Colors, Home, Found, isMention: false);
+    private readonly LineComposer _mention = Make(Preferences, Colors, Home, Found, isMention: true);
 
-    private static LineComposer Make(Preferences p, WindowColors colors, Func<FoundWords?>? found, bool isMention) => new(p, hasColors: true, Theme.Hardest(p, colors, isMention))
+    private static LineComposer Make(Preferences p, WindowColors colors, Func<ChatLine, Conversation?> home, Func<FoundWords?>? found, bool isMention) => new(p, hasColors: true, Theme.Hardest(p, colors, isMention))
     {
         HasIcons = true,
         TakesClicks = true,
+        HomeOf = l => home(l)?.Network,
         Found = found is null ? null : new(found, colors.Found, colors.FoundText),
     };
 

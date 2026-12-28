@@ -34,6 +34,15 @@ internal sealed record RowStyle
     /// <summary>Less important than the others. The text says why.</summary>
     public bool IsDim { get; init; }
 
+    /// <summary>What the text is in, or null for the usual color. It says nothing that the text doesn't.</summary>
+    public Rgb? Color { get; init; }
+
+    /// <summary>Only this part of the text is in that color, or all of it when this is empty.</summary>
+    public Range Colored { get; init; }
+
+    /// <summary>The color of a bar before everything else in the row, or null for none.</summary>
+    public Rgb? Mark { get; init; }
+
     /// <summary>How large it is, beside the rest of the window.</summary>
     public NFloat Scale { get; init; } = 1;
 
@@ -56,7 +65,9 @@ internal sealed class RowCell : NSTableCellView
     private readonly NSLayoutConstraint? _left;
     private (PictureView View, NSLayoutConstraint Left, NSLayoutConstraint Width, NSLayoutConstraint Height)? _picture;
     private NSRange _nick;
-    private bool _isDim;
+    private RowStyle _style = RowStyle.Plain;
+    private (MarkView View, NSLayoutConstraint Left)? _mark;
+    private string _plain = "";
 
     /// <summary>Pictures in the message that can move now, and where they are in the text.</summary>
     private readonly List<(MovingPictures<CGImage>.Viewer Viewer, nint At)> _moving = [];
@@ -93,20 +104,21 @@ internal sealed class RowCell : NSTableCellView
         style ??= RowStyle.Plain;
         var font = style.IsBold ? Theme.Bold(Theme.Control) : Theme.Control;
         _text.Font = style.Scale == 1 ? font : NSFontManager.SharedFontManager.ConvertFont(font, font.PointSize * style.Scale) ?? font;
-        _text.StringValue = text;
+        (_text.StringValue, _plain, _style) = (text, text, style);
         ToolTip = style.HasTip ? text : null;
 
         // The system gives the tip to VoiceOver as help, and that would say it all again.
         AccessibilityHelp = "";
         _text.LineBreakMode = NSLineBreakMode.TruncatingTail;
         _text.MaximumNumberOfLines = 1;
-        var room = ShowPicture(style);
+        var room = ShowMark(style);
+        room += ShowPicture(style, room);
         if (_left is not null)
         {
             _left.Constant = 1 + style.Indent + room;
         }
 
-        (_isMessage, _isDim) = (false, style.IsDim);
+        _isMessage = false;
         ShowColor();
         Say(spoken);
     }
@@ -261,8 +273,42 @@ internal sealed class RowCell : NSTableCellView
         return find(layout, container);
     }
 
+    /// <summary>How much room the bar in the color of the network takes. It is made for the first row that has one.</summary>
+    private NFloat ShowMark(RowStyle style)
+    {
+        if (style.Mark is null)
+        {
+            if (_mark is var (old, _))
+            {
+                old.Hidden = true;
+            }
+
+            return 0;
+        }
+
+        if (_mark is null)
+        {
+            var view = new MarkView();
+            AddSubview(view);
+            _mark = (view, view.LeadingAnchor.ConstraintEqualTo(LeadingAnchor));
+            NSLayoutConstraint.ActivateConstraints(
+            [
+                _mark.Value.Left,
+                view.WidthAnchor.ConstraintEqualTo(MarkView.Wide),
+                view.TopAnchor.ConstraintEqualTo(TopAnchor, 2),
+                view.BottomAnchor.ConstraintEqualTo(BottomAnchor, -2),
+            ]);
+        }
+
+        var (its, left) = _mark.Value;
+        its.Hidden = false;
+        left.Constant = 3 + style.Indent;
+        return MarkView.Wide + 5;
+    }
+
     /// <summary>How much room the picture before the text takes.</summary>
-    private NFloat ShowPicture(RowStyle style)
+    /// <param name="before">How much there is taken already.</param>
+    private NFloat ShowPicture(RowStyle style, NFloat before)
     {
         if (style.Picture is not { Size: var size } picture || size.Height < 1)
         {
@@ -287,17 +333,44 @@ internal sealed class RowCell : NSTableCellView
         (its.Image, its.Hidden) = (picture, false);
         height.Constant = NFloat.Ceiling(_text.Font!.PointSize * 1.3f);
         width.Constant = NFloat.Ceiling(height.Constant * size.Width / size.Height);
-        left.Constant = 3 + style.Indent;
+        left.Constant = 3 + style.Indent + before;
         return width.Constant + 8;
     }
 
     private void ShowColor()
     {
-        if (!_isMessage)
+        if (_isMessage)
         {
-            _text.TextColor = BackgroundStyle == NSBackgroundStyle.Emphasized ? NSColor.AlternateSelectedControlText
-                : _isDim ? Theme.Colors.Dim.ToColor() : Theme.IsPainted ? Theme.Colors.Text.ToColor() : NSColor.Label;
+            return;
         }
+
+        // On the system's own color for what is selected, only its own color for text is sure to be read.
+        var isSystems = BackgroundStyle == NSBackgroundStyle.Emphasized;
+        var usual = isSystems ? NSColor.AlternateSelectedControlText
+            : _style.IsDim ? Theme.Colors.Dim.ToColor() : Theme.IsPainted ? Theme.Colors.Text.ToColor() : NSColor.Label;
+        if (_mark is var (mark, _))
+        {
+            mark.Color = isSystems ? usual : _style.Mark?.ToColor();
+        }
+
+        var (from, length) = _style.Colored.GetOffsetAndLength(_plain.Length);
+        if (isSystems || _style.Color is not { } own || length == 0)
+        {
+            // What had colors of its own would keep them.
+            _text.StringValue = _plain;
+            _text.TextColor = isSystems || _style.Color is not { } all ? usual : all.ToColor();
+            return;
+        }
+
+        using var paragraph = new NSMutableParagraphStyle { LineBreakMode = NSLineBreakMode.TruncatingTail };
+        using var text = new NSMutableAttributedString();
+        foreach (var (part, color) in new[] { (_plain[..from], usual), (_plain.Substring(from, length), own.ToColor()), (_plain[(from + length)..], usual) })
+        {
+            using var its = new NSAttributedString(part, new NSStringAttributes { Font = _text.Font, ForegroundColor = color, ParagraphStyle = paragraph });
+            text.Append(its);
+        }
+
+        _text.AttributedStringValue = text;
     }
 
     /// <summary>VoiceOver's way to press something: the same as Enter.</summary>

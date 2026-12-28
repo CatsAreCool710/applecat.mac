@@ -66,7 +66,10 @@ public static partial class MorePages
     }
 
     /// <summary>What the nick list shows for someone.</summary>
-    public static string TextOf(Person person, Preferences preferences)
+    public static string TextOf(Person person, Preferences preferences) => PartsOf(person, preferences) is var (before, nick, after) ? before + nick + after : "";
+
+    /// <summary>The same in parts, for a nick with a color of its own. The shape goes with the nick.</summary>
+    public static (string Before, string Nick, string After) PartsOf(Person person, Preferences preferences)
     {
         ArgumentNullException.ThrowIfNull(person);
         ArgumentNullException.ThrowIfNull(preferences);
@@ -75,8 +78,7 @@ public static partial class MorePages
         var hasSigns = preferences.NickListRoles == RoleStyle.Signs;
         var words = preferences.NickListRoles == RoleStyle.Words ? roles.Select(r => r.Name) : hasSigns ? roles.Where(r => r.Sign.Length == 0).Select(r => r.Name) : [];
         var more = string.Join(", ", user.IsAway ? words.Append(person.Away) : words);
-        return (hasSigns ? string.Concat(roles.Select(r => r.Sign)) : "") + (preferences.ShowsNickShapes ? ReadableColors.ShapeOf(person.Nick) + " " : "")
-            + person.Nick + (more.Length > 0 ? $" ({more})" : "");
+        return (hasSigns ? string.Concat(roles.Select(r => r.Sign)) : "", (preferences.ShowsNickShapes ? ReadableColors.ShapeOf(person.Nick) + " " : "") + person.Nick, more.Length > 0 ? $" ({more})" : "");
     }
 
     /// <summary>What helps to find out what goes wrong, to send to whoever looks into it.</summary>

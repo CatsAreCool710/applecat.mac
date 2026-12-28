@@ -365,7 +365,19 @@ public sealed class NetworkPages
         _trusted = f.Text("_Trust the certificate with this fingerprint (blank to need a valid one)", _trustedBefore);
         f.Check("Auto-_connect at startup", c.ConnectAtStart, v => c.ConnectAtStart = v);
         OtherServers(f, host, port, tls, password);
+        AddColor(f);
         return f;
+    }
+
+    /// <summary>The color that marks the network and its conversations in lists. Their names say which network it is too.</summary>
+    private void AddColor(Form f)
+    {
+        var c = _config;
+        var color = f.Text("Co_lor of its mark in the conversation list, such as blue (blank for none)", c.Color, v => c.Color = NickColors.Kept(v), NickColors.WhyNot);
+        if (ColorFields.Choose(_dialogs, color, "C_hoose a color…", "Color of the network") is { Length: > 0 } buttons)
+        {
+            f.Buttons(buttons);
+        }
     }
 
     /// <summary>The servers after the first one, whose fields are above them.</summary>

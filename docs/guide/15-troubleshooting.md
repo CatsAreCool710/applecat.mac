@@ -32,7 +32,7 @@
 
 **Old messages are missing.** What your bouncer or server no longer has can't be brought back. Under History and logs, look whether the history on this computer is on and how long it is kept.
 
-**You don't see someone's messages.** Look at Ignored, friends and relay bots in the Tools menu, which has everyone you ignore, and at the filters under Messages in Settings. Someone new may wait under message requests in the Tools menu.
+**You don't see someone's messages.** Look at Ignored, friends, relay bots and nick colors in the Tools menu, which has everyone you ignore, and at the filters under Messages in Settings. Someone new may wait under message requests in the Tools menu.
 
 **Joins and quits are missing.** They can be hidden, grouped, or left out for people who haven't said anything lately. The tab Joins, parts and quits in the channel's settings has what is shown there.
 

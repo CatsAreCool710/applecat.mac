@@ -87,6 +87,13 @@ public sealed class ConversationTree
         ? $"{conversation.Unread + unread}{(conversation.Mentions + mentions > 0 ? " @" : "")}" : MorePages.UnreadOf(conversation);
     }
 
+    /// <summary>What is new in what a row stands for, by what matters most of it.</summary>
+    public ActivityKind ActivityOf(Conversation conversation)
+    {
+        ArgumentNullException.ThrowIfNull(conversation);
+        return conversation.Kind == ConversationKind.Server && _closed.Contains(conversation.Network) ? conversation.Network.Conversations.Max(c => c.Activity) : conversation.Activity;
+    }
+
     /// <summary>What is unread in what is put away isn't what it was. For now and then.</summary>
     public bool IsOld()
     {

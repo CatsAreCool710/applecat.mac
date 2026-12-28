@@ -854,7 +854,7 @@ public sealed class ChatActions : IClientActions, IDisposable
 
         Add("files", "File trans_fers and direct chats…", "Ctrl+Shift+F", () => FilePages.Open(_window, _app));
         Add("scripts", "_Scripts and plugins…", "", () => ExtensionPages.Open(_window, _app, _window.ShowSettingsAsync));
-        Add("ignored", "I_gnored, friends and relay bots…", "", () => PeoplePages.Open(_window, Shown!.Network), HasShown);
+        Add("ignored", "I_gnored, friends, relay bots and nick colors…", "", () => PeoplePages.Open(_window, Shown!.Network), HasShown);
         Add("message_requests", "Message re_quests…", "", () => Command("/requests"), HasShown);
         Add("timers", "_Timers…", "", () => TimerPages.Open(_window, _app, Shown!), HasShown);
         Add("saved_history", "Saved _history…", "", () => HistoryPages.Open(_window, _app));
@@ -1941,6 +1941,7 @@ public sealed class ChatActions : IClientActions, IDisposable
             Switch("Mark as relay _bot", network.IsBridge(nick), v => network.SetBridge(nick, v),
                 $"{nick} is marked as a relay bot. Its messages show who wrote them", $"{nick} is no longer marked as a relay bot"),
             new("Sou_nd…", () => _ = ChoosePersonSoundAsync(where.Network, nick)),
+            new("Nick co_lor…", () => _ = NickColorPages.AskAsync(_window, network, nick)),
             new("C_TCP", Entries: [new("_Ping", () => Run($"ping {nick}")), new("_Version", () => Run($"version {nick}")), new("_Time", () => Run($"time {nick}"))]),
         };
         if (ToInviteTo(network, nick).Count > 0)

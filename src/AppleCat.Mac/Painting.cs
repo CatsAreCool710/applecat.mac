@@ -52,7 +52,7 @@ internal static class Painting
         var c = Theme.Colors;
         switch (view)
         {
-            case SampleView or TabStrip.TabButton or NSScroller:
+            case SampleView or ThemeExampleView or MarkView or TabStrip.TabButton or NSScroller:
                 return;
             case KeyTable table:
                 table.BackgroundColor = Pick(c.Back, NSColor.ControlBackground);
@@ -102,9 +102,10 @@ internal static class Painting
     }
 
     /// <summary>Gives a button its title, in a color of the user's or else in that of the system.</summary>
-    public static void Title(NSButton button, string title, Rgb color, bool isCentered = true)
+    /// <param name="isOwn">The color says something, so it is there with the look of the system too.</param>
+    public static void Title(NSButton button, string title, Rgb color, bool isCentered = true, bool isOwn = false)
     {
-        if (!Theme.IsPainted)
+        if (!Theme.IsPainted && !isOwn)
         {
             // The same title once more would leave the color.
             button.Title = "";

@@ -344,6 +344,33 @@ internal sealed class PictureView : NSView
     public override void DrawRect(CGRect dirtyRect) => Image?.Draw(Bounds);
 }
 
+/// <summary>The color of a network, at the side of each of its conversations. It is for the eye only.</summary>
+internal sealed class MarkView : NSView
+{
+    public const int Wide = 4;
+
+    public MarkView() => TranslatesAutoresizingMaskIntoConstraints = false;
+
+    public NSColor? Color
+    {
+        get;
+        set
+        {
+            field = value;
+            NeedsDisplay = true;
+        }
+    }
+
+    public override void DrawRect(CGRect dirtyRect)
+    {
+        if (Color is { } color)
+        {
+            color.SetFill();
+            NSGraphics.RectFill(Bounds);
+        }
+    }
+}
+
 /// <summary>A view that scrolls. The system's own edge around it would hardly be seen with the user's colors.</summary>
 internal sealed class EdgedView : NSScrollView
 {

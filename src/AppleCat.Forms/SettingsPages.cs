@@ -127,8 +127,9 @@ public sealed class SettingsPages
     private readonly List<Action<Preferences>> _looks = [];
     private readonly PreviewField _preview;
 
-    /// <summary>The same once more, on the page of the colors.</summary>
-    private readonly PreviewField _colorPreview;
+    /// <summary>On the page of the colors: what they look like, and the same in words.</summary>
+    private readonly ThemeField _example;
+    private readonly TextField _exampleWords = new("What it _looks like", "") { HasLines = true, IsReadOnly = true, IsShort = true };
 
     /// <summary>Which sounds are on, and by which profile. The preferences have it after OK.</summary>
     private readonly SoundChoice _choice;
@@ -147,7 +148,7 @@ public sealed class SettingsPages
     {
         (_host, _dialogs, _app, _p) = (host, dialogs, host.App, host.App.Preferences);
         (_choice, _files, _theme) = (new(_p), new(_p.SoundFiles), _p.SoundTheme);
-        (_preview, _colorPreview) = (new(ChosenLook), new(ChosenLook));
+        (_preview, _example) = (new(ChosenLook), new(ChosenLook));
         _pages = new("Settings") { Start = start, Problems = _problems };
         _pages.Add("General", [Program(), Scrolling(), .. _app.MayCheckForUpdates ? [Updates()] : Array.Empty<Form>(), Programs()]);
         _pages.Add("Writing", [Typing(), Pastes(), .. _host.HasSpelling ? [Spelling()] : Array.Empty<Form>()]);
@@ -187,6 +188,7 @@ public sealed class SettingsPages
             _ = FindAsync();
             return true;
         };
+        ShowLook();
     }
 
     private async Task FindAsync()
@@ -374,7 +376,8 @@ public sealed class SettingsPages
     private void ShowLook()
     {
         _preview.Refresh();
-        _colorPreview.Refresh();
+        _example.Refresh();
+        _exampleWords.Value = ColorThemeExample.Words(ChosenLook(), _app.IsSystemDark);
     }
 
     private void Keep(Form f, Action<Preferences> look)
@@ -879,154 +882,180 @@ public sealed class SettingsPages
         _compact!.Changed += Update;
     }
 
-    /// <summary>The colors of everything. Adding, saving and removing a color theme is done at once, choosing one with OK.</summary>
+    /// <summary>
+    /// The colors of everything, with an example that follows at once. What is done with color themes in
+    /// their own window is done at once, and choosing one with OK.
+    /// </summary>
     private Form ColorsPage()
     {
         var f = new Form("Colors");
-        f.Add(_colorPreview);
+        f.Add(_example);
+        f.Add(_exampleWords);
         Pick(f, "_Theme", ["Same as the system", "Light", "Dark"], (int)_p.Theme, (p, v) => p.Theme = (ThemeChoice)v);
-        var theme = _p.ColorTheme;
-        var colors = new Dictionary<string, string>(_p.Colors);
-        Keep(f, p => (p.ColorTheme, p.Colors) = (theme, new(colors)));
-        static bool IsSame(string name, string? other) => name.Equals(other, StringComparison.OrdinalIgnoreCase);
-        var all = new List<ColorTheme?>();
-        var list = f.Add(new ListField("Color t_heme") { IsShort = true, Signs = i => all[i] is { } its ? [.. Swatches(its)] : [] });
-        void Fill(bool focuses)
+        var isDark = _app.IsSystemDark;
+        var (theme, day, night) = (_p.ColorTheme, _p.DayColorTheme, _p.NightColorTheme);
+        var (colors, followsSystem) = (new Dictionary<string, string>(_p.Colors), _p.FollowsSystemAccent);
+        List<ColorTheme> themes = [];
+        var isFilling = false;
+        var which = f.Choice("Color t_heme", [], 0);
+        var both = f.Check("One color theme for _day and one for night, as the system switches between light and dark", ColorThemes.HasDayAndNight(_p));
+        var ofDay = f.Choice("Color theme for da_y", [], 0);
+        var ofNight = f.Choice("Color theme for ni_ght", [], 0);
+        string NameIn(ChoiceField box) => box.Value == 0 ? ColorThemes.Usual : themes[box.Value - 1].Name;
+        ColorTheme? In(ChoiceField box) => box.Value == 0 ? null : themes[box.Value - 1];
+        ColorTheme? Chosen() => !both.Value ? In(which) : In(isDark ? ofNight : ofDay);
+        Keep(f, p =>
         {
-            // One that is in use stays when its file is gone, or it came from another computer.
-            all = [null, .. ColorThemes.List(_app.DataFolder)];
-            if (theme is not null && !all.Exists(t => IsSame(theme.Name, t?.Name)))
-            {
-                all.Add(theme);
-            }
+            p.DayColorTheme = both.Value ? NameIn(ofDay) : "";
+            p.NightColorTheme = both.Value ? NameIn(ofNight) : "";
+            p.ColorTheme = Chosen();
+            (p.Colors, p.FollowsSystemAccent) = (new(colors), followsSystem);
+        });
 
-            list.Fill(all.Select(t => t?.Spoken ?? "None, the usual colors"), Math.Max(0, all.FindIndex(t => IsSame(theme?.Name ?? "", t?.Name ?? ""))), focuses);
+        // Whatever is changed here meanwhile isn't the user's doing.
+        void Fill(Action fill)
+        {
+            isFilling = true;
+            fill();
+            isFilling = false;
         }
 
-        Fill(focuses: false);
-        ColorTheme? Selected() => all.ElementAtOrDefault(list.Selected);
-        var buttons = new ButtonsField(
-            new ButtonAction("_Save current colors as…", SaveAsync),
-            new ButtonAction("_Add from file…", async () =>
-            {
-                if (await _dialogs.OpenFileAsync("Add a color theme", "json") is { } file)
-                {
-                    await TryAsync(() =>
-                    {
-                        var added = ColorThemes.Add(_app.DataFolder, file);
-                        theme = added;
-                        Fill(focuses: true);
-                        ShowLook();
-                        _dialogs.Say($"{added.Name} added");
-                    });
-                }
-            }),
-            new ButtonAction("E_xport…", async () =>
-            {
-                if (Selected() is { } given
-                    && await _dialogs.SaveFileAsync("Export " + given.Name, string.Concat(given.Name.Split(Path.GetInvalidFileNameChars())) + ".json") is { } path)
-                {
-                    await TryAsync(() =>
-                    {
-                        ColorThemes.Write(given, path);
-                        _dialogs.Say($"{given.Name} exported");
-                    });
-                }
-            }, "Export the color theme to a file")
-            { CanRun = () => Selected() is not null },
-            new ButtonAction("_Remove", RemoveAsync, "Remove the color theme") { CanRun = () => Selected() is { } its && !ColorThemes.IsOurs(its.Name) });
-        list.Removed = () => _ = RemoveAsync();
-        list.Changed += () =>
+        void FillThemes() => Fill(() =>
         {
-            theme = Selected();
-            buttons.Refresh();
+            // One that is in use stays when its file is gone, or it came from another computer.
+            themes = [.. ColorThemes.List(_app.DataFolder)];
+            if (theme is not null && !themes.Exists(t => t.Name.Equals(theme.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                themes.Add(theme);
+            }
+
+            foreach (var (box, name) in new[] { (which, theme?.Name ?? ColorThemes.Usual), (ofDay, day), (ofNight, night) })
+            {
+                box.Fill([.. themes.Select(t => t.Name).Prepend("None (the usual colors)")], 1 + themes.FindIndex(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)));
+            }
+        });
+
+        void ShowBoth() => Fill(() => (which.IsShown, ofDay.IsShown, ofNight.IsShown) = (!both.Value, both.Value, both.Value));
+        FillThemes();
+        ShowBoth();
+        both.Changed += () =>
+        {
+            if (both.Value)
+            {
+                // Both begin with the theme in use.
+                var now = theme?.Name ?? ColorThemes.Usual;
+                (day, night) = (day.Length > 0 ? day : now, night.Length > 0 ? night : now);
+            }
+
+            FillThemes();
+            ShowBoth();
+            theme = Chosen();
             ShowLook();
         };
-        f.Add(buttons);
-        var accent = f.Text("A_ccent color, such as orange or #FF8800 (blank for default)", colors.GetValueOrDefault("accent", ""), whyNot: t => ChatColors.Set(new Preferences(), "accent", t));
+        foreach (var box in new[] { which, ofDay, ofNight })
+        {
+            box.Changed += () =>
+            {
+                if (!isFilling)
+                {
+                    _ = box == ofDay ? day = NameIn(box) : box == ofNight ? night = NameIn(box) : "";
+                    theme = Chosen();
+                    ShowLook();
+                }
+            };
+        }
+
+        // Not every desktop has an accent color to follow.
+        List<(string Label, string Value)> accents =
+        [
+            ("That of the color theme", Accents.OfTheme),
+            .. Accents.System is not null || followsSystem ? [("Same as the system", Accents.OfSystem)] : Array.Empty<(string, string)>(),
+            .. Accents.All.Select(a => ($"{char.ToUpperInvariant(a.Name[0])}{a.Name[1..]}", a.Name)),
+        ];
+        var accent = f.Choice("_Accent color", [.. accents.Select(a => a.Label), "Another color"], 0);
+        var typed = f.Add(new TextField("Accent color name _or number, such as orange or #FF8800", "")
+        {
+            WhyNot = t => t.Length == 0 ? "Type a color, or choose another accent color" : ChatColors.Set(new Preferences(), "accent", t),
+        });
+        void ShowAccent() => Fill(() =>
+        {
+            var now = Accents.Read(new Preferences { Colors = colors, FollowsSystemAccent = followsSystem });
+            var at = accents.FindIndex(a => a.Value == now);
+            accent.Value = at < 0 ? accents.Count : at;
+            typed.Value = at < 0 ? now : "";
+            typed.IsShown = at < 0;
+        });
+        void TakeAccent(string text)
+        {
+            var changed = new Preferences { Colors = new(colors) };
+            if (Accents.Set(changed, text) is null)
+            {
+                (colors, followsSystem) = (changed.Colors, changed.FollowsSystemAccent);
+                ShowLook();
+            }
+        }
+
+        ShowAccent();
         accent.Changed += () =>
         {
-            var changed = new Preferences { Colors = colors };
-            if (ChatColors.Set(changed, "accent", accent.Trimmed) is null)
+            if (isFilling)
             {
-                ShowLook();
+                return;
+            }
+
+            var isOther = accent.Value == accents.Count;
+            Fill(() =>
+            {
+                // Another color begins with the one there was.
+                typed.Value = isOther && typed.Trimmed.Length == 0 ? ChatColors.Write(WindowColors.Of(ChosenLook(), isDark).Accent) : typed.Value;
+                typed.IsShown = isOther;
+            });
+            TakeAccent(isOther ? typed.Trimmed : accents[accent.Value].Value);
+        };
+        typed.Changed += () =>
+        {
+            if (!isFilling && typed.Trimmed.Length > 0)
+            {
+                TakeAccent(typed.Trimmed);
             }
         };
-        f.Buttons(new ButtonAction("Change co_lors…", async () =>
-        {
-            if (await ColorPages.ChangeAsync(_dialogs, ChosenLook(), _app.IsSystemDark) is { } changed)
+
+        var author = _app.Networks.FirstOrDefault()?.Nick ?? "";
+        f.Buttons(
+            new ButtonAction("_Manage color themes…", async () =>
             {
-                colors = changed;
-                accent.Value = colors.GetValueOrDefault("accent", "");
+                theme = await ColorThemePages.ManageAsync(_dialogs, _app.DataFolder, ChosenLook(), author, isDark);
+                _ = !both.Value ? "" : isDark ? night = theme?.Name ?? ColorThemes.Usual : day = theme?.Name ?? ColorThemes.Usual;
+                FillThemes();
                 ShowLook();
-            }
-        }));
-        f.Note("A color theme is light or dark by itself, and goes before the theme above it. Colors that you choose yourself go before both.");
+            }),
+            new ButtonAction("_Color manager…", async () =>
+            {
+                var look = await ColorPages.ChangeAsync(_dialogs, ChosenLook(), isDark, save: async (own, its) =>
+                {
+                    if (await ColorThemePages.SaveAsAsync(own, _app.DataFolder, its, author, isDark) is { } saved)
+                    {
+                        // One that is in use is used as it is now.
+                        theme = saved.Name.Equals(theme?.Name, StringComparison.OrdinalIgnoreCase) ? saved : theme;
+                        FillThemes();
+                    }
+                });
+                if (look is not null)
+                {
+                    (colors, followsSystem) = (look.Colors, look.FollowsSystemAccent);
+                    ShowAccent();
+                }
+
+                ShowLook();
+            }));
+        f.Note("A color theme is light or dark by itself, and goes before the theme above it. Colors that you change yourself go before both.");
         Tick(f, "Color _nicks", _p.ColorsNicks, (p, v) => p.ColorsNicks = v);
         Tick(f, "Color rol_es", _p.ColorsRoles, (p, v) => p.ColorsRoles = v);
         Tick(f, "Color _joins, parts and quits", _p.ColorsEvents, (p, v) => p.ColorsEvents = v);
         Tick(f, "Show colors that others _put in messages", _p.ShowsColors, (p, v) => p.ShowsColors = v);
         Tick(f, "Color conversations with _unread messages", _p.ColorsActivity, (p, v) => p.ColorsActivity = v);
+        f.Note("Unread messages, private messages and mentions each have a color, which the color manager has too. A nick that you gave a color yourself, with Nick color in its menu, has it even when nicks aren't colored. The color of a network is in its settings.");
         return f;
-
-        static IEnumerable<RowSign> Swatches(ColorTheme its)
-        {
-            var c = WindowColors.Of(new Preferences { ColorTheme = its }, isSystemDark: false);
-            return [new(c.Back), new(c.Text), new(c.Accent)];
-        }
-
-        async Task TryAsync(Action act)
-        {
-            try
-            {
-                act();
-            }
-            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
-            {
-                await _dialogs.TellAsync(e.Message.TrimEnd('.') + ".");
-            }
-        }
-
-        async Task SaveAsync()
-        {
-            if (await _dialogs.AskAsync("Save colors as a theme", "_Name", "", ColorThemes.WhyNot) is { Length: > 0 } name
-                && (ColorThemes.Find(_app.DataFolder, name) is null || await _dialogs.AgreesAsync($"There is a color theme {name} already. Replace it?", isRisky: true)))
-            {
-                await TryAsync(() =>
-                {
-                    var look = ChosenLook();
-                    var made = ColorThemes.Of(look, name, _app.Networks.FirstOrDefault()?.Nick ?? "", WindowColors.Of(look, _app.IsSystemDark).IsDark);
-                    ColorThemes.Save(_app.DataFolder, made);
-                    if (IsSame(name, theme?.Name))
-                    {
-                        // It is used as it is now.
-                        theme = made;
-                    }
-
-                    Fill(focuses: false);
-                    _dialogs.Say($"{name} saved");
-                });
-            }
-        }
-
-        async Task RemoveAsync()
-        {
-            if (Selected() is not { } gone || ColorThemes.IsOurs(gone.Name))
-            {
-                _dialogs.Say("Only your own color themes can be removed");
-            }
-            else if (await _dialogs.AgreesAsync($"Remove the color theme {gone.Name}?", isRisky: true))
-            {
-                await TryAsync(() =>
-                {
-                    ColorThemes.Remove(_app.DataFolder, gone.Name);
-                    theme = null;
-                    Fill(focuses: true);
-                    ShowLook();
-                    _dialogs.Say($"{gone.Name} removed. The usual colors");
-                });
-            }
-        }
     }
 
     private Form Times()

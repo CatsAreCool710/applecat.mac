@@ -98,6 +98,7 @@ internal static class NickCards
         var network = at.Where.Network;
         var lines = NickCard.Of(at.Where, at.Nick);
         var name = Text(lines[0]);
+        name.TextColor = (Theme.Rows.OfNick(network, at.Nick) ?? Theme.Colors.Text).ToColor();
         name.Font = NSFontManager.SharedFontManager.ConvertFont(Theme.Bold(Theme.Control), Theme.Control.PointSize * 1.15f);
         var top = Views.Row(8, name);
         if (Pictures.ReadRound(network.App.Avatars.Of(network, at.Nick)) is { } picture)
