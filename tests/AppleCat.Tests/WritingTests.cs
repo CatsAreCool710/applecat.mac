@@ -59,6 +59,28 @@ public sealed class WritingTests
         Assert.Equal("for bob", bob.Draft);
     });
 
+    [Fact]
+    public void Without_any_network_a_command_leaves_the_box_too() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp(settings: new Settings { Networks = [] });
+        var box = new TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        writing.Put("/join #cats");
+        await writing.SendAsync();
+        Assert.Equal("", box.Text);
+        Assert.True(writing.GoBack(1));
+        Assert.Equal("/join #cats", box.Text);
+
+        // A message is still to be sent, and a password isn't to be seen again.
+        writing.Put("hello");
+        await writing.SendAsync();
+        Assert.Equal("hello", box.Text);
+        writing.Put("/msg NickServ identify hunter2");
+        await writing.SendAsync();
+        Assert.Equal("", box.Text);
+        Assert.False(writing.GoBack(1));
+    });
+
     [Theory]
     [InlineData("so good", 3, 4, '\u0002', "", "so \u0002good\u0002", "Bold")]
     [InlineData("so \u0002good\u0002", 3, 6, '\u0002', "", "so good", "Bold off")]

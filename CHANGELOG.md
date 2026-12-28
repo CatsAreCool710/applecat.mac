@@ -119,6 +119,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- A command leaves the message box also when you have no network at all. Up brings it back.
 - macOS no longer asks after every update whether AppleCat may use the key for your passwords. It asks one last time. For that, AppleCat gets the key with a program of macOS, and other programs of yours could do so too, as on Windows.
 - Passwords from a backup are there after restoring it. They were encrypted with the wrong key, and couldn't be read.
 - Starting AppleCat by a symbolic link to your data folder finds your passwords, and comes to the AppleCat that is running with that folder.

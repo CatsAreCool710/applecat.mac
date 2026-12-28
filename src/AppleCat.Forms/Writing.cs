@@ -59,6 +59,9 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
     private Completion? _completion;
     private (string Text, int Caret)? _noMatchAt;
     private int _back;
+
+    /// <summary>The command that was typed while there was no network at all, for Up.</summary>
+    private string? _nowhere;
     private TypingState _told = TypingState.Done;
     private long _typedAt;
 
@@ -253,6 +256,13 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         if ((_conversation ?? (IsCommand(text) ? app.Networks.FirstOrDefault()?.Server : null)) is not { } here)
         {
             app.Announcer.Answer("Connect to a network first");
+            if (IsCommand(text))
+            {
+                // As anywhere else, it leaves the box, and Up brings it back.
+                _nowhere = Commands.HasSecret(text) ? null : text;
+                Put("");
+            }
+
             return;
         }
 
@@ -412,6 +422,18 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
     /// <summary>Goes through what was sent before: 1 for older, -1 for newer. False when there is no more.</summary>
     public bool GoBack(int by)
     {
+        if (app.Networks.Count == 0)
+        {
+            if (by != 1 || _nowhere is not { } last || box.Text == last)
+            {
+                return false;
+            }
+
+            PutBack(last, new(last, []));
+            box.Read(last);
+            return true;
+        }
+
         if (_conversation is null || app.SentFrom(_conversation) is not { Count: > 0 } sent || _back + by < 0 || _back + by > sent.Count)
         {
             return false;
