@@ -8,13 +8,19 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 - A network can have several servers, each with its own password, port and kind of address. They are tried in turn. They are in a list in the network's settings, where you can choose which is the first.
 - `/network add -nick ann Example irc.example.org` adds a network with all that goes with it, and `/server` and `/channel` do so for its servers and channels. Add, modify, remove and list work with all three. A server can be typed in any usual way, such as `irc.example.org:+6697`.
+- Settings has a Channels page, with when and how channels are joined, what they show, and how bans and the like work for ops. A network can have its own of these.
+- A quit, someone who goes away and your own new nick can be shown only once, and not in every channel that you share. Long lists of nicks after a netsplit can be cut short.
+- Reset settings, in Settings, puts all of one kind back to how AppleCat came. `/set -default -section NAME` does so too, and `/set -section` lists the kinds.
+- Commands can begin with another sign besides the slash, such as a period, with `/set cmdchars`. `/3` goes to window 3, and a ^ as in `/^join #cats` does a command without a word about it.
+- `/backup` keeps your settings, scripts and history in a file and takes them back, `/cat` shows a text file, `/resend` sends a message again that didn't go out, `/foreach` does a command in every channel, chat or network, and `/wall` writes to the ops of a channel.
+- Friends who go away, and the accounts of people who join, are noticed on servers that don't tell of them too. How often AppleCat asks can be set.
 - Channels of a network can have commands to run after joining, only when a certain bot is there if you like, and can be kept without joining them.
 - What happens with a text that is too long for one message can be chosen on the new Writing page of Settings: ask, upload it, join it into one line, send it, or put it on a paste site. `/paste` puts a file or a text there.
 - Colors for what you write are all there: the 99 numbered ones by name, any exact color, and a background, with a line that shows how it looks. Command+Shift+J finds an emoji by its name, for the message box and for reactions.
 - Color themes can be chosen, saved from the colors you have, added from a file, given to others and removed, on the new Colors page of Settings. There is an accent color, and every color can be changed there, also those of the windows and the 16 that people use in messages. The window follows them, and high contrast, in all its parts.
-- How formatted text will look can be shown above the message box, and buttons for formatting, color and emoji below it. Text that people type as \*bold\* or \_underlined\_ can be shown that way.
+- How formatted text will look can be shown above the message box, and buttons for formatting, color and emoji below it. Text that people type as \*bold\* or \_underlined\_ is shown that way, with /slashes/ for italics if you like, and with or without the signs.
 - Conversations can be tabs in a row above or below the messages, besides the list.
-- How fast many lines are sent, how many messages of one person are spam, and whether whoever sends it is ignored for a while can be set, and what marks a message that goes on in the next line.
+- How fast many lines are sent can be set, whether people who flood you are ignored for a while, and what marks a message that goes on in the next line.
 - Pictures of people and of networks can be shown. This is off at first, since the sites they are on see your IP address.
 - People who are away are dimmer in the nick list, and pointing at a nick shows what is known about them. Details in the menu of a nick has the same.
 - Messages have more contrast while Increase contrast is on in the settings of macOS.
@@ -35,6 +41,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - You choose what a double click on a nick and a middle click on a conversation do. Page up and Page down in the message box can scroll the messages, or go half a page, and Command with the mouse wheel changes the zoom.
 - Plugins can ask players and browsers on the Mac what they show, after macOS has asked you for each of them.
 - Messages, the message box and the list of conversations each have a text size of their own, beside the zoom.
+- Search history looks in the open conversation, its network or everywhere, for one person or all, and in what the bouncer keeps too.
 - Find their messages, in the menu of a message, goes back through what one person said.
 - Do not disturb can turn itself on every day, in hours you choose.
 - A script or plugin that needs a key for a site has a button to sign in on its page in Settings, and a command of its own for it.

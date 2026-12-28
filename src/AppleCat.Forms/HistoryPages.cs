@@ -55,14 +55,13 @@ public sealed class HistoryPages
 
     private async Task RefreshAsync(bool focuses)
     {
-        var saved = await _app.History.ListAsync();
+        var saved = await _app.KeptAsync();
         if (_pages.IsClosed)
         {
             return;
         }
 
-        _rows = [.. saved.Select(s => new Row(s, _app.NetworkOf(s) ?? "a removed network", _app.NameOf(s)))
-            .OrderBy(r => r.Network, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)];
+        _rows = [.. saved.Select(s => new Row(s, _app.NetworkOf(s) ?? ChatApp.RemovedNetwork, _app.NameOf(s), _app.Describe(s)))];
         _list.Fill(_rows.Select(r => r.ToString()), Math.Max(0, _list.Selected), focuses);
         _buttons.Refresh();
         if (_rows.Count == 0)
@@ -115,8 +114,8 @@ public sealed class HistoryPages
         return true;
     }
 
-    private sealed record Row(SavedConversation Saved, string Network, string Name)
+    private sealed record Row(SavedConversation Saved, string Network, string Name, string About)
     {
-        public override string ToString() => $"{Name} on {Network}, {Wording.Count(Saved.Count, "line", "lines")}, last {Wording.Moment(Saved.Last)}";
+        public override string ToString() => About;
     }
 }

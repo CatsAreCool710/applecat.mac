@@ -135,25 +135,36 @@ public static partial class MorePages
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(where);
-        const int Most = 200;
+        const int Most = 500;
         FoundLine[] found = [];
         var words = start;
         var list = new ListField("_Messages");
         var isAgreed = await dialogs.ShowAsync(own => Pages.Of("Search history", f =>
         {
-            var text = f.Text("_Text", start);
-            var isHere = f.Check($"_Only in {Field.Escape(where.Title)}", false);
+            var text = f.Text("Search _for", start);
+            var sender = f.Text("_Nick (blank for all)", "");
+            string[] places = where.IsTalk ? [Field.Escape(where.Name), Field.Escape(where.Network.Title), "Everywhere"] : [Field.Escape(where.Network.Title), "Everywhere"];
+            var place = f.Choice("_In", places, 0);
+            var asks = f.Check("What the _bouncer keeps, too", false);
+            asks.IsShown = app.Finding.CanAskBouncer(null);
             async Task FindAsync()
             {
-                if (text.Trimmed.Length == 0)
+                if (text.Trimmed.Length + sender.Trimmed.Length == 0)
                 {
                     own.Say("Type what to search for");
                     return;
                 }
 
                 words = text.Trimmed;
-                found = [.. (await app.History.SearchAsync(text.Trimmed, limit: Most))
-                    .Where(o => !isHere.Value || (o.NetworkId == where.Network.Config.Id && o.Conversation.Equals(where.Name, StringComparison.OrdinalIgnoreCase)))];
+                var scope = place.Value + (where.IsTalk ? 0 : 1);
+                var network = scope < 2 ? where.Network : null;
+                var asksBouncer = asks.Value && words.Length > 0;
+                if (asksBouncer)
+                {
+                    own.Say(app.Finding.CanAskBouncer(network) ? "Asking the bouncer" : "This bouncer can't search");
+                }
+
+                found = [.. await app.Finding.SearchAsync(words, network, scope == 0 ? where.Name : null, sender.Trimmed is { Length: > 0 } nick ? nick : null, asksBouncer, Most)];
                 list.Fill(found.Select(o => RowOf(app, o)), 0, focuses: found.Length > 0);
                 own.Say(found.Length == 0 ? "Nothing found" : (found.Length == Most ? "The newest " : "") + Wording.Count(found.Length, "message", "messages"));
             }
@@ -161,6 +172,7 @@ public static partial class MorePages
             f.Buttons(new ButtonAction("_Search", FindAsync));
             f.Add(list);
             text.Entered = FindAsync;
+            sender.Entered = FindAsync;
             if (start.Length > 0)
             {
                 _ = FindAsync();
@@ -348,7 +360,6 @@ public static partial class MorePages
             try
             {
                 var contents = Backup.Look(path);
-                var what = "settings" + (contents.HasScripts ? ", scripts" : "") + (contents.HasHistory ? ", history" : "");
                 TextField? password = null;
                 if (!await dialogs.ShowAsync(_ => Pages.Of("Restore a backup", f =>
                 {
@@ -357,7 +368,7 @@ public static partial class MorePages
                         f.Note(problem);
                     }
 
-                    f.Note($"This replaces: {what}. AppleCat restarts to do it. What you have now is kept in the folder {Backup.Replaced}, beside your settings, until the next time you restore.");
+                    f.Note(contents.Replaces + " AppleCat restarts to do it.");
                     if (contents.HasPasswords)
                     {
                         password = f.Secret("_Password of the backup (blank to leave saved passwords as they are)", "");
@@ -420,9 +431,25 @@ public static partial class MorePages
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(host);
-        if (await dialogs.ShowAsync(own => SettingsPages.Make(host, own, page)))
+        while (true)
         {
+            string? reset = null;
+            Pages? pages = null;
+            if (!await dialogs.ShowAsync(own => pages = SettingsPages.Make(host, own, page, section => reset = section)))
+            {
+                return;
+            }
+
+            var changed = reset is null ? [] : SettingSections.Reset(host.App, host.App.Preferences, reset);
             host.App.ApplyPreferences();
+            if (reset is null)
+            {
+                return;
+            }
+
+            // Back to the settings, which show what they are now.
+            dialogs.Say($"{Wording.Count(changed.Length, "setting", "settings")} put back");
+            page = pages!.All.FirstOrDefault(p => pages.OpenForm is { } open && p.Tabs.Contains(open)).Title ?? "";
         }
     }
 }

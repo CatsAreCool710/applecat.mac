@@ -114,6 +114,8 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public Task RestoreAsync() => Task.CompletedTask;
 
+    public Task RestoreAsync(string path, string password) => Task.CompletedTask;
+
     public Task InstallAsync(string package)
     {
         Did.Add("install " + package);

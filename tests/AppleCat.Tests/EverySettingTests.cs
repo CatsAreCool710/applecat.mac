@@ -29,6 +29,7 @@ public sealed partial class EverySettingTests
         ["TreeWidth"] = "dragged with the mouse",
         ["NickListWidth"] = "dragged with the mouse",
         ["Bridges"] = "the menu of a nick",
+        ["TrustedSenders"] = "the People window, through SetTrustedSender",
         ["Number"] = "/window number",
         ["UnwantedCapabilities"] = "Server features of a network, through ServerCapabilities",
         ["SpeaksOtherChannels"] = "Also read messages from, as SpokenPlaces",

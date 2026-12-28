@@ -22,7 +22,7 @@ namespace AppleCat.Forms;
 /// <summary>Fields that several forms have.</summary>
 public static class Parts
 {
-    public static readonly string[] BanKinds = ["Host", "Nick", "User and host", "Domain", "Account"];
+    public static readonly string[] BanKinds = ["Host", "Nick", "User and host", "Domain", "Account", "User and domain", "Chosen parts"];
 
     /// <summary>In the order of <see cref="AppleCat.Irc.Net.AddressKind"/>.</summary>
     internal static readonly string[] AddressKinds = ["Automatic, whichever answers first", "IPv4 only", "IPv6 only", "Prefer IPv4", "Prefer IPv6"];

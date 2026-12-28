@@ -168,7 +168,7 @@ public static class ColorPages
                 {
                     texts.Clear();
                     Fill(Selected());
-                    own.Say(now.ColorTheme is { } theme ? $"All colors are those of {theme.Name}" : "All colors are the default ones");
+                    own.Say(ChatColors.WhichAreAll(now));
                 }));
                 f.Buttons([.. buttons]);
                 f.Note("A color that is hard to read on its background is made lighter or darker.");

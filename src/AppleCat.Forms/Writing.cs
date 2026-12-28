@@ -102,7 +102,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
     }
 
     /// <summary>To be called when something came into the box at once, and it has nothing else.</summary>
-    public void WasPasted() => _pasted = box.Text.TrimStart() is ['/', not '/', ..] command ? command[..Math.Min(command.Length, 40)].TrimEnd() : null;
+    public void WasPasted() => _pasted = box.Text.TrimStart() is { Length: > 1 } command && IsCommand(command) ? command[..Math.Min(command.Length, 40)].TrimEnd() : null;
 
     /// <summary>To be called every second or so.</summary>
     public void Tick()
@@ -306,7 +306,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
     {
         ArgumentNullException.ThrowIfNull(name);
         var (before, _, after) = Parts();
-        if (before.Length == 0 && !name.StartsWith('/') && _conversation?.Network.Rules.IsChannel(name) != true)
+        if (before.Length == 0 && !IsCommand(name) && _conversation?.Network.Rules.IsChannel(name) != true)
         {
             name += app.Preferences.NickSuffix is { Length: > 0 } suffix ? suffix : ":";
         }
@@ -423,7 +423,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         return last > first && text[first] == code && text[last] == code ? text[..first] + text[(first + 1)..last] + text[(last + 1)..] : null;
     }
 
-    private static bool IsCommand(string text) => text.StartsWith('/') && !text.StartsWith("//", StringComparison.Ordinal);
+    private bool IsCommand(string text) => Commands.IsCommand(text, app.Preferences);
 
     private bool IsAt(Conversation where) => _conversation is null || _conversation == where;
 

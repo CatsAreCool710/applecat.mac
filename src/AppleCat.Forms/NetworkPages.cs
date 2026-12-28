@@ -43,9 +43,6 @@ public sealed class NetworkPages
     private TextField? _trusted;
     private readonly string _trustedBefore;
 
-    /// <summary>Says which channels are joined on connecting.</summary>
-    private Action<NetworkConfig>? _setJoins;
-
     private NetworkPages(ChatApp app, NetworkConfig config, bool isNew, IDialogs dialogs, string? channelKey)
     {
         (_app, _config, _dialogs) = (app, config, dialogs);
@@ -59,7 +56,8 @@ public sealed class NetworkPages
         _pages.Add("Connection", Server(), Reconnecting(), Proxy(), Advanced(), Capabilities());
         AddLogin();
         _pages.Add("On connect", OnConnect());
-        _pages.Add("Messages", Filters(), Places(), Chats(), Routes());
+        _pages.Add("Messages", Filters(), Chats(), Routes());
+        _pages.Add("Channels", Joining(), Places(), Ops());
         _pages.Add("Speech", Speech());
         _pages.Add("Sounds and notifications", Alerts());
         _pages.Add("Default messages", Defaults(), Replies());
@@ -92,9 +90,6 @@ public sealed class NetworkPages
         }
 
         var needsConnecting = NetworkEdits.Change(network, config, made!.SecretsTyped(), made.HasNewTrust ? config.AcceptedCertificates : null);
-
-        // A network that is open keeps what it knows about its conversations, so this has to be said to it.
-        made._setJoins?.Invoke(network.Config);
         if (needsConnecting && await dialogs.AgreesAsync("Reconnect now to use the changes?"))
         {
             await network.DisconnectAsync();
@@ -709,9 +704,8 @@ public sealed class NetworkPages
         {
             c.Channels = [.. channels.Select(one => new ChannelConfig { Name = one.Name, HasKey = one.HasKey, Bots = one.Bots }),
                 .. c.Channels.Where(o => o.IsLeft && !channels.Exists(one => one.Name.Equals(o.Name, StringComparison.OrdinalIgnoreCase)))];
-            _setJoins!(c);
+            channels.ForEach(one => NetworkEdits.SetJoinsOnConnect(c, one.Name, one.Joins));
         });
-        _setJoins = config => channels.ForEach(one => NetworkEdits.SetJoinsOnConnect(config, one.Name, one.Joins));
         f.Lines("_Commands to run on connect, one per line", c.CommandsOnConnect, v => c.CommandsOnConnect = v);
         f.Variables(_dialogs, _app.AllVariables, hasPlace: false, "_Variables for commands");
         f.Number("_Wait before commands and joins (seconds)", c.JoinDelay, 0, 600, v => c.JoinDelay = v);
@@ -817,22 +811,52 @@ public sealed class NetworkPages
         return f;
     }
 
-    private Form Places()
+    private Form Joining()
     {
-        var f = new Form("Channels");
+        var f = new Form("Joining");
         Own(f, "_Go to a channel when you join it", "focus_joined");
+        Own(f, "Show the _topic when you join a channel", "show_topic_on_join");
         Own(f, "_List nicks when you join a channel", "names_on_join");
-        Own(f, "Show /names in _columns", "names_columns");
-        Own(f, "Most colu_mns (0 for as many as fit)", "names_max_columns");
-        Own(f, "Widest li_ne of them, in characters (0 for the width of the list)", "names_max_width");
-        Own(f, "Join channels when _invited", "join_on_invite");
+        Own(f, "Only in channels with at most so many _people (0 for any number)", "names_on_join_limit");
+        Own(f, "S_how /names in columns", "names_columns");
+        Own(f, "Most colum_ns (0 for as many as fit)", "names_max_columns");
+        Own(f, "_Widest line of them, in characters (0 for the width of the list)", "names_max_width");
+        Own(f, "Ask the server for addresses, accounts and more of the people in a channel you _join", "channel_sync");
+        Own(f, "In channels with at _most so many people", "channel_max_who_sync");
+        Own(f, "Look up the accounts of at most so many who join at once, where the server doesn't say them (_0 for none)", "account_max_chase");
+        Own(f, "Join any channel when _invited", "join_on_invite");
+        Own(f, "Join a channel when invited if it is one that is joined on _connecting", "join_auto_chans_on_invite");
         Own(f, "_Ask whether to join channels when invited", "invite_ask");
         Own(f, "_Rejoin a channel after being kicked", "rejoin_after_kick");
+        Own(f, "Try again every five minutes when a channel is _unavailable for now, as after a netsplit", "channels_rejoin_unavailable");
+        return f;
+    }
+
+    private Form Places()
+    {
+        var f = new Form("What channels show");
         Own(f, "Show hosts in joins, parts and _quits", "show_hosts");
-        Own(f, "Group joins, _parts and quits in a row into one line", "group_traffic");
+        Own(f, "_Group joins, parts and quits in a row into one line", "group_traffic");
+        Own(f, "Show a quit in only one channel, with the names o_f all of them", "show_quit_once");
         Own(f, "Show in channels when people go away and come bac_k", "show_away");
-        Own(f, "Show the _topic when you join a channel", "show_topic_on_join");
+        Own(f, "Only in the open _channel, and not in all that you share", "show_away_once");
+        Own(f, "Show the account and _real name of who joins", "show_extended_join");
+        Own(f, "Show who _logs in to an account or out of it", "show_account_notify");
+        Own(f, "Show _your own new nick only once", "show_own_nickchange_once");
+        Own(f, "Show a _notice to you about a channel, such as [#cats], in that channel", "notice_channel_context");
+        Own(f, "Look for who left when /_whois finds nobody", "auto_whowas");
+        return f;
+    }
+
+    private Form Ops()
+    {
+        var f = new Form("For ops");
         Own(f, "_Ban by default", "ban_type", Parts.BanKinds);
+        Own(f, "With /kickban, _kick before the ban", "kick_first_on_kickban");
+        Own(f, "/kn_ockout lets someone in again after (minutes)", "knockout_time");
+        Own(f, "Most people that a _wildcard may stand for, as in /kick ann* (0 for any number)", "max_wildcard_modes");
+        Own(f, "/wall writes to other ops _as ($0 is the channel and $1- the message)", "wall_format");
+        Own(f, "Your own modes after becoming a _server operator, such as +s", "opermode");
         return f;
     }
 
@@ -841,6 +865,7 @@ public sealed class NetworkPages
         var (f, c) = (new Form("Private chats"), _config);
         Own(f, "_Open a private chat when you use /msg", "autocreate_own_query");
         Own(f, "_Levels that open a private chat", "autocreate_query_level");
+        Own(f, "_Keep the chat when someone writes from another nick, but the same address", "query_track_nick_changes");
         f.Lines("People whose messages never wait as _requests, one nick per line", c.Known, v => c.Known = v);
         Own(f, "Mark me back when I _send a message", "back_on_message");
         Own(f, "Answer private messages while I'm _away, once for each person", "away_answer");
@@ -904,6 +929,8 @@ public sealed class NetworkPages
         Own(f, "Errors from ser_vers and connections", "notify_errors");
         Own(f, "When a _login fails", "notify_login");
         Own(f, "When fri_ends come online", "notify_friends");
+        Own(f, "On servers that don't tell, ask who is online every (minutes)", "notify_check_time");
+        Own(f, "And ask whether friends are away every (minutes, 0 for never)", "notify_whois_time");
         Own(f, "_Reactions to your messages", "notify_reactions");
         Own(f, "Sho_w encrypted message text in notifications", "notify_encrypted");
         f.Lines("_Friends, one nick per line", c.Friends, v => c.Friends = v);

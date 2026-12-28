@@ -182,6 +182,11 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
             var text = preferences.MessageRoles == RoleStyle.Words ? role.Name + " " : role.Sign;
             to.Add(new(text, new(preferences.ColorsRoles ? Chat(role.Color) : null)));
         }
+
+        if (preferences.MessageRoles == RoleStyle.Signs && Wording.HasEmptyMode(line, preferences) && line.Roles.All(r => r.Sign.Length == 0))
+        {
+            to.Add(new(" "));
+        }
     }
 
     private void AddAbout(List<Piece> to, ChatLine line)
@@ -276,8 +281,7 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
         var links = Links.Find(FormattedText.Strip(line.VisibleText), rules, preferences.LinksMail);
         var at = 0;
         var link = 0;
-        var spans = FormattedText.Parse(line.VisibleText);
-        foreach (var span in preferences.ShowsTypedStyles ? TypedStyles.Apply(spans) : spans)
+        foreach (var span in FormattedText.Parse(line.VisibleText))
         {
             var text = span.Text;
             while (text.Length > 0)
@@ -304,11 +308,8 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
     }
 
     /// <summary>How a text will look that someone writes, with the codes for bold and the like in it.</summary>
-    public IReadOnlyList<Piece> Written(string text)
-    {
-        var spans = FormattedText.Parse(text);
-        return [.. (preferences.ShowsTypedStyles ? TypedStyles.Apply(spans) : spans).Select(s => new Piece(s.Text, Dress(default, s.Style)))];
-    }
+    public IReadOnlyList<Piece> Written(string text) =>
+        [.. FormattedText.Parse(Emphasis.Apply(text, preferences)).Select(s => new Piece(s.Text, Dress(default, s.Style)))];
 
     /// <summary>
     /// The same for what is in the message box, or nothing while all of it looks like any other text.
@@ -318,8 +319,9 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
     {
         ArgumentNullException.ThrowIfNull(text);
         const string Action = "/me ";
-        if (text.StartsWith('/') && !text.StartsWith("//", StringComparison.Ordinal))
+        if (Commands.IsCommand(text, preferences))
         {
+            text = Commands.Meant(text, preferences);
             if (!text.StartsWith(Action, StringComparison.OrdinalIgnoreCase))
             {
                 return [];

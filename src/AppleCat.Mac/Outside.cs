@@ -35,6 +35,7 @@ internal sealed class Outside : IDisposable
         _notifications.Chosen += Chosen;
         app.Alerted += OnAlert;
         app.Sounded += OnSound;
+        app.SoundTried += OnSoundTried;
         app.FileSounded += OnFileSound;
         app.PreferencesChanged += ForgetFiles;
     }
@@ -57,6 +58,7 @@ internal sealed class Outside : IDisposable
     {
         _app.Alerted -= OnAlert;
         _app.Sounded -= OnSound;
+        _app.SoundTried -= OnSoundTried;
         _app.FileSounded -= OnFileSound;
         _app.PreferencesChanged -= ForgetFiles;
         _notifications.RemoveAll();
@@ -75,6 +77,9 @@ internal sealed class Outside : IDisposable
 
     private void OnSound(SoundEvent sound) =>
         Player.Play(sound, _files ??= SoundThemes.FilesOf(_app.DataFolder, _app.Preferences.SoundTheme, _app.Preferences.SoundFiles), _app.Preferences.SoundVolume);
+
+    /// <summary>One of a theme that isn't in use, to hear it before choosing.</summary>
+    private void OnSoundTried(SoundEvent sound, IReadOnlyDictionary<SoundEvent, string> files) => Player.Play(sound, files, _app.Preferences.SoundVolume);
 
     /// <summary>One that a script or plugin plays.</summary>
     private void OnFileSound(string path, string about) => Player.Play(path, _app.Preferences.SoundVolume);

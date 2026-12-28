@@ -133,6 +133,14 @@ public sealed class ChannelPages
                 if (await _dialogs.AskAsync("Add to " + Parts.Lower(_kinds[_kind.Value].Name), "_Nick or mask", "",
                     static m => Parts.Word(m) is null ? null : "Type a nick or a mask, such as *!*@host") is { } mask)
                 {
+                    if (kind is 'e' or 'I')
+                    {
+                        // The command knows how these are written, also for a nick alone.
+                        await Commands.TypedAsync(_channel.Network.App, _channel, $"/{(kind == 'e' ? "exceptions" : "invites")} add {_channel.Name} {mask}");
+                        await _channel.Network.AskListAsync(_channel, kind);
+                        return;
+                    }
+
                     await _channel.Network.ChangeListAsync(_channel, kind, mask.IndexOfAny(['!', '@', '*', '$', '~', ':']) < 0 ? mask + "!*@*" : mask, isAdded: true);
                 }
             })
@@ -206,7 +214,7 @@ public sealed class ChannelPages
         var reason = f.Text("_Reason (blank for default)", "");
         var by = f.Choice("Ban b_y", Parts.BanKinds, (int)app.Preferences.BanType);
         var time = f.Text("T_ime, such as 30 for minutes, 2h or 1d (blank for good)", "");
-        string[] kinds = ["-host", "-nick", "-user", "-domain", "-account"];
+        string[] kinds = ["-host", "-nick", "-user", "-domain", "-account", "-normal", "-custom"];
         ButtonAction Do(string label, string command, bool hasOptions = false, bool hasReason = false, bool canBeMask = false) => new(label, async () =>
         {
             var name = nick.Trimmed;

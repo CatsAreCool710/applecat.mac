@@ -196,9 +196,7 @@ public sealed class PeoplePages
                 _network.SetFriend(name, isOn);
                 break;
             case 2:
-                var others = _network.Config.TrustedSenders.Where(t => !t.Equals(name, StringComparison.OrdinalIgnoreCase));
-                _network.Config.TrustedSenders = [.. others, .. isOn ? [name] : Array.Empty<string>()];
-                _network.App.SaveSoon();
+                _network.SetTrustedSender(name, isOn);
                 break;
             default:
                 _network.SetBridge(name, isOn);

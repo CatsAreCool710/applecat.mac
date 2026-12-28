@@ -24,11 +24,6 @@ namespace AppleCat.Forms;
 /// <summary>Makes an account on a network, with the server itself or with NickServ, and has AppleCat log in to it.</summary>
 public static class AccountPages
 {
-    private const int LongestPassword = 300;
-
-    private static string? WhyNot(string password) => password.Length == 0 ? "Type a password"
-        : password.Any(char.IsWhiteSpace) ? "A password can't have spaces in it" : password.Length > LongestPassword ? "That password is too long" : null;
-
     public static async Task RegisterAsync(IDialogs dialogs, ChatNetwork network)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
@@ -37,13 +32,12 @@ public static class AccountPages
         var title = $"Register an account on {network.Title}";
         TextField account = new("_Account name", network.Nick) { WhyNot = Parts.Word };
         TextField email = new(isByServer ? "_Email (some networks need one)" : "_Email (most networks need one)", "");
-        TextField password = new("_Password", "") { IsSecret = true, WhyNot = WhyNot };
+        TextField password = new("_Password", "") { IsSecret = true, WhyNot = ChatNetwork.WhyNotPassword };
         if (!isByServer)
         {
             if (await dialogs.AskFieldsAsync(title, $"NickServ registers an account for your nick, {Field.Escape(network.Nick)}. AppleCat logs in to it from then on.", email, password))
             {
-                dialogs.Say(await network.AskNickServForAccountAsync(email.Trimmed, password.Value)
-                    ? "Sent. NickServ answers with a notice, which says what to do next" : "There is no connection");
+                dialogs.Say((await network.RegisterAsync(network.Nick, email.Trimmed, password.Value)).Text);
             }
 
             return;
@@ -55,7 +49,7 @@ public static class AccountPages
         }
 
         dialogs.Say("Registering");
-        var answer = await network.MakeAccountAsync(account.Trimmed, email.Trimmed, password.Value);
+        var answer = await network.RegisterAsync(account.Trimmed, email.Trimmed, password.Value);
         while (answer.NeedsCode)
         {
             TextField code = new("_Code you were sent", "") { WhyNot = Parts.Word };
@@ -64,17 +58,8 @@ public static class AccountPages
                 return;
             }
 
-            answer = await network.VerifyAccountAsync(account.Trimmed, code.Trimmed);
-            if (!answer.IsDone && !answer.NeedsCode)
-            {
-                // A wrong code can be typed again.
-                answer = answer with { NeedsCode = true };
-            }
-        }
-
-        if (answer.IsDone)
-        {
-            network.KeepLogin(account.Trimmed, password.Value);
+            // A wrong code can be typed again.
+            answer = await network.FinishAccountAsync(code.Trimmed);
         }
 
         await dialogs.TellAsync(answer.IsDone ? $"The account {account.Trimmed} is yours. AppleCat logs in to it from now on." : answer.Text.TrimEnd('.') + ".");

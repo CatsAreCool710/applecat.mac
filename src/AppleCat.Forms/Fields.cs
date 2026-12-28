@@ -377,12 +377,18 @@ public sealed class Pages(string title)
     /// <summary>The program closes the window or goes to a field, which its view does.</summary>
     public event Action? Closing;
 
+    /// <inheritdoc cref="Agree"/>
+    public event Action? Agreeing;
+
     /// <inheritdoc cref="Closing"/>
     public event Action<Field>? Going;
 
     public bool IsClosed { get; private set; }
 
     public void Close() => Closing?.Invoke();
+
+    /// <summary>Does what the button that accepts does. Nothing is kept when something is wrong, which its view tells.</summary>
+    public void Agree() => Agreeing?.Invoke();
 
     public void GoTo(Field field) => Going?.Invoke(field);
 

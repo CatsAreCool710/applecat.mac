@@ -300,6 +300,15 @@ internal sealed partial class MainWindow
         }
     }
 
+    public async Task RestoreAsync(string path, string password)
+    {
+        await Backup.PrepareAsync(path, _folder, password, MacSecrets.Open);
+        Main.StartsAgain = true;
+
+        // The command that asked for it tells first that it is ready.
+        Views.Later(() => _ = LeaveAsync());
+    }
+
     public void ShowAbout() => ShowPages(About.Make(_folder));
 
     private async Task SearchAsync(Conversation where, string text)

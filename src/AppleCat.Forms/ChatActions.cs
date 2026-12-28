@@ -102,6 +102,9 @@ public interface IChatWindow : IDialogs
 
     Task RestoreAsync();
 
+    /// <summary>Has a backup take the place of what is here, and starts AppleCat again, a moment after this is done.</summary>
+    Task RestoreAsync(string path, string password);
+
     Task InstallAsync(string package);
 
     /// <summary>Ends AppleCat.</summary>
@@ -534,6 +537,23 @@ public sealed class ChatActions : IClientActions, IDisposable
         var pages = make();
         _open.AddOrUpdate(content, pages);
         _window.ShowPages(pages);
+        return true;
+    }
+
+    async Task<ClientAnswer> IClientActions.RestoreBackupAsync(string path, string password)
+    {
+        await _window.RestoreAsync(path, password);
+        return new(true, "The backup is ready. AppleCat restarts to use it");
+    }
+
+    bool IClientActions.ShowInFolder(string path)
+    {
+        if (Path.GetDirectoryName(path) is not { } folder || !Directory.Exists(folder))
+        {
+            return false;
+        }
+
+        _window.OpenPath(folder);
         return true;
     }
 
@@ -1485,10 +1505,9 @@ public sealed class ChatActions : IClientActions, IDisposable
             ]));
         }
 
-        if (line is { IsOwn: true, SendState: SendState.Failed or SendState.Unknown })
+        if (ChatApp.CanSendAgain(line))
         {
-            menu.Add(new("Send a_gain", () => _ = home.Network.SayAsync(home, line.Text,
-                line.Kind switch { LineKind.Action => MessageKind.Action, LineKind.Notice => MessageKind.Notice, _ => MessageKind.Message })));
+            menu.Add(new("Send a_gain", () => _ = ChatApp.SendAgainAsync(home, line)));
         }
 
         if (line.IsFolded || !line.Group.IsEmpty)

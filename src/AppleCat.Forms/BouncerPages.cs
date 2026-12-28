@@ -15,7 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-
+using System.Globalization;
 using AppleCat.Core;
 using AppleCat.Irc.Net;
 using AppleCat.Irc.Session;
@@ -218,33 +218,44 @@ public sealed class BouncerPages
         }
     });
 
-    /// <summary>Values go between quotes, so they can't have any.</summary>
-    private static string? Quotable(string text) => text.Contains('"', StringComparison.Ordinal) ? "Leave out the quotation marks" : null;
+    /// <summary>What was left blank is up to the bouncer.</summary>
+    private static string? Filled(TextField field) => field.Trimmed is { Length: > 0 } filled ? filled : null;
 
-    private static string? Address(string text) => Parts.Word(text) ?? Quotable(text);
+    /// <summary>Does something that says itself what came of it.</summary>
+    private async Task DoAsync(Task<bool> work)
+    {
+        await work;
+        Refresh();
+    }
 
     private async Task MakeNetworkAsync()
     {
-        TextField name = new(_isZnc ? "_Name" : "_Name (blank for its address)", "") { WhyNot = _isZnc ? Parts.Word : Quotable };
-        TextField host = new("Server _address, such as irc.libera.chat", "") { WhyNot = Address };
+        TextField name = new(_isZnc ? "_Name" : "_Name (blank for its address)", "") { WhyNot = _isZnc ? Parts.Word : null };
+        TextField host = new("Server _address, such as irc.libera.chat", "") { WhyNot = Parts.Word };
         TextField port = new("_Port", "6697") { WhyNot = Parts.Port };
         CheckField tls = new("_Encrypt connection (TLS)", true);
-        TextField nick = new("Ni_ck (blank for the bouncer's)", "") { WhyNot = Quotable };
-        TextField user = new("_Username (blank for the bouncer's)", "") { WhyNot = Quotable };
-        TextField real = new("_Real name (blank for the bouncer's)", "") { WhyNot = Quotable };
-        TextField password = new("Server pass_word (if required)", "") { IsSecret = true, WhyNot = Quotable };
+        TextField nick = new("Ni_ck (blank for the bouncer's)", "");
+        TextField user = new("_Username (blank for the bouncer's)", "");
+        TextField real = new("_Real name (blank for the bouncer's)", "");
+        TextField password = new("Server pass_word (if required)", "") { IsSecret = true };
         CheckField isWanted = new("Add _it to AppleCat too", true);
         if (!await _dialogs.AskFieldsAsync("New network on the bouncer", null, name, host, port, tls, nick, user, real, password, isWanted))
         {
             return;
         }
 
-        (string Key, string Value)[] values =
-        [
-            ("name", name.Trimmed), ("host", host.Trimmed), ("port", port.Trimmed), ("tls", tls.Value ? "1" : "0"), ("nickname", nick.Trimmed), ("username", user.Trimmed),
-            ("realname", real.Trimmed), ("pass", password.Value), ("import", isWanted.Value ? "yes" : ""),
-        ];
-        await RunAsync("add " + string.Join(' ', values.Where(v => v.Value.Length > 0).Select(v => $"{v.Key}=\"{v.Value}\"")));
+        var draft = new BouncerDraft
+        {
+            Name = Filled(name),
+            Address = host.Trimmed,
+            Port = ushort.Parse(port.Trimmed, CultureInfo.InvariantCulture),
+            UsesTls = tls.Value,
+            Nick = Filled(nick),
+            UserName = Filled(user),
+            RealName = Filled(real),
+            Password = password.Value.Length > 0 ? password.Value : null,
+        };
+        await DoAsync(Commands.AddToBouncerAsync(_app, _network, draft, isWanted.Value));
     }
 
     private Task EditNetworkAsync(BouncerNetwork its) => _isZnc ? EditZncAsync(its) : EditSojuAsync(its);
@@ -252,34 +263,41 @@ public sealed class BouncerPages
     private async Task EditZncAsync(BouncerNetwork its)
     {
         TextField nick = new("Ni_ck", ""), other = new("_Alternate nick", ""), user = new("_Username (ident)", ""), real = new("_Real name", "");
-        TextField server = new("Add a _server, such as irc.example.org +6697", "");
+        TextField server = new("Add a _server, such as irc.example.org +6697", "") { WhyNot = static s => s.Length == 0 ? null : TypedServer.Read(s).Problem };
         if (!await _dialogs.AskFieldsAsync($"Edit {its.Name}", "What is left blank stays as it is.", nick, other, user, real, server))
         {
             return;
         }
 
-        (string What, TextField Field)[] all = [("Nick", nick), ("AltNick", other), ("Ident", user), ("RealName", real)];
-        foreach (var (what, field) in all.Where(v => v.Field.Trimmed.Length > 0))
+        // ZNC's own way to write a server has a plus where it is encrypted.
+        var added = server.Trimmed.Length > 0 ? TypedServer.Read(server.Trimmed).Server : null;
+        var changes = new BouncerDraft
         {
-            await _network.SendAsync("ZNC", "*controlpanel", $"SetNetwork {what} $me {its.Name} {field.Trimmed}");
-        }
-
-        if (server.Trimmed.Length > 0)
+            Nick = Filled(nick),
+            OtherNick = Filled(other),
+            UserName = Filled(user),
+            RealName = Filled(real),
+            Address = added?.Host,
+            Port = added?.Port,
+            UsesTls = added is null ? null : added.UsesTls ?? added.Port is null or 6697,
+            Password = added?.Password,
+        };
+        if (changes != new BouncerDraft())
         {
-            await _network.SendAsync("ZNC", "*controlpanel", $"AddServer $me {its.Name} {server.Trimmed}");
+            await DoAsync(Commands.ChangeOnBouncerAsync(_app, _network, its.Name, changes));
         }
     }
 
     private async Task EditSojuAsync(BouncerNetwork its)
     {
         string Now(string key) => its.Attributes.GetValueOrDefault(key, "");
-        TextField Same(string label, string key) => new(label, Now(key)) { WhyNot = Quotable };
-        TextField name = new("_Name", its.Name) { WhyNot = static n => Parts.Needed(n) ?? Quotable(n) };
-        TextField host = new("Server _address", Now("host")) { WhyNot = Address };
+        TextField Same(string label, string key) => new(label, Now(key));
+        TextField name = new("_Name", its.Name) { WhyNot = Parts.Needed };
+        TextField host = new("Server _address", Now("host")) { WhyNot = Parts.Word };
         TextField port = new("_Port", Now("port") is { Length: > 0 } p ? p : "6697") { WhyNot = Parts.Port };
         CheckField tls = new("_Encrypt connection (TLS)", Now("tls") != "0");
         TextField nick = Same("Ni_ck", "nickname"), user = Same("_Username", "username"), real = Same("_Real name", "realname");
-        TextField password = new("New server pass_word (blank to keep it)", "") { IsSecret = true, WhyNot = Quotable };
+        TextField password = new("New server pass_word (blank to keep it)", "") { IsSecret = true };
         TextField trusted = new("Trust the certificate with this _fingerprint (blank to change nothing)", "")
         {
             WhyNot = static f => f.Length == 0 || OwnCertificate.ReadFingerprint(f) is not null ? null : OwnCertificate.NoFingerprint,
@@ -295,16 +313,21 @@ public sealed class BouncerPages
             await _network.TellBouncerAsync(SojuCommands.TrustCertificate(its.Name, fingerprint));
         }
 
-        (string Key, string Value, string Before)[] all =
-        [
-            ("name", name.Trimmed, its.Name), ("host", host.Trimmed, Now("host")), ("port", port.Trimmed, Now("port")),
-            ("tls", tls.Value ? "1" : "0", Now("tls") == "0" ? "0" : "1"), ("nickname", nick.Trimmed, Now("nickname")),
-            ("username", user.Trimmed, Now("username")), ("realname", real.Trimmed, Now("realname")), ("pass", password.Value, ""),
-        ];
-        List<string> changes = [.. all.Where(v => v.Value != v.Before).Select(v => $"{v.Key}=\"{v.Value}\"")];
-        if (changes.Count > 0)
+        static string? Changed(TextField field, string before) => field.Trimmed == before ? null : field.Trimmed;
+        var changes = new BouncerDraft
         {
-            await RunAsync($"change {its.Name} {string.Join(' ', changes)}");
+            Name = Changed(name, its.Name),
+            Address = Changed(host, Now("host")),
+            Port = Changed(port, Now("port")) is { } changed ? ushort.Parse(changed, CultureInfo.InvariantCulture) : null,
+            UsesTls = tls.Value == (Now("tls") != "0") ? null : tls.Value,
+            Nick = Changed(nick, Now("nickname")),
+            UserName = Changed(user, Now("username")),
+            RealName = Changed(real, Now("realname")),
+            Password = password.Value.Length > 0 ? password.Value : null,
+        };
+        if (changes != new BouncerDraft())
+        {
+            await DoAsync(Commands.ChangeOnBouncerAsync(_app, _network, its.Name, changes));
         }
     }
 
@@ -316,7 +339,7 @@ public sealed class BouncerPages
         }
 
         var here = Here(its);
-        await RunAsync("remove " + its.Name);
+        await DoAsync(Commands.RemoveFromBouncerAsync(_app, _network, its.Name));
         if (here is not null && here != _network && await NetworkPages.AgreesToRemoveAsync(_dialogs, _app, here) is { } forgets && _app.Networks.Contains(here))
         {
             await _app.RemoveNetworkAsync(here, forgets);
@@ -430,7 +453,7 @@ public sealed class BouncerPages
                 CheckField isAdmin = new("_Administrator", false);
                 if (await _dialogs.AskFieldsAsync("Add user", null, name, password, isAdmin))
                 {
-                    await RunAsync($"user add {name.Trimmed} {password.Value}{(isAdmin.Value ? " admin" : "")}");
+                    await DoAsync(Commands.AddBouncerUserAsync(_app, _network, name.Trimmed, password.Value, isAdmin.Value));
                 }
             }),
             new("_Remove user…", async () =>
@@ -439,7 +462,7 @@ public sealed class BouncerPages
                 if (await _dialogs.AskFieldsAsync("Remove user", "The user's networks and settings on the bouncer are deleted too. This can't be undone.", name)
                     && await _dialogs.AgreesAsync($"Delete the user {name.Trimmed}?", isRisky: true))
                 {
-                    await RunAsync("user remove " + name.Trimmed);
+                    await RunAsync("user remove -yes " + name.Trimmed);
                 }
             }),
         ];

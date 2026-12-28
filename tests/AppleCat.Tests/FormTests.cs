@@ -781,7 +781,7 @@ public sealed class LineComposerTests
     [InlineData("/", "")]
     [InlineData("", "")]
     public void Only_what_is_formatted_has_a_preview(string text, string expected) =>
-        Assert.Equal(expected, string.Concat(new LineComposer(new() { ShowsTypedStyles = true }, hasColors: true, Rgb.White).Preview(text).Select(p => p.Text)));
+        Assert.Equal(expected, string.Concat(new LineComposer(new() { ShowsEmphasis = true }, hasColors: true, Rgb.White).Preview(text).Select(p => p.Text)));
 
     [Fact]
     public void Each_layout_puts_the_nick_where_it_belongs()
