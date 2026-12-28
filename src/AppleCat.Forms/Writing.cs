@@ -352,13 +352,17 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         ArgumentNullException.ThrowIfNull(value);
         var (before, selected, after) = Parts();
         string text;
+        var isOff = false;
         if (selected.Length == 0)
         {
             text = code + value + (value.Length > 0 ? Apart(after) : "");
+
+            // The same code again ends it, unless plain text did that before.
+            isOff = "\u0002\u001d\u001f\u001e\u0011\u0016".Contains(code, StringComparison.Ordinal) && before[(before.LastIndexOf('\u000f') + 1)..].Count(l => l == code) % 2 == 1;
         }
         else if (value.Length == 0 && Without(selected, code) is { } plain)
         {
-            text = plain;
+            (text, isOff) = (plain, true);
         }
         else
         {
@@ -367,7 +371,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         }
 
         box.Put(before + text + after, before.Length + text.Length);
-        app.Announcer.Answer(name);
+        app.Announcer.Answer(isOff ? name + " off" : name);
     }
 
     /// <summary>How text looks that is typed at the caret, or how all of what is selected looks.</summary>

@@ -134,18 +134,18 @@ public sealed class SettingsPages
         (_choice, _files, _theme) = (new(_p), new(_p.SoundFiles), _p.SoundTheme);
         (_preview, _colorPreview) = (new(ChosenLook), new(ChosenLook));
         _pages = new("Settings") { Start = start };
-        Form[] typing = _host.HasSpelling ? [Typing(), Spelling(), LongTexts(), Scrolling()] : [Typing(), LongTexts(), Scrolling()];
-        _pages.Add("General", [Program(), .. typing, .. _app.MayCheckForUpdates ? [Updates()] : Array.Empty<Form>(), Programs()]);
-        _pages.Add("Connection", Connecting(), Reconnecting(), Proxy());
+        _pages.Add("General", [Program(), Scrolling(), .. _app.MayCheckForUpdates ? [Updates()] : Array.Empty<Form>(), Programs()]);
+        _pages.Add("Writing", [Typing(), Pastes(), .. _host.HasSpelling ? [Spelling()] : Array.Empty<Form>()]);
+        _pages.Add("Connection", Connecting(), Reconnecting(), Sending(), Proxy());
         _pages.Add("Appearance", Look(), ColorsPage(), List(), Times(), NickList());
         _pages.Add("Accessibility", [Vision(), Hearing(), .. _host.Voice is { } voice ? [Voice(voice)] : Array.Empty<Form>()]);
-        _pages.Add("Messages", Filters(), Places(), Chats(), Routes(), Reading(), Copies(), LinkGuarding(), Spam());
+        _pages.Add("Messages", Filters(), Places(), Chats(), Routes(), Reading(), Copies());
         _pages.Add("Speech", Speech(), WhenSpoken(), Spoken(), Missed(), ReadLists());
         _pages.Add("Sounds", SoundsPage(), Floods(), Profiles(), SoundEvents(), SoundsOfPeople(), Themes());
         _pages.Add("Notifications", Notifications(), Quiet());
         _pages.Add("Default messages", Defaults(), Away(), AwayLimits(), Replies());
-        _pages.Add("Privacy and encryption", Private(), Encryption());
         _pages.Add("History and logs", History(), Logs());
+        _pages.Add("Privacy and security", LinkGuarding(), Spam(), Encryption(), Private());
         _pages.Add("File transfers", Files());
         _pages.Add("Keyboard shortcuts", KeysPage(), NumbersPage());
         _pages.Add("Aliases", Aliases());
@@ -473,7 +473,6 @@ public sealed class SettingsPages
         f.Check("Start _replies with the nick they are for", _p.NamesInReplies, v => _p.NamesInReplies = v);
         f.Check("_Quote the message in replies (for older clients)", _p.QuotesReplies, v => _p.QuotesReplies = v);
         f.Check("_Separate input history for each conversation", _p.KeepsSentApart, v => _p.KeepsSentApart = v);
-        f.Check("Ask before a _pasted command runs", _p.AsksAboutPastedCommands, v => _p.AsksAboutPastedCommands = v);
         f.Check("Show how formatted text looks, abo_ve the message box", _p.ShowsFormatPreview, v => _p.ShowsFormatPreview = v);
         f.Check("Show buttons for formattin_g, color and emoji", _p.ShowsFormatBar, v => _p.ShowsFormatBar = v);
         f.Check("Sh_ow who is typing", _p.ShowsTyping, v => _p.ShowsTyping = v);
@@ -481,28 +480,54 @@ public sealed class SettingsPages
         return f;
     }
 
-    private Form LongTexts()
+    private Form Pastes()
     {
-        var f = new Form("Long texts");
-        f.Number("_Ask before sending a text of this many messages (0 for never)", _p.PasteAsksFrom, 0, 1000, v => _p.PasteAsksFrom = v);
-        f.Choice("_What happens with such a text", ["Ask", "Upload it to the server or your upload site", "Send it in one line", "Send it as it is", "Put it on the paste site"], (int)_p.LongPaste, v => _p.LongPaste = (LongPaste)v);
-        f.Text($"_Paste site: {string.Join(", ", PasteSite.Known)}, the address of another, {PasteSite.PrivateBinWord} and the address of one that runs PrivateBin, or none", _p.PasteSite, v => _p.PasteSite = v.Trim() is { Length: > 0 } site ? site : PasteSite.None, PasteSite.WhyNot);
-        f.Note("Anyone who has the link can read what is there.");
+        var f = new Form("Long pastes");
+        f.Number("A text is _long from this many messages on (0 for never)", _p.PasteAsksFrom, 0, 1000, v => _p.PasteAsksFrom = v);
+        f.Choice("_What to do with a long text", ["Ask", "Upload it to the server or your upload site", "Join it into one line", "Send it as it is", "Put it on the paste site"], (int)_p.LongPaste, v => _p.LongPaste = (LongPaste)v);
+        string[] sites = [.. PasteSite.Known, "Another that runs PrivateBin", "Another", "None"];
+        var (privateBin, another, none) = (sites.Length - 3, sites.Length - 2, sites.Length - 1);
+        var at = _p.PasteSite is "" or PasteSite.None ? none : Array.FindIndex(sites, s => s.Equals(_p.PasteSite, StringComparison.OrdinalIgnoreCase)) is >= 0 and var known ? known
+            : PasteSite.OwnPrivateBin(_p.PasteSite) is not null ? privateBin : another;
+        var site = f.Choice("_Paste site", sites, at);
+        bool IsOwn() => site.Value == privateBin || site.Value == another;
+        string Typed(string address) => site.Value == privateBin ? $"{PasteSite.PrivateBinWord} {address.Trim()}" : address.Trim();
+        var own = f.Text("_Address of another site, which starts with https://", PasteSite.OwnPrivateBin(_p.PasteSite) ?? (at == another ? _p.PasteSite : ""), null,
+            t => !IsOwn() ? null : t.Trim().Length == 0 ? "Type an address that starts with https://" : PasteSite.WhyNot(Typed(t)));
+        f.Keep(() => _p.PasteSite = IsOwn() ? Typed(own.Value) : site.Value == none ? PasteSite.None : sites[site.Value]);
+        var field = f.Text("What that site calls the text in its _form (blank when it takes the text as it is)", _p.PasteField, v => _p.PasteField = v);
         var before = _app.Secrets.Find(Secrets.PasteKey) ?? "";
         var key = f.Secret($"Your API _key from {PasteSite.WithKey}", before);
         f.Keep(() =>
         {
-            if (key.Value != before)
+            if (key.Value.Trim() != before)
             {
                 _app.Secrets.Keep(Secrets.PasteKey, key.Value.Trim());
             }
         });
-        f.Text("What _your own paste site calls the text (blank if it takes the text as it is)", _p.PasteField, v => _p.PasteField = v);
-        f.Number("The paste site _deletes it after this many days", _p.PasteDays, 1, 365, v => _p.PasteDays = v);
-        f.Text("At the _end of a line that goes on in the next message, such as ...", _p.SplitLineEnd, v => _p.SplitLineEnd = v, Options.WhyNotMark);
-        f.Text("At the _start of that next message", _p.SplitLineStart, v => _p.SplitLineStart = v, Options.WhyNotMark);
-        f.Number("_Lines that are sent at once", _p.SendAtOnce, 1, 50, v => _p.SendAtOnce = v);
-        f.Number("_Milliseconds between the lines after that (0 for no wait)", _p.SendDelay, 0, 60_000, v => _p.SendDelay = v);
+        void Show()
+        {
+            own.IsShown = IsOwn();
+            field.IsShown = site.Value == another;
+            key.IsShown = PasteSite.NeedsKey(sites[site.Value]);
+        }
+
+        site.Changed += Show;
+        Show();
+        f.Number("Have the site _delete it after this many days", _p.PasteDays, 1, 365, v => _p.PasteDays = v);
+        f.Text("_End of a message that goes on in the next one, such as ...", _p.SplitLineEnd, v => _p.SplitLineEnd = v, Options.WhyNotMark);
+        f.Text("Sta_rt of that next one", _p.SplitLineStart, v => _p.SplitLineStart = v, Options.WhyNotMark);
+        f.Check("Ask before a pasted _command runs", _p.AsksAboutPastedCommands, v => _p.AsksAboutPastedCommands = v);
+        f.Note("Anyone who has the link can read what is on a paste site. The site sees your address, or that of your proxy. Sites that run PrivateBin get the text encrypted, and the key is only in the link. Sites that have only certain times take the next longer one, and paste.rs decides itself.");
+        return f;
+    }
+
+    private Form Sending()
+    {
+        var f = new Form("Sending speed");
+        f.Number("_Milliseconds between lines when many are sent (0 for no wait)", _p.SendDelay, 0, 60_000, v => _p.SendDelay = v);
+        f.Number("_Lines that go out before that wait begins", _p.SendAtOnce, 1, 50, v => _p.SendAtOnce = v);
+        f.Note("Servers disconnect who sends too fast. A bouncer paces lines itself, so nothing waits here with one. A network can have its own numbers in its settings.");
         return f;
     }
 
@@ -983,15 +1008,15 @@ public sealed class SettingsPages
 
     private Form Spam()
     {
-        var f = new Form("Spam and scams");
+        var f = new Form("Spam protection");
         f.Check("Warn _about people who pass for NickServ or a friend, or want you to type a dangerous command", _p.WarnsOfScams, v => _p.WarnsOfScams = v);
         var guards = f.Check("_Spam protection: show spam without speech, sounds or notifications", _p.GuardsSpam, v => _p.GuardsSpam = v);
         f.Check("_Don't show it at all", _p.HidesSpam, v => _p.HidesSpam = v);
         f.Number("It is spam when the same text comes this many _times", _p.SpamRepeats, 2, 50, v => _p.SpamRepeats = v);
         f.Number("In this _many seconds", _p.SpamSeconds, 5, 3600, v => _p.SpamSeconds = v);
-        f.Number("How many messages of one _person in that time are spam (0 for no limit)", _p.SpamLines, 0, 100, v => _p.SpamLines = v);
-        f.Number("_Ignore whoever sent spam for this many minutes (0 for not at all)", _p.SpamIgnoreMinutes, 0, 10080, v => _p.SpamIgnoreMinutes = v);
         f.Number("And when a message _names this many people in the channel (0 for no limit)", _p.SpamNames, 0, 100, v => _p.SpamNames = v);
+        f.Number("Or when one person writes this many messa_ges in that time (0 for no limit)", _p.SpamLines, 0, 100, v => _p.SpamLines = v);
+        f.Number("_Ignore who sent spam for this many minutes (0 for not at all)", _p.SpamIgnoreMinutes, 0, 10080, v => _p.SpamIgnoreMinutes = v);
         f.Rest(guards);
         f.Note("Messages from friends, people with a status in the channel and people you have written to are never spam. /spam lists what was caught.");
         return f;
@@ -1135,7 +1160,7 @@ public sealed class SettingsPages
 
     private Form Floods()
     {
-        var f = new Form("Many at once");
+        var f = new Form("Flood protection");
         var limits = f.Check("_Flood protection", _p.LimitsSounds, v => _p.LimitsSounds = v);
         f.Number("Shortest time _between sounds (milliseconds)", _p.SoundGap, 0, 5000, v => _p.SoundGap = v);
         f.Number("Shortest time between sounds of _mentions and private messages (milliseconds)", _p.AlertGap, 0, 5000, v => _p.AlertGap = v);
@@ -1406,7 +1431,7 @@ public sealed class SettingsPages
     /// <summary>The themes. Adding and removing one is done at once, choosing one with OK.</summary>
     private Form Themes()
     {
-        var f = new Form("Theme");
+        var f = new Form("Themes");
         var list = f.Add(new ListField("Sound _theme"));
         var all = new List<SoundTheme?>();
         void Fill(bool focuses)

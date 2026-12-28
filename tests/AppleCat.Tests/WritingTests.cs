@@ -60,21 +60,24 @@ public sealed class WritingTests
     });
 
     [Theory]
-    [InlineData("so good", 3, 4, '\u0002', "", "so \u0002good\u0002")]
-    [InlineData("so \u0002good\u0002", 3, 6, '\u0002', "", "so good")]
-    [InlineData("\u0002\u001dgood\u001d\u0002", 0, 8, '\u001d', "", "\u0002good\u0002")]
-    [InlineData("so good", 3, 4, '\u0003', "04", "so \u000304good\u0003")]
-    [InlineData("4 cats", 0, 1, '\u0003', "04", "\u000304\u0002\u00024\u0003 cats")]
-    [InlineData("so ", 3, 0, '\u0002', "", "so \u0002")]
-    public void What_is_selected_gets_formatting_and_loses_it_again(string text, int start, int length, char code, string value, string expected) => OneThread.Run(async () =>
+    [InlineData("so good", 3, 4, '\u0002', "", "so \u0002good\u0002", "Bold")]
+    [InlineData("so \u0002good\u0002", 3, 6, '\u0002', "", "so good", "Bold off")]
+    [InlineData("\u0002\u001dgood\u001d\u0002", 0, 8, '\u001d', "", "\u0002good\u0002", "Bold off")]
+    [InlineData("so good", 3, 4, '\u0003', "04", "so \u000304good\u0003", "Bold")]
+    [InlineData("4 cats", 0, 1, '\u0003', "04", "\u000304\u0002\u00024\u0003 cats", "Bold")]
+    [InlineData("so ", 3, 0, '\u0002', "", "so \u0002", "Bold")]
+    [InlineData("so \u0002good", 8, 0, '\u0002', "", "so \u0002good\u0002", "Bold off")]
+    [InlineData("so \u0002good\u000f", 9, 0, '\u0002', "", "so \u0002good\u000f\u0002", "Bold")]
+    public void What_is_selected_gets_formatting_and_loses_it_again(string text, int start, int length, char code, string value, string expected, string said) => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
         var box = new TestBox();
         var writing = new Writing(app.App, new Answers(), box);
         box.Put(text, 0);
         box.Selection = (start, length);
-        writing.Format(code, "x", value);
+        writing.Format(code, "Bold", value);
         Assert.Equal(expected, box.Text);
+        Assert.Equal(said, app.Listener.Said[^1].TrimStart('!', ' '));
     });
 
     [Fact]
@@ -184,6 +187,22 @@ public sealed class WritingTests
         await writing.SendAsync();
         Assert.Contains("3 messages", Assert.Single(answers.Asked), StringComparison.Ordinal);
         Assert.Equal("one\ntwo\nthree", box.Text);
+    });
+
+    [Fact]
+    public void A_choice_in_the_settings_takes_the_place_of_the_question() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        (app.App.Preferences.PasteAsksFrom, app.App.Preferences.LongPaste) = (3, LongPaste.OneLine);
+        var (box, answers) = (new TestBox(), new Answers());
+        var writing = new Writing(app.App, answers, box);
+        writing.Show(app.Network.OpenChat("ann"));
+        writing.Put("one\ntwo\nthree");
+        await writing.SendAsync();
+        Assert.Empty(answers.Asked);
+
+        // It can't be sent without a connection, so it comes back as it was to be sent.
+        Assert.Equal("one two three", box.Text);
     });
 
     [Fact]

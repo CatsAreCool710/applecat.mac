@@ -282,7 +282,7 @@ public static partial class MorePages
             .. section.Examples.Select(e => $"{e.Text}: {e.About}"),
             .. section.SeeAlso.IsEmpty ? Array.Empty<string>() : [$"See also {string.Join(", ", section.SeeAlso)}"],
         ];
-        foreach (var category in Help.Categories)
+        foreach (var category in Help.Offered(app))
         {
             Add(category.Name, category.Paragraphs, category.Sections.Select(s => (s.Command is { } c ? Row(c) : s.Title, s.Command is { } same ? About(same, s) : Text(s))));
         }

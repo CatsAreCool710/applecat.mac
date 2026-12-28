@@ -370,8 +370,8 @@ public sealed class NetworkPages
         Own(f, "_Channels to join again", "rejoin_channels", Parts.RejoinKinds);
         Own(f, "Seconds _between two checks that the server is still there", "ping_seconds");
         Own(f, "Seconds that the server has to _answer such a check", "ping_timeout");
-        Own(f, "_Lines that are sent at once", "send_at_once");
-        Own(f, "M_illiseconds between the lines after that (0 for no wait)", "send_delay");
+        Own(f, "_Lines that go out before the wait between them begins", "send_at_once");
+        Own(f, "M_illiseconds between lines when many are sent (0 for no wait)", "send_delay");
         return f;
     }
 
