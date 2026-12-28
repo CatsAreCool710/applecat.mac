@@ -31,7 +31,7 @@ internal sealed partial class MainWindow
         WhyNotSound = SoundPlayer.WhyNot,
         Devices = SoundDevices.Names(),
         Fonts = NSFontManager.SharedFontManager.AvailableFontFamilies,
-        Traits = WindowTraits.LargeTargets | WindowTraits.Frame | WindowTraits.OnTop,
+        Traits = WindowTraits.ThickFocus | WindowTraits.LargeTargets | WindowTraits.Frame | WindowTraits.OnTop,
         Voice = _speaker.Voices,
         HasSpelling = true,
         UpdatesItself = true,

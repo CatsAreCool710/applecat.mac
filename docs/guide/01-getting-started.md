@@ -1,0 +1,43 @@
+# Getting started
+
+## Installing
+
+AppleCat is meant for macOS 14 and later. There is no finished release yet: [how to build it](https://github.com/CatsAreCool710/applecat.mac#building-it) says what you need for making it yourself.
+
+Put AppleCat in the Applications folder and open it from there. It can only update itself in a folder that you may change, and a copy that you built yourself is updated by building it again.
+
+Off-the-Record needs libotr, such as from Homebrew: `brew install libotr`. Everything else is there.
+
+If IRC itself is new to you, [IRC basics](irc-basics) explains the words and the few commands that everybody uses.
+
+## The first start
+
+Setup asks for your nick, how AppleCat looks, and what it speaks and plays. Nothing in it is final: Setup in the Help menu opens it again, and Settings (Command+Comma) has much more.
+
+When the first notification comes, macOS asks whether AppleCat may show them. When there is a password to keep or to read, it can also ask whether AppleCat may use its key in your keychain.
+
+## Joining a network
+
+Networks (Command+N) lists the well-known ones. Choose one and press Enter to connect. For one that isn't there, choose Add.
+
+Then join a channel with Command+J, or by typing `/join #channel`. If you don't know any, Channel list in the Conversation menu shows what the network has.
+
+## Finding your way
+
+The main window has the list of conversations, the messages, the message box and the nick list. F6 and Shift+F6 go from one to the next. Typing in the message list goes on in the message box, and Escape goes there too.
+
+Option+1 opens the first conversation, Option+2 the second and so on. The [keyboard shortcuts](keys) have all of them.
+
+In the list of conversations, each network has its conversations below it. Left puts them away, and Right shows them again. Enter or Space opens one, and typing its first letters finds it.
+
+F1 opens this guide, and Command+F finds a part of it. Shift+F1 lists every command, as Commands in the Help menu does.
+
+## Your account
+
+Most networks let you register your nick, so that nobody else can use it. Register account, in the AppleCat menu, does that on the network you are in, and AppleCat logs in by itself from then on. Some networks send you an email that you have to confirm.
+
+If you have an account already, open the network's settings and fill it in under Identity and login. Passwords are kept encrypted. [Updates and privacy](updates-privacy) says how.
+
+## If something doesn't work
+
+[Troubleshooting](troubleshooting) has the usual reasons, and how to report a problem. [With a screen reader](screen-readers) says what AppleCat does with VoiceOver.

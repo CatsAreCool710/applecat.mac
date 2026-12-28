@@ -24,6 +24,24 @@ using AppleCat.Irc.Session;
 
 namespace AppleCat.Forms;
 
+public enum EditCommand
+{
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+}
+
+/// <summary>Edits whatever had the keyboard before the menu.</summary>
+public interface IEditing
+{
+    bool CanEdit(EditCommand command);
+
+    void Edit(EditCommand command);
+}
+
 /// <summary>What the window of a system does for the actions. Everything else is here.</summary>
 public interface IChatWindow : IDialogs
 {
@@ -40,6 +58,9 @@ public interface IChatWindow : IDialogs
 
     /// <summary>What the system remembers about AppleCat.</summary>
     IReadOnlyList<SystemSwitch> Switches => [];
+
+    /// <summary>What does the usual editing in the menus. Null where the system puts that there.</summary>
+    IEditing? Editing => null;
 
     /// <summary>How soon a second click counts as a double click, which people who need longer have set.</summary>
     TimeSpan DoubleClickTime => TimeSpan.FromMilliseconds(500);
@@ -157,7 +178,7 @@ public sealed class ChatActions : IClientActions, IDisposable
     private static readonly (string Title, string[] Ids)[] MenuBar =
     [
         ("Apple_Cat", ["networks", "network_settings", "connect", "reconnect", "disconnect", "log_in", "bouncer", "", "change_nick", "own_profile", "away", "register", "", "settings", "", "exit"]),
-        ("E_dit", ["search", "find_older", "find_newer", "", "view_message", "read_as_text", "show_picture", "bookmark", "", "emoji", "bold", "italic", "underline", "strikethrough", "monospace", "reverse", "color", "plain"]),
+        ("E_dit", ["undo", "redo", "", "cut", "copy_text", "copy_link", "paste", "select_all", "", "search", "find_older", "find_newer", "", "view_message", "read_as_text", "show_picture", "bookmark", "", "emoji", "bold", "italic", "underline", "strikethrough", "monospace", "reverse", "color", "plain"]),
         ("_View", ["full_screen", "own_window", "new_window", "", "nick_list", "conversation_list", "topic_bar", "status_bar", "always_on_top", "", "zoom_in", "zoom_out", "default_zoom"]),
         (ConversationMenuTitle, ["join", "ask_for_invite", "chat", "channels", "look_up", "", "topic", "change_topic", "channel_modes", "", "send_file", "send_to_person", "direct_chat", "",
             "mark_read", "mark_all_read", "history", "clear", "", "speech_here", "sounds_here", "notifications_here", "mute_here", "mute_for", "pinned", "move_up", "move_down", "layouts", "encryption", "conversation_settings", "",
@@ -166,7 +187,7 @@ public sealed class ChatActions : IClientActions, IDisposable
         ("_Speech", ["speech", "speech_background", "do_not_disturb", "", "repeat", "status", "lag"]),
         (ToolsMenu, ["files", "scripts", "ignored", "message_requests", "timers", "saved_history", "operator", "capabilities", "raw", "", "backup", "restore"]),
         (ExtrasMenu, []),
-        ("_Help", ["commands", "shortcuts", "setup", "", "update", "whats_new", "about"]),
+        ("_Help", ["help", "commands", "shortcuts", "setup", "", "update", "whats_new", "about"]),
     ];
 
     private readonly ChatApp _app;
@@ -230,7 +251,11 @@ public sealed class ChatActions : IClientActions, IDisposable
         _ => ToolsMenu,
     };
 
-    public KeyChord? KeysOf(AppAction action) => _keys.KeysOf(action);
+    public KeyChord? KeysOf(AppAction action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        return _keys.KeysOf(action) ?? KeyChord.Parse(action.Gesture);
+    }
 
     private Conversation? Shown => _window.Shown;
 
@@ -589,6 +614,20 @@ public sealed class ChatActions : IClientActions, IDisposable
         return true;
     }
 
+    private Pages? _guide;
+
+    /// <summary>Shows the guide, or brings it up when it is open already.</summary>
+    private void ShowGuide()
+    {
+        if (_guide is { IsClosed: false })
+        {
+            _guide.BringUp();
+            return;
+        }
+
+        _window.Open(own => _guide = GuidePages.Of(own, OpenFromPage));
+    }
+
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Pages> _open = [];
 
     /// <summary>Shows a window of a script, or brings it up when it is there already.</summary>
@@ -686,6 +725,18 @@ public sealed class ChatActions : IClientActions, IDisposable
         bool HasMessage() => Message is not null;
         bool IsConnected() => Shown?.Network.IsConnected == true;
         void Command(string text) => _ = Commands.TypedAsync(_app, Shown!, text);
+
+        if (_window.Editing is { } editing)
+        {
+            void Edit(string id, string title, string gesture, EditCommand command) => _all.Add(
+                new AppAction(id, title, "", () => editing.Edit(command)) { CanRun = () => editing.CanEdit(command), Gesture = gesture });
+            Edit("undo", "_Undo", "Ctrl+Z", EditCommand.Undo);
+            Edit("redo", "R_edo", "Ctrl+Shift+Z", EditCommand.Redo);
+            Edit("cut", "Cu_t", "Ctrl+X", EditCommand.Cut);
+            Edit("copy_text", "_Copy", "Ctrl+C", EditCommand.Copy);
+            Edit("paste", "_Paste", "Ctrl+V", EditCommand.Paste);
+            Edit("select_all", "Select _all", "Ctrl+A", EditCommand.SelectAll);
+        }
 
         Add("networks", "_Networks…", "Ctrl+N", () => _ = ShowNetworksAsync());
         Add("network_settings", "Ne_twork settings…", "", () => _ = NetworkPages.EditAsync(_window, _app, Shown!.Network), HasShown);
@@ -818,7 +869,8 @@ public sealed class ChatActions : IClientActions, IDisposable
             Add(its.Id, its.Label, "", () => _window.Say(its.Write(!its.Read()) ?? $"{Field.Plain(its.Label)}: {(its.Read() ? "on" : "off")}"), isOn: its.Read);
         }
 
-        Add("commands", "_Commands", "F1", () => _window.ShowPages(MorePages.CommandHelp(_app)));
+        Add("help", "AppleCat _help", "F1", ShowGuide);
+        Add("commands", "_Commands", "Ctrl+Shift+/", () => _window.ShowPages(MorePages.CommandHelp(_app)));
         Add("shortcuts", "_Keyboard shortcuts", "Ctrl+/", ShowKeys);
         Add("setup", "_Setup…", "", () => _ = _window.SetUpAsync());
         if (_window.Updates is { } updates)

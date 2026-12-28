@@ -253,6 +253,13 @@ internal sealed class FormView
                 box.Value = field.Value;
             }
         };
+        field.Going += place =>
+        {
+            // The end comes into view first, so that the place is at the top after it.
+            box.SetSelectedRange(new(place, 0));
+            box.ScrollRangeToVisible(new(field.Value.Length, 0));
+            box.ScrollRangeToVisible(new(place, 0));
+        };
         box.DoCommandBySelector = (_, command) => LeavesWithTab(box, command);
         return field.Fills ? Filling(field, box, scroll, 330) : Sized(field, box, scroll, 100);
     }

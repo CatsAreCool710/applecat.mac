@@ -35,8 +35,8 @@ internal static partial class KeyNames
         (106, "F16"), (64, "F17"), (79, "F18"), (80, "F19"), (90, "F20"),
     }.ToDictionary(p => p.Place, p => p.Name);
 
-    /// <summary>What belongs to the system, besides what is reserved everywhere. With Shift, 3, 4 and 5 take pictures of the screen.</summary>
-    public static IReadOnlySet<string> Taken { get; } = new HashSet<string> { "Ctrl+Q", "Ctrl+H", "Ctrl+M", "Ctrl+Space", "Ctrl+Alt+Escape", "Ctrl+Shift+Q", "Ctrl+Shift+Slash", "Ctrl+Shift+3", "Ctrl+Shift+4", "Ctrl+Shift+5" };
+    /// <summary>What belongs to the system, besides what is reserved everywhere. With Shift, 3, 4 and 5 take pictures of the screen. F5 turns VoiceOver on and off.</summary>
+    public static IReadOnlySet<string> Taken { get; } = new HashSet<string> { "Ctrl+Q", "Ctrl+H", "Ctrl+M", "Ctrl+Space", "Ctrl+Alt+Escape", "Ctrl+Shift+Q", "Ctrl+Shift+Slash", "Ctrl+F5", "Ctrl+Shift+3", "Ctrl+Shift+4", "Ctrl+Shift+5" };
 
     /// <summary>The usual keys of others that the system's took.</summary>
     public static IReadOnlyDictionary<string, string> Usual { get; } = new Dictionary<string, string>
@@ -47,6 +47,8 @@ internal static partial class KeyNames
         ["full_screen"] = "Ctrl+Shift+F",
         ["channel_modes"] = "Ctrl+Alt+M",
         ["files"] = "Ctrl+Alt+F",
+        ["commands"] = "Shift+F1",
+        ["speech_background"] = "Alt+F5",
     };
 
     /// <summary>The keys, or null for what no shortcut has.</summary>

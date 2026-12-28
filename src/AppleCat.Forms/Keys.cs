@@ -203,6 +203,9 @@ public sealed record AppAction(string Id, string Title, string UsualKeys, Action
     /// <summary>The menu within the menu that it is in, or empty.</summary>
     public string Group { get; init; } = "";
 
+    /// <summary>Keys that do it already wherever it can be done, such as Ctrl+C. They are only shown.</summary>
+    public string Gesture { get; init; } = "";
+
     public string Name => Field.Plain(Title).TrimEnd('…');
 }
 

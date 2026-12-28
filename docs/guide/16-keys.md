@@ -1,0 +1,137 @@
+# Keyboard shortcuts
+
+Most of these can be changed on the Keyboard shortcuts page of Settings, which can also give a key to a command. Command+Slash shows the keys as they are now.
+
+## Message box
+
+- **Enter**: Sends the message
+- **Shift+Enter**: New line in the message
+- **Tab**: Finishes a nick, channel, command or :emoji: name
+- **Up and Down**: Messages you sent, from the first and last line
+- **Escape**: Cancels a reply
+
+## Message list
+
+- **Enter**: Opens the link in a message, or its menu when it has none
+- **Up on the first message**: Loads older messages
+- **Shift+Up and Shift+Down**: Select several messages, which Command+C copies
+- **Command+A**: Selects all messages
+- **Letters**: Go on in the message box
+- **Escape**: Goes to the message box
+
+## By number
+
+- **Option+1 to Option+0**: Conversations 1 to 10
+- **Option+Q to Option+P**: Conversations 11 to 20
+- **Option+A to Option+Semicolon**: Conversations 21 to 30
+- **Command+1 to Command+0**: The last ten messages, the newest first. Once: read it. Twice: copy it. Three times: copy its link
+- **Command+Shift+1 to Command+Shift+0**: The same messages. Once: copy it in the other format. Twice: go to it in the message list. Three times: open its link
+
+macOS takes pictures of the screen with Command+Shift+3, 4 and 5. Under Number keys in Settings, Option+Shift can take the place of Command+Shift. In the message box, Option with a letter types what your keyboard has there, and the letters go to conversations from everywhere else.
+
+## AppleCat menu
+
+- **Command+N**: Networks
+- **Command+Shift+B**: Bouncer
+- **Command+Comma**: Settings
+- **Command+Q**: Quit AppleCat
+- **Command+H**: Hide AppleCat
+
+## Edit menu
+
+- **Command+Z**: Undo
+- **Command+Shift+Z**: Redo
+- **Command+X**: Cut
+- **Command+C**: Copy
+- **Command+Shift+C**: Copy link
+- **Command+V**: Paste
+- **Command+A**: Select all
+- **Command+F**: Search history
+- **F3**: Find older
+- **Shift+F3**: Find newer
+- **F4**: View message
+- **Command+Shift+T**: Read as text
+- **Command+Shift+J**: Emoji
+- **Command+B**: Bold
+- **Command+Shift+I**: Italic
+- **Command+U**: Underline
+- **Command+Shift+X**: Strikethrough
+- **Command+K**: Color
+- **Command+O**: Plain text
+
+## View menu
+
+- **Command+Shift+F**: Full screen
+- **Command+Shift+W**: Own window
+- **Command+Shift+P**: Nick list
+- **Command+Plus**: Zoom in
+- **Command+Minus**: Zoom out
+
+## Conversation menu
+
+- **Command+J**: Join channel
+- **Command+P**: Private chat
+- **Command+Shift+L**: Channel list
+- **Command+T**: Say topic
+- **F2**: Change topic
+- **Command+Option+M**: Channel tools
+- **Command+Shift+U**: Upload file
+- **Command+Shift+R**: Mark all as read
+- **Command+Shift+O**: Load older messages
+- **Shift+F5**: Speech here
+- **Command+Shift+Page up**: Move up
+- **Command+Shift+Page down**: Move down
+- **Option+Enter**: Conversation settings
+- **Command+W**: Close
+
+## Go menu
+
+- **Command+G**: Go to conversation
+- **Control+Tab**: Next conversation
+- **Control+Shift+Tab**: Previous conversation
+- **Command+Page down**: Next server
+- **Command+Page up**: Previous server
+- **Command+Option+K**: Last viewed conversation
+- **Command+Shift+K**: Last private chat
+- **Command+Shift+A**: Next unread
+- **Command+Shift+E**: Previous unread
+- **Command+Shift+N**: First unread message
+- **Command+Shift+H**: Mentions of you
+- **Command+Shift+M**: Messages
+- **F6**: Next pane
+- **Shift+F6**: Previous pane
+
+## Speech menu
+
+- **Command+Shift+S**: Speech
+- **Option+F5**: Speech in the background
+- **Command+Shift+D**: Do not disturb
+- **F12**: Repeat last speech
+- **Command+I**: Say status
+- **Command+Shift+G**: Say lag
+
+## Tools menu
+
+- **Command+Option+F**: File transfers and direct chats
+
+## Help menu
+
+- **F1**: AppleCat help
+- **Shift+F1**: Commands
+- **Command+Slash**: Keyboard shortcuts
+
+## Window menu
+
+- **Command+M**: Minimize
+
+## Not in a menu
+
+- **Command+R**: Reply
+- **Command+E**: React
+- **Command+L**: Open link
+- **Option+Up**: Previous message
+- **Option+Down**: Next message
+- **Option+Shift+Up**: Previous mention
+- **Option+Shift+Down**: Next mention
+- **Option+Home**: First message
+- **Option+End**: Last message

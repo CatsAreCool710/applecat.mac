@@ -1,0 +1,79 @@
+# Making it your own
+
+## Keyboard shortcuts
+
+The Keyboard shortcuts page of Settings lists every shortcut there is. Add makes one: say what it does, and then which keys it has. What it does is an action, such as `search`, or a command with its slash. Reset all gives every action its usual shortcut again.
+
+When you add one, Choose from a list has everything that can have a shortcut, and Press it takes the keys that you press.
+
+`/bind` does the same:
+
+    /bind Command+F6 /away Lunch
+    /bind Command+D,A /join #cats
+    /bind Command+F7 /away Lunch; /disconnect Lunch
+
+The second has two keys: Command+D, and then A. The third runs two commands. An action can have several shortcuts. `/bind` alone lists all shortcuts, and `/bind -list` every action that can have one. `/bind -delete Command+F6` takes one away, and `/bind -reset F9` gives a key back what it usually does. `/bind -reset -all -yes` does so for all of them.
+
+While you press a shortcut of several keys, each step is spoken, and Escape cancels it. macOS keeps a few for itself, such as Command+Q, Command+H, Command+M, Command+Space, and Command+Shift with 3, 4 or 5, so those can't be chosen.
+
+The tab Number keys has what to hold with a number to go to a conversation or to read a recent message. Two of these can't have the same keys: choose what another one has, and they change places. A shortcut of your own goes before the numbers, so you can put something else on Option+Q, for example. In the message box, Option with a letter types the sign that your keyboard has there, unless you chose that shortcut yourself.
+
+## Aliases
+
+An alias is a name of your own for one or more commands. AppleCat comes with some, such as `/j` for `/join`. They are on the Aliases page of Settings, where you can change and remove them, and bring back the ones that are gone.
+
+    /alias brb /away Back soon; /me will be right back
+
+`$*` is all that you type after the name, `$0` the first word, and `$1-` everything from the second on.
+
+## Running programs
+
+`/exec` runs a command of the shell and reads you what it writes. Only you see it.
+
+    /exec uptime
+
+`/exec -o` sends it to the open channel or chat instead, and `/exec -msg ann` to ann. Mistakes that the program writes stay with you either way. Up to 20 lines are read to you. Of more, you hear how many there are, and find them in the message list.
+
+`/exec` by itself lists what is still running, and `/exec -close %0` ends number 0. All of them end when AppleCat closes.
+
+Commands run in your own folder, with `/bin/sh`. Another folder can be chosen on the General page of Settings, under Running programs, along with how many lines are shown and sent.
+
+It can do all that you can do on this computer, and doesn't ask first. Only run what you know. If you use `/exec` in an alias, leave out variables with the words of others, such as `$topic`, as the shell would run what they wrote. `/help exec` has all of its options.
+
+## Timers
+
+A timer runs a command after a time, once or again and again, such as `/speak Tea is ready` after 4 minutes. Timers in the Tools menu starts, lists and stops them. So does `/timer`. They end when AppleCat is closed.
+
+## Variables
+
+A variable is a name with a `$` in front that AppleCat fills in, such as `$N` for your nick. They work in aliases, shortcuts, default messages, CTCP replies, commands on connecting, and scripts. `/variables` lists them.
+
+## Finding a setting
+
+Command+F in Settings finds a setting by any words in its name or the name of its page, and goes to it.
+
+## Settings by typing
+
+Everything in Settings has a name for `/set`. `/set` alone lists them all, `/set NAME` says what one is, and `/set NAME VALUE` changes it. Only what macOS itself keeps has commands instead: `/start_at_login` and `/open_irc_links` each turn something on, and off when you type them again. `/set -default NAME` puts one back as it was at first. For a setting that is a list, `/set -add spelling_words purr` adds one word, and `-remove` takes one out.
+
+## Scripts and plugins
+
+`/script find` and `/plugin find` list what you can get, and so does Get more in the window for them, in the Tools menu. `/script refresh` and `/plugin refresh` look for what is new there right away. Before anything is installed, AppleCat shows who made it, its license and what it does.
+
+That window has a tab for plugins and one for scripts. Each tab tells how many have updates. What's new says what an update brings before you install it with Update or Update all. Shift+F10 has what you can do with the selected one. Their settings are in Settings, on a page for each. What one has for a single channel or private chat is on its page in Conversation settings, which Option+Enter opens.
+
+Some need a key for a site, such as RoomTemps for Sensibo. Each signs in with a command of its own, such as `/roomtemp signin`, or with the button on its page in Settings. The page where you get the key opens in your browser, and you paste the key into AppleCat, which keeps it encrypted. `/roomtemp signout` forgets it. No script or plugin asks for the password of your account.
+
+What they add to the variables starts with their name or a short one. In their own settings, the short name is enough.
+
+Scripts are written in JavaScript. `/help script` has the commands for making one.
+
+If you use another editor, `/script watch hello` loads the script again each time that you save it. `/script check hello` says what to mend before you give it to others. Both are in the menu on Shift+F10 too. For plugins, `/plugin new Hello` begins one.
+
+New script and Edit, on the Scripts tab, open an editor. So do `/script new hello` and `/script edit hello`.
+
+- Command+S saves. F5 saves the script and loads it again, so that you can try it at once.
+- If something is wrong with it, AppleCat says what and in which line, and puts the caret there. Problems keeps the message.
+- Command+G goes to a line, Command+F finds a text, and F3 and Shift+F3 go to the next and previous place with it.
+- A new line begins as far in as the one before. Tab goes to the buttons.
+- If AppleCat closes before you have saved, your changes are there again when you open the script.

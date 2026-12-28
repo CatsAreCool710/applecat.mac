@@ -99,10 +99,13 @@ public static class MarkdownPages
     /// <summary>A page can come from anywhere, so nothing but the web and IRC is opened from it.</summary>
     private static bool IsForUs(string? address) => Uri.TryCreate(address, UriKind.Absolute, out var to) && to.Scheme is ("https" or "http" or "irc" or "ircs");
 
-    private static string TextOf(ContainerInline? inline) => inline is null ? "" : string.Concat(inline.Descendants().Select(i => i switch
+    internal static string TextOf(ContainerInline? inline) => inline is null ? "" : string.Concat(inline.Descendants().Select(i => i switch
     {
         LiteralInline text => text.Content.ToString(),
         CodeInline code => code.Content,
+        HtmlEntityInline entity => entity.Transcoded.ToString(),
+        AutolinkInline link => link.Url,
+        LineBreakInline => " ",
         _ => "",
     }));
 }

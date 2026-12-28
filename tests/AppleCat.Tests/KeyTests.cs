@@ -76,6 +76,7 @@ public sealed class KeyTests
             Assert.Equal(all.Count, all.Distinct().Count());
             Assert.All(all, keys => Assert.DoesNotContain(keys.ToString(), KeyNames.Taken));
             Assert.All(all, keys => Assert.NotEmpty(KeyNames.Letter(keys.Key)));
+            Assert.Equal("", string.Join('\n', GuideTests.WrongKeys(actions)));
             Assert.All(KeyNames.Usual, usual => Assert.Contains(actions.All, a => a.Id == usual.Key && actions.KeysOf(a)?.ToString() == usual.Value));
         }
         finally

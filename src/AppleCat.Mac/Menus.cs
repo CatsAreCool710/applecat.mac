@@ -34,7 +34,7 @@ internal static class Menus
         foreach (var (title, entries) in actions.Menus)
         {
             var menu = new NSMenu(Field.Plain(title));
-            var own = entries.Where(e => e?.Id is not ("exit" or "about")).ToList();
+            var own = entries.Where(e => e?.Id is not ("exit" or "about" or "copy_link")).ToList();
             if (isFirst)
             {
                 AddProgram(menu, actions, Items(own, actions, isUsable));

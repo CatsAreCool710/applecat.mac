@@ -1,0 +1,113 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Text.RegularExpressions;
+using AppleCat.Core;
+using AppleCat.Core.Tests;
+using AppleCat.Forms;
+
+namespace AppleCat.Tests;
+
+public sealed partial class GuideTests
+{
+    private static readonly GuideChapter Cats = GuidePages.Read("cats", "# All about cats\n\nThey *sleep*.\n\n## Food\n\n1. Fish, see [Dogs](dogs)\n2. `Mice`\n   - Gray\n\nSo:\n\n    /feed 🐟\n\n## Sleep\n\nMuch &amp; [long](https://example.org/sleep).");
+    private static readonly GuideChapter Dogs = GuidePages.Read("dogs", "# Dogs\n\nThey bark.\n\n## Sleep\n\nLess.");
+
+    [Fact]
+    public void A_chapter_is_one_text_with_its_parts_and_links()
+    {
+        Assert.Equal("All about cats", Cats.Title);
+        Assert.Equal("They sleep.\n\nFood\n\n1. Fish, see Dogs\n2. Mice\n  - Gray\n\nSo:\n\n    /feed 🐟\n\nSleep\n\nMuch & long.", Cats.Text.Replace("\r", "", StringComparison.Ordinal));
+        Assert.Equal(["", "Food", "Sleep"], Cats.Places.Select(p => p.Title));
+        Assert.All(Cats.Places, p => Assert.StartsWith(p.Title, Cats.Text[p.At..], StringComparison.Ordinal));
+        Assert.Equal([("Dogs", "dogs"), ("long", "https://example.org/sleep")], Cats.Links);
+    }
+
+    [Fact]
+    public void Finding_goes_by_titles_first() =>
+        Assert.Equal(["Dogs: Sleep", "All about cats: Sleep", "All about cats: "], GuidePages.Find([Cats, Dogs], "sleep").Select(f => $"{f.Chapter.Title}: {f.Place.Title}").OrderByDescending(t => t, StringComparer.Ordinal));
+
+    [Fact]
+    public void Links_go_to_other_chapters_and_to_the_web() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        List<string> opened = [];
+        var window = new TestWindow(app.App);
+        var pages = GuidePages.Of(window, [Cats, Dogs], opened.Add);
+        List<Form> shown = [];
+        pages.Opening += shown.Add;
+        var links = pages.All[0].Tabs[0].Fields.OfType<ListField>().Single();
+        Assert.Equal(["Dogs", "long, https://example.org/sleep"], links.Rows);
+        await links.Chosen!();
+        Assert.Same(pages.All[1].Tabs[0], shown.Single());
+        links.Selected = 1;
+        await links.Chosen!();
+        Assert.Equal(["https://example.org/sleep"], opened);
+
+        // What was found is where the caret goes.
+        var at = -1;
+        pages.All[0].Tabs[0].Fields.OfType<TextField>().Single().Going += place => at = place;
+        window.Next.Enqueue(p =>
+        {
+            p.All[0].Tabs[0].Fields.OfType<TextField>().Single().Value = "food fish";
+            return true;
+        });
+        Assert.True(pages.Pressed!(KeyChord.Parse("Ctrl+F")!.Value));
+        await Task.Yield();
+        Assert.Equal(Cats.Places[1].At, at);
+    });
+
+    /// <summary>The guide of this version, against what is there. Two words are ones that only follow the command. A name that goes away or changes has to go from it too.</summary>
+    [Fact]
+    public void What_the_guide_names_is_there() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        using var actions = new ChatActions(app.App, new TestWindow(app.App) { Editing = new NoEditing() });
+        var chapters = GuidePages.Chapters;
+        Assert.InRange(chapters.Count, 10, 30);
+        Assert.Distinct(chapters.Select(c => c.Title));
+        HashSet<string> names = [.. Options.Program.Select(o => o.Name), .. File.ReadLines(SavedNamesTests.List).Where(n => n.StartsWith("/set ", StringComparison.Ordinal)).Select(n => n[5..]), "color"];
+        List<string> wrong = [];
+        foreach (var chapter in chapters)
+        {
+            wrong.AddRange(chapter.Links.Where(l => !l.Target.StartsWith("https://", StringComparison.Ordinal) && chapters.All(c => c.Name != l.Target)).Select(l => $"{chapter.Name}: link {l.Target}"));
+            wrong.AddRange(Sets().Matches(chapter.Text).Select(m => m.Groups[1].Value).Where(n => n is not ("NAME" or "alone" or "lists") && !names.Contains(n)).Select(n => $"{chapter.Name}: /set {n}"));
+        }
+
+        Assert.Equal("", string.Join('\n', wrong.Distinct()));
+    });
+
+    /// <summary>Keys in the guide that are others in the menus, or that it doesn't have.</summary>
+    internal static IEnumerable<string> WrongKeys(ChatActions actions)
+    {
+        var told = GuidePages.Chapters.Single(c => c.Name == "keys").Text.Split('\n').Where(l => l.StartsWith("- ", StringComparison.Ordinal) && l.Contains(": ", StringComparison.Ordinal)).Select(l => l[2..].Trim()).ToHashSet();
+        return actions.Menus.SelectMany(m => m.Actions).OfType<AppAction>().Where(a => actions.KeysOf(a) is not null)
+            .Select(a => $"{KeyStyle.In(actions.KeysOf(a)!.Value.Shown)}: {a.Name}").Where(k => !told.Contains(k));
+    }
+
+    [GeneratedRegex(@"/set ([a-z_]+)(?![a-z_*])", RegexOptions.IgnoreCase)]
+    private static partial Regex Sets();
+
+    internal sealed class NoEditing : IEditing
+    {
+        public bool CanEdit(EditCommand command) => false;
+
+        public void Edit(EditCommand command)
+        {
+        }
+    }
+}

@@ -6,6 +6,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- Settings has the thicker outline around what has the keyboard, on the page for accessibility. It could only be set with `/set thick_focus`.
+- F1 opens AppleCat help, a guide to all of it, which Command+F searches. The commands are on Shift+F1 now.
 - Settings has the other format for copying, with one of your own, on the Copying tab of Messages. The Events tab of Sounds says which profile its sounds belong to.
 - The settings of a conversation have its window number, its pin, the name of its log file, and joins and parts from inactive nicks.
 - The windows for formats explain the names in curly brackets, and the formats of a network can go by the settings again with one choice.
@@ -44,7 +46,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - Channels of a network can have commands to run after joining, only when a certain bot is there if you like, and can be kept without joining them.
 - What happens with a text that is too long for one message can be chosen on the new Writing page of Settings: ask, upload it, join it into one line, send it, or put it on a paste site. `/paste` puts a file or a text there.
 - Colors for what you write are all there: the 99 numbered ones by name, any exact color, and a background, with a line that shows how it looks. Command+Shift+J finds an emoji by its name, for the message box and for reactions.
-- Color themes can be chosen, saved from the colors you have, added from a file, given to others and removed, on the new Colors page of Settings. There is an accent color, and every color can be changed there, also those of the windows and the 16 that people use in messages. The window follows them, and high contrast, in all its parts.
+- Color themes can be chosen, saved from the colors you have, added from a file, given to others and removed, on the Colors tab of Appearance in Settings. There is an accent color, and every color can be changed there, also those of the windows and the 16 that people use in messages. The window follows them, and high contrast, in all its parts.
 - How formatted text will look can be shown above the message box, and buttons for formatting, color and emoji below it. Text that people type as \*bold\* or \_underlined\_ is shown that way, with /slashes/ for italics if you like, and with or without the signs.
 - Conversations can be tabs in a row above or below the messages, besides the list.
 - How fast many lines are sent can be set, whether people who flood you are ignored for a while, and what marks a message that goes on in the next line.
@@ -96,6 +98,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- Speech in the background is on Option+F5. Command+F5 turns VoiceOver on and off.
 - In windows with categories, such as Settings, Command+Page down and Command+Page up go to the next and previous category, past its other tabs. Control+Tab still goes through all the tabs.
 - Down goes from a field to search in to what was found.
 - The channel list has all the channels, and no longer only the first 500. How many there are is shown below it, and said once you pause typing.
@@ -116,6 +119,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- Copy and Paste in the Edit menu work from the message list too. They did nothing there.
 - Channel tools show the topic with its colors and styles, so that changing a word of it keeps them. The field follows a topic that someone else sets, unless you are typing there, and one that is the same as before isn't sent.
 - An alias, a timer or a channel to join on connecting can't take the name of another one any more, which was replaced without a word. The window says so.
 - The list of variables shows them as they are typed, with their $.

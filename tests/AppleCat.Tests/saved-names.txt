@@ -44,6 +44,7 @@ key find_older
 key first_unread
 key full_screen
 key go_to
+key help
 key history
 key ignored
 key italic

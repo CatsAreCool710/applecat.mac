@@ -30,13 +30,13 @@ Passwords are encrypted in a file there, and the key is in your keychain. When t
 
 ## Using it
 
-Conversations are on the left, messages with the message box below them in the middle, and the nick list on the right. F6 goes from one to the next. F1 lists every command.
+Conversations are on the left, messages with the message box below them in the middle, and the nick list on the right. F6 goes from one to the next. F1 opens the guide, and Shift+F1 lists every command.
 
 - Each message is one item of a list, with one sentence for VoiceOver.
 - Shortcuts are made with Command and Option. Command+Q, Command+H and Command+M do what they do in every program, so Command+Shift+M goes to the messages, Command+Shift+K to the last private chat, Command+Option+K to the last viewed conversation, and Command+Shift+F to full screen. Control+Tab goes to the next conversation. Every shortcut can be changed.
 - Where Option types a sign such as @ on your keyboard, it still does.
 - Notifications have buttons to reply, to mark as read and to mute. The icon in the Dock shows how many mentions and private messages wait.
-- It follows the dark or light appearance of the system, unless you choose one in the settings. Color themes, an accent color and every single color are on the Colors page there.
+- It follows the dark or light appearance of the system, unless you choose one in the settings. Color themes, an accent color and every single color are on the Colors tab of its Appearance page.
 - Below the message box are buttons for formatting, color and emoji, which are two groups with the arrow keys inside. Tab reaches them when Keyboard navigation is on in the settings of macOS, and all of it is in the Edit menu too. Conversations can be tabs, and pictures of people can be shown.
 - The settings have a page for accessibility, with zoom, high contrast, bold text, shapes before nicks, larger buttons, a frame around the window for mentions, and the system's own voice.
 - It can keep running when its window is closed. A click on its icon in the Dock brings the window back.

@@ -272,6 +272,25 @@ internal sealed class KeyTable : NSTableView, IRowTable
         AllSelected?.Invoke();
     }
 
+    /// <summary>Copy and Paste in the Edit menu, where they mean something. They are gray in the menu without these.</summary>
+    public Action? Copied { get; set; }
+
+    /// <inheritdoc cref="Copied"/>
+    public Action? Pasted { get; set; }
+
+    [Export("copy:")]
+    public void Copy(NSObject? sender) => Copied?.Invoke();
+
+    [Export("pasteAsPlainText:")]
+    public void Paste(NSObject? sender) => Pasted?.Invoke();
+
+    public override bool RespondsToSelector(Selector? sel) => sel?.Name switch
+    {
+        "copy:" => Copied is not null,
+        "pasteAsPlainText:" => Pasted is not null,
+        _ => base.RespondsToSelector(sel),
+    };
+
     /// <summary>It got the keyboard, or lost it.</summary>
     public Action<bool>? Focused { get; set; }
 

@@ -7,6 +7,8 @@
   <ItemGroup>
     <!-- What is new, for the Help menu. -->
     <EmbeddedResource Include="../../CHANGELOG.md" LogicalName="CHANGELOG.md" />
+    <!-- The guide, for AppleCat help. -->
+    <EmbeddedResource Include="../../docs/guide/*.md" LogicalName="Guide/%(Filename)" />
     <ProjectReference Include="../../applecat.core/src/AppleCat.Core/AppleCat.Core.csproj" />
   </ItemGroup>
 </Project>

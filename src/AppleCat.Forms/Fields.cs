@@ -119,6 +119,12 @@ public sealed class TextField(string label, string value) : Field(label)
     /// <summary>What is wrong with a text, or null.</summary>
     public Func<string, string?>? WhyNot { get; init; }
 
+    /// <summary>Puts the caret at a place in a text with lines, and shows it. It is counted in characters of <see cref="Value"/>.</summary>
+    public void GoTo(int place) => Going?.Invoke(Math.Clamp(place, 0, Value.Length));
+
+    /// <inheritdoc cref="GoTo"/>
+    public event Action<int>? Going;
+
     /// <summary>What it is without the space around it. A password is taken as it is.</summary>
     public string Trimmed => IsSecret ? Value : Value.Trim();
 

@@ -38,6 +38,8 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public IProgramUpdates? Updates { get; init; }
 
+    public IEditing? Editing { get; init; }
+
     public IReadOnlyList<SystemSwitch> Switches { get; init; } = [];
 
     public bool IsFullScreen { get; set; }
@@ -208,11 +210,36 @@ public sealed class ActionTests
         Assert.Contains(window.Did, d => d.StartsWith("ann: ann", StringComparison.Ordinal));
     });
 
+    private sealed class Editor : IEditing
+    {
+        public List<EditCommand> Done { get; } = [];
+
+        public bool CanEdit(EditCommand command) => command != EditCommand.Redo;
+
+        public void Edit(EditCommand command) => Done.Add(command);
+    }
+
+    [Fact]
+    public void The_usual_editing_is_in_a_menu_with_its_keys_and_leaves_them_to_the_fields() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var editor = new Editor();
+        using var actions = new ChatActions(app.App, new TestWindow(app.App) { Editing = editor });
+        var menu = actions.Menus[1].Actions.OfType<AppAction>().ToList();
+        Assert.Equal(["undo", "redo", "cut", "copy_text", "copy_link", "paste", "select_all"], menu.Take(7).Select(a => a.Id));
+        Assert.Equal("Ctrl+C", actions.KeysOf(menu[3])?.ToString());
+        Assert.False(menu[1].CanRun());
+        menu[3].Run();
+        Assert.Equal([EditCommand.Copy], editor.Done);
+        Assert.False(actions.Press(Keys("Ctrl+C")));
+        Assert.Single(editor.Done);
+    });
+
     [Fact]
     public void No_usual_keys_are_given_twice() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
-        var actions = new ChatActions(app.App, new TestWindow(app.App));
+        var actions = new ChatActions(app.App, new TestWindow(app.App) { Editing = new Editor() });
         Assert.Empty(actions.All.Where(a => a.UsualKeys.Length > 0).GroupBy(a => KeyChord.Parse(a.UsualKeys)).Where(g => g.Key is null || g.Count() > 1).SelectMany(g => g).Select(a => a.Id));
         Assert.All(actions.All.Where(a => a.UsualKeys.Length > 0), a => Assert.NotNull(actions.KeysOf(a)));
         Assert.Equal(8, actions.Menus.Count);

@@ -762,6 +762,20 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _conversations.Table.MenuWanted = () => Menus.Of(_actions.ConversationMenu(_conversations.Selected));
         _people.Table.MenuWanted = () => Menus.Of(_actions.PeopleMenu(_shown, [.. _people.AllSelected.Select(p => p.Nick)]));
         _messages.Rows.Table.AllSelected = _actions.SaySelected;
+        _messages.Rows.Table.Copied = () =>
+        {
+            if (_messages.Selected is { } line)
+            {
+                _actions.CopySelected(line);
+            }
+        };
+
+        // The list has nowhere of its own to put it.
+        _messages.Rows.Table.Pasted = () =>
+        {
+            FocusBox();
+            _box.View.PasteAsPlainText(null);
+        };
         _messages.Rows.Table.MenuWanted = () => Menus.Of(_actions.MessageMenu(_messages.Rows.Selected));
 
         _window.WindowShouldClose = window =>
