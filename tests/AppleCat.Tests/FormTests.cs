@@ -111,6 +111,94 @@ public sealed class FormTests
     private static string Text<T>(T value) => JsonSerializer.Serialize(value, Numbers);
 
     [Fact]
+    public void Stop_ends_the_timer_that_is_shown_there() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        foreach (var name in new[] { "tea", "cake", "cats" })
+        {
+            app.App.StartTimer(name, "/speak " + name, TimeSpan.FromHours(1), 1, app.Network.Server);
+        }
+
+        var dialogs = new Answers();
+        TimerPages.Open(dialogs, app.App, app.Network.Server);
+        var pages = Assert.Single(dialogs.Opened);
+        var list = Find<ListField>(pages, "Timers");
+
+        // It ended while the window was open.
+        app.App.Timers.RemoveAt(0);
+        list.Selected = 1;
+        await Button(pages, "Stop").Run();
+        Assert.Equal("cats", Assert.Single(app.App.Timers).Name);
+        Assert.Contains("cats", Assert.Single(list.Rows), StringComparison.Ordinal);
+
+        app.App.Timers.Clear();
+        await Button(pages, "Stop").Run();
+        Assert.Equal(["cake is stopped", "cats has ended already"], dialogs.Said);
+    });
+
+    [Fact]
+    public void Channel_tools_can_be_used_as_soon_as_the_user_is_an_operator() => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var app = new TestApp(server.Config("#cats")) { Server = server };
+        _ = app.Network.ConnectAsync();
+        await server.Accept();
+        await server.Expect("JOIN #cats");
+        await server.Send(":me!u@h JOIN #cats", ":s 353 me = #cats :me @ann", ":s 366 me #cats :End");
+        await app.Until(() => app.Network.Find("#cats") is { People.Count: 2 }, "the people are there");
+        var dialogs = new Answers();
+        ChannelPages.Open(dialogs, app.Conversation("#cats"));
+        var pages = Assert.Single(dialogs.Opened);
+        var apply = FieldsOf(pages).OfType<ButtonsField>().First(b => b.Buttons.Any(a => a.Label == "_Apply modes"));
+        var refreshed = 0;
+        apply.Changed += () => refreshed++;
+        Assert.False(Find<CheckField>(pages, "Moderated").IsEnabled);
+
+        await server.Send(":ann!u@h MODE #cats +o me");
+        await app.Until(() => app.Conversation("#cats").IsOperator, "op");
+        Assert.True(Find<CheckField>(pages, "Moderated").IsEnabled);
+        Assert.Equal(1, refreshed);
+        await server.Send(":ann!u@h MODE #cats +v me");
+        await app.Until(() => app.Conversation("#cats").People.Any(p => p is { Nick: "me", Status: "@+" or "@" } && p.Member.Status.Length > 0), "voice");
+        Assert.Equal(1, refreshed);
+
+        await server.Send(":ann!u@h MODE #cats -o me");
+        await app.Until(() => !app.Conversation("#cats").IsOperator, "no longer op");
+        Assert.False(Find<CheckField>(pages, "Moderated").IsEnabled);
+    });
+
+    /// <summary>A window that is closing takes what comes up in it along.</summary>
+    [Fact]
+    public void What_the_system_refused_is_told_after_the_settings_are_closed() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var dialogs = new Answers();
+        var host = new SettingsHost(app.App, []) { Switches = [new("_Start at login", () => false, _ => "It can't"), new("_Links", () => false, _ => null)] };
+        bool Change(Pages pages)
+        {
+            Find<CheckField>(pages, "Start at login").Value = true;
+            Find<CheckField>(pages, "Links").Value = true;
+            return true;
+        }
+
+        dialogs.Next.Enqueue(Change);
+        await MorePages.ShowSettingsAsync(dialogs, host, "");
+        Assert.Equal(["It can't"], dialogs.Said);
+
+        // It is only kept here, so that it isn't told in a window that is closing.
+        dialogs.Said.Clear();
+        var pages = SettingsPages.FirstSteps(host, dialogs);
+        Change(pages);
+        pages.Accept();
+        Assert.Equal(["It can't"], pages.Problems);
+        Assert.Empty(dialogs.Said);
+
+        dialogs.Next.Enqueue(Change);
+        await MorePages.SetUpAsync(dialogs, host);
+        Assert.Equal(["It can't"], dialogs.Said);
+    });
+
+    [Fact]
     public async Task Custom_brings_back_the_users_own_formats()
     {
         var formats = new SpeechFormats { Message = "{message} by {nick}", Action = "{nick} does {message}" };

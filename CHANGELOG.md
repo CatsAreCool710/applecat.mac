@@ -84,6 +84,20 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- Notifications still open the right conversation, take your reply and go away when the person has changed their nick.
+- The nick list keeps the person you have selected when they become an operator, get voice or change their nick. When they leave, the next one is selected. The conversation list does the same when you close the one you are at.
+- When you change the conversation with the keyboard in the message list, the newest message is selected, and Up no longer loads older messages right away.
+- Stop in the Timers window stops the timer that is shown there, also when another one has ended since the window was opened.
+- Channel tools can be used as soon as you become an operator, without opening the window again.
+- When the system refuses to start AppleCat at login or to open links in it, you are told after the settings have closed. The message closed together with them.
+- When macOS wants you to allow that AppleCat starts at login, AppleCat says so.
+- Starting at login is only offered with the usual data folder, since macOS doesn't start AppleCat with another one.
+- Command+M minimizes the window.
+- Command+Shift+3, 4 and 5 can't be chosen as a shortcut any more, as macOS takes pictures of the screen with them.
+- Full screen is said to be on when it goes on, and off when it goes off.
+- The icon in the Dock brings back the window you used last, and not always the main one.
+- Command+Q twice asks only once whether to exit.
+- When several links or packages start AppleCat, all of them are opened.
 - Looking through the presets of a script's setting, or of a format, no longer loses your own text. Custom brings it back.
 - On networks that take IPv6 addresses away every few minutes, AppleCat no longer loses its connections again and again. After it happened once, it connects over IPv4. You can turn that off.
 - After Return, VoiceOver no longer reads the text that left the message box over the message that was sent. With Up, Down and Tab, and when a conversation with a draft opens, it reads the new text and not the old one.

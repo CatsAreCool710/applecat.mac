@@ -16,6 +16,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 
+using System.Collections.Specialized;
 using AppleCat.Core;
 using AppleCat.Irc.Session;
 
@@ -37,6 +38,10 @@ public sealed class ChannelPages
     /// <summary>What the server said last, to tell what the user changed since.</summary>
     private readonly Dictionary<char, string> _known = [];
 
+    /// <summary>What only operators can use.</summary>
+    private readonly List<Field> _forOps = [];
+    private bool _isOperator;
+
     private readonly List<(char Mode, string Name)> _kinds = [('b', "Bans")];
     private TextField _key = null!;
     private TextField _limit = null!;
@@ -56,8 +61,14 @@ public sealed class ChannelPages
             _pages.Start = "Users";
         }
 
+        _isOperator = channel.IsOperator;
         channel.RulesChanged += Refresh;
-        _pages.Closed += () => channel.RulesChanged -= Refresh;
+        channel.People.CollectionChanged += OnPeople;
+        _pages.Closed += () =>
+        {
+            channel.RulesChanged -= Refresh;
+            channel.People.CollectionChanged -= OnPeople;
+        };
         Refresh();
         _ = channel.Network.AskModesAsync(channel);
         Load();
@@ -70,6 +81,29 @@ public sealed class ChannelPages
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(channel);
         dialogs.Open(own => new ChannelPages(own, channel, nick)._pages);
+    }
+
+    /// <summary>The user can become an operator, or stop being one, while this is open.</summary>
+    private void OnPeople(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        // Whoever gets another status is taken out and put in again. In between, nothing is known.
+        if (e.Action == NotifyCollectionChangedAction.Remove || _channel.IsOperator == _isOperator)
+        {
+            return;
+        }
+
+        _isOperator = _channel.IsOperator;
+        foreach (var field in _forOps)
+        {
+            if (field is ButtonsField buttons)
+            {
+                buttons.Refresh();
+            }
+            else
+            {
+                field.IsEnabled = _isOperator;
+            }
+        }
     }
 
     private Form Modes()
@@ -86,8 +120,9 @@ public sealed class ChannelPages
 
         _key = f.Text("_Key (blank for none)", "");
         _limit = f.Text("User _limit (blank for none)", "");
-        f.Buttons(new ButtonAction("_Apply modes", ApplyAsync) { CanRun = () => _channel.IsOperator });
-        Array.ForEach([.. _switches.Values, _key, _limit], (Field field) => field.IsEnabled = _channel.IsOperator);
+        _forOps.AddRange([.. _switches.Values, _key, _limit]);
+        _forOps.ForEach(field => field.IsEnabled = _channel.IsOperator);
+        _forOps.Add(f.Buttons(new ButtonAction("_Apply modes", ApplyAsync) { CanRun = () => _channel.IsOperator }));
         return f;
     }
 
@@ -126,7 +161,7 @@ public sealed class ChannelPages
         _kind.Changed += Load;
         _entries = f.Add(new ListField("_Entries"));
         _entries.Removed = () => _ = RemoveAsync();
-        f.Buttons(
+        _forOps.Add(f.Buttons(
             new ButtonAction("_Add…", async () =>
             {
                 var kind = Kind;
@@ -145,7 +180,7 @@ public sealed class ChannelPages
                 }
             })
             { CanRun = () => _channel.IsOperator },
-            new ButtonAction("_Remove", RemoveAsync) { CanRun = () => _channel.IsOperator });
+            new ButtonAction("_Remove", RemoveAsync) { CanRun = () => _channel.IsOperator }));
         return f;
     }
 
@@ -234,11 +269,11 @@ public sealed class ChannelPages
             await Commands.TypedAsync(app, _channel, $"/{command} {options}{name}{(hasReason ? " " + reason.Trimmed : "")}".TrimEnd());
         })
         { CanRun = () => _channel.IsOperator };
-        f.Buttons(
+        _forOps.Add(f.Buttons(
             Do("_Kick", "kick", hasReason: true), Do("_Ban", "ban", hasOptions: true, canBeMask: true), Do("Kick _and ban", "kickban", hasOptions: true, hasReason: true),
-            Do("_Mute", "mute", hasOptions: true, canBeMask: true), Do("_Unban", "unban", canBeMask: true), Do("Unmut_e", "unmute", canBeMask: true));
-        f.Buttons(
-            Do("_Op", "op"), Do("_Deop", "deop"), Do("_Voice", "voice"), Do("Devoi_ce", "devoice"), Do("Invi_te", "invite"));
+            Do("_Mute", "mute", hasOptions: true, canBeMask: true), Do("_Unban", "unban", canBeMask: true), Do("Unmut_e", "unmute", canBeMask: true)));
+        _forOps.Add(f.Buttons(
+            Do("_Op", "op"), Do("_Deop", "deop"), Do("_Voice", "voice"), Do("Devoi_ce", "devoice"), Do("Invi_te", "invite")));
         return f;
     }
 }

@@ -46,19 +46,21 @@ public static class TimerPages
         f.Note("A timer runs a command after a time, once or again and again. They end when AppleCat is closed.");
         f.Add(list);
         ButtonsField? buttons = null;
+        List<CommandTimer> shown = [];
         void Show(int selected, bool focuses)
         {
-            list.Fill(app.Timers.Select(t => $"{t.Spoken}, in {t.Where.Title}"), selected, focuses);
+            shown = [.. app.Timers];
+            list.Fill(shown.Select(t => $"{t.Spoken}, in {t.Where.Title}"), selected, focuses);
             buttons?.Refresh();
         }
 
         void Stop()
         {
-            if (app.Timers.ElementAtOrDefault(list.Selected) is { } timer)
+            if (shown.ElementAtOrDefault(list.Selected) is { } timer)
             {
-                app.Timers.Remove(timer);
+                var isStopped = app.Timers.Remove(timer);
                 Show(list.Selected, focuses: true);
-                dialogs.Say($"{timer.Name} is stopped");
+                dialogs.Say($"{timer.Name} {(isStopped ? "is stopped" : "has ended already")}");
             }
         }
 
@@ -71,7 +73,7 @@ public static class TimerPages
                     Show(app.Timers.Count - 1, focuses: true);
                 }
             }),
-            new ButtonAction("_Stop", Stop) { CanRun = () => app.Timers.Count > 0 });
+            new ButtonAction("_Stop", Stop) { CanRun = () => shown.Count > 0 });
         Show(0, focuses: false);
     }
 

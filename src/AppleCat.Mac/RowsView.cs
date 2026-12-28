@@ -383,6 +383,9 @@ internal sealed class RowsView<T>
     private readonly Action<RowCell, T> _show;
     private bool _isChanging;
 
+    /// <summary>The selected row was taken out, and where it was.</summary>
+    private (T Item, int At)? _lost;
+
     /// <param name="name">What the list is called.</param>
     /// <param name="back">For messages: what is behind a row.</param>
     public RowsView(string name, Action<RowCell, T> show, Func<T, RowBack>? back = null)
@@ -463,6 +466,10 @@ internal sealed class RowsView<T>
 
         _isChanging = true;
         var selected = Selected;
+        var from = Index;
+
+        // One that only changed its place is taken out and put in again. When all are, these are others.
+        var isSome = added.Count == 0 || count < _items.Count;
         for (var i = at; i < at + count; i++)
         {
             Listen(_items[i], isOn: false);
@@ -492,12 +499,38 @@ internal sealed class RowsView<T>
             // It was replaced by itself.
             Table.SelectRow(now, false);
         }
+        else if (selected is not null && isSome && !_items.Contains(selected))
+        {
+            Table.DeselectAll(null);
+            _lost = (selected, from);
+            Views.Later(SelectInstead);
+        }
+        else if (_lost is { } lost && added.Contains(lost.Item))
+        {
+            _lost = null;
+            Table.SelectRow(_items.IndexOf(lost.Item), false);
+        }
+        else if (!isSome)
+        {
+            _lost = null;
+        }
 
         _isChanging = false;
         if (isAbove)
         {
             Table.ScrollPoint(new CGPoint(0, Table.RectForRow(top.Location + added.Count - count).Y + gap));
         }
+    }
+
+    /// <summary>What was selected is gone for good, so the row that is there now takes its place.</summary>
+    private void SelectInstead()
+    {
+        if (_lost is var (_, at) && Index < 0 && _items.Count > 0)
+        {
+            Table.SelectRow(Math.Min(at, _items.Count - 1), false);
+        }
+
+        _lost = null;
     }
 
     /// <summary>Has these rows from now on. What stays the same keeps its row, and the selection its place.</summary>
@@ -523,6 +556,7 @@ internal sealed class RowsView<T>
 
     public void Select(int at, bool scrolls = true)
     {
+        _lost = null;
         if (at < 0 || at >= _items.Count)
         {
             Table.DeselectAll(null);

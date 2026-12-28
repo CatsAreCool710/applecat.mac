@@ -107,7 +107,7 @@ internal sealed class MessageList
     public ChatLine? Selected => _isReading ? Rows.Selected : null;
 
     /// <summary>The user is at the first line, and wants to go on from there.</summary>
-    public bool IsAtTop => Rows.Index <= 0;
+    public bool IsAtTop => Rows.Index == 0;
 
     public event Action<ChatLine>? Chosen;
 
@@ -218,6 +218,12 @@ internal sealed class MessageList
     {
         _isFollowing = true;
         _isReading = HasFocus;
+        if (HasFocus && Rows.Index < 0)
+        {
+            // The keyboard was in the list of the conversation before.
+            Rows.Select(Rows.Items.Count - 1, scrolls: false);
+        }
+
         ScrollToEnd();
     }
 

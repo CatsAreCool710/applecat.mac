@@ -615,8 +615,10 @@ public sealed class ChatActions : IClientActions, IDisposable
 
         Add("full_screen", "_Full screen", "F11", () =>
         {
-            _window.IsFullScreen = !_window.IsFullScreen;
-            _window.Say("Full screen " + (_window.IsFullScreen ? "on" : "off"));
+            // It can take a moment to get there.
+            var isOn = !_window.IsFullScreen;
+            _window.IsFullScreen = isOn;
+            _window.Say("Full screen " + (isOn ? "on" : "off"));
         }, isOn: () => _window.IsFullScreen);
         Add("new_window", "_New window…", "", () => _ = MakeWindowAsync(), () => _app.Networks.Count > 0);
         Add("nick_list", "Nick l_ist", "Ctrl+Shift+P", () => Toggle("Nick list", p => p.ShowsPeople = !p.ShowsPeople), isOn: () => _app.Preferences.ShowsPeople);

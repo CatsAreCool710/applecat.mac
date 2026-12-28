@@ -32,12 +32,8 @@ internal static class Start
     /// <summary>The folder, or null when it is the one that AppleCat takes by itself.</summary>
     public static string? Unusual(string folder) => folder == Folder([]) ? null : folder;
 
-    /// <summary>The link after <c>--link</c>, which only AppleCat gives itself.</summary>
-    public static string Link(IReadOnlyList<string> args)
-    {
-        var at = args.ToList().IndexOf("--link");
-        return at >= 0 && at + 1 < args.Count ? args[at + 1] : "";
-    }
+    /// <summary>The links after each <c>--link</c>, which only AppleCat gives itself.</summary>
+    public static List<string> Links(IReadOnlyList<string> args) => [.. args.Skip(1).Where((text, i) => args[i] == "--link" && text.Length > 0)];
 
     private static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 

@@ -36,7 +36,8 @@ internal sealed partial class MainWindow
         Waiting = "Show how many wait _on the icon in the Dock",
         Switches =
         [
-            new("_Start AppleCat when I log in", () => Registration.StartsAtLogin, Registration.SetStartsAtLogin),
+            // The system starts it without saying where the data is, and so with the usual folder.
+            .. Start.Unusual(_folder) is null ? [new SystemSwitch("_Start AppleCat when I log in", () => Registration.StartsAtLogin, Registration.SetStartsAtLogin)] : Array.Empty<SystemSwitch>(),
             new("Open irc: _links in AppleCat", () => Registration.OpensLinks(Start.Unusual(_folder)), isOn => Registration.SetOpensLinks(isOn, Start.Unusual(_folder))),
         ],
     };
@@ -412,11 +413,27 @@ internal sealed partial class MainWindow
         {
             await _main.ExitAsync();
         }
-        else if (_leaving is null && (!_app.Preferences.AsksBeforeExit || !_app.Networks.Any(n => n.IsConnected) || await AgreesAsync("Exit AppleCat?")))
+        else if (_leaving is null && !_isExiting)
         {
-            await LeaveAsync();
+            _isExiting = true;
+            try
+            {
+                if (!_app.Preferences.AsksBeforeExit || !_app.Networks.Any(n => n.IsConnected) || await AgreesAsync("Exit AppleCat?"))
+                {
+                    await LeaveAsync();
+                }
+            }
+            finally
+            {
+                _isExiting = false;
+            }
         }
     }
+
+    /// <summary>The user is being asked whether to exit. Command+Q once more doesn't ask again.</summary>
+    private bool _isExiting;
+
+    public bool IsLeaving => _leaving is not null;
 
     public Task LeaveAsync() => _main?.LeaveAsync() ?? (_leaving ??= LeaveNowAsync());
 

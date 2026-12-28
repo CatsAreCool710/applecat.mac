@@ -419,12 +419,22 @@ public static partial class MorePages
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(host);
         host.App.Settings.IsSetUp = true;
-        if (await dialogs.ShowAsync(own => SettingsPages.FirstSteps(host, own)))
+        Pages? pages = null;
+        if (await dialogs.ShowAsync(own => pages = SettingsPages.FirstSteps(host, own)))
         {
             host.App.ApplyPreferences();
         }
 
         host.App.SaveSoon();
+        await TellProblemsAsync(dialogs, pages!);
+    }
+
+    private static async Task TellProblemsAsync(IDialogs dialogs, Pages pages)
+    {
+        if (pages.Problems.Count > 0)
+        {
+            await dialogs.TellAsync(string.Join("\n\n", pages.Problems));
+        }
     }
 
     public static async Task ShowSettingsAsync(IDialogs dialogs, SettingsHost host, string page)
@@ -442,6 +452,7 @@ public static partial class MorePages
 
             var changed = reset is null ? [] : SettingSections.Reset(host.App, host.App.Preferences, reset);
             host.App.ApplyPreferences();
+            await TellProblemsAsync(dialogs, pages!);
             if (reset is null)
             {
                 return;

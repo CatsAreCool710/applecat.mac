@@ -420,10 +420,11 @@ public sealed class Pages(string title)
     }
 
     /// <summary>A window with a single form.</summary>
-    public static Pages Of(string title, Action<Form> fill, string ok = "OK")
+    /// <param name="problems">Where <see cref="Problems"/> go.</param>
+    public static Pages Of(string title, Action<Form> fill, string ok = "OK", List<string>? problems = null)
     {
         ArgumentNullException.ThrowIfNull(fill);
-        var pages = new Pages(title) { Ok = ok };
+        var pages = new Pages(title) { Ok = ok, Problems = problems ?? [] };
         var form = new Form();
         fill(form);
         pages.Add("", form);
@@ -445,6 +446,9 @@ public sealed class Pages(string title)
 
         return WhyNot?.Invoke();
     }
+
+    /// <summary>What went wrong while everything was kept. Whoever showed this tells the user, as it is closed by then.</summary>
+    public List<string> Problems { get; init; } = [];
 
     /// <summary>Keeps everything.</summary>
     public void Accept()

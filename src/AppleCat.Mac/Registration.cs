@@ -41,7 +41,8 @@ internal static class Registration
         NSError? error;
         if (isOn ? service.Register(out error) : service.Unregister(out error))
         {
-            return null;
+            return isOn && service.Status == SMAppServiceStatus.RequiresApproval
+                ? "macOS wants you to allow this first. Turn AppleCat on in System Settings, General, Login Items" : null;
         }
 
         return $"This couldn't be changed: {error?.LocalizedDescription}. You can do it in System Settings, General, Login Items";

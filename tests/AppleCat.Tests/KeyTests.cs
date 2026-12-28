@@ -84,6 +84,11 @@ public sealed class KeyTests
         }
     });
 
+    /// <summary>They would never get to AppleCat.</summary>
+    [Fact]
+    public void Keys_for_pictures_of_the_screen_belong_to_the_system() =>
+        Assert.All(["Ctrl+Shift+3", "Ctrl+Shift+4", "Ctrl+Shift+5", "Ctrl+M"], keys => Assert.Contains(keys, KeyNames.Taken));
+
     [Fact]
     public void Function_keys_have_AppKits_letters()
     {

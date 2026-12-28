@@ -127,13 +127,14 @@ public sealed class SettingsPages
     private ChoiceField? _zoom;
     private int[] _volumes = [];
     private string _theme;
+    private readonly List<string> _problems = [];
 
     private SettingsPages(SettingsHost host, IDialogs dialogs, string start, Action<string>? reset)
     {
         (_host, _dialogs, _app, _p) = (host, dialogs, host.App, host.App.Preferences);
         (_choice, _files, _theme) = (new(_p), new(_p.SoundFiles), _p.SoundTheme);
         (_preview, _colorPreview) = (new(ChosenLook), new(ChosenLook));
-        _pages = new("Settings") { Start = start };
+        _pages = new("Settings") { Start = start, Problems = _problems };
         _pages.Add("General", [Program(), Scrolling(), .. _app.MayCheckForUpdates ? [Updates()] : Array.Empty<Form>(), Programs()]);
         _pages.Add("Writing", [Typing(), Pastes(), .. _host.HasSpelling ? [Spelling()] : Array.Empty<Form>()]);
         _pages.Add("Connection", Connecting(), Reconnecting(), Sending(), Proxy());
@@ -414,7 +415,7 @@ public sealed class SettingsPages
         f.Text("Your _usual nick, for new networks", _p.UsualNick, v => _p.UsualNick = v, static t => t.Any(char.IsWhiteSpace) ? "Type one word, without spaces" : null);
         f.Check("_Ask before exiting while connected", _p.AsksBeforeExit, v => _p.AsksBeforeExit = v);
         f.Check("Keep the co_mputer awake while connected", _p.KeepsAwake, v => _p.KeepsAwake = v);
-        System(f, _host, _dialogs);
+        System(f, _host, _problems);
         return f;
     }
 
@@ -495,7 +496,7 @@ public sealed class SettingsPages
     }
 
     /// <summary>What the system remembers. It is only touched when it was changed.</summary>
-    private static void System(Form f, SettingsHost host, IDialogs dialogs)
+    private static void System(Form f, SettingsHost host, List<string> problems)
     {
         foreach (var one in host.Switches)
         {
@@ -504,7 +505,7 @@ public sealed class SettingsPages
             {
                 if (v != value && one.Write(v) is { } problem)
                 {
-                    _ = dialogs.TellAsync(problem);
+                    problems.Add(problem);
                 }
             });
         }
@@ -2071,6 +2072,7 @@ public sealed class SettingsPages
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(dialogs);
         var (app, p) = (host.App, host.App.Preferences);
+        var problems = new List<string>();
         return Pages.Of("Set up AppleCat", f =>
         {
             f.Text("_Nick", app.UsualNick, v =>
@@ -2105,7 +2107,7 @@ public sealed class SettingsPages
                 f.Check($"_Keep running in the {tray} when closed", p.KeepsRunning, v => p.KeepsRunning = v);
             }
 
-            System(f, host, dialogs);
-        });
+            System(f, host, problems);
+        }, problems: problems);
     }
 }

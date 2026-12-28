@@ -30,7 +30,10 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
     private const string TalkOnly = "talk-only";
     private const string Other = "other";
 
-    private readonly Dictionary<Conversation, Alert> _shown = [];
+    /// <summary>What each of them is about, by the name that the system has for it. That stays, whatever the conversation is called later.</summary>
+    private readonly Dictionary<string, Alert> _alerts = [];
+    private readonly Dictionary<Conversation, string> _shown = [];
+    private readonly Queue<string> _old = [];
     private readonly UNUserNotificationCenter _center = UNUserNotificationCenter.Current;
 
     public Notifications()
@@ -61,21 +64,26 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
             }
 
             var where = alert.Conversation;
-            _shown[where] = alert;
+            if (!_shown.TryGetValue(where, out var id))
+            {
+                _shown[where] = id = Guid.NewGuid().ToString();
+            }
+
+            _alerts[id] = alert;
             using var content = new UNMutableNotificationContent
             {
                 Title = hasSeveralNetworks && where.Kind != ConversationKind.Server ? $"{alert.Title} ({where.Network.Title})" : alert.Title,
                 Body = alert.Text,
                 CategoryIdentifier = !where.IsTalk ? Other : alert.CanReply ? Talk : TalkOnly,
-                ThreadIdentifier = IdOf(where),
+                ThreadIdentifier = id,
             };
-            using var request = UNNotificationRequest.FromIdentifier(IdOf(where), content, null);
+            using var request = UNNotificationRequest.FromIdentifier(id, content, null);
             await _center.AddNotificationRequestAsync(request);
-            if (_shown.GetValueOrDefault(where) is null)
+            if (_shown.GetValueOrDefault(where) != id)
             {
                 // Read in the meantime.
-                _center.RemovePendingNotificationRequests([IdOf(where)]);
-                _center.RemoveDeliveredNotifications([IdOf(where)]);
+                _center.RemovePendingNotificationRequests([id]);
+                _center.RemoveDeliveredNotifications([id]);
             }
         }
         catch (NSErrorException e)
@@ -87,19 +95,29 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
     /// <summary>Takes away those about what was read since.</summary>
     public void Clean(bool isActive)
     {
-        foreach (var (where, alert) in _shown.ToList())
+        foreach (var (where, id) in _shown.ToList())
         {
+            var alert = _alerts[id];
             if (where.IsTalk ? (where.Unread == 0 && alert.Kind != AlertKind.Reaction) || (isActive && where == where.Network.App.Current) : isActive)
             {
                 _shown.Remove(where);
-                _center.RemoveDeliveredNotifications([IdOf(where)]);
+                _center.RemoveDeliveredNotifications([id]);
+                _old.Enqueue(id);
             }
+        }
+
+        // Someone can be typing an answer in one of the last.
+        while (_old.Count > 50)
+        {
+            _alerts.Remove(_old.Dequeue());
         }
     }
 
     public void RemoveAll()
     {
         _shown.Clear();
+        _alerts.Clear();
+        _old.Clear();
         _center.RemoveAllDeliveredNotifications();
     }
 
@@ -115,9 +133,13 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
         // Which thread this comes on isn't promised.
         BeginInvokeOnMainThread(() =>
         {
-            if (_shown.FirstOrDefault(s => IdOf(s.Key) == id) is { Key: { } where, Value: { } alert })
+            if (_alerts.Remove(id, out var alert))
             {
-                _shown.Remove(where);
+                if (_shown.GetValueOrDefault(alert.Conversation) == id)
+                {
+                    _shown.Remove(alert.Conversation);
+                }
+
                 if (what.Length > 0)
                 {
                     Chosen?.Invoke(alert, what, text);
@@ -126,8 +148,6 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
         });
         completionHandler();
     }
-
-    private static string IdOf(Conversation where) => $"{where.Network.Config.Id}/{where.Name}";
 
     private async Task<bool> AskAsync()
     {

@@ -191,9 +191,10 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     }
 
     /// <summary>Shows the window, and connects to what is connected to at the start.</summary>
-    public Task BeginAsync(string? link) => RunAsync(BeginNowAsync(link));
+    /// <param name="links">Links, and packages, to open once everything is there.</param>
+    public Task BeginAsync(IReadOnlyList<string> links) => RunAsync(BeginNowAsync(links));
 
-    private async Task BeginNowAsync(string? link)
+    private async Task BeginNowAsync(IReadOnlyList<string> links)
     {
         Present();
         FocusBox();
@@ -216,9 +217,12 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             Say("The history can't be used: " + trouble);
         }
 
-        if (link is not null)
+        if (links.Count > 0)
         {
-            await _actions.OpenLinkAsync(link);
+            foreach (var link in links)
+            {
+                await _actions.OpenLinkAsync(link);
+            }
         }
         else if (!_app.Settings.IsSetUp && _app.Networks.All(n => n.Config.Nick.Length == 0))
         {

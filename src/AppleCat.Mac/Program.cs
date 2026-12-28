@@ -30,10 +30,16 @@ internal static class Program
         {
             Start.Make(folder);
             ErrorLog.Path = Path.Combine(folder, "errors.log");
-            var instance = SingleInstance.Start(folder, Start.Link(args));
+            var links = Start.Links(args);
+            var instance = SingleInstance.Start(folder, links.FirstOrDefault() ?? "");
             if (instance is null)
             {
                 // The one that is running comes to the front.
+                foreach (var link in links.Skip(1))
+                {
+                    SingleInstance.Start(folder, link)?.Dispose();
+                }
+
                 return 0;
             }
 
@@ -54,7 +60,7 @@ internal static class Program
                 SynchronizationContext.SetSynchronizationContext(new MainThread());
             }
 
-            using var program = new AppDelegate(folder, instance, args.Contains("--data")) { Link = Start.Link(args) };
+            using var program = new AppDelegate(folder, instance, args.Contains("--data")) { Links = links };
             NSApplication.SharedApplication.Delegate = program;
             NSApplication.SharedApplication.Run();
             return 0;
@@ -88,17 +94,17 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
     private bool _isAsked;
 
     /// <summary>What to open once everything is there.</summary>
-    public string? Link { get; set; }
+    public List<string> Links { get; init; } = [];
 
     public override void DidFinishLaunching(NSNotification notification)
     {
-        if (Link is { Length: > 0 } link && !isChosen && Registration.FolderForLinks is { } other && other != folder)
+        if (Links.Count > 0 && !isChosen && Registration.FolderForLinks is { } other && other != folder)
         {
             // The system started this one for a link, and links belong to another folder. The one there takes it.
             _hasEnded = true;
             instance.StopListening();
             instance.Dispose();
-            using var there = Process.Start("/usr/bin/open", ["-n", "-a", NSBundle.MainBundle.BundlePath, "--args", "--data", other, "--link", link]);
+            using var there = Process.Start("/usr/bin/open", ["-n", "-a", NSBundle.MainBundle.BundlePath, "--args", "--data", other, .. Links.SelectMany(l => new[] { "--link", l })]);
             NSApplication.SharedApplication.Terminate(this);
             return;
         }
@@ -122,7 +128,7 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
             return;
         }
 
-        _ = _window.BeginAsync(Link is { Length: > 0 } ? Link : null);
+        _ = _window.BeginAsync(Links);
         _ = instance.ListenAsync(text => BeginInvokeOnMainThread(() => _window.Called(text)));
     }
 
@@ -139,7 +145,7 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
 
             if (_window is null)
             {
-                Link = text;
+                Links.Add(text);
             }
             else
             {
@@ -151,7 +157,18 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
     /// <summary>The icon in the Dock was clicked.</summary>
     public override bool ApplicationShouldHandleReopen(NSApplication sender, bool hasVisibleWindows)
     {
-        _window?.Present();
+        if (_window is null || _window.IsLeaving)
+        {
+            return false;
+        }
+
+        if (hasVisibleWindows)
+        {
+            // The system brings the one to the front that was there last.
+            return true;
+        }
+
+        _window.Present();
         return false;
     }
 
