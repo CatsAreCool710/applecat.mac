@@ -119,6 +119,10 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- macOS no longer asks after every update whether AppleCat may use the key for your passwords. It asks one last time. For that, AppleCat gets the key with a program of macOS, and other programs of yours could do so too, as on Windows.
+- Passwords from a backup are there after restoring it. They were encrypted with the wrong key, and couldn't be read.
+- Starting AppleCat by a symbolic link to your data folder finds your passwords, and comes to the AppleCat that is running with that folder.
+- An irc: link opens with the data folder that you chose for links, also while AppleCat runs with another one.
 - Longer explanations in windows can be reached with Tab, gone through by letter and word, and copied.
 - Text that is only to read, such as the topic, a log or a page of the guide, no longer changes when you type in it.
 - A window of a conversation that was closed no longer uses time and memory.

@@ -317,7 +317,7 @@ internal sealed partial class MainWindow
 
     public async Task RestoreAsync()
     {
-        if (await MorePages.RestoreAsync(this, _folder, MacSecrets.Open))
+        if (await MorePages.RestoreAsync(this, _folder, ready => Start.Secrets(_folder, ready)))
         {
             Main.StartsAgain = true;
             await LeaveAsync();
@@ -326,7 +326,7 @@ internal sealed partial class MainWindow
 
     public async Task RestoreAsync(string path, string password)
     {
-        await Backup.PrepareAsync(path, _folder, password, MacSecrets.Open);
+        await Backup.PrepareAsync(path, _folder, password, ready => Start.Secrets(_folder, ready));
         Main.StartsAgain = true;
 
         // The command that asked for it tells first that it is ready.

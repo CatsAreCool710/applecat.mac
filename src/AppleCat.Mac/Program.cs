@@ -61,6 +61,9 @@ internal static class Program
         try
         {
             Start.Make(folder);
+
+            // From here on, a symbolic link to a folder is the same as the folder.
+            folder = DataFolder.Real(folder);
             ErrorLog.Path = Path.Combine(folder, "errors.log");
             var links = Start.Links(args);
             var instance = SingleInstance.Start(folder, links.FirstOrDefault() ?? "");
@@ -129,13 +132,13 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
 
     public override void DidFinishLaunching(NSNotification notification)
     {
-        if (Links.Count > 0 && !isChosen && Registration.FolderForLinks is { } other && other != folder)
+        if (Links.Count > 0 && !isChosen && Registration.PlaceOfLinks(folder) is { } other)
         {
             // The system started this one for a link, and links belong to another folder. The one there takes it.
             _hasEnded = true;
             instance.StopListening();
             instance.Dispose();
-            using var there = Process.Start("/usr/bin/open", ["-n", "-a", NSBundle.MainBundle.BundlePath, "--args", "--data", other, .. Links.SelectMany(l => new[] { "--link", l })]);
+            OpenThere(other, Links);
             NSApplication.SharedApplication.Terminate(this);
             return;
         }
@@ -193,6 +196,9 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
     /// <summary>Links, and packages that were opened in the Finder. It can come before the start is done.</summary>
     public override void OpenUrls(NSApplication application, NSUrl[] urls)
     {
+        // This one can run with another folder than the one that links belong to.
+        var other = _window is null ? null : Registration.PlaceOfLinks(folder);
+        var away = new List<string>();
         foreach (var url in urls)
         {
             var text = url.IsFileUrl ? url.Path : url.AbsoluteString;
@@ -205,11 +211,26 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
             {
                 Links.Add(text);
             }
+            else if (other is not null && !url.IsFileUrl)
+            {
+                away.Add(text);
+            }
             else
             {
                 _window.Called(text);
             }
         }
+
+        if (away.Count > 0)
+        {
+            OpenThere(other!, away);
+        }
+    }
+
+    /// <summary>Has the AppleCat with another data folder open links. It starts for that, or takes them from the one that does.</summary>
+    private static void OpenThere(string other, IEnumerable<string> links)
+    {
+        using var there = Process.Start("/usr/bin/open", ["-n", "-a", NSBundle.MainBundle.BundlePath, "--args", "--data", other, .. links.SelectMany(l => new[] { "--link", l })]);
     }
 
     /// <summary>The icon in the Dock was clicked.</summary>
