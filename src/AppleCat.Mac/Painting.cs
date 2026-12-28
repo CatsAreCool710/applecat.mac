@@ -67,7 +67,7 @@ internal static class Painting
             case NSTextField { Bezeled: true } box:
                 box.BackgroundColor = Pick(c.Back, NSColor.TextBackground);
                 box.TextColor = Pick(box.Enabled ? c.Text : c.Dim, NSColor.ControlText);
-                Edge(box, 6);
+                Edge(box);
                 return;
             case NSTextField label:
                 label.TextColor = Pick(c.Text, NSColor.Label);
@@ -91,11 +91,7 @@ internal static class Painting
                 return;
             case NSScrollView { DrawsBackground: true } scroll:
                 scroll.BackgroundColor = Pick(c.Back, NSColor.ControlBackground);
-                if (scroll.BorderType == NSBorderType.BezelBorder)
-                {
-                    Edge(scroll, 0);
-                }
-
+                scroll.NeedsDisplay = true;
                 break;
         }
 
@@ -135,12 +131,12 @@ internal static class Painting
     }
 
     /// <summary>The system's own edge is made for its own colors, and would hardly be seen on others.</summary>
-    private static void Edge(NSView view, NFloat round)
+    private static void Edge(NSTextField box)
     {
-        view.WantsLayer = true;
-        if (view.Layer is { } layer)
+        box.WantsLayer = true;
+        if (box.Layer is { } layer)
         {
-            (layer.BorderColor, layer.BorderWidth, layer.CornerRadius) = (Theme.Colors.Line.ToColor().CGColor, Theme.IsPainted ? 1 : 0, round);
+            (layer.BorderColor, layer.BorderWidth, layer.CornerRadius) = (Theme.Colors.Line.ToColor().CGColor, Theme.IsPainted ? 1 : 0, 6);
         }
     }
 

@@ -114,7 +114,7 @@ internal static class Views
     /// <summary>With bars to scroll it by.</summary>
     public static NSScrollView Scrolled(NSView view, bool hasBorder = false)
     {
-        var scroll = new NSScrollView
+        var scroll = new EdgedView
         {
             HasVerticalScroller = true,
             AutohidesScrollers = true,
@@ -307,6 +307,22 @@ internal sealed class PictureView : NSView
     }
 
     public override void DrawRect(CGRect dirtyRect) => Image?.Draw(Bounds);
+}
+
+/// <summary>A view that scrolls. The system's own edge around it would hardly be seen with the user's colors.</summary>
+internal sealed class EdgedView : NSScrollView
+{
+    public override bool WantsUpdateLayer => false;
+
+    public override void DrawRect(CGRect dirtyRect)
+    {
+        base.DrawRect(dirtyRect);
+        if (Theme.IsPainted && BorderType != NSBorderType.NoBorder)
+        {
+            Theme.Colors.Line.ToColor().SetFill();
+            NSGraphics.FrameRect(Bounds);
+        }
+    }
 }
 
 /// <summary>Parts beside each other, which can be made wider. The line between them can have a color of the user's.</summary>
