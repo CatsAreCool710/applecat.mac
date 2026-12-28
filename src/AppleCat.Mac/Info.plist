@@ -10,6 +10,8 @@
 	<string>public.app-category.social-networking</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright (C) 2026 Jeremiah Ticket. GPL-3.0 or later.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>For plugins that you use to say what is playing or which web page is open, or to control a player.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>CFBundleURLTypes</key>

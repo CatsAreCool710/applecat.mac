@@ -14,6 +14,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - Sound files, or a zip file with many, can be imported and used for people. AppleCat keeps copies, and backups have them too.
 - What a server offers and what of it is used is in the Tools menu and with `/cap info`. The settings of a network turn each one on or off.
 - You choose what a double click on a nick and a middle click on a conversation do. Page up and Page down in the message box can scroll the messages, or go half a page, and Command with the mouse wheel changes the zoom.
+- Plugins can ask players and browsers on the Mac what they show, after macOS has asked you for each of them.
 - Messages, the message box and the list of conversations each have a text size of their own, beside the zoom.
 - Find their messages, in the menu of a message, goes back through what one person said.
 - Do not disturb can turn itself on every day, in hours you choose.
