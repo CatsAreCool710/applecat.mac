@@ -14,6 +14,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - Commands can begin with another sign besides the slash, such as a period, with `/set cmdchars`. `/3` goes to window 3, and a ^ as in `/^join #cats` does a command without a word about it.
 - `/backup` keeps your settings, scripts and history in a file and takes them back, `/cat` shows a text file, `/resend` sends a message again that didn't go out, `/foreach` does a command in every channel, chat or network, and `/wall` writes to the ops of a channel.
 - Friends who go away, and the accounts of people who join, are noticed on servers that don't tell of them too. How often AppleCat asks can be set.
+- When a command needs a module that ZNC hasn't loaded, AppleCat says how to load it.
 - Channels of a network can have commands to run after joining, only when a certain bot is there if you like, and can be kept without joining them.
 - What happens with a text that is too long for one message can be chosen on the new Writing page of Settings: ask, upload it, join it into one line, send it, or put it on a paste site. `/paste` puts a file or a text there.
 - Colors for what you write are all there: the 99 numbered ones by name, any exact color, and a background, with a line that shows how it looks. Command+Shift+J finds an emoji by its name, for the message box and for reactions.
