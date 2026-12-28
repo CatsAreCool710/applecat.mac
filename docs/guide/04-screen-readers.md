@@ -13,7 +13,7 @@ Two voices take turns, though they sound the same:
 
 So what is spoken as it comes, and how a message reads in the list, are two things with settings of their own. Both are on the Speech page of Settings: Speech formats under How it is spoken, and Message list formats under Lists. You can have the nick first in one and the time first in the other.
 
-While VoiceOver is off, AppleCat is silent. The Mac's own voice can read messages then, if you turn it on under Accessibility, System voice.
+While VoiceOver is off, AppleCat is silent. The Mac's own voice can read messages then, if you turn it on under Accessibility, Fallback voice.
 
 ## The message list
 
