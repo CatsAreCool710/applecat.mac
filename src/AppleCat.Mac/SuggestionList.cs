@@ -51,7 +51,7 @@ internal sealed class SuggestionList
         }
 
         _rows.Show(all.Rows, all.Chosen);
-        _keys.StringValue = all.Keys;
+        _keys.Tell(all.Keys);
         _keys.TextColor = Theme.Colors.Dim.ToColor();
         _keys.Font = Theme.Control;
         const float Edge = 1, Beside = 8;

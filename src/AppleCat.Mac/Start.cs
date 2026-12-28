@@ -30,7 +30,7 @@ internal static class Start
     }
 
     /// <summary>The folder, or null when it is the one that AppleCat takes by itself.</summary>
-    public static string? Unusual(string folder) => folder == Folder([]) ? null : folder;
+    public static string? Unusual(string folder) => DataFolder.Real(folder) == DataFolder.Real(Folder([])) ? null : folder;
 
     /// <summary>The links after each <c>--link</c>, which only AppleCat gives itself.</summary>
     public static List<string> Links(IReadOnlyList<string> args) => [.. args.Skip(1).Where((text, i) => args[i] == "--link" && text.Length > 0)];
@@ -45,6 +45,14 @@ internal static class Start
             Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
     }
+
+    /// <summary>The passwords of a data folder.</summary>
+    /// <param name="ready">The folder that a backup is made ready in, for them to be written there.</param>
+    public static ISecretStore Secrets(string folder, string? ready = null) =>
+        MacSecrets.Open(ready ?? folder, folder, new SecurityTool(), OldKeychain.Find,
+
+            // It was kept by the path that AppleCat was started with, and for restored passwords by that of their folder.
+            folder, Folder([.. Environment.GetCommandLineArgs().Skip(1)]), Path.Combine(folder, "restore.new"));
 
     /// <summary>Opens what is in a data folder. Its settings, passwords and history are read, but nothing is connected to yet.</summary>
     public static Opened Open(string folder, ISpeaker speaker)
@@ -63,7 +71,7 @@ internal static class Start
 
         var store = new SettingsStore(folder);
         var settings = store.Load();
-        var secrets = MacSecrets.Open(folder);
+        var secrets = Secrets(folder);
         var app = new ChatApp(settings, store, secrets, new PromiseStore(folder), new HistoryStore(Path.Combine(folder, "history.db")), speaker)
         {
             DataFolder = folder,

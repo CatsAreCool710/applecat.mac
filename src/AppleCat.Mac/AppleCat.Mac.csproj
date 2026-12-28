@@ -21,9 +21,13 @@
     <RuntimeIdentifiers>osx-arm64;osx-x64</RuntimeIdentifiers>
     <ApplicationId>io.github.applecat.AppleCat</ApplicationId>
     <ApplicationTitle>AppleCat</ApplicationTitle>
-    <!-- The system takes only numbers here. -->
+    <!--
+      The system takes only numbers here. A development build such as 0.2.0-dev.140 is build 140 of
+      0.2.0. Its whole version comes from scripts/version.sh, by way of -p:Version.
+    -->
     <ApplicationDisplayVersion>$(Version.Split('-')[0])</ApplicationDisplayVersion>
-    <ApplicationVersion>$(ApplicationDisplayVersion)</ApplicationVersion>
+    <ApplicationVersion>$([System.Text.RegularExpressions.Regex]::Match($(Version), '(?&lt;=-dev\.)[0-9]+$'))</ApplicationVersion>
+    <ApplicationVersion Condition="'$(ApplicationVersion)' == ''">$(ApplicationDisplayVersion)</ApplicationVersion>
     <CodesignEntitlements>Entitlements.plist</CodesignEntitlements>
     <!--
       The workload's own packages depend on the version of Xcode, so there is no list of them. The one
