@@ -616,6 +616,54 @@ public sealed class FormTests
         }
     });
 
+    /// <summary>A setting on two pages went back when only one of them was changed.</summary>
+    [Fact]
+    public void Every_check_box_and_choice_of_the_settings_counts_wherever_it_is() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        Pages Open() => SettingsPages.Make(new SettingsHost(app.App, []) { Traits = WindowTraits.ThickFocus | WindowTraits.LargeTargets | WindowTraits.Frame | WindowTraits.OnTop }, new Answers());
+        static string Of(Field field) => field switch { CheckField check => check.Value.ToString(), ChoiceField choice => $"{choice.Value} of {choice.Choices.Count}", _ => "" };
+        var count = FieldsOf(Open()).Count();
+        var lost = new List<string>();
+        for (var i = 0; i < count; i++)
+        {
+            var pages = Open();
+            var field = FieldsOf(pages).ElementAt(i);
+            if (field is not (CheckField or ChoiceField { Choices.Count: > 1 }) || !field.IsEnabled || !field.IsShown)
+            {
+                continue;
+            }
+
+            void Turn(Field one)
+            {
+                if (one is CheckField check)
+                {
+                    check.Value = !check.Value;
+                }
+                else if (one is ChoiceField choice)
+                {
+                    choice.Value = (choice.Value + 1) % choice.Choices.Count;
+                }
+            }
+
+            Turn(field);
+            var wanted = Of(field);
+            if (pages.Check() is not null)
+            {
+                continue;
+            }
+
+            pages.Accept();
+            if (Of(FieldsOf(Open()).ElementAt(i)) != wanted)
+            {
+                lost.Add(field.Name);
+            }
+        }
+
+        // This one is only for looking at one folder after the other.
+        Assert.Equal(["Folders"], lost);
+    });
+
     /// <summary>Such as a device that isn't there.</summary>
     [Fact]
     public void A_setting_of_the_system_says_why_it_refuses() => OneThread.Run(async () =>
