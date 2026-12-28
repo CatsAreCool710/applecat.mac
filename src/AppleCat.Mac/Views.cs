@@ -41,7 +41,15 @@ internal static class Views
     }
 
     /// <summary>What VoiceOver calls something.</summary>
-    public static void Name(this NSView view, string name) => view.AccessibilityLabel = name;
+    public static void Name(this NSView view, string name)
+    {
+        view.AccessibilityLabel = name;
+        if (view is NSButton button)
+        {
+            // What VoiceOver finds is its cell.
+            button.Cell.AccessibilityLabel = name;
+        }
+    }
 
     /// <summary>For a text that VoiceOver already says as part of something else.</summary>
     public static void HideFromVoiceOver(this NSTextField label)
@@ -114,6 +122,12 @@ internal static class Views
             TranslatesAutoresizingMaskIntoConstraints = false,
         };
         scroll.DocumentView = view;
+        if (scroll.VerticalScroller is { } bar)
+        {
+            // With Keyboard navigation on, Tab would stop at the bar too, where there is nothing to do.
+            bar.RefusesFirstResponder = true;
+        }
+
         return scroll;
     }
 

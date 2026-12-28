@@ -22,23 +22,30 @@ using AppleCat.Irc.Text;
 namespace AppleCat.Mac;
 
 /// <summary>
-/// Buttons for how the text in the message box looks, as one control with several parts. Tab stops
-/// once at all of them, and the arrows go from one to the next. After each, the keyboard is back in
-/// the message box, to go on typing.
+/// Buttons below the message box: those for the look of the text, which stay on, and those that open
+/// something. Tab stops once at each of the two, and the arrows go on within it. After each, the
+/// keyboard is back in the message box, to go on typing.
 /// </summary>
 internal sealed class FormatBar
 {
     private readonly WriteBox _box;
-    private readonly ChatActions _actions;
-    private readonly NSSegmentedControl _parts;
+    private readonly Part _styles;
+    private readonly Part _others;
 
     public FormatBar(WriteBox box, ChatActions actions)
     {
-        (_box, _actions) = (box, actions);
-        _parts = new NSSegmentedControl { TrackingMode = NSSegmentSwitchTracking.SelectAny, SegmentCount = actions.FormatBar.Count, TranslatesAutoresizingMaskIntoConstraints = false };
-        _parts.Name("Formatting");
-        _parts.Activated += (_, _) => Press();
-        View = Views.Row(0, _parts);
+        _box = box;
+        _styles = new Part("Text styles", NSSegmentSwitchTracking.SelectAny, actions, [.. actions.FormatBar.Where(b => b.Code != '\0')]);
+        _others = new Part("Color and emoji", NSSegmentSwitchTracking.Momentary, actions, [.. actions.FormatBar.Where(b => b.Code == '\0')]);
+        _styles.View.Activated += (_, _) => ChangeStyle();
+        _others.View.Activated += (_, _) =>
+        {
+            if (_others.View.SelectedSegment is >= 0 and var at && _others.Buttons[(int)at].Action is var action && action.CanRun())
+            {
+                action.Run();
+            }
+        };
+        View = Views.Row(8, _styles.View, _others.View);
         Use();
         box.Moved += Update;
     }
@@ -48,25 +55,8 @@ internal sealed class FormatBar
     /// <summary>Takes the size, the colors and the keys that the user has now.</summary>
     public void Use()
     {
-        _parts.ControlSize = Theme.ButtonSize;
-        _parts.SelectedSegmentBezelColor = Theme.IsPainted ? Theme.Colors.Accent.ToColor() : null!;
-        using var size = NSImageSymbolConfiguration.Create(Theme.Control.PointSize, NSFontWeight.Regular);
-        foreach (var (at, (action, sign, _)) in _actions.FormatBar.Index())
-        {
-            // The name of a picture is what VoiceOver says for its part.
-            if (NSImage.GetSystemSymbol(SymbolOf(action.Id), action.Name)?.GetImage(size) is { } image)
-            {
-                image.AccessibilityDescription = action.Name;
-                _parts.SetImage(image, at);
-            }
-            else
-            {
-                _parts.SetLabel(sign, at);
-            }
-
-            // The keys that do the same are in the tips, and the user can change them.
-            _parts.SetToolTip(_actions.KeysOf(action) is { } keys ? $"{action.Name} ({keys.Shown})" : action.Name, at);
-        }
+        _styles.Use();
+        _others.Use();
     }
 
     /// <summary>Shows which styles there are at the caret, or in all of what is selected.</summary>
@@ -78,11 +68,11 @@ internal sealed class FormatBar
         }
 
         var style = _box.Writing.StyleNow;
-        foreach (var (at, (_, _, code)) in _actions.FormatBar.Index())
+        foreach (var (at, (_, _, code)) in _styles.Buttons.Index())
         {
-            if (_parts.IsSelectedForSegment(at) != IsOn(style, code))
+            if (_styles.View.IsSelectedForSegment(at) != IsOn(style, code))
             {
-                _parts.SetSelected(IsOn(style, code), at);
+                _styles.View.SetSelected(IsOn(style, code), at);
             }
         }
     }
@@ -96,15 +86,12 @@ internal sealed class FormatBar
         _ => false,
     };
 
-    /// <summary>The system's own signs for these.</summary>
-    private static string SymbolOf(string id) => id switch { "color" => "paintpalette", "emoji" => "face.smiling", _ => id };
-
-    private void Press()
+    private void ChangeStyle()
     {
         // The control doesn't say which part it was, but that one is other than the text is.
         var style = _box.Writing.StyleNow;
-        var at = _actions.FormatBar.Index().Where(b => _parts.IsSelectedForSegment(b.Index) != IsOn(style, b.Item.Code)).Select(b => b.Index).DefaultIfEmpty(-1).First();
-        if (at >= 0 && _actions.FormatBar[at].Action is var action && action.CanRun())
+        var (action, _, _) = _styles.Buttons.Index().FirstOrDefault(b => _styles.View.IsSelectedForSegment(b.Index) != IsOn(style, b.Item.Code)).Item;
+        if (action?.CanRun() == true)
         {
             var (start, length) = _box.Selection;
             action.Run();
@@ -115,7 +102,50 @@ internal sealed class FormatBar
             }
         }
 
-        // Color and emoji don't stay on, and neither does what couldn't be done.
+        // What couldn't be done doesn't stay on.
         Update();
+    }
+
+    /// <summary>Some of the buttons, as one control.</summary>
+    private sealed class Part
+    {
+        private readonly ChatActions _actions;
+
+        public Part(string name, NSSegmentSwitchTracking tracking, ChatActions actions, IReadOnlyList<(AppAction Action, string Sign, char Code)> buttons)
+        {
+            (_actions, Buttons) = (actions, buttons);
+            View = new NSSegmentedControl { TrackingMode = tracking, SegmentCount = buttons.Count, TranslatesAutoresizingMaskIntoConstraints = false };
+            View.Name(name);
+        }
+
+        public NSSegmentedControl View { get; }
+
+        public IReadOnlyList<(AppAction Action, string Sign, char Code)> Buttons { get; }
+
+        public void Use()
+        {
+            View.ControlSize = Theme.ButtonSize;
+            View.SelectedSegmentBezelColor = Theme.IsPainted ? Theme.Colors.Accent.ToColor() : null!;
+            using var size = NSImageSymbolConfiguration.Create(Theme.Control.PointSize, NSFontWeight.Regular);
+            foreach (var (at, (action, sign, _)) in Buttons.Index())
+            {
+                // The name of a picture is what VoiceOver says for its part.
+                if (NSImage.GetSystemSymbol(SymbolOf(action.Id), action.Name)?.GetImage(size) is { } image)
+                {
+                    image.AccessibilityDescription = action.Name;
+                    View.SetImage(image, at);
+                }
+                else
+                {
+                    View.SetLabel(sign, at);
+                }
+
+                // The keys that do the same are in the tips, and the user can change them.
+                View.SetToolTip(_actions.KeysOf(action) is { } keys ? $"{action.Name} ({keys.Shown})" : action.Name, at);
+            }
+        }
+
+        /// <summary>The system's own signs for these.</summary>
+        private static string SymbolOf(string id) => id switch { "color" => "paintpalette", "emoji" => "face.smiling", _ => id };
     }
 }

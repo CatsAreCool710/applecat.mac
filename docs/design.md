@@ -43,7 +43,7 @@ How it is used here:
 - **The selected message is drawn by us,** with an outline while the list has the keyboard. The system's own selection would cover the colors in it.
 - **Nothing moves or blinks,** so there is nothing to leave out with Reduce motion.
 - **How a message will look is above the box and not in it.** The box keeps plain text, which VoiceOver and the undo of the system know. The line can't have the keyboard, and VoiceOver doesn't come across it.
-- **The buttons for formatting are one segmented control,** which has the arrow keys, the states and the names of its parts from the system.
+- **The buttons for formatting are segmented controls,** which have the arrow keys, the states and the names of their parts from the system. One has the styles, which stay on, and one what opens a window.
 - **Tabs of conversations are buttons in a group of tabs.** AppKit's own tabs open what the arrow keys go to, and that would mark each conversation as read on the way.
 - **What comes up at a nick** is only for the mouse. Details in the menu has the same, for the keyboard and VoiceOver.
 - **A color is chosen in the system's own window,** which opens with sliders and numbers. It has no way to agree or to cancel, so AppleCat adds two buttons. A color can be typed too, without that window.

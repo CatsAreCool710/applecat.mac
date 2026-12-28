@@ -296,9 +296,10 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             middle.AddWide(view);
         }
 
-        // As wide as its buttons and no wider.
+        // As wide as its buttons. All of the middle would like to be that too, but the messages need the room.
         middle.AddArrangedSubview(_formatBar.View);
-        (_formatBar.View.LeadingAnchor.ConstraintEqualTo(middle.LeadingAnchor, 8)).Active = true;
+        _formatBar.View.LeadingAnchor.ConstraintEqualTo(middle.LeadingAnchor, 8).Active = true;
+        middle.SetHuggingPriority(1, NSLayoutConstraintOrientation.Horizontal);
 
         // The messages get what room is left.
         _messages.Rows.Scroll.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Vertical);

@@ -97,6 +97,7 @@ internal sealed class DialogWindow
                 _categories.Scroll.WidthAnchor.ConstraintEqualTo(200),
                 _categories.Scroll.HeightAnchor.ConstraintEqualTo(row.HeightAnchor),
                 _place.HeightAnchor.ConstraintEqualTo(row.HeightAnchor),
+                _place.TrailingAnchor.ConstraintEqualTo(row.TrailingAnchor),
             ]);
             middle = row;
         }

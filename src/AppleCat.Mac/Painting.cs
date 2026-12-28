@@ -34,6 +34,9 @@ internal static class Painting
         {
             window.BackgroundColor = Pick(Theme.Colors.Back, NSColor.WindowBackground);
             window.TitlebarAppearsTransparent = Theme.IsPainted;
+
+            // A sheet has a background of the system's in front of its own.
+            Fill(window.ContentView!);
             Paint(window.ContentView!);
         }
     }
@@ -64,6 +67,7 @@ internal static class Painting
             case NSTextField { Bezeled: true } box:
                 box.BackgroundColor = Pick(c.Back, NSColor.TextBackground);
                 box.TextColor = Pick(box.Enabled ? c.Text : c.Dim, NSColor.ControlText);
+                Edge(box, 6);
                 return;
             case NSTextField label:
                 label.TextColor = Pick(c.Text, NSColor.Label);
@@ -79,6 +83,7 @@ internal static class Painting
                 {
                     if (tab.View is { } its)
                     {
+                        Fill(its);
                         Paint(its);
                     }
                 }
@@ -86,6 +91,11 @@ internal static class Painting
                 return;
             case NSScrollView { DrawsBackground: true } scroll:
                 scroll.BackgroundColor = Pick(c.Back, NSColor.ControlBackground);
+                if (scroll.BorderType == NSBorderType.BezelBorder)
+                {
+                    Edge(scroll, 0);
+                }
+
                 break;
         }
 
@@ -113,6 +123,26 @@ internal static class Painting
     private static bool IsNeeded => _isUsed |= Theme.IsPainted;
 
     private static NSColor Pick(Rgb own, NSColor usual) => Theme.IsPainted ? own.ToColor() : usual;
+
+    /// <summary>Puts the user's background behind all that is in a view.</summary>
+    private static void Fill(NSView view)
+    {
+        view.WantsLayer = true;
+        if (view.Layer is { } layer)
+        {
+            layer.BackgroundColor = Theme.IsPainted ? Theme.Colors.Back.ToColor().CGColor : null;
+        }
+    }
+
+    /// <summary>The system's own edge is made for its own colors, and would hardly be seen on others.</summary>
+    private static void Edge(NSView view, NFloat round)
+    {
+        view.WantsLayer = true;
+        if (view.Layer is { } layer)
+        {
+            (layer.BorderColor, layer.BorderWidth, layer.CornerRadius) = (Theme.Colors.Line.ToColor().CGColor, Theme.IsPainted ? 1 : 0, round);
+        }
+    }
 
     private static void Paint(NSButton button)
     {

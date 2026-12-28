@@ -196,6 +196,9 @@ internal sealed class TabStrip
             TranslatesAutoresizingMaskIntoConstraints = false;
             SetButtonType(NSButtonType.PushOnPushOff);
             (BezelStyle, LineBreakMode, ImagePosition, ImageHugsTitle) = (NSBezelStyle.AccessoryBar, NSLineBreakMode.TruncatingTail, NSCellImagePosition.ImageLeading, true);
+
+            // Otherwise VoiceOver finds the cell in it, which is a check box.
+            (AccessibilityElement, Cell.AccessibilityElement) = (true, false);
             (AccessibilityRole, AccessibilitySubrole) = (NSAccessibilityRoles.RadioButtonRole, NSAccessibilitySubroles.TabButtonSubrole);
             WidthAnchor.ConstraintLessThanOrEqualTo(Widest).Active = true;
             Activated += (_, _) =>
@@ -228,8 +231,12 @@ internal sealed class TabStrip
             AccessibilityHelp = "";
             using var value = NSNumber.FromBoolean(isOpen);
             AccessibilityValue = value;
+            InvalidateIntrinsicContentSize();
             NeedsDisplay = true;
         }
+
+        /// <summary>Without the system's shape around it, the text would be right at the edges.</summary>
+        public override CGSize IntrinsicContentSize => base.IntrinsicContentSize is var size && Theme.IsPainted ? new CGSize(size.Width + 16, size.Height + 10) : size;
 
         public override bool AcceptsFirstResponder() => true;
 
