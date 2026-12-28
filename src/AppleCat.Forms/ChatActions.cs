@@ -59,6 +59,9 @@ public interface IChatWindow : IDialogs
     /// <summary>What gets newer versions of AppleCat. Null where the system does that.</summary>
     IProgramUpdates? Updates => null;
 
+    /// <summary>What this window can do, on the desktop that it is on now.</summary>
+    WindowTraits Traits => (WindowTraits)(-1);
+
     /// <summary>What the system remembers about AppleCat.</summary>
     IReadOnlyList<SystemSwitch> Switches => [];
 
@@ -492,7 +495,13 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         return true;
     }))];
 
-    bool IClientActions.Can(ClientAbility ability) => ability != ClientAbility.Updates || _window.Updates is not null;
+    bool IClientActions.Can(ClientAbility ability) => ability switch
+    {
+        ClientAbility.Updates => _window.Updates is not null,
+        ClientAbility.TitleBar => _window.Traits.HasFlag(WindowTraits.TitleBar),
+        ClientAbility.SeeThrough => _window.Traits.HasFlag(WindowTraits.SeeThrough),
+        _ => true,
+    };
 
     TimeSpan? IClientActions.IdleTime => IdleTime();
 

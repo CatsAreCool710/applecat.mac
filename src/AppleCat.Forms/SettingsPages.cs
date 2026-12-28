@@ -1170,6 +1170,7 @@ public sealed class SettingsPages
         var f = new Form("What channels show");
         f.Check("Show hosts in joins, parts and _quits", _p.ShowsHosts, v => _p.ShowsHosts = v);
         f.Check("Show in channels when people go away and come bac_k", _p.ShowsAway, v => _p.ShowsAway = v);
+        f.Check("_Tell the away message too, also my own", _p.ShowsAwayMessage, v => _p.ShowsAwayMessage = v);
         f.Check("Only in the open _channel, and not in all that you share", _p.ShowsAwayOnce, v => _p.ShowsAwayOnce = v);
         f.Check("Show the account and _real name of who joins", _p.ShowsExtendedJoins, v => _p.ShowsExtendedJoins = v);
         f.Check("Show who _logs in to an account or out of it", _p.ShowsAccounts, v => _p.ShowsAccounts = v);

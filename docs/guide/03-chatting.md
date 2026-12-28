@@ -126,6 +126,8 @@ On networks that keep profiles, Your profile in the AppleCat menu has your prono
 
 `/away Lunch` tells others that you are away, and `/back` that you are here. The nick list says for how long someone has been away, and `/awaylist` lists them with their reasons.
 
+When someone in the open channel goes away or comes back, you are told, with their away message. That can be changed in Settings, Channels, What channels show: not at all, without the messages, or in every channel that you share. With the smart filter on, you are only told of people who said something lately.
+
 `/away -time 30m Lunch`, or `/awayfor 30m Lunch`, sets you away for half an hour. In Settings, Default messages, Away, AppleCat can also mark you away when you haven't used the computer for a while or have locked it.
 
 The same page has two more, which are off at first:

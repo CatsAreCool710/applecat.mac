@@ -51,6 +51,20 @@ public static class SplitLook
         return (isBelowNow, !(isBelowNow ? isHigh : isWide));
     }
 
+    /// <summary>
+    /// The size of one while the mouse makes it larger or smaller. Neither it nor the next one gets too
+    /// small to read in. One that is smaller already doesn't grow by that.
+    /// </summary>
+    /// <param name="now">How large it is, and the next one.</param>
+    /// <param name="wanted">Where the mouse would have it.</param>
+    /// <param name="needed">What it needs in any case, and the next one.</param>
+    public static double Dragged((double One, double Next) now, double wanted, (double One, double Next) needed, bool isBelow, double scale)
+    {
+        var (both, seen) = (now.One + now.Next, (isBelow ? LeastHeight : LeastWidth) * scale);
+        double Least(double size, double least) => Math.Min(Math.Max(least, Math.Min(seen, size)), both / 2);
+        return Math.Clamp(wanted, Least(now.One, needed.One), both - Least(now.Next, needed.Next));
+    }
+
     /// <summary>How many points each gets of the room, which is without what is between them.</summary>
     /// <param name="least">What each needs at least. Where that is more than there is, each gets its part of it.</param>
     public static IReadOnlyList<int> Divide(IReadOnlyList<double> shares, int room, IReadOnlyList<int> least)

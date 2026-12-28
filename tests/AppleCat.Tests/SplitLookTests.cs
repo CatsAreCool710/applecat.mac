@@ -147,4 +147,29 @@ public sealed class SplitLookTests
         Assert.Equal([bees, cats, ants], Now());
         Assert.Same(ants, app.App.Current);
     });
+
+    [Fact]
+    public void The_mouse_leaves_room_to_read_in()
+    {
+        double Dragged(double one, double next, double wanted, double scale = 1) => SplitLook.Dragged((one, next), wanted, (60, 60), isBelow: false, scale);
+        Assert.Equal(400, Dragged(500, 500, 400));
+        Assert.Equal((SplitLook.LeastWidth, 1000 - SplitLook.LeastWidth), (Dragged(500, 500, 10), Dragged(500, 500, 990)));
+        Assert.Equal(SplitLook.LeastWidth * 1.5, Dragged(500, 500, 10, scale: 1.5));
+
+        // One that the keys made smaller stays so, and can grow.
+        Assert.Equal((100, 130), (Dragged(100, 900, 50), Dragged(100, 900, 130)));
+        Assert.Equal(100, Dragged(100, 100, 10));
+    }
+
+    [Fact]
+    public void What_the_desktop_draws_is_not_offered() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        IClientActions its = actions;
+        Assert.True(its.Can(ClientAbility.TitleBar) && its.Can(ClientAbility.SeeThrough) && its.Can(ClientAbility.Splits));
+        window.Traits = WindowTraits.SeeThrough;
+        Assert.Equal((false, true), (its.Can(ClientAbility.TitleBar), its.Can(ClientAbility.SeeThrough)));
+    });
 }

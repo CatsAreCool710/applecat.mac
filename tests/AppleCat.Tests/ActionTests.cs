@@ -30,6 +30,8 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public Conversation? Shown => app.Current;
 
+    public WindowTraits Traits { get; set; } = (WindowTraits)(-1);
+
     public ChatLine? Selected { get; set; }
 
     public IReadOnlyList<ChatLine> Several { get; set; } = [];

@@ -116,6 +116,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- You are told who goes away in the open channel, and why, and who is back. There was only a sound before. `show_away` and `show_away_message` choose what is told. Your own `/away lunch` repeats your message too.
+- The mouse can't make a split too small to read in.
 - Buffer is the word for everything in the list now: servers, channels, private chats and what you make yourself. The command is `/buffer`. `/window`, `/w` and `/wc` still work.
 - The Buffer menu fits what is open: a server has its connection, features and settings there, a channel its topic and channel tools, a private chat Whois and direct connections, and a buffer of your own Change buffer and Type to. New buffer is in it now, and no longer in the View menu.
 - Closing a buffer goes back to the one you used last, and closing that to the one before it, through all networks. `/set buffer_after_close neighbor` goes to the next in the list instead.

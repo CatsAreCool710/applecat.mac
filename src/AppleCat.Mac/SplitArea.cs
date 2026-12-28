@@ -196,8 +196,7 @@ internal sealed class SplitArea : NSView
         }
 
         var both = sizes[at] + sizes[at + 1];
-        var least = Math.Min(Least, both / 2);
-        sizes[at] = Math.Clamp(_before[at] + (_isBelow ? by.Y : by.X), least, both - least);
+        sizes[at] = SplitLook.Dragged((sizes[at], sizes[at + 1]), _before[at] + (_isBelow ? by.Y : by.X), (Least, Least), _isBelow, _app.Preferences.TextScale);
         sizes[at + 1] = both - sizes[at];
         NeedsLayout = true;
         LayoutSubtreeIfNeeded();
