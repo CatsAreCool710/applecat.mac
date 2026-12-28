@@ -18,6 +18,7 @@
 using System.ComponentModel;
 using AppleCat.Core;
 using AppleCat.Forms;
+using CoreGraphics;
 
 namespace AppleCat.Mac;
 
@@ -56,6 +57,9 @@ internal sealed class RowCell : NSTableCellView
     private (PictureView View, NSLayoutConstraint Left, NSLayoutConstraint Width, NSLayoutConstraint Height)? _picture;
     private NSRange _nick;
     private bool _isDim;
+
+    /// <summary>Pictures in the message that can move now, and where they are in the text.</summary>
+    private readonly List<(MovingPictures<CGImage>.Viewer Viewer, nint At)> _moving = [];
 
     /// <summary>The colors are in the text itself.</summary>
     private bool _isMessage;
@@ -108,8 +112,10 @@ internal sealed class RowCell : NSTableCellView
     }
 
     /// <param name="nick">Where in the text the nick is that there is more to know about.</param>
-    public void Show(NSAttributedString text, string spoken, NSRange nick)
+    /// <param name="pictures">Those in the text.</param>
+    public void Show(NSAttributedString text, string spoken, NSRange nick, IReadOnlyList<PictureIn> pictures)
     {
+        Stop();
         (_isMessage, _nick) = (true, nick);
         _text.AttributedStringValue = text;
         if (_top is not null && _bottom is not null)
@@ -117,8 +123,93 @@ internal sealed class RowCell : NSTableCellView
             (_top.Constant, _bottom.Constant) = (Theme.MessageSpace, -Theme.MessageSpace);
         }
 
+        if (Moving.All.IsOn && pictures.Count > 0)
+        {
+            Move(text, pictures);
+        }
+
         Say(spoken);
     }
+
+    /// <summary>The row is selected.</summary>
+    public bool IsSelected
+    {
+        get;
+        set
+        {
+            field = value;
+            _moving.ForEach(m => m.Viewer.IsSelected = value);
+        }
+    }
+
+    private void Move(NSAttributedString text, IReadOnlyList<PictureIn> pictures)
+    {
+        // The control has a copy of its text, so each frame is put into this one, and that is shown.
+        var shown = new NSMutableAttributedString(text);
+        foreach (var picture in pictures)
+        {
+            var range = new NSRange(picture.At, 1);
+            var still = text.GetAttribute(NSStringAttributeKey.Attachment, picture.At, out _);
+            if (still is not null && Moving.All.Let(picture.File, frame =>
+                {
+                    var its = frame is null ? still
+                        : new NSTextAttachment { Image = picture.IsRound ? Pictures.Round(frame) : Moving.Shown(frame), Bounds = picture.Place };
+                    shown.AddAttribute(NSStringAttributeKey.Attachment, its, range);
+                    _text.AttributedStringValue = shown;
+                }) is { } viewer)
+            {
+                viewer.IsSelected = IsSelected;
+                _moving.Add((viewer, picture.At));
+            }
+        }
+
+        See();
+    }
+
+    /// <summary>Has nothing that moves any more.</summary>
+    private void Stop()
+    {
+        // What it shows from now on is something else, so the pictures needn't be put back one by one.
+        var moved = _moving.ToArray();
+        _moving.Clear();
+        foreach (var (viewer, _) in moved)
+        {
+            viewer.IsSeen = false;
+        }
+    }
+
+    private void See() => _moving.ForEach(m => m.Viewer.IsSeen = Window is not null);
+
+    public override void ViewDidMoveToWindow()
+    {
+        base.ViewDidMoveToWindow();
+        See();
+    }
+
+    /// <summary>The mouse is at a place in this view, or elsewhere.</summary>
+    public void Point(CGPoint? point)
+    {
+        foreach (var (viewer, at) in _moving)
+        {
+            viewer.IsPointedAt = point is { } its
+                && Laid((layout, container) => layout.GetBoundingRect(layout.GetGlyphRange(new NSRange(at, 1)), container)).Contains(_text.ConvertPointFromView(its, this));
+        }
+    }
+
+    /// <summary>Where the message has words or pictures, in this view.</summary>
+    public IReadOnlyList<CGRect> Words() => Laid<IReadOnlyList<CGRect>>((layout, container) =>
+    {
+        List<CGRect> all = [];
+        var glyphs = layout.GetGlyphRange(container);
+        for (var at = glyphs.Location; at < glyphs.Location + glyphs.Length;)
+        {
+            var used = layout.GetLineFragmentUsedRect((nuint)at, out NSRange line);
+            all.Add(ConvertRectFromView(used, _text));
+            at = Math.Max(at + 1, line.Location + line.Length);
+        }
+
+        return all;
+    });
 
     /// <summary>Where the nick of a message is on the screen, in this view.</summary>
     public CGRect? NickPlace
@@ -312,12 +403,38 @@ internal sealed class KeyTable : NSTableView, IRowTable
     /// <summary>What is at a place in the table: what a click there does, and what to say about it.</summary>
     public Func<CGPoint, (Action? Click, string? Tip)>? Spotted { get; set; }
 
+    /// <summary>Is told where the mouse is in the table, or that it left. True when something else lies over the table there.</summary>
+    public Func<CGPoint?, bool>? Moved { get; set; }
+
+    /// <summary>There is a picture behind the rows, so they don't cover it with the usual color.</summary>
+    public bool IsPictured { get; set; }
+
+    /// <summary>The row whose pictures were told about the mouse last.</summary>
+    private RowCell? _pointed;
+
     /// <summary>The last click was on a link or a picture, and so wasn't about the row.</summary>
     public bool WasOnSpot { get; private set; }
 
     public override void MouseMoved(NSEvent theEvent)
     {
         base.MouseMoved(theEvent);
+        var place = ConvertPointFromView(theEvent.LocationInWindow, null);
+        if (Moved?.Invoke(place) == true)
+        {
+            // A tip or a card about the message would come up below the button.
+            ToolTip = null;
+            NickCards.Hide();
+            return;
+        }
+
+        var cell = GetRow(place) is >= 0 and var row ? GetView(0, row, false) as RowCell : null;
+        if (cell != _pointed)
+        {
+            _pointed?.Point(null);
+            _pointed = cell;
+        }
+
+        cell?.Point(cell.ConvertPointFromView(place, this));
         if (Spotted?.Invoke(ConvertPointFromView(theEvent.LocationInWindow, null)) is var (click, tip))
         {
             (click is null ? NSCursor.ArrowCursor : NSCursor.PointingHandCursor).Set();
@@ -340,6 +457,9 @@ internal sealed class KeyTable : NSTableView, IRowTable
     {
         base.MouseExited(theEvent);
         NickCards.Hide();
+        Moved?.Invoke(null);
+        _pointed?.Point(null);
+        _pointed = null;
     }
 
     public override void MouseDown(NSEvent theEvent)
@@ -432,6 +552,29 @@ internal sealed class ListRow(Func<NSView, RowBack?>? back) : NSTableRowView
 {
     private bool IsOurs => back is not null || Theme.IsPainted;
 
+    /// <summary>What moves in a message does so for a while when it is selected.</summary>
+    public override bool Selected
+    {
+        get => base.Selected;
+        set
+        {
+            base.Selected = value;
+            foreach (var cell in Subviews.OfType<RowCell>())
+            {
+                cell.IsSelected = value;
+            }
+        }
+    }
+
+    public override void DidAddSubview(NSView subview)
+    {
+        base.DidAddSubview(subview);
+        if (subview is RowCell cell)
+        {
+            cell.IsSelected = Selected;
+        }
+    }
+
     public override NSBackgroundStyle InteriorBackgroundStyle => IsOurs ? NSBackgroundStyle.Normal : base.InteriorBackgroundStyle;
 
     public override void DrawBackground(CGRect dirtyRect)
@@ -443,8 +586,12 @@ internal sealed class ListRow(Func<NSView, RowBack?>? back) : NSTableRowView
         }
 
         var its = back?.Invoke(this) ?? new(Theme.Colors.Back);
-        its.Color.ToColor().SetFill();
-        NSGraphics.RectFill(Bounds);
+        if (Superview is not KeyTable { IsPictured: true } || its.Color != Theme.Colors.Back)
+        {
+            its.Color.ToColor().SetFill();
+            NSGraphics.RectFill(Bounds);
+        }
+
         if (its.HasLine)
         {
             Theme.Attention.ToColor().SetFill();
@@ -551,6 +698,9 @@ internal sealed class RowsView<T>
     /// <summary>The middle button of the mouse, on a row.</summary>
     public event Action<T>? MiddleClicked;
 
+    /// <summary>The row of this was drawn again.</summary>
+    public event Action<T>? Redrawn;
+
     public Func<KeyChord, bool>? Pressed { get; set; }
 
     /// <summary>The selected row, or -1.</summary>
@@ -559,6 +709,20 @@ internal sealed class RowsView<T>
     /// <summary>What is at a place in the table, and where its row is.</summary>
     public (T Item, RowCell? Cell, CGRect Place)? At(CGPoint point) => Table.GetRow(point) is >= 0 and var row && row < _items.Count
         ? (_items[(int)row], Table.GetView(0, row, false) as RowCell, Table.RectForRow(row)) : null;
+
+    /// <summary>How much of the list is on the screen.</summary>
+    public ScreenRows Seen
+    {
+        get
+        {
+            var screen = Table.VisibleRect();
+            var rows = Table.RowsInRect(screen);
+            return ScreenRows.Of(_items.Count, Enumerable.Range((int)rows.Location, (int)rows.Length).Select(i => (i, Table.RectForRow(i))).Select(r => (r.i, (double)(r.Item2.Y - screen.Y), (double)r.Item2.Height)), screen.Height);
+        }
+    }
+
+    /// <summary>How many rows a distance from the bottom is.</summary>
+    public double RowsIn(double distance) => ScreenRows.In(distance, Enumerable.Range(1, _items.Count).Select(i => (double?)Table.RectForRow(_items.Count - i).Height));
 
     /// <summary>All that is selected, from the top.</summary>
     public IReadOnlyList<T> AllSelected => [.. Table.SelectedRows.Select(i => (int)i).Where(i => i < _items.Count).Select(i => _items[i])];
@@ -744,6 +908,7 @@ internal sealed class RowsView<T>
         {
             _show(cell, item);
             Table.NoteHeightOfRowsWithIndexesChanged(NSIndexSet.FromIndex(at));
+            Redrawn?.Invoke(item);
         }
     }
 }

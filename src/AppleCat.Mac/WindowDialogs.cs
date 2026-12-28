@@ -83,6 +83,10 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
         await AskAsync(alert);
     }
 
+    public string? WhyNotPicture(string file) => Pictures.Backdrops.WhyNot(file);
+
+    public bool ReducesMotion => Moving.IsStill;
+
     public Task<string?> OpenFileAsync(string title, params string[] types)
     {
         var panel = NSOpenPanel.OpenPanel;

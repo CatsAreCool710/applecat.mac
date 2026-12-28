@@ -11,6 +11,8 @@ Under Appearance in Settings:
 - **Layout:** four ways to show messages, one of them your own, with a format for each part. `/format list` lists presets for that, for speech and for reading the list, and `/format messages 2` takes one.
 - **Icons and roles:** roles such as op and bot can be signs, words or icons, with or without colors.
 - **Timestamps:** before or after a message, in a format of your own.
+- **Emoji:** in color, and larger when a message has nothing but up to five of them. Turn these off on the Message list tab, or with `/set color_emoji off` and `/set large_emoji off`. Without color they get the color of the text.
+- **What you search for:** after `/find`, F3 or going to a message from the search window, the words are marked in the messages until you press Escape, open another conversation or type `/find -clear`. F3 still goes on after Escape. `/set mark_found off` turns the marks off, and `/set color.found orange` changes their color, as Change colors does.
 
 Joins, parts and quits in a row can be one line, such as "3 joined, 1 left". Enter on it shows each of them. Long messages can show only their start: Enter, or Show more, opens the rest. Both are off until you turn them on in Settings, and `/unfold` opens the newest one, or `/unfold 3` that of the third last message.
 
@@ -47,6 +49,13 @@ Command+Shift+J opens the emoji, with a field to find one by name.
 
 Some people type `*this*` for bold and `_this_` for underlined. AppleCat shows it that way. Under Appearance, Message list in Settings, you can turn that off, or also take `/this/` for italics, several words together, and leave out the signs. By command, the settings are `emphasis`, `emphasis_italics`, `emphasis_multiword` and `emphasis_replace`.
 
+## Effects
+
+These are off at first, on the Effects tab under Appearance in Settings.
+
+- **Background picture:** a file to show behind the messages. AppleCat makes it as faint as text needs, so a higher strength doesn't always show more of it. With high contrast there is none. By command, `/set background_picture ~/Pictures/cats.jpg` and `/set background_strength 20`. One conversation can have its own, or none, in its settings or with `/chanset background_picture none`.
+- **Moving pictures:** GIF files in messages, pictures of people and the picture window can move while you point at them or their message is selected, or always. By themselves they stop after five seconds. The picture window has Play to start and stop them. By command, `/set animations hover`, `always` or `never`. When Reduce motion is on in the settings of macOS, nothing moves.
+
 ## Conversation tabs
 
 The open conversations can be tabs above or below the messages, besides the list at the side or in its place. Choose where under Appearance, Window in Settings, or with `/set conversation_tabs top`, `bottom` or `none`. A click or Enter opens a conversation, and the middle button and the menu work as in the list. A tab shows how many messages are unread.
@@ -59,12 +68,15 @@ The open conversations can be tabs above or below the messages, besides the list
 
 ## With the mouse
 
+- **Point at a message** for buttons to reply, react, copy, and More for its menu. They are where the message has no words, so a message that fills all its lines has none. `/set message_buttons off` hides them.
 - **Right-click** a message, conversation or nick for its menu.
 - **Middle-click** a conversation to close it, which leaves a channel. It can open it in its own window instead, or do nothing.
 - **Double-click** a nick for a private chat, or to look them up or write their nick.
 - **The back button** goes to the conversation before.
-- **Jump to latest** shows when a screen or more is below you.
-- **Jump to first unread** shows when that message is out of sight and you haven't been there.
+- **Marks beside the scroll bar** show where things are in the messages that are loaded: a line across for the first unread message, a dash at the left for one that was found, a dot for a mention, and a ribbon at the right for a bookmark. Point at one to read what it is, and click it to go there. The keyboard has F3, the bookmarks, the mentions and First unread message for the same. `/set scroll_marks off` turns them off.
+- **New messages** scroll in by themselves while you are at the bottom, or within two lines of it, and also after you read a few lines back. Scroll further up, and nothing moves until you are back at the bottom, choose Jump to latest or write something.
+- **Jump to latest** shows once a screen and 50 newer messages are below you. Set another number with `/set scroll_jump_latest 20`. 0 never shows it.
+- **Jump to first unread** shows when that message is out of sight and you haven't been there, with the time it is from. It goes away once you go there or write something. `/set scroll_jump_unread off` never shows it.
 - **Drop files** anywhere on the window to send them.
 - **Point at a time** for the whole date, at a link for where it goes, or at a nick for details.
 

@@ -40,6 +40,102 @@ internal static class Pictures
     /// <summary>The same for the pictures of links, and for which width.</summary>
     private static readonly ConditionalWeakTable<LinkPreview, StrongBox<(int Most, NSImage? Picture)>> Below = [];
 
+    /// <summary>Emoji in the color of a text, and how high they were drawn.</summary>
+    private static readonly Dictionary<(string Emoji, Rgb Color, NFloat Size), NSImage?> Plain = [];
+
+    /// <summary>The pictures behind the messages of all windows.</summary>
+    public static Backdrops<CGImage> Backdrops { get; } = new(static file => ReadPoints(file, Backdrops<CGImage>.Widest, Backdrops<CGImage>.MostPixels), Of);
+
+    /// <summary>Each point of a picture: blue, green, red and alpha. Null when the system can't read it. It can be asked from any thread.</summary>
+    /// <param name="largest">How wide it is at most, and how high.</param>
+    public static (byte[] Points, int Width, int Height)? ReadPoints(ReadOnlyMemory<byte> file, int largest, long most)
+    {
+        using var pool = new NSAutoreleasePool();
+        using var image = Load(file, largest, most);
+        return image is null ? null : (PointsOf(image), (int)image.Width, (int)image.Height);
+    }
+
+    private static byte[] PointsOf(CGImage image)
+    {
+        var (width, height) = ((int)image.Width, (int)image.Height);
+        var points = new byte[width * height * 4];
+        using var space = CGColorSpace.CreateSrgb();
+        using (var context = new CGBitmapContext(points, width, height, 8, width * 4, space, CGBitmapFlags.PremultipliedFirst | CGBitmapFlags.ByteOrder32Little))
+        {
+            context.DrawImage(new CGRect(0, 0, width, height), image);
+            context.Flush();
+        }
+
+        // The system only draws with colors that their alpha is in already, and nothing else here has them so.
+        for (var i = 0; i < points.Length; i += 4)
+        {
+            if (points[i + 3] is > 0 and < 255 and var alpha)
+            {
+                byte Whole(byte part) => (byte)Math.Min(255, ((part * 255) + (alpha / 2)) / alpha);
+                (points[i], points[i + 1], points[i + 2]) = (Whole(points[i]), Whole(points[i + 1]), Whole(points[i + 2]));
+            }
+        }
+
+        return points;
+    }
+
+    /// <summary>A picture of such points.</summary>
+    public static CGImage Of(byte[] points, int width, int height)
+    {
+        using var space = CGColorSpace.CreateSrgb();
+        using var data = NSData.FromArray(points);
+        using var held = new CGDataProvider(data);
+        return new CGImage(width, height, 8, 32, width * 4, space, CGBitmapFlags.First | CGBitmapFlags.ByteOrder32Little, held, null, true, CGColorRenderingIntent.Default);
+    }
+
+    /// <summary>An emoji in the color of a text, or null when the system can't draw it. It is as large as the emoji itself.</summary>
+    public static NSImage? OfEmoji(string emoji, Rgb color, NSFont font)
+    {
+        // Everybody has a color of their own for each size, but hardly anybody uses many of either.
+        if (Plain.Count > 1000)
+        {
+            Plain.Clear();
+        }
+
+        if (!Plain.TryGetValue((emoji, color, font.PointSize), out var drawn))
+        {
+            Plain[(emoji, color, font.PointSize)] = drawn = Draw(emoji, color, font);
+        }
+
+        return drawn;
+    }
+
+    private static NSImage? Draw(string emoji, Rgb color, NSFont font)
+    {
+        // Twice as many points as are shown, for screens with a high resolution.
+        const int Sharp = 2;
+        using var text = new NSAttributedString(emoji, new NSStringAttributes { Font = font });
+        var size = new CGSize(NFloat.Ceiling(text.Size.Width), NFloat.Ceiling(font.Ascender - font.Descender));
+        var (width, height) = ((int)size.Width * Sharp, (int)size.Height * Sharp);
+        if (width <= 0 || height <= 0)
+        {
+            return null;
+        }
+
+        var points = new byte[width * height * 4];
+        using var space = CGColorSpace.CreateSrgb();
+        using var context = new CGBitmapContext(points, width, height, 8, width * 4, space, CGBitmapFlags.PremultipliedFirst | CGBitmapFlags.ByteOrder32Little);
+        context.ScaleCTM(Sharp, Sharp);
+        NSGraphicsContext.GlobalSaveGraphicsState();
+        NSGraphicsContext.CurrentContext = NSGraphicsContext.FromCGContext(context, false);
+        text.DrawAtPoint(CGPoint.Empty);
+        NSGraphicsContext.GlobalRestoreGraphicsState();
+        using var image = context.ToImage();
+        if (image is null)
+        {
+            return null;
+        }
+
+        var its = PointsOf(image);
+        EmojiInk.Tint(its, color);
+        return new NSImage(Of(its, width, height), size);
+    }
+
     /// <summary>The picture, or null when the system can't read it.</summary>
     public static NSImage? Read(ReadOnlyMemory<byte> file)
     {
@@ -168,11 +264,12 @@ internal static class Pictures
     private static NSImage? Round(ReadOnlyMemory<byte> file)
     {
         using var whole = Load(file, LargestSmall);
-        if (whole is null)
-        {
-            return null;
-        }
+        return whole is null ? null : Round(whole);
+    }
 
+    /// <inheritdoc cref="Round(ReadOnlyMemory{byte})"/>
+    public static NSImage? Round(CGImage whole)
+    {
         var side = Math.Min(whole.Width, whole.Height);
         using var space = CGColorSpace.CreateSrgb();
         using var context = new CGBitmapContext(IntPtr.Zero, side, side, 8, side * 4, space, CGImageAlphaInfo.PremultipliedLast);
@@ -183,12 +280,19 @@ internal static class Pictures
         return round is null ? null : new NSImage(round, new CGSize(side, side));
     }
 
-    private static CGImage? Load(ReadOnlyMemory<byte> file, int largest)
+    private static CGImage? Load(ReadOnlyMemory<byte> file, int largest, long most = PicturePages.MostPixels)
     {
+        // Reading each of a hundred thousand frames would take minutes.
+        file = MovingPicture.FirstOnly(file);
+        if (file.IsEmpty)
+        {
+            return null;
+        }
+
         using var data = NSData.FromArray(file.ToArray());
         using var source = CGImageSource.FromData(data);
         if (source is null || source.ImageCount == 0 || source.GetProperties(0) is not { PixelWidth: { } width, PixelHeight: { } height }
-            || (long)width * height is <= 0 or > PicturePages.MostPixels)
+            || (long)width * height is var all && (all <= 0 || all > most))
         {
             return null;
         }

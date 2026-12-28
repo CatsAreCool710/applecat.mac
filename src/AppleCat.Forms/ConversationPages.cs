@@ -168,6 +168,7 @@ public static class ConversationPages
         Check(f, "Show the pictu_res of links", c.ShowsPictures, v => c.ShowsPictures = v);
         if (c.IsTalk)
         {
+            AddBackground(f, dialogs, c);
             Check(f, "_Pin above other conversations", c.IsPinned, v => c.IsPinned = v);
         }
 
@@ -183,6 +184,31 @@ public static class ConversationPages
         Levels(f, dialogs, "_Spoken levels", c.SpokenLevels, v => c.SpokenLevels = v);
         Levels(f, dialogs, "_Window levels (lines from elsewhere shown here)", c.Levels, v => c.Levels = v);
         return f;
+    }
+
+    /// <summary>The picture behind the messages here, which can be another than that of the settings.</summary>
+    private static void AddBackground(Form f, IDialogs dialogs, Conversation c)
+    {
+        const int Own = 2;
+        var before = !c.HasOwnBackground ? 0 : c.BackgroundPicture.Length == 0 ? 1 : Own;
+        var kind = f.Choice("_Background picture", ["As in Settings", "None", "Its own"], before, v =>
+        {
+            if (v != Own && v != before)
+            {
+                c.BackgroundPicture = v == 0 ? null : "";
+            }
+        });
+        var old = before == Own ? c.BackgroundPicture : "";
+        var (file, browse) = f.Background(dialogs, "Picture fil_e", old, v =>
+        {
+            if (kind.Value == Own && v != old)
+            {
+                c.BackgroundPicture = v;
+            }
+        }, "Br_owse…", t => kind.Value == Own && t.Length == 0 ? "Choose a picture, or none" : null);
+        void Show() => file.IsShown = browse.IsShown = kind.Value == Own;
+        kind.Changed += Show;
+        Show();
     }
 
     private static int? Number(string text) => int.TryParse(text, NumberStyles.None, CultureInfo.CurrentCulture, out var number) && number <= 999 ? number : null;

@@ -62,7 +62,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
     private TypingState _told = TypingState.Done;
     private long _typedAt;
 
-    /// <summary>Something was sent.</summary>
+    /// <summary>Something was sent, in the conversation that is still shown.</summary>
     public event Action? Sent;
 
     /// <summary>When a command was sent last.</summary>
@@ -332,7 +332,11 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
                 here.ReplyingTo = null;
             }
 
-            Sent?.Invoke();
+            // A command can have gone to another conversation, where nothing was written yet.
+            if (IsAt(here))
+            {
+                Sent?.Invoke();
+            }
         }
     }
 

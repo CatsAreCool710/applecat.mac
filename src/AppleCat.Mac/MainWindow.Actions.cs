@@ -90,6 +90,11 @@ internal sealed partial class MainWindow
                 else
                 {
                     FocusBox();
+                    if (_shown is { } here)
+                    {
+                        // F3 still goes on from there.
+                        Finding.Unmark(here);
+                    }
                 }
 
                 return true;

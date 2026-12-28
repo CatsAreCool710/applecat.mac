@@ -15,6 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Collections.Immutable;
 using AppleCat.Core;
 using AppleCat.Irc.Protocol;
 using AppleCat.Irc.Text;
@@ -23,7 +24,15 @@ namespace AppleCat.Forms;
 
 /// <summary>How a piece of text looks, and where it leads.</summary>
 public readonly record struct Look(
-    Rgb? Front = null, Rgb? Back = null, bool IsBold = false, bool IsItalic = false, bool IsUnderlined = false, bool IsStruck = false, bool IsReversed = false, string? Link = null);
+    Rgb? Front = null, Rgb? Back = null, bool IsBold = false, bool IsItalic = false, bool IsUnderlined = false, bool IsStruck = false, bool IsReversed = false, string? Link = null)
+{
+    /// <summary>Emoji alone, which are shown larger where that is possible.</summary>
+    public bool IsLarge { get; init; }
+}
+
+/// <summary>How words that were searched for stand out.</summary>
+/// <param name="Words">What is searched for now, or null.</param>
+public sealed record FoundMarks(Func<FoundWords?> Words, Rgb Back, Rgb Text);
 
 public readonly record struct Piece(string Text, Look Look = default)
 {
@@ -45,6 +54,9 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
 
     /// <summary>What shows the line can draw icons. Otherwise signs stand for those of roles, and events have none.</summary>
     public bool HasIcons { get; init; }
+
+    /// <summary>What marks the words that are searched for. Null where nothing is.</summary>
+    public FoundMarks? Found { get; init; }
 
     /// <summary>Where the words after the start of a long message lead, which show all of it. No address begins like this.</summary>
     public const string More = " more";
@@ -323,8 +335,10 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
     /// <summary>The text in pieces that look the same, cut again where links begin and end.</summary>
     private void AddText(List<Piece> to, ChatLine line, ServerRules rules)
     {
-        var usual = LookOf(line);
-        var links = Links.Find(FormattedText.Strip(line.VisibleText), rules, preferences.LinksMail);
+        var usual = LookOf(line) with { IsLarge = preferences.EnlargesEmoji && line.HasOnlyEmoji };
+        var plain = FormattedText.Strip(line.VisibleText);
+        var links = Links.Find(plain, rules, preferences.LinksMail);
+        var found = preferences.MarksFound && Found?.Words() is { } words ? words.In(line, plain) : [];
         var at = 0;
         var link = 0;
         foreach (var span in FormattedText.Parse(line.VisibleText))
@@ -346,10 +360,39 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
                     look = look with { Front = look.Front ?? Chat("link"), IsUnderlined = true, Link = links[link].Target };
                 }
 
-                to.Add(new(text[..length], look));
+                AddFound(to, text[..length], at, found, look);
                 at += length;
                 text = text[length..];
             }
+        }
+    }
+
+    /// <summary>A piece of a message, cut once more where what was found begins and ends.</summary>
+    /// <param name="start">Where it starts in the whole text, which is what <paramref name="found"/> counts from.</param>
+    private void AddFound(List<Piece> to, string text, int start, ImmutableArray<TextPart> found, Look look)
+    {
+        var at = 0;
+        foreach (var part in found)
+        {
+            var (from, end) = (Math.Clamp(part.Start - start, at, text.Length), Math.Clamp(part.End - start, at, text.Length));
+            if (end <= from)
+            {
+                continue;
+            }
+
+            if (from > at)
+            {
+                to.Add(new(text[at..from], look));
+            }
+
+            // Underlined as well: the background of a selected line can be close to that of what was found.
+            to.Add(new(text[from..end], look with { Front = Found!.Text, Back = Found.Back, IsUnderlined = true, IsReversed = false }));
+            at = end;
+        }
+
+        if (at < text.Length)
+        {
+            to.Add(new(text[at..], look));
         }
     }
 

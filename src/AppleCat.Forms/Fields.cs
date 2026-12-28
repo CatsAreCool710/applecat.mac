@@ -704,6 +704,12 @@ public interface IDialogs
     /// <summary>Copies a picture, the file of it as it came, and says that. False when that can't be done here.</summary>
     bool CopyPicture(ReadOnlyMemory<byte> picture, string said) => false;
 
+    /// <summary>Why a file can't be a picture behind the messages, or null when it can.</summary>
+    string? WhyNotPicture(string file) => Backdrop.WhyNot(file);
+
+    /// <summary>The system is set to show no animations, or this can't show any.</summary>
+    bool ReducesMotion => true;
+
     /// <summary>Opens an address in the browser.</summary>
     void Browse(string address);
 
