@@ -122,7 +122,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - The time is shown after the message when you choose that. It always came first.
 - Show sound names in the status bar can be changed on the Hearing tab of Accessibility too. The Sounds page put it back.
 - The raw log keeps to its last 5,000 lines after a burst of them.
-- Adding or renaming a channel or a server to one that a network has already is refused, and takes you to the one there. It lost its key, commands or password. Channels compare as the network does, so #a[ and #a{ are the same.
+- A network can't have the same server twice, which lost its password. Channels in its list compare as the network does, so #a[ and #a{ are the same, and one that is only kept open keeps its key and commands when you add it. When a name is refused, Cancel goes to the one in the list.
 - Saving a layout, or ignoring someone, asks before it replaces what is there.
 - A network's name keeps its underscores when AppleCat asks whether to remove it and its history.
 - A pasted command is asked about wherever it was pasted, also in front of, inside or after what you typed. It stays a pasted one when you type on, undo, or go to another conversation and back, which could make it run without the question.
