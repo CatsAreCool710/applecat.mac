@@ -6,6 +6,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- AppleCat looks for newer versions of itself, as often as the settings say, and tells what is new. It installs one only when you choose that, or type `/update`: it checks the download, exits, puts the new version in its place and starts again. If that fails, the version you had stays.
+- The setup asks how often to look for updates.
 - Pictures of links can be shown below the messages, with the settings `link_pictures` and `link_picture_width`, or for one conversation with `pictures`. A click makes one larger. The title of a page is shown there too, with `link_titles`.
 - Joins, parts and other events, encrypted messages and conversations have icons, which `/set icons off` takes away. Roles can be icons too. Screen readers say what they mean, and not that there is an icon.
 - Links in messages can be clicked, and pointing at one shows where it goes. Pointing at the time of a message shows its date.

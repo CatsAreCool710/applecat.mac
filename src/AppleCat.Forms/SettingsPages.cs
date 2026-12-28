@@ -71,6 +71,9 @@ public sealed record SettingsHost(ChatApp App, IReadOnlyList<AppAction> Actions)
     /// <summary>What only this system has for sounds.</summary>
     public IReadOnlyList<SystemField> SoundFields { get; init; } = [];
 
+    /// <summary>AppleCat gets newer versions of itself. Otherwise the system, or whoever installed it, does.</summary>
+    public bool UpdatesItself { get; init; }
+
     /// <summary>The spelling can be checked.</summary>
     public bool HasSpelling { get; init; }
 }
@@ -475,12 +478,25 @@ public sealed class SettingsPages
         return f;
     }
 
-    /// <summary>AppleCat itself is updated by the system, or by whoever installed it.</summary>
+    private static readonly string[] _often = ["Never", "When AppleCat starts", "Every day", "Every week"];
+
     private Form Updates()
     {
         var f = new Form("Updates");
-        f.Choice("Check for script and _plugin updates", ["Never", "When AppleCat starts", "Every day", "Every week"], (int)_p.ExtensionCheck, v => _p.ExtensionCheck = (UpdateCheck)v);
-        f.Note("Nothing is downloaded or installed before you say so. AppleCat itself is updated the way you installed it.");
+        if (_host.UpdatesItself)
+        {
+            f.Choice("Check for AppleCat _updates", _often, (int)_p.UpdateCheck, v => _p.UpdateCheck = (UpdateCheck)v);
+            f.Choice("Update AppleCat _to", ["Stable releases", "Development builds, which may have bugs"], _p.TakesDevBuilds ? 1 : 0, v => _p.TakesDevBuilds = v == 1);
+        }
+
+        f.Choice("Check for script and _plugin updates", _often, (int)_p.ExtensionCheck, v => _p.ExtensionCheck = (UpdateCheck)v);
+        if (_host.UpdatesItself)
+        {
+            f.Check("_Open the update window when there is a new AppleCat", _p.OpensUpdates, v => _p.OpensUpdates = v);
+        }
+
+        f.Note("Nothing is downloaded or installed before you say so. "
+            + (_host.UpdatesItself ? "Check for updates in the Help menu looks at any time." : "AppleCat itself is updated the way you installed it."));
         return f;
     }
 
@@ -2109,6 +2125,27 @@ public sealed class SettingsPages
                 }
             });
             f.Check("Save message _history on this computer", p.KeepsHistory, v => p.KeepsHistory = v);
+            if (app.MayCheckForUpdates)
+            {
+                // Settings has a schedule for each. Others than these two are told, and stay until this is changed.
+                List<string> checks = ["Never", "Once a day"];
+                var isSame = !host.UpdatesItself || p.UpdateCheck == p.ExtensionCheck;
+                var at = isSame ? p.ExtensionCheck switch { UpdateCheck.Never => 0, UpdateCheck.Daily => 1, _ => 2 } : 2;
+                if (at == 2)
+                {
+                    checks.Add(isSame ? _often[(int)p.ExtensionCheck] : $"AppleCat: {_often[(int)p.UpdateCheck].ToLowerInvariant()}, scripts and plugins: {_often[(int)p.ExtensionCheck].ToLowerInvariant()}".Replace("applecat starts", "AppleCat starts", StringComparison.Ordinal));
+                }
+
+                f.Choice(host.UpdatesItself ? "Check for _updates of AppleCat, scripts and plugins" : "Check for _updates of scripts and plugins", checks, at, v =>
+                {
+                    if (v != at)
+                    {
+                        p.ExtensionCheck = v == 0 ? UpdateCheck.Never : UpdateCheck.Daily;
+                        p.UpdateCheck = host.UpdatesItself ? p.ExtensionCheck : p.UpdateCheck;
+                    }
+                });
+            }
+
             if (host.Tray is { } tray)
             {
                 f.Check($"_Keep running in the {tray} when closed", p.KeepsRunning, v => p.KeepsRunning = v);

@@ -34,7 +34,9 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public IReadOnlyList<ChatLine> Several { get; set; } = [];
 
-    public SettingsHost Host => new(app, []);
+    public SettingsHost Host => new(app, []) { UpdatesItself = Updates is not null };
+
+    public IProgramUpdates? Updates { get; init; }
 
     public bool IsFullScreen { get; set; }
 

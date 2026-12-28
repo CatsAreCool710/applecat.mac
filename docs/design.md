@@ -67,4 +67,10 @@ Closing the window ends AppleCat, as it does in Windows. Hiding it with Command+
 
 ## Updates
 
-The updater of the Windows version isn't used here, and AppleCat doesn't look for new versions of itself. It does look for those of scripts and plugins, as often as the settings say.
+AppleCat finds newer versions of itself among the releases on GitHub, and takes only a file that ends in `-macos.zip` and whose SHA-256 GitHub tells. It is unpacked with the Mac's own tool, and its signature has to fit what is in it.
+
+A program can't well replace itself while it runs, because .NET reads parts of it only when they are needed. So a small shell script waits until AppleCat has ended, brings the new app beside the old one, changes the names, and opens it. If the second name can't be changed, the first is changed back. The script is in a process group of its own, so that the system doesn't end it together with AppleCat. What goes wrong is told at the next start.
+
+A copy that macOS runs from another place, because it was opened where it was downloaded, can't be replaced, and says to move it to the Applications folder. Neither can one that was built from its source.
+
+While the app isn't signed with a certificate, each version is another program to macOS, which then asks again about the keychain and other permissions.

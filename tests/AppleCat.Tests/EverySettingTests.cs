@@ -34,8 +34,6 @@ public sealed partial class EverySettingTests
         ["UnwantedCapabilities"] = "Server features of a network, through ServerCapabilities",
         ["SpeaksOtherChannels"] = "Also read messages from, as SpokenPlaces",
         ["SpeaksServerWindows"] = "Also read messages from, as SpokenPlaces",
-        ["UpdateCheck"] = "the system updates AppleCat",
-        ["OpensUpdates"] = "the system updates AppleCat",
         ["ExecShell"] = "only Windows has more than one",
     };
 

@@ -1,0 +1,150 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using AppleCat.Core;
+using AppleCat.Core.Tests;
+using AppleCat.Forms;
+
+namespace AppleCat.Tests;
+
+/// <summary>Updates without the web.</summary>
+internal sealed class TestUpdates : IProgramUpdates
+{
+    public string Version => "0.1.0";
+
+    public ProgramRelease? Newer { get; set; } = new("0.2.0", false, "### Added\n\n- **Cats**", new("https://example.org/page"), new("https://example.org/file"), 5, "00");
+
+    public ProgramRelease? Found { get; private set; }
+
+    public string NoneNewer => "Nothing newer";
+
+    public string? WhyNot { get; init; }
+
+    public string? Trouble { get; set; }
+
+    public Func<IProgress<int>, CancellationToken, Task> Gets { get; set; } = static (_, _) => Task.CompletedTask;
+
+    public int Installed { get; private set; }
+
+    public Task<string?> CheckAsync()
+    {
+        Found = Trouble is null ? Newer : null;
+        return Task.FromResult(Trouble);
+    }
+
+    public string Skip(ProgramRelease release) => "Skipped " + release.Version;
+
+    public Task GetAsync(ProgramRelease release, IProgress<int> progress, CancellationToken cancellation) => Gets(progress, cancellation);
+
+    public void Install() => Installed++;
+}
+
+public sealed class UpdatePagesTests
+{
+    private static (ButtonAction Update, ButtonAction Skip, ButtonAction Web, NoteField Progress) Parts(Pages pages)
+    {
+        var fields = pages.All[0].Tabs[0].Fields;
+        var buttons = fields.OfType<ButtonsField>().Single().Buttons;
+        return (buttons[0], buttons[1], buttons[2], fields.OfType<NoteField>().Single());
+    }
+
+    [Fact]
+    public async Task What_is_newer_is_shown_and_installed_only_when_the_user_says_so()
+    {
+        var (answers, updates) = (new Answers(), new TestUpdates());
+        await UpdatePages.CheckAsync(answers, updates);
+        var pages = Assert.Single(answers.Opened);
+        Assert.Equal("AppleCat 0.2.0 is available", pages.Title);
+        var (update, _, _, progress) = Parts(pages);
+        Assert.StartsWith("You have 0.1.0.", pages.All[0].Tabs[0].Fields.OfType<TextField>().Single().Value, StringComparison.Ordinal);
+        Assert.False(progress.IsShown);
+        Assert.Equal(0, updates.Installed);
+
+        // While it is downloaded, it can't be started twice.
+        var done = new TaskCompletionSource();
+        updates.Gets = (_, _) => done.Task;
+        var running = update.Run();
+        Assert.False(update.CanRun!());
+        Assert.True(progress.IsShown);
+        done.SetResult();
+        await running;
+        Assert.Equal(1, updates.Installed);
+    }
+
+    [Fact]
+    public async Task Trouble_is_told_and_it_can_be_tried_again()
+    {
+        var (answers, updates) = (new Answers(), new TestUpdates { Trouble = "No web" });
+        await UpdatePages.CheckAsync(answers, updates);
+        Assert.Equal("No web", answers.Said[^1]);
+        updates.Trouble = null;
+        updates.Newer = null;
+        await UpdatePages.CheckAsync(answers, updates);
+        Assert.Equal("Nothing newer", answers.Said[^1]);
+        Assert.Empty(answers.Opened);
+
+        updates.Newer = new TestUpdates().Newer;
+        await UpdatePages.CheckAsync(answers, updates);
+        var (update, skip, _, _) = Parts(answers.Opened[0]);
+        updates.Gets = static (_, _) => throw new InvalidDataException("The download isn't complete.");
+        await update.Run();
+        Assert.Equal(0, updates.Installed);
+        Assert.True(update.CanRun!());
+        await skip.Run();
+        Assert.Equal("Skipped 0.2.0", answers.Said[^1]);
+    }
+
+    [Fact]
+    public async Task Closing_the_window_stops_the_download()
+    {
+        var (answers, updates) = (new Answers(), new TestUpdates { Gets = static (_, stop) => Task.Delay(Timeout.Infinite, stop) });
+        await UpdatePages.CheckAsync(answers, updates);
+        var running = Parts(answers.Opened[0]).Update.Run();
+        answers.Opened[0].OnClosed();
+        await running.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal("Update canceled", answers.Said[^1]);
+        Assert.Equal(0, updates.Installed);
+    }
+
+    [Fact]
+    public async Task A_copy_that_cannot_be_replaced_says_why()
+    {
+        var (answers, updates) = (new Answers(), new TestUpdates { WhyNot = "It was built here" });
+        await UpdatePages.CheckAsync(answers, updates);
+        Assert.False(Parts(answers.Opened[0]).Update.CanRun!());
+        Assert.Contains("It was built here.", answers.Opened[0].All[0].Tabs[0].Fields.OfType<TextField>().Single().Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_commands_do_the_same_where_there_are_updates() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var updates = new TestUpdates();
+        IClientActions actions = new ChatActions(app.App, new TestWindow(app.App) { Updates = updates });
+        Assert.True(actions.Can(ClientAbility.Updates));
+        Assert.Contains(actions.Actions, a => a.Name == "update");
+        Assert.Equal("Skipped 0.2.0", (await actions.SkipUpdateAsync()!).Text);
+        Assert.Equal("AppleCat restarts to update to 0.2.0", (await actions.UpdateAsync()!).Text);
+        Assert.Equal(1, updates.Installed);
+
+        // Where the system updates it, nothing of this is offered.
+        actions = new ChatActions(app.App, new TestWindow(app.App));
+        Assert.False(actions.Can(ClientAbility.Updates));
+        Assert.DoesNotContain(actions.Actions, a => a.Name == "update");
+        Assert.Null(actions.UpdateAsync());
+    });
+}

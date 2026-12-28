@@ -35,6 +35,9 @@ public interface IChatWindow : IDialogs
     /// <summary>What is selected when it is more than one message, without what only divides them. Otherwise nothing.</summary>
     IReadOnlyList<ChatLine> Several { get; }
 
+    /// <summary>What gets newer versions of AppleCat. Null where the system does that.</summary>
+    IProgramUpdates? Updates => null;
+
     /// <summary>What this system has for settings, such as what plays sounds.</summary>
     SettingsHost Host { get; }
 
@@ -154,7 +157,7 @@ public sealed class ChatActions : IClientActions, IDisposable
         ("_Speech", ["speech", "speech_background", "do_not_disturb", "", "repeat", "status", "lag"]),
         (ToolsMenu, ["files", "scripts", "ignored", "message_requests", "timers", "saved_history", "operator", "capabilities", "raw", "", "backup", "restore"]),
         (ExtrasMenu, []),
-        ("_Help", ["commands", "shortcuts", "setup", "", "whats_new", "about"]),
+        ("_Help", ["commands", "shortcuts", "setup", "", "update", "whats_new", "about"]),
     ];
 
     private readonly ChatApp _app;
@@ -407,8 +410,7 @@ public sealed class ChatActions : IClientActions, IDisposable
         return true;
     }))];
 
-    /// <summary>Whoever installed it brings the next version too.</summary>
-    bool IClientActions.Can(ClientAbility ability) => ability != ClientAbility.Updates;
+    bool IClientActions.Can(ClientAbility ability) => ability != ClientAbility.Updates || _window.Updates is not null;
 
     TimeSpan? IClientActions.IdleTime => IdleTime();
 
@@ -542,6 +544,45 @@ public sealed class ChatActions : IClientActions, IDisposable
         _window.ShowPages(pages);
         return true;
     }
+
+    Task<ClientAnswer>? IClientActions.UpdateAsync() => _window.Updates is { } updates ? UpdateAsync(updates) : null;
+
+    private async Task<ClientAnswer> UpdateAsync(IProgramUpdates updates)
+    {
+        if (updates.WhyNot is { } reason)
+        {
+            return new(false, reason);
+        }
+
+        if (await updates.CheckAsync() is { } problem)
+        {
+            return new(false, problem);
+        }
+
+        if (updates.Found is not { } found)
+        {
+            return new(true, updates.NoneNewer);
+        }
+
+        _window.Say($"Downloading AppleCat {found.Version}");
+        try
+        {
+            await updates.GetAsync(found, new Progress<int>(), CancellationToken.None);
+        }
+        catch (Exception e) when (Download.IsTrouble(e))
+        {
+            return new(false, $"AppleCat couldn't be updated: {Download.WordsOf(e)}");
+        }
+
+        updates.Install();
+        return new(true, $"AppleCat restarts to update to {found.Version}");
+    }
+
+    Task<ClientAnswer>? IClientActions.SkipUpdateAsync() => _window.Updates is { } updates ? SkipUpdateAsync(updates) : null;
+
+    private static async Task<ClientAnswer> SkipUpdateAsync(IProgramUpdates updates) =>
+        updates.Found is null && await updates.CheckAsync() is { } problem ? new(false, problem)
+            : new(true, updates.Found is { } found ? updates.Skip(found) : updates.NoneNewer);
 
     async Task<ClientAnswer> IClientActions.RestoreBackupAsync(string path, string password)
     {
@@ -712,6 +753,11 @@ public sealed class ChatActions : IClientActions, IDisposable
         Add("commands", "_Commands", "F1", () => _window.ShowPages(MorePages.CommandHelp(_app)));
         Add("shortcuts", "_Keyboard shortcuts", "Ctrl+/", ShowKeys);
         Add("setup", "_Setup…", "", () => _ = _window.SetUpAsync());
+        if (_window.Updates is { } updates)
+        {
+            Add("update", "Check for _updates…", "", () => _ = UpdatePages.CheckAsync(_window, updates));
+        }
+
         Add("whats_new", "What's _new", "", () => _window.ShowText("What's new in AppleCat", MorePages.WhatIsNew));
         Add("about", "_About AppleCat", "", _window.ShowAbout);
 

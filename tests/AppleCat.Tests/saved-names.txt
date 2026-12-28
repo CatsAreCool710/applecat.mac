@@ -118,6 +118,7 @@ key timers
 key topic
 key topic_bar
 key underline
+key update
 key view_message
 key whats_new
 key zoom_in

@@ -34,6 +34,7 @@ internal sealed partial class MainWindow
         Traits = WindowTraits.LargeTargets | WindowTraits.Frame | WindowTraits.OnTop,
         Voice = _speaker.Voices,
         HasSpelling = true,
+        UpdatesItself = true,
         Waiting = "Show how many wait _on the icon in the Dock",
         Switches =
         [
@@ -315,6 +316,8 @@ internal sealed partial class MainWindow
         // The command that asked for it tells first that it is ready.
         Views.Later(() => _ = LeaveAsync());
     }
+
+    public IProgramUpdates Updates => _updates;
 
     public void ShowAbout() => ShowPages(About.Make(_folder));
 

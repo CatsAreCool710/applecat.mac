@@ -199,7 +199,11 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
 
         _window?.Dispose();
         instance.Dispose();
-        if (_window?.StartsAgain == true)
+        if (_window?.IsUpdating == true)
+        {
+            _window.Replace();
+        }
+        else if (_window?.StartsAgain == true)
         {
             using var again = Process.Start("/usr/bin/open", ["-n", "-a", NSBundle.MainBundle.BundlePath, "--args", "--data", folder]);
         }

@@ -17,6 +17,7 @@
     <Compile Include="../../src/AppleCat.Mac/KeyNames.cs" Link="KeyNames.cs" />
     <Compile Include="../../src/AppleCat.Mac/SavedPlaces.cs" Link="SavedPlaces.cs" />
     <Compile Include="../../src/AppleCat.Mac/Theme.Colors.cs" Link="Theme.Colors.cs" />
+    <Compile Include="../../src/AppleCat.Mac/Updater.cs" Link="Updater.cs" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

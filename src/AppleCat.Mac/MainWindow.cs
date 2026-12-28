@@ -42,6 +42,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private readonly Speaker _speaker;
     private readonly Outside _outside;
     private readonly ConnectionWatch _watch;
+    private readonly Updater _updates;
     private readonly ChatActions _actions;
     private readonly Queue<CertificateQuestion> _certificates = [];
     private readonly HashSet<ChatNetwork> _networks = [];
@@ -96,6 +97,18 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             Go(where, focusesBox: true);
         });
         _watch = main?._watch ?? new ConnectionWatch(_app);
+        _updates = main?._updates ?? new Updater(_app, ProgramVersion.Of(typeof(MainWindow).Assembly), NSBundle.MainBundle.BundlePath, () =>
+        {
+            IsUpdating = true;
+
+            // The command that asked for it tells first that it is ready.
+            Views.Later(() => _ = LeaveAsync());
+        });
+        if (main is null)
+        {
+            _updates.Arrived += found => UpdatePages.Show(Front, _updates, found);
+        }
+
         speaker.Preferences = () => _app.Preferences;
 
         _look = NewLook();
@@ -142,6 +155,12 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
     /// <summary>AppleCat is to start again after ending, as a backup was restored.</summary>
     public bool StartsAgain { get; private set; }
+
+    /// <summary>A newer AppleCat is to take the place of this one once it has ended.</summary>
+    public bool IsUpdating { get; private set; }
+
+    /// <summary>For when it has ended. The new version starts with the same data.</summary>
+    public void Replace() => _updates.Replace(Start.Unusual(_folder) is { } other ? ["--data", other] : []);
 
     public Conversation? Shown => _shown;
 
@@ -205,6 +224,11 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         PlaceDividers();
         OpenAgain();
         NSRunLoop.Main.AddTimer(NSTimer.CreateRepeatingTimer(1, _ => Tick()), NSRunLoopMode.Common);
+        if (Updater.Clean(_folder) is { } unchanged)
+        {
+            await TellAsync(unchanged);
+        }
+
         if (_opened.Problem is { } problem)
         {
             await TellAsync(problem);
@@ -271,6 +295,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _listeners.ForEach(l => l.Dispose());
         _messages.Close();
         _watch.Dispose();
+        _updates.Dispose();
         _outside.Dispose();
         _speaker.Dispose();
     }
@@ -674,6 +699,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         OnActive();
         _app.Tick();
         _watch.Tick();
+        _updates.Tick();
         _outside.Update();
         StayAwake(_app.Preferences.KeepsAwake && _app.Networks.Any(n => n.IsConnected));
         foreach (var window in All)
