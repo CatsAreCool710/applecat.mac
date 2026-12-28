@@ -6,6 +6,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- `/set alternate_nick`, also on the General page of Settings, has the nicks to take when yours is in use, for networks that have none of their own.
 - Settings has the thicker outline around what has the keyboard, on the page for accessibility. It could only be set with `/set thick_focus`.
 - F1 opens AppleCat help, a guide to all of it, which Command+F searches. The commands are on Shift+F1 now.
 - Settings has the other format for copying, with one of your own, on the Copying tab of Messages. The Events tab of Sounds says which profile its sounds belong to.
@@ -122,6 +123,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- In the settings of scripts and plugins, the example under a format has the values of their own variables, instead of the variables as they are written.
 - Copy and Paste in the Edit menu work from the message list too. They did nothing there.
 - Channel tools show the topic with its colors and styles, so that changing a word of it keeps them. The field follows a topic that someone else sets, unless you are typing there, and one that is the same as before isn't sent.
 - An alias, a timer or a channel to join on connecting can't take the name of another one any more, which was replaced without a word. The window says so.

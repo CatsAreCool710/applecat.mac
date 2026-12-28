@@ -234,7 +234,7 @@ public sealed class SettingsPages
         var letters = LettersFor(tab);
         foreach (var setting in tab)
         {
-            AddSetting(f, extension.App, setting, letters, extension.Read(setting), t => extension.WhyNot(setting, t), v => extension.Change(setting, v));
+            AddSetting(f, extension.App, setting, letters, extension.Read(setting), t => extension.WhyNot(setting, t), v => extension.Change(setting, v), extension.VariableSpace);
         }
 
         AddVariables(f, _dialogs, extension, tab);
@@ -261,7 +261,9 @@ public sealed class SettingsPages
 
     /// <summary>The field of one setting, for the page of its extension, for those of a conversation, or in a question.</summary>
     /// <param name="letters">The access letters that others on the page have.</param>
-    internal static void AddSetting(Form f, ChatApp app, ExtensionSetting setting, HashSet<char> letters, string value, Func<string, string?> whyNot, Action<string> change)
+    /// <param name="space">Where the extension's own variables are, which its texts have by their short names.</param>
+    internal static void AddSetting(Form f, ChatApp app, ExtensionSetting setting, HashSet<char> letters, string value, Func<string, string?> whyNot, Action<string> change,
+        string? space = null)
     {
         var presets = setting.Presets.IsEmpty ? null : f.Choice(Parts.WithLetter(setting.Label + ": preset", letters), [.. setting.Presets.Select(p => p.Name), "Custom"], 0);
         var label = Parts.WithLetter(setting.Label, letters);
@@ -293,7 +295,7 @@ public sealed class SettingsPages
                 f.Keep(() => Keep(text.Trimmed));
                 if (setting.HasVariables)
                 {
-                    AddExample(f, app, text);
+                    AddExample(f, app, text, space);
                 }
 
                 if (presets is not null)
@@ -334,14 +336,14 @@ public sealed class SettingsPages
     }
 
     /// <summary>Shows what a text with variables comes to in the conversation that is open.</summary>
-    private static void AddExample(Form f, ChatApp app, TextField text)
+    private static void AddExample(Form f, ChatApp app, TextField text, string? space)
     {
         var example = f.Add(new TextField("Example", "") { IsReadOnly = true });
         void Fill()
         {
             if ((app.Current ?? app.Networks.FirstOrDefault()?.Server) is { } here)
             {
-                var (composed, isAction) = Variables.Compose(text.Value, here.Network, here);
+                var (composed, isAction) = Variables.Compose(text.Value, here.Network, here, space);
                 example.Value = isAction ? $"{here.Network.Nick} {composed}" : composed;
             }
         }
@@ -425,6 +427,7 @@ public sealed class SettingsPages
 
         f.Check("Show _what's new after an update", _p.ShowsWhatIsNew, v => _p.ShowsWhatIsNew = v);
         f.Text("Your _usual nick, for new networks", _p.UsualNick, v => _p.UsualNick = v, static t => t.Any(char.IsWhiteSpace) ? "Type one word, without spaces" : null);
+        f.Text("Al_ternate nicks, for networks without their own", _p.AlternateNicks, v => _p.AlternateNicks = string.Join(' ', v.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries)));
         f.Check("_Ask before exiting while connected", _p.AsksBeforeExit, v => _p.AsksBeforeExit = v);
         f.Check("Keep the co_mputer awake while connected", _p.KeepsAwake, v => _p.KeepsAwake = v);
         System(f, _host, _problems);

@@ -48,6 +48,22 @@ public sealed class ScriptPagesTests : IDisposable
     private static string Last(TestApp app) => app.App.Current!.Lines[^1].PlainText;
 
     [Fact]
+    public void The_example_of_a_text_has_the_values_of_the_scripts_own_variables() => OneThread.Run(async () =>
+    {
+        var (app, _, _) = Start("""
+            applecat.variable("mood", "sleepy", "How you feel");
+            applecat.setting("says", { default: "I am $mood", variables: true });
+            applecat.conversationSetting("here", { default: "Here $mood", variables: true });
+            """);
+        await using (app)
+        {
+            static IEnumerable<string> Examples(Pages pages) => pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields).OfType<TextField>().Where(f => f.Name == "Example").Select(f => f.Value);
+            Assert.Contains("I am sleepy", Examples(SettingsPages.Make(new(app.App, []), new Answers())));
+            Assert.Equal(["Here sleepy"], Examples(ConversationPages.Make(new Answers(), app.App.Current!)));
+        }
+    });
+
+    [Fact]
     public void Custom_brings_back_the_users_own_text() => OneThread.Run(async () =>
     {
         var (app, _, _) = Start("""
