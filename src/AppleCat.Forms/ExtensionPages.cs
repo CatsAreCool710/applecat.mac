@@ -450,6 +450,7 @@ public sealed class ExtensionPages
         }
 
         lines.Add("Uses: " + (info.IsPlugin ? "anything, as every plugin can" : package.Uses.Count == 0 ? "nothing outside AppleCat" : string.Join(", ", package.Uses)));
+        lines.AddRange(info.Files.Select(f => $"Comes with {f}"));
         if (all.Has(package))
         {
             var old = all.InfoOf(info.Name, info.IsPlugin).Version;
@@ -564,6 +565,8 @@ public sealed class CatalogPages
         {
             lines.Add($"Needs: AppleCat {info.NeedsInWords}");
         }
+
+        lines.AddRange(info.Files.Select(f => $"Comes with {f}"));
 
         // Before an update only what it brings.
         IReadOnlyList<ExtensionChange> changes = row.IsUpdate ? _app.Catalog.News(row.Item) : info.Changes;

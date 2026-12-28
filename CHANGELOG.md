@@ -42,6 +42,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - You choose what a double click on a nick and a middle click on a conversation do. Page up and Page down in the message box can scroll the messages, or go half a page, and Command with the mouse wheel changes the zoom.
 - Plugins can ask players and browsers on the Mac what they show, after macOS has asked you for each of them.
 - Messages, the message box and the list of conversations each have a text size of their own, beside the zoom.
+- Before a script or plugin is installed, the files that come with it are listed, with where they are from and their license.
 - Search history looks in the open conversation, its network or everywhere, for one person or all, and in what the bouncer keeps too.
 - Find their messages, in the menu of a message, goes back through what one person said.
 - Do not disturb can turn itself on every day, in hours you choose.
@@ -83,6 +84,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- Looking through the presets of a script's setting, or of a format, no longer loses your own text. Custom brings it back.
 - On networks that take IPv6 addresses away every few minutes, AppleCat no longer loses its connections again and again. After it happened once, it connects over IPv4. You can turn that off.
 - After Return, VoiceOver no longer reads the text that left the message box over the message that was sent. With Up, Down and Tab, and when a conversation with a draft opens, it reads the new text and not the old one.
 - Closed private chats stay closed until someone writes something new there. They could come back after connecting.

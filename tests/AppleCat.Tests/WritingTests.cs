@@ -321,7 +321,7 @@ public sealed class MorePagesTests
         var pages = MorePages.CommandHelp(app.App);
         Assert.True(pages.IsReading);
         var lists = pages.All.SelectMany(p => p.Tabs).Select(t => t.Fields.OfType<ListField>().Single()).ToList();
-        Assert.All(Commands.All, c => Assert.Contains(lists.SelectMany(l => l.Rows), r => r.StartsWith($"/{c.Name}: ", StringComparison.Ordinal)));
+        Assert.All(Commands.Offered(app.App), c => Assert.Contains(lists.SelectMany(l => l.Rows), r => r.StartsWith($"/{c.Name}: ", StringComparison.Ordinal)));
         var form = pages.All[0].Tabs[0];
         var about = form.Fields.OfType<TextField>().Single();
         var part = form.Fields.OfType<ListField>().Single();

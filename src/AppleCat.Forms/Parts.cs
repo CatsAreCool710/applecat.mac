@@ -155,6 +155,9 @@ public static class Parts
         var texts = set.All.Select(f => form.Text($"{Field.Escape(f.Label)} (blank for {Field.Escape(SpeechFormats.InUse(f, inherited))})", f.Read(formats), v => f.Write(formats, v), SpeechFormats.WhyNot)).ToList();
         var example = form.Add(new TextField("_Example", "") { HasLines = true, IsReadOnly = true });
         var isFilling = false;
+
+        // Custom brings back what the user has, so that looking through the presets doesn't lose it.
+        string[]? own = null;
         void Changed()
         {
             if (isFilling)
@@ -172,6 +175,11 @@ public static class Parts
             }
 
             preset.Value = Now();
+            if (preset.Value == set.Presets.Length && texts.All(t => SpeechFormats.WhyNot(t.Trimmed) is null))
+            {
+                own = [.. texts.Select(t => t.Value)];
+            }
+
             example.Value = SpeechFormats.Examples(set, formats, inherited);
             isFilling = false;
         }
@@ -179,12 +187,13 @@ public static class Parts
         texts.ForEach(t => t.Changed += Changed);
         preset.Changed += () =>
         {
-            if (!isFilling && preset.Value < set.Presets.Length)
+            var chosen = preset.Value < set.Presets.Length ? [.. set.All.Select(f => f.Read(set.Presets[preset.Value].Formats))] : own;
+            if (!isFilling && chosen is not null)
             {
                 isFilling = true;
-                foreach (var (format, text) in set.All.Zip(texts))
+                foreach (var (text, now) in texts.Zip(chosen))
                 {
-                    text.Value = format.Read(set.Presets[preset.Value].Formats);
+                    text.Value = now;
                 }
 
                 isFilling = false;

@@ -292,19 +292,32 @@ public sealed class SettingsPages
         }
     }
 
-    /// <summary>Choosing a preset puts its text in the field, and the choice follows what is typed there.</summary>
+    /// <summary>
+    /// Choosing a preset puts its text in the field, and the choice follows what is typed there. Custom
+    /// brings back the user's own text, so that looking through the presets doesn't lose it.
+    /// </summary>
     private static void LinkPresets(ChoiceField presets, ExtensionSetting setting, TextField text)
     {
         int Now() => setting.Presets.Select(p => p.Value).ToList().IndexOf(text.Trimmed) is >= 0 and var at ? at : setting.Presets.Length;
         presets.Value = Now();
+        var own = presets.Value == setting.Presets.Length ? text.Value : null;
         presets.Changed += () =>
         {
-            if (presets.Value < setting.Presets.Length && presets.Value != Now())
+            if (presets.Value != Now() && (presets.Value < setting.Presets.Length ? setting.Presets[presets.Value].Value : own) is { } chosen)
             {
-                text.Value = setting.Presets[presets.Value].Value;
+                text.Value = chosen;
             }
         };
-        text.Changed += () => presets.Value = Now();
+        text.Changed += () =>
+        {
+            var now = Now();
+            if (now == setting.Presets.Length)
+            {
+                own = text.Value;
+            }
+
+            presets.Value = now;
+        };
     }
 
     /// <summary>Shows what a text with variables comes to in the conversation that is open.</summary>

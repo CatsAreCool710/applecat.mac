@@ -48,6 +48,36 @@ public sealed class ScriptPagesTests : IDisposable
     private static string Last(TestApp app) => app.App.Current!.Lines[^1].PlainText;
 
     [Fact]
+    public void Custom_brings_back_the_users_own_text() => OneThread.Run(async () =>
+    {
+        var (app, _, _) = Start("""
+            // @file words.txt Words for games; https://example.org; CC0-1.0
+            applecat.setting("says", { default: "mine", presets: { "Short": "hi", "Long": "hello there" } });
+            """);
+        await using (app)
+        {
+            Assert.Equal("Comes with words.txt: Words for games, from https://example.org, license CC0-1.0", "Comes with " + app.App.Extensions.InfoOf("own", isPlugin: false).Files.Single());
+            var fields = SettingsPages.Make(new(app.App, []), new Answers()).All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields).ToList();
+            var preset = fields.OfType<ChoiceField>().Single(f => f.Name.EndsWith(": preset", StringComparison.Ordinal));
+            var text = fields.OfType<TextField>().Single(f => f.Value == "mine");
+            Assert.Equal(2, preset.Value);
+            preset.Value = 0;
+            preset.Value = 1;
+            Assert.Equal("hello there", text.Value);
+            preset.Value = 2;
+            Assert.Equal(("mine", 2), (text.Value, preset.Value));
+
+            // What is typed over a preset is the user's own too.
+            preset.Value = 0;
+            text.Value = "hi you";
+            Assert.Equal(2, preset.Value);
+            preset.Value = 1;
+            preset.Value = 2;
+            Assert.Equal("hi you", text.Value);
+        }
+    });
+
+    [Fact]
     public void A_list_can_be_searched_and_worked_on() => OneThread.Run(async () =>
     {
         var (app, window, _) = Start("""

@@ -111,6 +111,34 @@ public sealed class FormTests
     private static string Text<T>(T value) => JsonSerializer.Serialize(value, Numbers);
 
     [Fact]
+    public async Task Custom_brings_back_the_users_own_formats()
+    {
+        var formats = new SpeechFormats { Message = "{message} by {nick}", Action = "{nick} does {message}" };
+        var (dialogs, form) = (new Answers(), new Form("Speech"));
+        form.Formats(dialogs, "_Formats…", SpeechFormats.Speech, () => formats, f => formats = f);
+        dialogs.Next.Enqueue(pages =>
+        {
+            var preset = Find<ChoiceField>(pages, "Preset");
+            var texts = FieldsOf(pages).OfType<TextField>().Where(t => !t.IsReadOnly).ToList();
+            var before = texts.Select(t => t.Value).ToList();
+            var custom = preset.Choices.Count - 1;
+            Assert.Equal(custom, preset.Value);
+            for (var i = 0; i < custom; i++)
+            {
+                preset.Value = i;
+            }
+
+            Assert.NotEqual(before, texts.Select(t => t.Value));
+            preset.Value = custom;
+            Assert.Equal(before, texts.Select(t => t.Value));
+            Assert.Equal(custom, preset.Value);
+            return true;
+        });
+        await form.Fields.OfType<ButtonsField>().Single().Buttons[0].Run();
+        Assert.Equal(("{message} by {nick}", "{nick} does {message}"), (formats.Message, formats.Action));
+    }
+
+    [Fact]
     public void Settings_that_are_only_looked_at_stay_the_same() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
