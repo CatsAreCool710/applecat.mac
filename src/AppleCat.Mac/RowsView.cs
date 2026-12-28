@@ -829,18 +829,28 @@ internal sealed class RowsView<T>
             Listen(item, isOn: true);
         }
 
-        Table.BeginUpdates();
-        if (count > 0)
+        if (!isSome && count > 0)
         {
-            Table.RemoveRows(NSIndexSet.FromNSRange(new NSRange(at, count)), NSTableViewAnimation.None);
+            // Nothing stays. Told as single changes, AppKit measures the new rows while it still measures them.
+            Table.DeselectAll(null);
+            Table.ReloadData();
+        }
+        else
+        {
+            Table.BeginUpdates();
+            if (count > 0)
+            {
+                Table.RemoveRows(NSIndexSet.FromNSRange(new NSRange(at, count)), NSTableViewAnimation.None);
+            }
+
+            if (added.Count > 0)
+            {
+                Table.InsertRows(NSIndexSet.FromNSRange(new NSRange(at, added.Count)), NSTableViewAnimation.None);
+            }
+
+            Table.EndUpdates();
         }
 
-        if (added.Count > 0)
-        {
-            Table.InsertRows(NSIndexSet.FromNSRange(new NSRange(at, added.Count)), NSTableViewAnimation.None);
-        }
-
-        Table.EndUpdates();
         if (selected is not null && Selected != selected && _items.IndexOf(selected) is >= 0 and var now)
         {
             // It was replaced by itself.
