@@ -49,6 +49,24 @@ public sealed class ConversationTreeTests
     });
 
     [Fact]
+    public void A_network_that_is_put_away_has_the_color_of_what_is_new_in_it() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var tree = new ConversationTree();
+        var server = app.Network.Server;
+        var chat = app.Network.OpenChat("ann");
+        server.Unread = 1;
+        chat.Unread = 1;
+        Assert.Equal(ActivityKind.Message, tree.ActivityOf(server));
+        Assert.Equal(ActivityKind.Private, tree.ActivityOf(chat));
+
+        tree.Open(app.Network, false);
+        Assert.Equal(ActivityKind.Private, tree.ActivityOf(server));
+        chat.IsMuted = true;
+        Assert.Equal(ActivityKind.Message, tree.ActivityOf(server));
+    });
+
+    [Fact]
     public void Private_messages_and_mentions_wait() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
