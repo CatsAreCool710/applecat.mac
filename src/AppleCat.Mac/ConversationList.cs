@@ -375,6 +375,14 @@ internal sealed partial class ConversationList
         /// <summary>What typing the first letters looks for.</summary>
         public override string GetSelectString(NSOutlineView outlineView, NSTableColumn? tableColumn, NSObject item) => item is Node node ? MorePages.NameOf(node.Item) : "";
 
+        /// <summary>The system's own search wants the # before the name of a channel, and the tabs don't.</summary>
+        public override NSObject GetNextTypeSelectMatch(NSOutlineView outlineView, NSObject startItem, NSObject endItem, string searchString)
+        {
+            List<NSObject> rows = [.. Enumerable.Range(0, (int)outlineView.RowCount).Select(i => outlineView.ItemAtRow(i))];
+            var found = Views.FindTyped(searchString, [.. rows.Select(i => GetSelectString(outlineView, null, i))], outlineView.RowForItem(startItem));
+            return found >= 0 ? rows[found] : null!;
+        }
+
         public override void ItemDidExpand(NSNotification notification) => list.OnOpened(notification, isOpen: true);
 
         public override void ItemDidCollapse(NSNotification notification) => list.OnOpened(notification, isOpen: false);

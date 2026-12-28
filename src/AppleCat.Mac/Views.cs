@@ -101,6 +101,9 @@ internal static class Views
         }
     }
 
+    /// <summary>Finds the row that begins like what was typed, from this one on, or -1. The # of a channel needn't be typed.</summary>
+    public static int FindTyped(string text, IReadOnlyList<string> names, nint from) => new FirstLetters().Find(text, names, (int)from - 1, Environment.TickCount64);
+
     public static NSButton Button(string label, Action run)
     {
         var button = NSButton.CreateButton(Field.Plain(label), run);

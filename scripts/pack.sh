@@ -49,5 +49,9 @@ codesign --verify --deep --strict "$app"
 for processor in arm64 x86_64; do
     lipo "$app/Contents/MacOS/AppleCat" -verify_arch "$processor" || { echo "pack: there is nothing for $processor" >&2; exit 1; }
 done
+if grep -rqF "$PWD/" "$app"; then
+    echo "pack: the app has the folder in it that it was built in" >&2
+    exit 1
+fi
 ditto -c -k --keepParent "$app" "$zip"
 (cd artifacts/release && shasum -a 256 "$(basename "$zip")")

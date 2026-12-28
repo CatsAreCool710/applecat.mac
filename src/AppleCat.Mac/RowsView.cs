@@ -1002,6 +1002,10 @@ internal sealed class TableSource(Func<int> count, Action<RowCell, int> show, Ac
     /// <summary>What typing the first letters looks for.</summary>
     public override string GetSelectString(NSTableView tableView, NSTableColumn? tableColumn, nint row) => nameOf?.Invoke((int)row) ?? "";
 
+    /// <summary>The system's own search wants the # before the name of a channel, and the tabs don't.</summary>
+    public override nint GetNextTypeSelectMatch(NSTableView tableView, nint startRow, nint endRow, string searchString) =>
+        nameOf is null ? -1 : Views.FindTyped(searchString, [.. Enumerable.Range(0, count()).Select(nameOf)], startRow);
+
     public override nint GetRowCount(NSTableView tableView) => count();
 
     public override NSView GetViewForItem(NSTableView tableView, NSTableColumn tableColumn, nint row)
