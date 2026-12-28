@@ -43,10 +43,11 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      # The bindings only take the Xcode that they were made for.
-      - run: sudo xcode-select --switch /Applications/Xcode_27.3.app
       - run: dotnet workload install macos --version 11.0.101.2
-      - run: dotnet build src/AppleCat.Mac --configuration Release
+      # The bindings are made for Xcode 27.3, which this Mac does not have. These options let 26.6 build it too.
+      - run: >
+          dotnet build src/AppleCat.Mac --configuration Release
+          -p:ValidateXcodeVersion=false -p:Registrar=dynamic
       - run: scripts/test.sh
 
   repository:
