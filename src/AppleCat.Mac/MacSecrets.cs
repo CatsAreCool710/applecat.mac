@@ -27,7 +27,6 @@ namespace AppleCat.Mac;
 /// </summary>
 internal sealed class MacSecrets : SecretFile
 {
-    private const string Service = "AppleCat";
     private const int NonceSize = 12;
     private const int TagSize = 16;
     private readonly byte[] _key;
@@ -44,7 +43,7 @@ internal sealed class MacSecrets : SecretFile
     private static ISecretStore OpenKey(string folder)
     {
         var account = Path.GetFullPath(folder);
-        using var query = new SecRecord(SecKind.GenericPassword) { Service = Service, Account = account };
+        using var query = new SecRecord(SecKind.GenericPassword) { Service = SavedPlaces.Keychain, Account = account };
         using var found = SecKeyChain.QueryAsData(query, false, out var status);
         if (status == SecStatusCode.Success && found?.ToArray() is { Length: 32 } known)
         {
@@ -59,7 +58,7 @@ internal sealed class MacSecrets : SecretFile
 
         var key = RandomNumberGenerator.GetBytes(32);
         using var data = NSData.FromArray(key);
-        using var record = new SecRecord(SecKind.GenericPassword) { Service = Service, Account = account, Label = "AppleCat: key for saved passwords", ValueData = data };
+        using var record = new SecRecord(SecKind.GenericPassword) { Service = SavedPlaces.Keychain, Account = account, Label = "AppleCat: key for saved passwords", ValueData = data };
         status = SecKeyChain.Add(record);
         return status == SecStatusCode.Success ? new MacSecrets(folder, key)
             : new ForgetfulSecrets($"The keychain didn't take the key for saved passwords ({status}), so passwords are forgotten when AppleCat closes");

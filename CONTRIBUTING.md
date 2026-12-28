@@ -51,6 +51,7 @@ A change that people would notice also gets a line in `CHANGELOG.md`, in the sam
 - New messages never move the keyboard. Only the user does.
 - Control, and Control with Option, belong to the system and to VoiceOver.
 - What can be tested without AppKit belongs in `AppleCat.Forms`, or in a file of its own that the tests include.
+- What people have saved goes on working. An action, or a name where macOS keeps something, stays, or what was saved is changed to the new one, with a test. `tests/AppleCat.Tests/saved-names.txt` has the names that are not from the core, and a test fails when one goes away. `APPLECAT_WRITE_NAMES=1` with the tests puts new ones in.
 - No code from other IRC programs. Specifications and observed behavior are fine.
 - Names in examples and tests are reserved ones, such as `irc.example.org`. No real people, servers or passwords.
 

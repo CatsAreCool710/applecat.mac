@@ -27,11 +27,8 @@ internal static class Registration
 
     public static bool StartsAtLogin => SMAppService.MainApp.Status == SMAppServiceStatus.Enabled;
 
-    /// <summary>Where the folder with the data is kept that links open with, when it isn't the usual one.</summary>
-    private const string LinksFolder = "LinksFolder";
-
     /// <summary>The system starts AppleCat for a link without saying where the data is, so that is known from here.</summary>
-    public static string? FolderForLinks => NSUserDefaults.StandardUserDefaults.StringForKey(LinksFolder) is { Length: > 0 } folder ? folder : null;
+    public static string? FolderForLinks => NSUserDefaults.StandardUserDefaults.StringForKey(SavedPlaces.LinksFolder) is { Length: > 0 } folder ? folder : null;
 
     /// <param name="folder">The folder with the data, when it isn't the usual one.</param>
     public static bool OpensLinks(string? folder) => FolderForLinks == folder && Schemes.All(s => NSUrl.FromString(s + "://irc.example.org") is { } link
@@ -61,11 +58,11 @@ internal static class Registration
 
         if (folder is null)
         {
-            NSUserDefaults.StandardUserDefaults.RemoveObject(LinksFolder);
+            NSUserDefaults.StandardUserDefaults.RemoveObject(SavedPlaces.LinksFolder);
         }
         else
         {
-            NSUserDefaults.StandardUserDefaults.SetString(folder, LinksFolder);
+            NSUserDefaults.StandardUserDefaults.SetString(folder, SavedPlaces.LinksFolder);
         }
 
         _ = AskAsync();
