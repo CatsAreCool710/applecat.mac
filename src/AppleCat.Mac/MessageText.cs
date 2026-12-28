@@ -23,13 +23,22 @@ namespace AppleCat.Mac;
 
 /// <summary>How messages look, by the settings. It is made again when they change.</summary>
 /// <param name="Home">Where a line is from. Null in a preview.</param>
-internal sealed record MessageLook(Preferences Preferences, WindowColors Colors, Func<ChatLine, Conversation?> Home)
+/// <param name="Found">What is searched for in the messages now.</param>
+internal sealed record MessageLook(Preferences Preferences, WindowColors Colors, Func<ChatLine, Conversation?> Home, Func<FoundWords?>? Found = null)
 {
-    private readonly LineComposer _usual = new(Preferences, hasColors: true, Theme.Hardest(Preferences, Colors, isMention: false)) { HasIcons = true, TakesClicks = true };
-    private readonly LineComposer _mention = new(Preferences, hasColors: true, Theme.Hardest(Preferences, Colors, isMention: true)) { HasIcons = true, TakesClicks = true };
+    private readonly LineComposer _usual = Make(Preferences, Colors, Found, isMention: false);
+    private readonly LineComposer _mention = Make(Preferences, Colors, Found, isMention: true);
+
+    private static LineComposer Make(Preferences p, WindowColors colors, Func<FoundWords?>? found, bool isMention) => new(p, hasColors: true, Theme.Hardest(p, colors, isMention))
+    {
+        HasIcons = true,
+        TakesClicks = true,
+        Found = found is null ? null : new(found, colors.Found, colors.FoundText),
+    };
 
     /// <summary>The look with some preferences, which needn't be in use.</summary>
-    public static MessageLook Of(Preferences p, Func<ChatLine, Conversation?>? home = null) => new(Theme.Shown(p), Theme.ColorsOf(p), home ?? (static _ => null));
+    public static MessageLook Of(Preferences p, Func<ChatLine, Conversation?>? home = null, Func<FoundWords?>? found = null) =>
+        new(Theme.Shown(p), Theme.ColorsOf(p), home ?? (static _ => null), found);
 
     /// <summary>For what is on the usual background, and isn't in the list.</summary>
     public LineComposer Written { get; } = new(Preferences, hasColors: true, Colors.Back);
@@ -52,6 +61,11 @@ internal sealed record MessageLook(Preferences Preferences, WindowColors Colors,
     private static bool IsMention(ChatLine line) => line is { IsMention: true, IsChat: true };
 }
 
+/// <summary>A picture in a message that has several frames, perhaps.</summary>
+/// <param name="At">Which letter of the text it stands for.</param>
+/// <param name="IsRound">It is of someone, in a circle.</param>
+internal readonly record struct PictureIn(nint At, CGRect Place, ReadOnlyMemory<byte> File, bool IsRound);
+
 /// <summary>Puts a message together as one text, in the user's layout.</summary>
 internal static class MessageText
 {
@@ -64,11 +78,12 @@ internal static class MessageText
     /// <summary>What comes up when the mouse points at it.</summary>
     public static readonly NSString Tip = new("AppleCatTip");
 
-    /// <returns>The text, and where the nick of whoever wrote it is in there.</returns>
-    public static (NSAttributedString Text, NSRange Nick) Of(ChatLine line, MessageLook look)
+    /// <returns>The text, where the nick of whoever wrote it is in there, and the pictures.</returns>
+    public static (NSAttributedString Text, NSRange Nick, IReadOnlyList<PictureIn> Pictures) Of(ChatLine line, MessageLook look)
     {
         var p = look.Preferences;
-        var ink = new Ink(look.TextOf(line), look.BackOf(line).Color, look.Fonts);
+        var ink = new Ink(look.TextOf(line), look.BackOf(line).Color, look.Fonts, p.ColorsEmoji);
+        List<PictureIn> pictures = [];
         var all = new NSMutableAttributedString();
         var nick = new NSRange(0, 0);
         void Add(string text, Look its = default)
@@ -86,7 +101,16 @@ internal static class MessageText
             }
         }
 
-        void AddImage(NSImage image, CGRect place) => all.Append(NSAttributedString.FromAttachment(new NSTextAttachment { Image = image, Bounds = place }));
+        void AddImage(NSImage image, CGRect place, ReadOnlyMemory<byte> file = default, bool isRound = false)
+        {
+            if (!file.IsEmpty)
+            {
+                pictures.Add(new(all.Length, place, file, isRound));
+            }
+
+            all.Append(NSAttributedString.FromAttachment(new NSTextAttachment { Image = image, Bounds = place }));
+        }
+
         void AddAll(IReadOnlyList<Piece> pieces)
         {
             foreach (var piece in pieces)
@@ -115,15 +139,15 @@ internal static class MessageText
             body = [.. body.Select(b => b with { Look = b.Look with { IsBold = true } })];
         }
 
-        var picture = (head.Any(h => h.IsNick) || body.Any(b => b.IsNick)) && look.Home(line) is { } home
-            ? Pictures.ReadRound(home.Network.App.Avatars.Of(home.Network, line.Sender)) : null;
+        var face = (head.Any(h => h.IsNick) || body.Any(b => b.IsNick)) && look.Home(line) is { } home ? home.Network.App.Avatars.Of(home.Network, line.Sender) : default;
+        var picture = Pictures.ReadRound(face);
         var side = NFloat.Ceiling(ink.Fonts.Plain.Ascender - ink.Fonts.Plain.Descender);
         void AddPicture()
         {
             if (picture is not null)
             {
                 // It is as high as the letters, so that no row gets higher with it.
-                AddImage(picture, new CGRect(0, ink.Fonts.Plain.Descender, side, side));
+                AddImage(picture, new CGRect(0, ink.Fonts.Plain.Descender, side, side), face, isRound: true);
                 Add(" ");
             }
         }
@@ -190,20 +214,20 @@ internal static class MessageText
             {
                 Add(isFirst ? LineSeparator.ToString() : " ");
                 isFirst = false;
-                AddImage(image, new CGRect(0, 0, size.Width, size.Height));
+                AddImage(image, new CGRect(0, 0, size.Width, size.Height), below.Image);
                 using var which = NSNumber.FromInt32(at);
                 all.AddAttribute(Link, which, new NSRange(all.Length - 1, 1));
             }
         }
 
         all.AddAttribute(NSStringAttributeKey.ParagraphStyle, paragraph, new NSRange(0, all.Length));
-        return (all, nick);
+        return (all, nick, pictures);
     }
 
     /// <summary>Text on the usual background of messages, such as what is still being written.</summary>
     public static NSAttributedString Of(IReadOnlyList<Piece> pieces, MessageLook look)
     {
-        var ink = new Ink(Theme.InMessages(look.Preferences, look.Colors, look.Colors.Back), look.Colors.Back, look.Fonts);
+        var ink = new Ink(Theme.InMessages(look.Preferences, look.Colors, look.Colors.Back), look.Colors.Back, look.Fonts, look.Preferences.ColorsEmoji);
         var all = new NSMutableAttributedString();
         foreach (var piece in pieces)
         {
@@ -229,9 +253,41 @@ internal static class MessageText
         string.Concat(text.ReplaceLineEndings(LineSeparator.ToString()).Select(c => char.IsControl(c) && c != '\t' ? '\uFFFD' : c));
 
     /// <summary>What a line is written with, and on.</summary>
-    private readonly record struct Ink(Rgb Text, Rgb Back, (NSFont Plain, NSFont Bold) Fonts)
+    private readonly record struct Ink(Rgb Text, Rgb Back, (NSFont Plain, NSFont Bold) Fonts, bool ColorsEmoji)
     {
-        public NSAttributedString Write(string text, Look look) => new(Plain(text), Attributes(look));
+        public NSAttributedString Write(string text, Look look)
+        {
+            text = Plain(text);
+            var its = Attributes(look);
+            if (ColorsEmoji || EmojiText.Find(text) is not { Length: > 0 } emoji)
+            {
+                return new(text, its);
+            }
+
+            var all = new NSMutableAttributedString();
+            var at = 0;
+            foreach (var part in emoji)
+            {
+                all.Append(new NSAttributedString(text[at..part.Start], its));
+                var one = text[part.Start..part.End];
+                if (Pictures.OfEmoji(one, look.IsReversed ? look.Back ?? Back : look.Front ?? Text, its.Font!) is { } image)
+                {
+                    // It stands for a letter, so what is behind and below the letters goes on there.
+                    var letter = new NSMutableAttributedString(NSAttributedString.FromAttachment(new NSTextAttachment { Image = image, Bounds = new CGRect(0, its.Font!.Descender, image.Size.Width, image.Size.Height) }));
+                    letter.AddAttributes(its, new NSRange(0, letter.Length));
+                    all.Append(letter);
+                }
+                else
+                {
+                    all.Append(new NSAttributedString(one, its));
+                }
+
+                at = part.End;
+            }
+
+            all.Append(new NSAttributedString(text[at..], its));
+            return all;
+        }
 
         public NFloat WidthOf(string text)
         {
@@ -242,9 +298,10 @@ internal static class MessageText
         private NSStringAttributes Attributes(Look look)
         {
             var (front, back) = look.IsReversed ? (look.Back ?? Back, look.Front ?? Text) : (look.Front ?? Text, look.Back);
+            var font = look.IsBold ? Fonts.Bold : Fonts.Plain;
             return new()
             {
-                Font = look.IsBold ? Fonts.Bold : Fonts.Plain,
+                Font = look.IsLarge ? NSFontManager.SharedFontManager.ConvertFont(font, font.PointSize * 2) ?? font : font,
                 ForegroundColor = front.ToColor(),
                 BackgroundColor = back?.ToColor(),
                 UnderlineStyle = look.IsUnderlined || look.Link is not null ? (int)NSUnderlineStyle.Single : null,

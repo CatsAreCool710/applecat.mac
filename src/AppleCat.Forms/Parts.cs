@@ -33,6 +33,20 @@ public static class Parts
     internal static readonly string[] Routes = ["Server window", "Server window and current conversation", "All conversations"];
     internal static readonly string[] ErrorRoutes = ["None", "Current conversation", "All conversations"];
 
+    /// <summary>The file of a picture behind the messages, with a button to look for it. One that was set stays, also when it is gone.</summary>
+    internal static (TextField File, ButtonsField Browse) Background(this Form form, IDialogs dialogs, string label, string value, Action<string> keep, string browse, Func<string, string?>? whyNot = null)
+    {
+        var file = form.Text(label, value, v => keep(Backdrop.PathOf(v)), t => whyNot?.Invoke(t) ?? (t.Length == 0 || t == value ? null : dialogs.WhyNotPicture(t)));
+        var button = form.Buttons(new ButtonAction(browse, async () =>
+        {
+            if (await dialogs.OpenFileAsync("Background picture", "png", "jpg", "jpeg", "webp", "gif", "bmp") is { } path)
+            {
+                file.Value = path;
+            }
+        }, "Browse for a background picture"));
+        return (file, button);
+    }
+
     /// <summary>Levels as text, with a button to choose them from a list.</summary>
     public static void Levels(this Form form, IDialogs dialogs, string label, Levels value, Action<Levels> keep)
     {

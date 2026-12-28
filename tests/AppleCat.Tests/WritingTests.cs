@@ -104,6 +104,22 @@ public sealed class WritingTests
     });
 
     [Fact]
+    public void Going_elsewhere_with_a_command_is_not_writing_there() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var writing = new Writing(app.App, new Answers(), new TestBox());
+        var (ann, bob, sent) = (app.Network.OpenChat("ann"), app.Network.OpenChat("bob"), 0);
+        app.App.Current = ann;
+        writing.Show(ann);
+        app.App.PropertyChanged += (_, _) => writing.Show(app.App.Current);
+        writing.Sent += () => sent++;
+        writing.Put("/query bob");
+        await writing.SendAsync();
+        Assert.Same(bob, app.App.Current);
+        Assert.Equal(0, sent);
+    });
+
+    [Fact]
     public void What_was_sent_can_be_gone_back_to() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

@@ -75,6 +75,9 @@ public sealed record SettingsHost(ChatApp App, IReadOnlyList<AppAction> Actions)
     /// <summary>AppleCat gets newer versions of itself. Otherwise the system, or whoever installed it, does.</summary>
     public bool UpdatesItself { get; init; }
 
+    /// <summary>Why emoji stay in color without that setting, or null when they don't.</summary>
+    public string? EmojiProblem { get; init; }
+
     /// <summary>The spelling can be checked.</summary>
     public bool HasSpelling { get; init; }
 
@@ -98,6 +101,9 @@ public enum WindowTraits
 
     /// <summary>The window can stay in front of other programs.</summary>
     OnTop = 8,
+
+    /// <summary>It can be drawn without the graphics card.</summary>
+    Card = 16,
 }
 
 /// <summary>The voices to choose from, and what lets one of them speak with a speed, volume and pitch.</summary>
@@ -615,6 +621,8 @@ public sealed class SettingsPages
         var f = new Form("Scrolling and mouse");
         f.Check("_Page up and Page down in the message box scroll the messages", _p.PagesFromBox, v => _p.PagesFromBox = v);
         f.Check("They go _half a page, so that some lines stay in sight", _p.ScrollsHalfPages, v => _p.ScrollsHalfPages = v);
+        f.Number("Show Jump to _latest from so many newer messages (0 for never)", _p.JumpsToLatestAfter, 0, 10000, v => _p.JumpsToLatestAfter = v);
+        f.Check("Show _Jump to first unread while that message is out of sight", _p.JumpsToUnread, v => _p.JumpsToUnread = v);
         f.Check(KeyStyle.In("Ctrl with the mouse _wheel changes the zoom"), _p.ZoomsWithWheel, v => _p.ZoomsWithWheel = v);
         f.Choice("A _double click or Enter on a nick", ["Opens a private chat", "Looks them up (WHOIS)", "Writes the nick in the message box"], (int)_p.NickClick, v => _p.NickClick = (NickAction)v);
         f.Choice("The _middle button on a conversation", ["Does nothing", "Closes it", "Opens it in a window of its own, or puts it back"], (int)_p.MiddleClick, v => _p.MiddleClick = (MiddleClick)v);
@@ -657,6 +665,12 @@ public sealed class SettingsPages
         if (Has(WindowTraits.OnTop))
         {
             f.Check("_Always on top of other programs", _p.StaysOnTop, v => _p.StaysOnTop = v);
+        }
+
+        if (Has(WindowTraits.Card))
+        {
+            f.Check("Draw with the _graphics card (from the next start)", _p.UsesGraphicsCard, v => _p.UsesGraphicsCard = v);
+            f.Note("Turn it off when the window flickers or stays black.");
         }
 
         f.Check("Show pictures of _networks (the sites they are on see your IP address)", _p.ShowsNetworkIcons, v => _p.ShowsNetworkIcons = v);
@@ -729,15 +743,7 @@ public sealed class SettingsPages
     private Form Effects()
     {
         var f = new Form("Effects");
-        var picture = f.Text("Back_ground picture behind the messages (a file, blank for none)", _p.BackgroundPicture, v => _p.BackgroundPicture = Backdrop.PathOf(v.Trim()),
-            t => t.Length == 0 || t == _p.BackgroundPicture ? null : Backdrop.WhyNot(t));
-        f.Buttons(new ButtonAction("_Browse…", async () =>
-        {
-            if (await _dialogs.OpenFileAsync("Background picture", ["png", "jpg", "jpeg", "webp", "gif", "bmp"]) is { } path)
-            {
-                picture.Value = path;
-            }
-        }));
+        f.Background(_dialogs, "Back_ground picture behind the messages (a file, blank for none)", _p.BackgroundPicture, v => _p.BackgroundPicture = v, "_Browse…");
         Percent(f, "_Strength of the picture", _strengths, _p.BackgroundStrength, (p, v) => p.BackgroundStrength = v);
         f.Note("A picture makes messages harder to read. It is made as faint as text needs, so a strong one can look the same as a weaker one.");
         Percent(f, "Window opacit_y", _opacities, _p.WindowOpacity, (p, v) => p.WindowOpacity = v);
@@ -783,6 +789,11 @@ public sealed class SettingsPages
         Tick(f, "_Dividers between messages", _p.HasDividers, (p, v) => p.HasDividers = v);
         Tick(f, "Shade e_very other message", _p.ShadesRows, (p, v) => p.ShadesRows = v);
         Tick(f, "Emoji in color", _p.ColorsEmoji, (p, v) => p.ColorsEmoji = v);
+        if (_host.EmojiProblem is { } problem)
+        {
+            f.Note(problem);
+        }
+
         Tick(f, "Larger emoji in messages of only emoji", _p.EnlargesEmoji, (p, v) => p.EnlargesEmoji = v);
         f.Check("Mark the words that you search for", _p.MarksFound, v => _p.MarksFound = v);
         f.Check("Marks beside the scroll bar", _p.ShowsScrollMarks, v => _p.ShowsScrollMarks = v);

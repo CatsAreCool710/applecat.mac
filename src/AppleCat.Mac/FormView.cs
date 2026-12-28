@@ -519,12 +519,42 @@ internal sealed class FormView
         void Resize() => view.IsFull = field.IsFull;
         field.Changed += Resize;
         Resize();
+        if (field.CanMove && Moving.All.Let(field.Image, frame => view.Image = frame is null ? image : Moving.Shown(frame), hasSwitch: true) is { } moving)
+        {
+            view.Moving = moving;
+            void Play() => moving.IsSwitchedOn = field.Plays;
+            field.Changed += Play;
+            Play();
+        }
+
         return (scroll, view);
     }
 
     /// <summary>A picture that the arrow keys go around in while it has its full size.</summary>
     private sealed class BigPicture : NSImageView
     {
+        /// <summary>What has it move, when it has several frames.</summary>
+        public MovingPictures<CoreGraphics.CGImage>.Viewer? Moving
+        {
+            get;
+            set
+            {
+                field = value;
+                value?.IsSeen = Window is not null;
+                AddTrackingArea(new NSTrackingArea(CGRect.Empty, NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInKeyWindow | NSTrackingAreaOptions.InVisibleRect, this, null));
+            }
+        }
+
+        public override void ViewDidMoveToWindow()
+        {
+            base.ViewDidMoveToWindow();
+            Moving?.IsSeen = Window is not null;
+        }
+
+        public override void MouseEntered(NSEvent theEvent) => Moving?.IsPointedAt = true;
+
+        public override void MouseExited(NSEvent theEvent) => Moving?.IsPointedAt = false;
+
         public bool IsFull
         {
             get;

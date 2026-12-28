@@ -31,6 +31,16 @@ public sealed class PictureField(string about, ReadOnlyMemory<byte> image) : Fie
         get;
         set => Set(ref field, value);
     }
+
+    /// <summary>It has several frames, and a switch beside it to have them move.</summary>
+    public bool CanMove { get; init; }
+
+    /// <summary>That switch is on.</summary>
+    public bool Plays
+    {
+        get;
+        set => Set(ref field, value);
+    }
 }
 
 /// <summary>The window of a picture: one of a link, or one that a script shows.</summary>
@@ -80,14 +90,22 @@ public static class PicturePages
     }
 
     /// <param name="browse">Opens the page that it belongs to.</param>
-    public static Pages Of(IDialogs dialogs, ShownPicture picture, Action<string> browse)
+    /// <param name="motion">When the user wants pictures to move.</param>
+    public static Pages Of(IDialogs dialogs, ShownPicture picture, Action<string> browse, Motion motion = Motion.Never)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(picture);
         return Pages.Reading(picture.Title, f =>
         {
             f.Note(picture.Text.Length > 0 ? Field.Escape(picture.Text) : "Nothing says what is in this picture.");
-            var shown = f.Add(new PictureField(picture.Text.Length > 0 ? picture.Text : "Picture", picture.Image));
+            var moves = motion != Motion.Never && !dialogs.ReducesMotion && MovingPicture.Read(picture.Image.Span) is not null;
+            var shown = f.Add(new PictureField(picture.Text.Length > 0 ? picture.Text : "Picture", picture.Image) { CanMove = moves, Plays = moves && motion == Motion.Always });
+            if (moves)
+            {
+                var play = f.Check("_Play", shown.Plays);
+                play.Changed += () => shown.Plays = play.Value;
+            }
+
             var full = f.Check("_Full size", false);
             full.Changed += () => shown.IsFull = full.Value;
             List<ButtonAction> buttons =

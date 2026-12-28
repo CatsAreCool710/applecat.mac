@@ -6,6 +6,12 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- Emoji are in color or in the color of the text, and larger in messages that are nothing but a few. The settings are `color_emoji` and `large_emoji`.
+- Words you search for are marked in the messages, until Escape, another conversation or `/find -clear`. `/set mark_found off` turns it off.
+- Marks beside the scroll bar show mentions, bookmarks, found messages and the first unread one. Point at one to read what it is, and click to go there. `/set scroll_marks off` turns them off.
+- The message under the mouse has buttons: Reply, React, Copy and More. They never cover words, and the menu of a message has the same for the keyboard. `/set message_buttons off` hides them.
+- There can be a picture behind the messages, for all conversations or for one, and moving pictures can move. Both are off until you turn them on, on the Effects tab of Appearance. A picture is always made faint enough to read on.
+- Jump to first unread says what time that message is from. Two new settings say when it and Jump to latest show: `scroll_jump_unread` and `scroll_jump_latest`.
 - Settings has the thicker outline around what has the keyboard, on the page for accessibility. It could only be set with `/set thick_focus`.
 - F1 opens AppleCat help, a guide to all of it, which Command+F searches. The commands are on Shift+F1 now.
 - Settings has the other format for copying, with one of your own, on the Copying tab of Messages. The Events tab of Sounds says which profile its sounds belong to.
@@ -98,6 +104,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- Jump to latest shows once a screen and 50 newer messages are below you, and no longer after one screen.
 - The Speech page of Settings is easier to find your way in. Each tab answers one question: what is spoken, how it is spoken, what is different in the background, what is summarized, and how lists are read. The presets are right there instead of behind a button, also for each network.
 - There are more presets for speech: the word "mention" before or after a message, a short form, only the message, or the time last. The message list has more too, such as without the word "mention".
 - What is added after a message that ends a sentence no longer makes screen readers say its period.
@@ -122,6 +129,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- New messages keep scrolling in after you read a few lines back, and when you leave a conversation and come back. A message that has focus is never moved out of sight, and pictures that load later no longer push the newest message away.
 - Copy and Paste in the Edit menu work from the message list too. They did nothing there.
 - Channel tools show the topic with its colors and styles, so that changing a word of it keeps them. The field follows a topic that someone else sets, unless you are typing there, and one that is the same as before isn't sent.
 - An alias, a timer or a channel to join on connecting can't take the name of another one any more, which was replaced without a word. The window says so.

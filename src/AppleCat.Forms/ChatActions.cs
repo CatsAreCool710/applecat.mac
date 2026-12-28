@@ -1480,7 +1480,7 @@ public sealed class ChatActions : IClientActions, IDisposable
 
     bool IClientActions.ShowPicture(ShownPicture picture)
     {
-        _window.ShowPages(PicturePages.Of(_window, picture, link => _ = BrowseAsync(link)));
+        _window.ShowPages(PicturePages.Of(_window, picture, link => _ = BrowseAsync(link), _app.Preferences.Animations));
         return true;
     }
 
@@ -1719,6 +1719,35 @@ public sealed class ChatActions : IClientActions, IDisposable
 
     // ---- Menus where the user is.
 
+    /// <summary>The usual reactions, and a way to all others.</summary>
+    private IReadOnlyList<MenuEntry> Reactions(Conversation shown, ChatLine line) =>
+    [
+        .. UsualReactions.Select(r => SkinTones.Apply(r, _app.Preferences.SkinTone)).Select(r => new MenuEntry(r, () => _ = shown.Network.ReactAsync(shown, line, r))),
+        new("_Other…", () => _ = AskReactionAsync(line)),
+    ];
+
+    /// <summary>
+    /// Does what a button on the message under the mouse is for. What it gives back is a menu to show
+    /// there, if there is any.
+    /// </summary>
+    public IReadOnlyList<MenuEntry> Press(MessageButton button, ChatLine line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        switch (button)
+        {
+            case MessageButton.Reply:
+                Reply(line);
+                return [];
+            case MessageButton.React:
+                return Shown is { } shown ? Reactions(shown, line) : [];
+            case MessageButton.Copy:
+                Copy(line);
+                return [];
+            default:
+                return MessageMenu(line);
+        }
+    }
+
     public IReadOnlyList<MenuEntry> MessageMenu(ChatLine? line)
     {
         if (line is null or { IsSeparator: true } || Shown is not { } shown)
@@ -1745,11 +1774,7 @@ public sealed class ChatActions : IClientActions, IDisposable
 
         if (CanReact(line))
         {
-            menu.Add(new("R_eact", Entries:
-            [
-                .. UsualReactions.Select(r => SkinTones.Apply(r, _app.Preferences.SkinTone)).Select(r => new MenuEntry(r, () => _ = shown.Network.ReactAsync(shown, line, r))),
-                new("_Other…", () => _ = AskReactionAsync(line)),
-            ]));
+            menu.Add(new("R_eact", Entries: Reactions(shown, line)));
         }
 
         if (ChatApp.CanSendAgain(line))

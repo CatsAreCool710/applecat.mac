@@ -55,6 +55,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private readonly NSScrollView _topicPart;
     private readonly NSLayoutConstraint _topicHeight;
     private readonly MessageList _messages;
+    private readonly MessagePane _pane;
     private readonly NSTextField _typing = Views.Label(" ", wraps: false);
     private readonly NSTextField _replyText = Views.Label("", wraps: false);
     private readonly NSStackView _replyBar;
@@ -129,6 +130,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
                     ?? (_app.Preferences.ShowsIcons ? Pictures.OfIcon(Icons.Of(c.Kind), Theme.Colors.Dim) : null),
             }));
         _messages = new MessageList(() => _look);
+        _pane = new MessagePane(_messages, () => _actions!, () => _look, text => _app.Announcer.Answer(text));
         _people = new RowsView<Person>("Nick list", (cell, p) =>
             cell.Show(MorePages.TextOf(p, _app.Preferences), p.Spoken, new()
             {
@@ -431,6 +433,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     public void Dispose()
     {
         _listeners.ForEach(l => l.Dispose());
+        _pane.Close();
         _messages.Close();
         _watch.Dispose();
         _updates.Dispose();
@@ -445,6 +448,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _actions.Changed -= OnActionsChanged;
         _actions.Dispose();
         _listeners.ForEach(l => l.Dispose());
+        _pane.Close();
         _messages.Close();
     }
 
@@ -462,7 +466,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         (_toUnread.Hidden, _toLatest.Hidden) = (true, true);
 
         // The buttons are in a line that is always there, so that the messages don't jump themselves.
-        foreach (var view in new NSView[] { _topicPart, _messages.Rows.Scroll, Views.Row(8, _typing, _toUnread, _toLatest), _replyBar, _preview, _box.Scroll })
+        foreach (var view in new NSView[] { _topicPart, _pane, Views.Row(8, _typing, _toUnread, _toLatest), _replyBar, _preview, _box.Scroll })
         {
             middle.AddWide(view);
         }
@@ -473,8 +477,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         middle.SetHuggingPriority(1, NSLayoutConstraintOrientation.Horizontal);
 
         // The messages get what room is left.
-        _messages.Rows.Scroll.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Vertical);
-        _messages.Rows.Scroll.HeightAnchor.ConstraintGreaterThanOrEqualTo(60).Active = true;
+        _pane.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Vertical);
+        _pane.HeightAnchor.ConstraintGreaterThanOrEqualTo(60).Active = true;
 
         if (_main is null)
         {
@@ -509,7 +513,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
     private NSMenu MakeMenus() => Menus.Bar(_actions, () => _leaving is null && _window.AttachedSheet is null && (NSApplication.SharedApplication.KeyWindow is not { } front || front == _window));
 
-    private MessageLook NewLook() => MessageLook.Of(_app.Preferences, line => _shown is null ? null : ChatApp.HomeOf(_shown, line)) with { Width = () => _messages.Rows.Table.Frame.Width };
+    private MessageLook NewLook() => MessageLook.Of(_app.Preferences, line => _shown is null ? null : ChatApp.HomeOf(_shown, line), () => _shown?.Found) with { Width = () => _messages.Rows.Table.Frame.Width };
 
     private void UsePreferences()
     {
@@ -521,7 +525,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _box.CheckSpelling(p);
         Painting.Paint(_window);
         _split.Line = Theme.IsPainted ? Theme.Colors.Line : null;
-        _messages.Rows.Table.BackgroundColor = Theme.Colors.Back.ToColor();
+        Moving.All.Choice = p.Animations;
+        _pane.UsePreferences(p);
         _messages.Rows.Table.GridStyleMask = p.HasDividers ? NSTableViewGridStyle.SolidHorizontalLine : NSTableViewGridStyle.None;
         (_box.View.Font, _topic.Font) = (Theme.Box, Theme.Control);
 
@@ -758,7 +763,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _messages.LinkOpened += (target, line) => Views.Later(() => _ = RunAsync(_actions.OpenTargetAsync(target, line)));
         _messages.PictureOpened += picture => Views.Later(() => _actions.Enlarge(picture));
         _messages.OlderWanted += isAsked => _ = RunAsync(LoadOlderAsync(isAsked));
-        _box.Writing.Sent += _messages.GoToEnd;
+        _box.Writing.Sent += _messages.Answered;
         _conversations.Table.MenuWanted = () => Menus.Of(_actions.ConversationMenu(_conversations.Selected));
         _people.Table.MenuWanted = () => Menus.Of(_actions.PeopleMenu(_shown, [.. _people.AllSelected.Select(p => p.Nick)]));
         _messages.Rows.Table.AllSelected = _actions.SaySelected;
@@ -862,6 +867,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     /// <summary>The buttons below the messages are only there while they lead somewhere.</summary>
     private void ShowJumps()
     {
+        _toUnread.Title = _messages.UnreadText;
         foreach (var (button, isWanted) in new[] { (_toUnread, _messages.IsUnreadAway), (_toLatest, _messages.IsFarBack) })
         {
             if (!isWanted && IsIn(button))
@@ -1067,6 +1073,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         FillConversations();
         _box.Writing.Show(next);
         _messages.Show(next);
+        _pane.Show(next);
         _people.Replace(0, _people.Items.Count, next is null ? [] : [.. next.People]);
         ShowPeople();
         ShowTopic();
