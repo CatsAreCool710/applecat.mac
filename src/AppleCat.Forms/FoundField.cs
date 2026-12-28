@@ -36,6 +36,20 @@ public sealed class Pause(TimeSpan time)
     }
 
     public void Stop() => _number++;
+
+    /// <summary>
+    /// Says what was found once typing in a field pauses, because the list isn't where the keyboard
+    /// is. It goes after whatever fills the list. What it gives has to be stopped when the window closes.
+    /// </summary>
+    internal static Pause Saying(TextField typed, IDialogs dialogs, Func<string> text)
+    {
+        var pause = new Pause(TimeSpan.FromMilliseconds(600));
+        typed.Changed += () => pause.Start(() => dialogs.Say(text()));
+        return pause;
+    }
+
+    /// <summary>The first that was found, and how many more there are.</summary>
+    internal static string First(IReadOnlyList<string> found) => found.Count == 0 ? "Nothing found" : $"{found[0]}{(found.Count > 1 ? $", and {found.Count - 1} more" : "")}";
 }
 
 /// <summary>A field on one of the pages, and what its page is called.</summary>
@@ -70,27 +84,22 @@ public sealed record FoundField(string Name, string Place, Field Field)
         var all = In(pages);
         List<FoundField> found = [];
         ListField? list = null;
-        var pause = new Pause(TimeSpan.FromMilliseconds(600));
+        Pause? pause = null;
         var isAgreed = await dialogs.ShowAsync(own => Pages.Of("Find a setting", f =>
         {
             var text = f.Text("_Find", "");
-            list = f.Add(new ListField("_Settings"));
+            list = text.Finds = f.Add(new ListField("_Settings"));
             void Fill()
             {
                 found = [.. Matching(all, text.Trimmed)];
                 list.Fill(found.Select(o => o.ToString()), 0);
             }
 
-            text.Changed += () =>
-            {
-                Fill();
-
-                // What was found is told once typing pauses, because the list isn't where the keyboard is.
-                pause.Start(() => own.Say(found.Count == 0 ? "Nothing found" : $"{found[0]}{(found.Count > 1 ? $", and {found.Count - 1} more" : "")}"));
-            };
+            text.Changed += Fill;
+            pause = Pause.Saying(text, own, () => Pause.First(list.Rows));
             Fill();
         }, "_Go to setting"));
-        pause.Stop();
+        pause?.Stop();
         return isAgreed ? found.ElementAtOrDefault(list!.Selected) : null;
     }
 }

@@ -218,6 +218,18 @@ internal static class Views
         return new Listener(monitor);
     }
 
+    /// <summary>Calls something when the button of the mouse that goes back is pressed in a window. Dispose it to stop.</summary>
+    public static IDisposable OnBackButton(NSWindow window, Action pressed) => new Listener(NSEvent.AddLocalMonitorForEventsMatchingMask(NSEventMask.OtherMouseDown, e =>
+    {
+        if (e.Window != window || e.ButtonNumber != 3)
+        {
+            return e;
+        }
+
+        pressed();
+        return null!;
+    }));
+
     /// <summary>
     /// Calls something for each step of the wheel in a window while Command is held. What it gives false
     /// for scrolls as usual. Dispose it to stop.

@@ -46,6 +46,12 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
     /// <summary>What shows the line can draw icons. Otherwise signs stand for those of roles, and events have none.</summary>
     public bool HasIcons { get; init; }
 
+    /// <summary>Where the words after the start of a long message lead, which show all of it. No address begins like this.</summary>
+    public const string More = " more";
+
+    /// <summary>What shows the line has a mouse to click on its links.</summary>
+    public bool TakesClicks { get; init; }
+
     /// <summary>The time as it is shown, or nothing.</summary>
     public string Time(ChatLine line) => preferences.ShownTime == TimePlace.None || line.ShownTime.Length == 0
         || (preferences.ShowsTimeOnce && line.HasTimeOfPrevious) ? ""
@@ -306,6 +312,11 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
         else
         {
             AddText(to, line, rules);
+            if (TakesClicks && line.IsFolded)
+            {
+                to.Add(new(" "));
+                to.Add(new("Show more", new(Chat("link"), IsUnderlined: true, Link: More)));
+            }
         }
     }
 

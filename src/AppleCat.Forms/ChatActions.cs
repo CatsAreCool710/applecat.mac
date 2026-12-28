@@ -567,7 +567,7 @@ public sealed class ChatActions : IClientActions, IDisposable
         return await _window.OpenFolderAsync(title);
     }
 
-    bool IClientActions.ShowList(ListContent list) => Show(list, list.IsOpen, () => ScriptPages.Of(list));
+    bool IClientActions.ShowList(ListContent list) => Show(list, list.IsOpen, () => ScriptPages.Of(list, _window));
 
     bool IClientActions.ShowScreen(ScreenContent screen) => Show(screen, screen.IsOpen, () => ScriptPages.Of(screen));
 
@@ -575,6 +575,12 @@ public sealed class ChatActions : IClientActions, IDisposable
     {
         await _app.Pause();
         return await ScriptPages.AskAsync(_window, _app, question);
+    }
+
+    bool IClientActions.EditScript(string name)
+    {
+        ScriptEditor.Open(_window, _app, name);
+        return true;
     }
 
     bool IClientActions.ShowPage(string title, string markdown)
@@ -652,7 +658,7 @@ public sealed class ChatActions : IClientActions, IDisposable
             return false;
         }
 
-        _window.OpenPath(folder);
+        _window.ShowFile(path);
         return true;
     }
 
@@ -967,9 +973,11 @@ public sealed class ChatActions : IClientActions, IDisposable
     {
         var found = new List<Conversation>();
         var list = new ListField("_Conversations");
+        Pause? pause = null;
         if (await _window.ShowAsync(_ => Pages.Of("Go to conversation", f =>
         {
             var text = f.Text("_Name", "");
+            text.Finds = list;
             f.Add(list);
             void Fill()
             {
@@ -979,16 +987,15 @@ public sealed class ChatActions : IClientActions, IDisposable
 
             // Two networks can have channels of the same name.
             string NameOf(Conversation c) => !c.IsTalk || _app.Networks.Count(n => n.IsShown) == 1 ? c.Spoken : $"{c.Spoken}, {c.Network.Title}";
-            text.Changed += () =>
-            {
-                Fill();
-                _app.Announcer.Answer(found.Count == 0 ? "None" : $"{NameOf(found[0])}, 1 of {found.Count}");
-            };
+            text.Changed += Fill;
+            pause = Pause.Saying(text, _window, () => found.Count == 0 ? "Nothing found" : $"{NameOf(found[0])}, 1 of {found.Count}");
             Fill();
         }, "_Go")))
         {
             _window.Go(found.ElementAtOrDefault(list.Selected), focusesBox: true);
         }
+
+        pause?.Stop();
     }
 
     private async Task JoinAsync()
@@ -1584,7 +1591,11 @@ public sealed class ChatActions : IClientActions, IDisposable
     /// <summary>Opens a link. A channel is one of the network that the line with the link is from.</summary>
     public async Task OpenTargetAsync(string target, ChatLine? line = null)
     {
-        if (Shown is { } shown && (line is null ? shown : ChatApp.HomeOf(shown, line)).Network is var network && network.Rules.IsChannel(target))
+        if (target == LineComposer.More && line is not null)
+        {
+            Unfold(line);
+        }
+        else if (Shown is { } shown && (line is null ? shown : ChatApp.HomeOf(shown, line)).Network is var network && network.Rules.IsChannel(target))
         {
             await _app.JoinAsync(network, target);
         }

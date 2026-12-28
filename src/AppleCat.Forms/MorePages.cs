@@ -27,9 +27,6 @@ namespace AppleCat.Forms;
 /// <summary>The windows besides settings and networks.</summary>
 public static partial class MorePages
 {
-    /// <summary>The most channels that are listed at once. More take longer to go through than another word to look for.</summary>
-    private const int MostChannels = 500;
-
     /// <summary>What an address bar would show, and what the title of the window is.</summary>
     public static string TitleOf(Conversation? shown) => shown is null ? "AppleCat" : shown.IsTalk ? $"{shown.Name}, {shown.Network.Title} - AppleCat" : $"{shown.Title} - AppleCat";
 
@@ -55,6 +52,9 @@ public static partial class MorePages
         ArgumentNullException.ThrowIfNull(conversation);
         return conversation.Unread == 0 ? "" : conversation.Mentions > 0 ? $"{conversation.Unread} @" : $"{conversation.Unread}";
     }
+
+    /// <summary>How many messages wait: those that are for the user, and all in private chats.</summary>
+    public static int WaitingIn(IEnumerable<Conversation> conversations) => conversations.Where(c => !c.IsMuted).Sum(c => c.IsPrivate ? c.Unread : c.Mentions);
 
     /// <summary>The icons of someone's roles for the nick list, and the color of each. None when the user wants signs, words or nothing.</summary>
     public static IReadOnlyList<(string Icon, string Color)> RoleIconsOf(Person person, Preferences preferences)
@@ -148,7 +148,11 @@ public static partial class MorePages
         FoundLine[] found = [];
         var words = start;
         var list = new ListField("_Messages");
-        var isAgreed = await dialogs.ShowAsync(own => Pages.Of("Search history", f =>
+
+        // The number of the newest search. What an older one finds is no longer asked for.
+        var search = 0;
+        Pages? pages = null;
+        var isAgreed = await dialogs.ShowApartAsync(own => pages = Pages.Of("Search history", f =>
         {
             var text = f.Text("Search _for", start);
             var sender = f.Text("_Nick (blank for all)", "");
@@ -156,6 +160,14 @@ public static partial class MorePages
             var place = f.Choice("_In", places, 0);
             var asks = f.Check("What the _bouncer keeps, too", false);
             asks.IsShown = app.Finding.CanAskBouncer(null);
+            var state = new NoteField("");
+            text.Finds = sender.Finds = list;
+            void Tell(string what)
+            {
+                state.Text = what;
+                own.Say(what);
+            }
+
             async Task FindAsync()
             {
                 if (text.Trimmed.Length + sender.Trimmed.Length == 0)
@@ -164,22 +176,35 @@ public static partial class MorePages
                     return;
                 }
 
-                words = text.Trimmed;
+                var its = ++search;
+                var from = pages?.FindFocus?.Invoke() ?? text;
+                var sought = text.Trimmed;
                 var scope = place.Value + (where.IsTalk ? 0 : 1);
                 var network = scope < 2 ? where.Network : null;
-                var asksBouncer = asks.Value && words.Length > 0;
-                if (asksBouncer)
+                var asksBouncer = asks.Value && sought.Length > 0;
+                if (asksBouncer && app.Finding.CanAskBouncer(network))
                 {
-                    own.Say(app.Finding.CanAskBouncer(network) ? "Asking the bouncer" : "This bouncer can't search");
+                    Tell("Asking the bouncer…");
+                }
+                else if (asksBouncer)
+                {
+                    own.Say("This bouncer can't search");
                 }
 
-                found = [.. await app.Finding.SearchAsync(words, network, scope == 0 ? where.Name : null, sender.Trimmed is { Length: > 0 } nick ? nick : null, asksBouncer, Most)];
-                list.Fill(found.Select(o => RowOf(app, o)), 0, focuses: found.Length > 0);
-                own.Say(found.Length == 0 ? "Nothing found" : (found.Length == Most ? "The newest " : "") + Wording.Count(found.Length, "message", "messages"));
+                FoundLine[] now = [.. await app.Finding.SearchAsync(sought, network, scope == 0 ? where.Name : null, sender.Trimmed is { Length: > 0 } nick ? nick : null, asksBouncer, Most)];
+                if (its != search || pages?.IsClosed == true)
+                {
+                    return;
+                }
+
+                (found, words) = (now, sought);
+                list.Fill(found.Select(o => RowOf(app, o)), 0, focuses: found.Length > 0 && pages?.IsStillAt(from, list) != false);
+                Tell(found.Length == 0 ? "Nothing found" : (found.Length == Most ? "The newest " : "") + Wording.Count(found.Length, "message found", "messages found"));
             }
 
             f.Buttons(new ButtonAction("_Search", FindAsync));
             f.Add(list);
+            f.Add(state);
             text.Entered = FindAsync;
             sender.Entered = FindAsync;
             if (start.Length > 0)
@@ -222,41 +247,62 @@ public static partial class MorePages
         List<ListedChannelEvent> found = [];
         var list = new ListField("Cha_nnels");
         Action<ChatNetwork>? listen = null;
-        var isAgreed = await dialogs.ShowAsync(own => Pages.Of($"Channels on {network.Title}", f =>
+        Pause? pause = null;
+        var isAgreed = await dialogs.ShowApartAsync(own => Pages.Of($"Channels on {network.Title}", f =>
         {
             var text = f.Text("_Text", start);
             var isByName = f.Choice("_Sort by", ["Number of users", "Name"], 0);
-            void Fill(bool says)
+            var state = new NoteField("");
+            var isLoading = false;
+            text.Finds = list;
+            void Tell(string what)
             {
-                found = [.. network.FindChannels(text.Trimmed, isByName.Value == 1)];
-                var count = found.Count;
-                list.Fill(found.Take(MostChannels).Select(c => $"{c.Channel}, {Wording.Count(c.Users, "user", "users")}{(c.Topic.Length > 0 ? ": " + c.Topic : "")}"), 0);
-                if (says)
+                state.Text = what;
+                own.Say(what);
+            }
+
+            void Fill()
+            {
+                // The server sends them one by one, so there is no list to look in before the last.
+                if (!isLoading)
                 {
-                    own.Say(Wording.Count(count, "channel", "channels") + (count > MostChannels ? $", the first {MostChannels} listed" : ""));
+                    found = [.. network.FindChannels(text.Trimmed, isByName.Value == 1)];
+                    list.Fill(found.Select(c => $"{c.Channel}, {Wording.Count(c.Users, "user", "users")}{(c.Topic.Length > 0 ? ": " + c.Topic : "")}"), 0);
+                    state.Text = Wording.Count(found.Count, "channel", "channels");
                 }
             }
 
             async Task LoadAsync()
             {
-                own.Say(await network.ListChannelsAsync() ? "Loading channels" : "Not connected");
+                isLoading = true;
+                Tell("Loading channels");
+                if (!await network.ListChannelsAsync())
+                {
+                    isLoading = false;
+                    Tell("Not connected");
+                }
             }
 
             listen = listed =>
             {
-                if (listed == network)
+                if (listed == network && isLoading)
                 {
-                    Fill(says: true);
+                    isLoading = false;
+                    Fill();
+                    own.Say(state.Text);
                 }
             };
             app.ChannelsListed += listen;
-            text.Changed += () => Fill(says: false);
-            isByName.Changed += () => Fill(says: false);
+            text.Changed += Fill;
+            pause = Pause.Saying(text, own, () => state.Text);
+            isByName.Changed += Fill;
             f.Add(list);
+            f.Add(state);
             f.Buttons(new ButtonAction("_Refresh", LoadAsync));
             _ = LoadAsync();
         }, "_Join"));
         app.ChannelsListed -= listen;
+        pause?.Stop();
         if (isAgreed && list.Selected >= 0)
         {
             await app.JoinAsync(network, found[list.Selected].Channel);
@@ -329,7 +375,7 @@ public static partial class MorePages
             {
                 f.Note("Settings and scripts are always in the backup.");
                 history = f.Check("_History (not encrypted in the backup)", true);
-                f.Note("Saved passwords and encryption keys are only in the backup when you type a password for it.");
+                f.Note("Saved passwords and encryption keys are only in the backup when you type a password for it. You need that password to restore them.");
                 password = f.Secret("_Password (blank to leave them out)", "");
                 again = f.Secret("Password _again", "");
             }, "_Back up…");
@@ -381,6 +427,10 @@ public static partial class MorePages
                     if (contents.HasPasswords)
                     {
                         password = f.Secret("_Password of the backup (blank to leave saved passwords as they are)", "");
+                    }
+                    else
+                    {
+                        f.Note("There are no saved passwords in this backup.");
                     }
                 }, "_Restore")))
                 {

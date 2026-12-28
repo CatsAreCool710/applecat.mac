@@ -190,7 +190,7 @@ internal static class ShortcutPages
         while (await dialogs.ShowAsync(own => Make(own, host, all, old, had, (does, keys), isAgain, (d, k) => (does, keys) = (d, k))))
         {
             var known = old is not null && keys == had ? old.Keys : KeyChord.Sequence(keys)!;
-            if (known == old?.Keys || await MayTakeAsync(dialogs, all, known, all.NameOf(all.Read(does)!)))
+            if (known == old?.Keys || await MayTakeAsync(dialogs, all, known, all.NameOf(all.Read(does)!), old))
             {
                 all.Bind(all.Read(does)!, known, old);
                 return known;
@@ -204,8 +204,17 @@ internal static class ShortcutPages
     }
 
     /// <summary>Whether keys can be had. Asks when something else has them.</summary>
-    public static async Task<bool> MayTakeAsync(IDialogs dialogs, ShortcutEdits all, string keys, string what) =>
-        all.WhatHas(keys) is not { } had || await dialogs.AgreesAsync($"{KeyStyle.In(keys)} is the shortcut for {had}. Use it for {what} instead?");
+    /// <param name="old">The shortcut that gets them, whose own keys don't count.</param>
+    public static async Task<bool> MayTakeAsync(IDialogs dialogs, ShortcutEdits all, string keys, string what, Shortcut? old)
+    {
+        if (all.Blocker(keys, old) is { } blocker)
+        {
+            await dialogs.TellAsync($"{KeyStyle.In(blocker)} is a shortcut, so {KeyStyle.In(keys)} can't be one.");
+            return false;
+        }
+
+        return all.WhatHas(keys) is not { } had || await dialogs.AgreesAsync($"{KeyStyle.In(keys)} is the shortcut for {had}. Use it for {what} instead?");
+    }
 
     private static Pages Make(IDialogs dialogs, SettingsHost host, ShortcutEdits all, Shortcut? old, string had, (string Does, string Keys) now, bool startsAtKeys, Action<string, string> keep)
     {
@@ -245,27 +254,24 @@ internal static class ShortcutPages
     {
         List<BindChoice> found = [];
         ListField? list = null;
-        var pause = new Pause(TimeSpan.FromMilliseconds(600));
+        Pause? pause = null;
         var isAgreed = await dialogs.ShowAsync(own => Pages.Of("Choose what it does", f =>
         {
             var text = f.Text("_Find", "");
             var place = f.Choice("_Show", ["Everything", .. all.Select(c => c.Place).Distinct()], 0);
-            list = f.Add(new ListField("_Actions and commands"));
+            list = text.Finds = f.Add(new ListField("_Actions and commands"));
             void Fill()
             {
                 found = [.. FoundField.Matching(all.Where(c => place.Value == 0 || c.Place == place.Choices[place.Value]), text.Trimmed, c => $"{c.Text} {c.Name}", c => c.Place)];
                 list.Fill(found.Select(c => c.ToString()), 0);
             }
 
-            text.Changed += () =>
-            {
-                Fill();
-                pause.Start(() => own.Say(found.Count == 0 ? "Nothing found" : $"{found[0]}{(found.Count > 1 ? $", and {found.Count - 1} more" : "")}"));
-            };
+            text.Changed += Fill;
+            pause = Pause.Saying(text, own, () => Pause.First(list.Rows));
             place.Changed += Fill;
             Fill();
         }, "_Choose"));
-        pause.Stop();
+        pause?.Stop();
         return isAgreed ? found.ElementAtOrDefault(list!.Selected) : null;
     }
 }

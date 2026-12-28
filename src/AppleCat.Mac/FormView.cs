@@ -35,6 +35,12 @@ internal sealed class FormView
     {
         (_form, _accept, _run) = (form, accept, run);
         _stack.EdgeInsets = new NSEdgeInsets(16, 16, 16, 16);
+        if (form.Fields.Any(Fills))
+        {
+            // That one gets the room that is left.
+            _stack.Distribution = NSStackViewDistribution.Fill;
+        }
+
         foreach (var field in form.Fields)
         {
             var (view, control) = Make(field);
@@ -70,8 +76,29 @@ internal sealed class FormView
         }
     }
 
+    /// <summary>It is what the window is for, and gets all the room there is.</summary>
+    private static bool Fills(Field field) => field is CodeField or PictureField or TextField { Fills: true };
+
     /// <summary>With room to scroll. A form inside another has only its fields.</summary>
-    public NSScrollView View => field ??= Views.ScrolledStack(_stack);
+    public NSScrollView View
+    {
+        get
+        {
+            if (field is null)
+            {
+                field = Views.ScrolledStack(_stack);
+                if (_form.Fields.Any(Fills))
+                {
+                    _stack.HeightAnchor.ConstraintGreaterThanOrEqualTo(field.ContentView.HeightAnchor).Active = true;
+                }
+            }
+
+            return field;
+        }
+    }
+
+    /// <summary>The field that has the keyboard, or null when none of these has it.</summary>
+    public Field? Focused => _stack.Window?.FirstResponder is NSView at ? _controls.FirstOrDefault(c => at.IsDescendantOf(c.Value)).Key : null;
 
     /// <summary>How high it would have to be to show everything.</summary>
     public NFloat Height => _stack.FittingSize.Height;
@@ -116,8 +143,9 @@ internal sealed class FormView
         NoteField note => (Note(note), null),
         ButtonsField buttons => (Buttons(buttons), null),
         ListField list => Make(list),
+        CodeField code => Make(code),
         PreviewField preview => (Preview(preview), null),
-        PictureField picture => (Picture(picture), null),
+        PictureField picture => Picture(picture),
         LiveField live => (Live(live), null),
         SampleField sample => (Sample(sample), null),
         _ => throw new NotSupportedException(field.GetType().Name),
@@ -189,19 +217,20 @@ internal sealed class FormView
         (box.Editable, box.Selectable) = (!field.IsReadOnly, true);
         box.Cell.Scrollable = true;
         box.Changed += (_, _) => field.Value = box.StringValue;
-        if (field.Entered is { } entered)
+        box.DoCommandBySelector = (_, _, command) =>
         {
-            box.DoCommandBySelector = (_, _, command) =>
+            switch (command.Name)
             {
-                if (command.Name != "insertNewline:")
-                {
+                case "insertNewline:" when field.Entered is { } entered:
+                    _ = _run(entered());
+                    return true;
+                case "moveDown:" when field.Finds is { Rows.Count: > 0 } list:
+                    list.Focus();
+                    return true;
+                default:
                     return false;
-                }
-
-                _ = _run(entered());
-                return true;
-            };
-        }
+            }
+        };
 
         field.Changed += () =>
         {
@@ -225,8 +254,100 @@ internal sealed class FormView
             }
         };
         box.DoCommandBySelector = (_, command) => LeavesWithTab(box, command);
-        scroll.HeightAnchor.ConstraintEqualTo(field.Fills ? 330 : 100).Active = true;
-        return Labeled(field, box, scroll);
+        return field.Fills ? Filling(field, box, scroll, 330) : Sized(field, box, scroll, 100);
+    }
+
+    private static (NSView View, NSView? Control) Sized(Field field, NSView control, NSView around, NFloat height)
+    {
+        around.HeightAnchor.ConstraintEqualTo(height).Active = true;
+        return Labeled(field, control, around);
+    }
+
+    /// <summary>One that grows with the window.</summary>
+    private static (NSView View, NSView? Control) Filling(Field field, NSView control, NSView around, NFloat least)
+    {
+        around.HeightAnchor.ConstraintGreaterThanOrEqualTo(least).Active = true;
+        var (view, its) = Labeled(field, control, around);
+        var column = (NSStackView)view;
+        column.Distribution = NSStackViewDistribution.Fill;
+        around.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Vertical);
+        column.SetHuggingPriority(1, NSLayoutConstraintOrientation.Vertical);
+        return (view, its);
+    }
+
+    /// <summary>Places are counted in the same way here and in .NET.</summary>
+    private static (NSView View, NSView? Control) Make(CodeField field)
+    {
+        var (box, scroll) = Views.TextBox(field.Name, field.Value, isReadOnly: false);
+        var undo = new NSUndoManager();
+        box.GetUndoManager = _ => undo;
+        if (NSFont.MonospacedSystemFont(Theme.Control.PointSize, NSFontWeight.Regular) is { } font)
+        {
+            box.Font = font;
+        }
+
+        (box.BaseWritingDirection, box.ContinuousSpellCheckingEnabled, box.GrammarCheckingEnabled) = (NSWritingDirection.LeftToRight, false, false);
+        (box.AutomaticLinkDetectionEnabled, box.AutomaticDataDetectionEnabled) = (false, false);
+
+        // Lines don't wrap, but go on to the right.
+        (box.HorizontallyResizable, box.TextContainer!.WidthTracksTextView, scroll.HasHorizontalScroller) = (true, false, true);
+        box.TextContainer.Size = new CGSize(NFloat.MaxValue, NFloat.MaxValue);
+        void Read()
+        {
+            if (field.Value != box.Value)
+            {
+                field.Value = box.Value;
+            }
+
+            var selected = box.SelectedRange;
+            field.Keep((int)selected.Location, (int)selected.Length);
+        }
+
+        box.TextDidChange += (_, _) =>
+        {
+            if (box.Value.Contains('\r', StringComparison.Ordinal))
+            {
+                // Pasted from another system.
+                var at = box.SelectedRange.Location;
+                var before = box.Value[..(int)at].ReplaceLineEndings("\n").Length;
+                box.Value = box.Value.ReplaceLineEndings("\n");
+                box.SetSelectedRange(new NSRange(before, 0));
+                undo.RemoveAllActions();
+            }
+
+            Read();
+        };
+        box.DidChangeSelection += (_, _) => Read();
+        field.Changed += () =>
+        {
+            if (box.Value != field.Value)
+            {
+                box.Value = field.Value;
+                box.SetSelectedRange(new NSRange(0, 0));
+
+                // What could be taken back was about another text.
+                undo.RemoveAllActions();
+            }
+        };
+        field.Selecting += () =>
+        {
+            var range = new NSRange(field.Start, field.Length);
+            box.SetSelectedRange(range);
+            box.ScrollRangeToVisible(range);
+            box.Window?.MakeFirstResponder(box);
+        };
+        box.DoCommandBySelector = (_, command) =>
+        {
+            if (command.Name != "insertNewline:")
+            {
+                return LeavesWithTab(box, command);
+            }
+
+            using var line = new NSString(field.NewLine);
+            box.InsertText(line, box.SelectedRange);
+            return true;
+        };
+        return Filling(field, box, scroll, 300);
     }
 
     /// <summary>Tab goes on to the next control, as it does everywhere else in a form.</summary>
@@ -251,6 +372,11 @@ internal sealed class FormView
         foreach (var action in field.Buttons)
         {
             var button = Views.Button(action.Label, () => _ = _run(action.Run()));
+            if (action.Keys is { } keys)
+            {
+                button.ToolTip = keys.Shown;
+            }
+
             void Update()
             {
                 var hadFocus = button.Window?.FirstResponder == button;
@@ -283,13 +409,19 @@ internal sealed class FormView
 
     private (NSView View, NSView? Control) Make(ListField field)
     {
-        var rows = new RowsView<Line>(field.Name, static (cell, line) => cell.Show(line.Text, line.Text, new() { Picture = Pictures.Of(line.Signs) }));
+        var rows = new RowsView<Line>(field.Name, static (cell, line) => cell.Show(line.Text, line.Text, new() { Picture = Pictures.Of(line.Signs) }), takesSeveral: field.TakesSeveral, nameOf: line => line.Text);
         var isFilling = false;
         void Fill(bool focuses)
         {
             isFilling = true;
             rows.Fill([.. field.Rows.Select((text, i) => new Line(text, field.Signs?.Invoke(i) ?? []))]);
             rows.Select(field.Selected);
+            if (field.AllSelected.Count > 1)
+            {
+                using var all = NSIndexSet.FromArray([.. field.AllSelected.Select(i => (nuint)i)]);
+                rows.Table.SelectRows(all, byExtendingSelection: false);
+            }
+
             if (focuses)
             {
                 rows.Focus();
@@ -298,8 +430,13 @@ internal sealed class FormView
             isFilling = false;
         }
 
+        // There is no row to read in an empty list, so the list itself says why.
+        void TellEmpty() => rows.Table.Name(field is { Rows.Count: 0, Empty.Length: > 0 } ? $"{field.Name}, {field.Empty}" : field.Name);
         Fill(focuses: false);
         field.Filled += Fill;
+        field.Filled += _ => TellEmpty();
+        field.Changed += TellEmpty;
+        field.Focusing += () => rows.Focus();
         field.Changed += () =>
         {
             if (!isFilling && rows.Index != field.Selected && field.Selected < rows.Items.Count)
@@ -309,7 +446,11 @@ internal sealed class FormView
         };
         rows.SelectionChanged += () =>
         {
-            if (!isFilling && rows.Index >= 0)
+            if (!isFilling && rows.Index >= 0 && field.TakesSeveral)
+            {
+                field.Select(rows.Index, [.. rows.Table.SelectedRows.Select(i => (int)i)]);
+            }
+            else if (!isFilling && rows.Index >= 0)
             {
                 field.Selected = rows.Index;
             }
@@ -321,7 +462,11 @@ internal sealed class FormView
 
         rows.Chosen += line =>
         {
-            field.Selected = rows.Index;
+            if (!field.AllSelected.Contains(rows.Index))
+            {
+                field.Selected = rows.Index;
+            }
+
             if (field.Chosen is { } chosen)
             {
                 _ = _run(chosen());
@@ -345,23 +490,80 @@ internal sealed class FormView
             return act is not null;
         };
         rows.Scroll.BorderType = NSBorderType.BezelBorder;
-        rows.Scroll.HeightAnchor.ConstraintEqualTo(field.IsShort ? 110 : 220).Active = true;
-        return Labeled(field, rows.Table, rows.Scroll);
+        var made = Sized(field, rows.Table, rows.Scroll, field.IsShort ? 110 : 220);
+        TellEmpty();
+        return made;
     }
 
-    /// <summary>As large as there is room for, but never larger than it is.</summary>
-    private static NSView Picture(PictureField field)
+    /// <summary>As large as there is room for, but never larger than it is. In its full size, what doesn't fit is scrolled to.</summary>
+    private static (NSView View, NSView? Control) Picture(PictureField field)
     {
         if (Pictures.Read(field.Image) is not { } image)
         {
-            return Views.Label("This picture can't be shown");
+            return (Views.Label("This picture can't be shown"), null);
         }
 
-        var view = new NSImageView { Image = image, ImageScaling = NSImageScale.ProportionallyDown, TranslatesAutoresizingMaskIntoConstraints = false };
-        view.HeightAnchor.ConstraintEqualTo(NFloat.Min(330, NFloat.Max(16, image.Size.Height))).Active = true;
-        view.SetContentCompressionResistancePriority(1, NSLayoutConstraintOrientation.Horizontal);
+        var view = new BigPicture { Image = image };
         view.Name(field.Name);
-        return view;
+        var scroll = Views.Scrolled(view);
+        scroll.HasHorizontalScroller = true;
+        scroll.HeightAnchor.ConstraintGreaterThanOrEqualTo(NFloat.Min(330, NFloat.Max(16, image.Size.Height))).Active = true;
+        scroll.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Vertical);
+        void Resize() => view.IsFull = field.IsFull;
+        field.Changed += Resize;
+        Resize();
+        return (scroll, view);
+    }
+
+    /// <summary>A picture that the arrow keys go around in while it has its full size.</summary>
+    private sealed class BigPicture : NSImageView
+    {
+        public bool IsFull
+        {
+            get;
+            set
+            {
+                field = value;
+                ImageScaling = value ? NSImageScale.None : NSImageScale.ProportionallyDown;
+                Fit();
+
+                // It begins at the top.
+                ScrollPoint(new CGPoint(0, Frame.Height));
+            }
+        }
+
+        public override bool AcceptsFirstResponder() => IsFull;
+
+        public override void ViewDidMoveToSuperview()
+        {
+            base.ViewDidMoveToSuperview();
+            Fit();
+        }
+
+        public override void ResizeWithOldSuperviewSize(CGSize oldSize) => Fit();
+
+        public override void KeyDown(NSEvent theEvent)
+        {
+            (int X, int Y)? way = KeyNames.From(theEvent)?.ToString() switch { "Up" => (0, 1), "Down" => (0, -1), "Left" => (-1, 0), "Right" => (1, 0), _ => null };
+            if (way is var (x, y))
+            {
+                var seen = VisibleRect();
+                ScrollRectToVisible(new CGRect(seen.X + (x * seen.Width / 10), seen.Y + (y * seen.Height / 10), seen.Width, seen.Height));
+            }
+            else
+            {
+                base.KeyDown(theEvent);
+            }
+        }
+
+        private void Fit()
+        {
+            if (Superview is { } around)
+            {
+                var (room, its) = (around.Bounds.Size, IsFull ? Image?.Size ?? CGSize.Empty : CGSize.Empty);
+                SetFrameSize(new CGSize(NFloat.Max(room.Width, its.Width), NFloat.Max(room.Height, its.Height)));
+            }
+        }
     }
 
     /// <summary>A form that is another one from time to time.</summary>

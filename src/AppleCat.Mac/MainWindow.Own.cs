@@ -59,6 +59,7 @@ internal sealed partial class MainWindow
             var made = Main.OpenOwn(conversation);
             made.Present();
             made.FocusBox();
+            made.IsFullScreen = made._place.IsFullScreen;
         }
     }
 
@@ -78,6 +79,7 @@ internal sealed partial class MainWindow
             _app.Current = _shown;
         }
 
+        _app.HasDialog = _window.AttachedSheet is not null;
         _app.Client = _actions;
         NSApplication.SharedApplication.MainMenu = MakeMenus();
         Measure();
@@ -120,7 +122,7 @@ internal sealed partial class MainWindow
     private void OpenAgain()
     {
         var wanted = _app.Conversations.Where(c => _app.HasOwnWindow(c) && OwnWindowOf(c) is null).ToList();
-        if (wanted.Count == 0 || _leaving is not null || !_window.IsVisible)
+        if (wanted.Count == 0 || _leaving is not null || IsAway)
         {
             return;
         }
@@ -222,15 +224,43 @@ internal sealed partial class MainWindow
         _window.Close();
     }
 
+    /// <summary>The system counts from the bottom of the first screen. What is kept is from its top, so that another resolution matters less.</summary>
+    private static NFloat TopOfScreens => NSScreen.Screens.FirstOrDefault()?.Frame.GetMaxY() ?? 0;
+
+    /// <summary>Puts a new window where it was the last time, if there still is a screen, or else in the middle.</summary>
+    private static void Put(NSWindow window, WindowPlace place)
+    {
+        window.Center();
+        if (!double.IsFinite(place.Left) || !double.IsFinite(place.Top))
+        {
+            return;
+        }
+
+        // Enough of the title bar has to be there to move the window with.
+        var top = TopOfScreens - (NFloat)place.Top;
+        var bar = new CGRect(place.Left + 50, top - 20, Math.Max(1, window.Frame.Width - 100), 20);
+        if (NSScreen.Screens.Any(s => s.VisibleFrame.IntersectsWith(bar)))
+        {
+            window.SetFrameTopLeftPoint(new CGPoint(place.Left, top));
+        }
+    }
+
     /// <summary>Notes where the window is, for the next time.</summary>
     private void KeepPlace()
     {
         _box.Writing.Keep();
         KeepWidths();
-        _place.IsMaximized = _window.IsZoomed;
+        if (_main is null && IsAway)
+        {
+            // That was noted when it went.
+            return;
+        }
+
+        (_place.IsFullScreen, _place.IsMaximized) = (IsFullScreen, !IsFullScreen && _window.IsZoomed);
         if (!_window.IsZoomed && !IsFullScreen && _window.ContentView is { } content)
         {
             (_place.Width, _place.Height) = (content.Frame.Width, content.Frame.Height);
+            (_place.Left, _place.Top) = (_window.Frame.X, TopOfScreens - _window.Frame.GetMaxY());
         }
     }
 }

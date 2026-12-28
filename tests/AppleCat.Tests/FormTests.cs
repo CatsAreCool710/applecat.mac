@@ -79,6 +79,19 @@ internal class Answers : IDialogs
         return Task.FromResult(Agrees.Count > 0 && Agrees.Dequeue());
     }
 
+    /// <summary>The next answer to whether to save something. Null to go back.</summary>
+    public bool? Saves { get; set; }
+
+    public Task<bool?> AskToSaveAsync(string question)
+    {
+        Asked.Add(question);
+        return Task.FromResult(Saves);
+    }
+
+    public List<string> ShownFiles { get; } = [];
+
+    public void ShowFile(string path) => ShownFiles.Add(path);
+
     public Task TellAsync(string problem)
     {
         Said.Add(problem);

@@ -292,7 +292,12 @@ public sealed class WritingTests
         app.Listener.Said.Clear();
         Type(writing, box, "/joi");
         Assert.Empty(app.Listener.Said);
-        await Task.Delay(200, TestContext.Current.CancellationToken);
+
+        // Other programs can be busy on the same computer, so there is time for it.
+        for (var i = 0; i < 100 && app.Listener.Said.Count == 0; i++)
+        {
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
 
         // Without the sign that it cuts off what is being said.
         Assert.StartsWith("join", Assert.Single(app.Listener.Said), StringComparison.Ordinal);

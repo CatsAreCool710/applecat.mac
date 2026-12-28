@@ -54,7 +54,7 @@ public sealed class MarkdownPagesTests
 
     [Fact]
     public void The_changelog_has_an_entry_for_each_kind_of_change() =>
-        Assert.Contains(MarkdownPages.Of("New", MorePages.WhatIsNew, _ => { }).All, p => p.Title.EndsWith(": Added", StringComparison.Ordinal));
+        Assert.Contains(MarkdownPages.Of("New", MorePages.WhatIsNew, _ => { }).All, p => p.Title.EndsWith(": Added", StringComparison.Ordinal) && !p.Title.StartsWith("Changelog", StringComparison.Ordinal));
 }
 
 public sealed class ShortcutActionTests

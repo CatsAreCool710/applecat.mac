@@ -50,7 +50,7 @@ public sealed class FoundPages
             _where.Changed += async () =>
             {
                 await LoadAsync();
-                _dialogs.Say(Wording.Count(_rows.Count, "link", "links"));
+                _dialogs.Say(Count);
             };
         }
 
@@ -61,13 +61,18 @@ public sealed class FoundPages
             return Task.CompletedTask;
         };
         _list.Menu = () => [.. Actions().Select(b => new MenuEntry(b.Label, () => _ = b.Run()))];
+        _filter.Finds = _list;
         _filter.Changed += () => Refresh();
+        var pause = Pause.Saying(_filter, dialogs, () => Count);
         f.Buttons([.. Actions()]);
         Pages = new(isLinks ? "Links" : "Mentions of you") { IsReading = true, StartField = _list };
         Pages.Add("", f);
+        Pages.Closed += pause.Stop;
     }
 
     private Pages Pages { get; }
+
+    private string Count => _isLinks ? Wording.Count(_rows.Count, "link", "links") : Wording.Count(_rows.Count, "mention", "mentions");
 
     /// <summary>Shows them, or says that there are none.</summary>
     /// <param name="open">Goes to a message.</param>
@@ -155,11 +160,19 @@ public sealed class FoundPages
 public static class RawPages
 {
     private const int Most = 5000;
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ChatApp, Pages> _open = [];
 
+    /// <summary>Opens it, or brings it up when it is there already.</summary>
     public static void Open(IDialogs dialogs, ChatApp app)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(app);
+        if (_open.TryGetValue(app, out var there) && !there.IsClosed)
+        {
+            there.BringUp();
+            return;
+        }
+
         dialogs.Open(own =>
         {
             var lines = new List<string>();
@@ -203,6 +216,7 @@ public static class RawPages
                 }
             }
 
+            _open.AddOrUpdate(app, pages);
             app.RawLine += Add;
             app.ShowRawLines(true);
             pages.Closed += () =>

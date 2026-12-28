@@ -58,7 +58,8 @@ public static class ScriptPages
     /// <summary>So many buttons go in a row.</summary>
     private const int InRow = 6;
 
-    public static Pages Of(ListContent content)
+    /// <param name="dialogs">To say how many rows there are once typing in the filter pauses.</param>
+    public static Pages Of(ListContent content, IDialogs? dialogs = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         var pages = new Pages(content.Title) { IsReading = true };
@@ -69,21 +70,24 @@ public static class ScriptPages
         }
 
         var filter = content.HasFilter ? form.Text("_Find", "") : null;
-        var list = form.Add(new ListField(Field.Escape(content.Title)));
+        var list = form.Add(new ListField(Field.Escape(content.Title)) { TakesSeveral = content.TakesSeveral });
         var state = form.Note("");
         IReadOnlyList<ListEntry> rows = [];
-        IReadOnlyList<ListEntry> Chosen() => list.Selected >= 0 && list.Selected < rows.Count ? [rows[list.Selected]] : [];
+        IReadOnlyList<ListEntry> Chosen() => [.. list.AllSelected.Where(at => at < rows.Count).Select(at => rows[at])];
         bool CanUse(ListCommand button) => !button.NeedsRow || Chosen().Any(r => ListContent.CanUse(button, r));
         var buttons = Rows(form, content.Buttons.Select(b => new ButtonAction(b.Title, () => content.Use(b, Chosen())) { CanRun = () => CanUse(b) }));
         void Refresh() => buttons.ForEach(b => b.Refresh());
         void Fill()
         {
-            var before = Chosen() is [var one] ? one.Key : null;
             var at = list.Selected;
+            var before = at >= 0 && at < rows.Count ? rows[at].Key : null;
+            var all = Chosen().Select(r => r.Key).ToHashSet();
             rows = content.Matching(filter?.Value ?? "");
             var now = rows.ToList().FindIndex(r => r.Key == before);
-            list.Fill(rows.Select(r => r.Text), now >= 0 ? now : Math.Max(0, at));
-            state.Text = content.Rows.Count == 0 ? content.Empty : rows.Count == 0 ? "Nothing found"
+            int[] still = [.. rows.Index().Where(r => all.Contains(r.Item.Key)).Select(r => r.Index)];
+            list.Fill(rows.Select(r => r.Text), now >= 0 ? now : still is [var first, ..] ? first : Math.Max(0, at), all: still);
+            list.Empty = content.Rows.Count == 0 ? content.Empty : rows.Count == 0 ? "Nothing found" : "";
+            state.Text = list.Empty.Length > 0 ? list.Empty
                 : rows.Count == content.Rows.Count ? Wording.Count(rows.Count, "row", "rows") : $"{rows.Count} of {content.Rows.Count}";
             Refresh();
         }
@@ -100,10 +104,13 @@ public static class ScriptPages
         list.Menu = () => [.. content.Buttons.Where(b => b.NeedsRow && CanUse(b)).Select(b => new MenuEntry(b.Title, () => content.Use(b, Chosen())))];
         list.Changed += Refresh;
         filter?.Changed += Fill;
+        filter?.Finds = list;
+        var pause = filter is null || dialogs is null ? null : Pause.Saying(filter, dialogs, () => state.Text);
         content.Changed += Fill;
         content.Closing += pages.Close;
         pages.Closed += () =>
         {
+            pause?.Stop();
             content.Changed -= Fill;
             content.Closing -= pages.Close;
             content.WasClosed();
@@ -199,9 +206,11 @@ public static class ScriptPages
                 f.Note(Field.Escape(question.Text));
             }
 
+            // The button that says yes can have a letter too.
+            HashSet<char> letters = question.Yes.Replace("__", "", StringComparison.Ordinal).Split('_') is [_, [var letter, ..], ..] ? [char.ToUpperInvariant(letter)] : [];
             foreach (var (at, field) in question.Fields.Index())
             {
-                SettingsPages.AddSetting(f, app, field, field.Usual, t => Question.WhyNot(field, t), v => answers[at] = v);
+                SettingsPages.AddSetting(f, app, field, letters, field.Usual, t => Question.WhyNot(field, t), v => answers[at] = v);
             }
         }, question.Yes)) ? answers : null;
     }

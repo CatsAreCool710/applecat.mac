@@ -77,6 +77,8 @@ public static class MarkdownPages
             yield return start;
         }
 
+        // The title of the whole text isn't said again with every part of it.
+        var top = headings.Count > 1 && headings.Skip(1).All(h => h.Level > headings[0].Level) ? headings[0].Level : 0;
         var above = new Stack<(int Level, string Title)>();
         for (var i = 0; i < headings.Count; i++)
         {
@@ -86,7 +88,7 @@ public static class MarkdownPages
             }
 
             above.Push((headings[i].Level, TextOf(headings[i].Inline)));
-            var section = Of(string.Join(": ", above.Reverse().Select(a => a.Title)), headings[i].Span.End + 1, i + 1 < headings.Count ? headings[i + 1].Span.Start : markdown.Length);
+            var section = Of(string.Join(": ", above.Reverse().Where(a => a.Level > top || i == 0).Select(a => a.Title)), headings[i].Span.End + 1, i + 1 < headings.Count ? headings[i + 1].Span.Start : markdown.Length);
             if (section.Text.Length > 0)
             {
                 yield return section;

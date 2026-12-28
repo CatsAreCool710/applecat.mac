@@ -63,6 +63,12 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
     /// <summary>Something was sent.</summary>
     public event Action? Sent;
 
+    /// <summary>When a command was sent last.</summary>
+    private long? _commandedAt;
+
+    /// <summary>A command was sent a moment ago, so what is answered now is most likely about it.</summary>
+    public bool WasCommanded => _commandedAt is { } at && Stopwatch.GetElapsedTime(at) < TimeSpan.FromSeconds(15);
+
     /// <summary>What can come next, to be shown beside the box.</summary>
     public Suggestions Suggestions { get; } = new(app);
 
@@ -253,6 +259,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
             here.Draft = "";
         }
 
+        _commandedAt = IsCommand(text) ? Stopwatch.GetTimestamp() : null;
         _told = TypingState.Done; // The message itself says so.
         app.WasSent(here, text);
         var isDone = false;

@@ -23,6 +23,38 @@ namespace AppleCat.Mac;
 
 internal static class Program
 {
+    private static AppDelegate? _program;
+
+    /// <summary>Nothing can stop AppleCat from ending now, so what was said goes to the disk first.</summary>
+    private static void Crash(object what)
+    {
+        ErrorLog.Write(what.ToString() ?? "");
+        try
+        {
+            _program?.Rescue();
+        }
+#pragma warning disable CA1031 // It ends either way, and the first mistake is the one to know.
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            ErrorLog.Write(e);
+        }
+    }
+
+    /// <summary>Someone who opened a program and sees nothing has to be told why.</summary>
+    public static void Fail(Exception problem, string folder)
+    {
+        ErrorLog.Write(problem);
+        using var alert = new NSAlert
+        {
+            AlertStyle = NSAlertStyle.Critical,
+            MessageText = "AppleCat can't start",
+            InformativeText = $"{problem.Message}\n\nMore about it is in errors.log in {folder}.",
+        };
+        NSApplication.SharedApplication.Activate();
+        alert.RunModal();
+    }
+
     private static int Main(string[] args)
     {
         var folder = Start.Folder(args);
@@ -46,13 +78,10 @@ internal static class Program
             (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Usual) = (("Command", "Option"), KeyNames.Taken, KeyNames.Usual);
             KeyStyle.HasAltGr = false;
             NSApplication.Init();
-            AppDomain.CurrentDomain.UnhandledException += static (_, e) =>
-            {
-                if (e.ExceptionObject is Exception problem)
-                {
-                    ErrorLog.Write(problem);
-                }
-            };
+            AppDomain.CurrentDomain.UnhandledException += static (_, e) => Crash(e.ExceptionObject);
+
+            // What goes wrong in something that AppKit called. AppKit goes on after it, and so does AppleCat.
+            ObjCRuntime.Runtime.MarshalManagedException += static (_, e) => _program?.Survived(e.Exception);
 
             // Everything that is waited for goes on here. .NET for macOS has one of its own in most cases.
             if (SynchronizationContext.Current is null)
@@ -61,14 +90,16 @@ internal static class Program
             }
 
             using var program = new AppDelegate(folder, instance, args.Contains("--data")) { Links = links };
+            _program = program;
             NSApplication.SharedApplication.Delegate = program;
             NSApplication.SharedApplication.Run();
             return 0;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            ErrorLog.Write(e);
-            Console.Error.WriteLine("AppleCat can't start: " + e.Message);
+            NSApplication.Init();
+            NSApplication.SharedApplication.ActivationPolicy = NSApplicationActivationPolicy.Regular;
+            Fail(e, folder);
             return 1;
         }
     }
@@ -114,23 +145,50 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
 
         // Otherwise the system slows down programs that aren't in front, and servers would give up on us.
         _activity = NSProcessInfo.ProcessInfo.BeginActivity(NSActivityOptions.InitiatedAllowingIdleSystemSleep, "Staying connected");
-        TaskScheduler.UnobservedTaskException += (_, e) => ErrorLog.Write(e.Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            e.SetObserved();
+            BeginInvokeOnMainThread(() => Survived(e.Exception.GetBaseException()));
+        };
         try
         {
             _window = MainWindow.Open(folder, End);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+#pragma warning disable CA1031 // Whatever it is, it has to be told.
+        catch (Exception e)
+#pragma warning restore CA1031
         {
-            ErrorLog.Write(e);
-            using var alert = new NSAlert { AlertStyle = NSAlertStyle.Critical, MessageText = "AppleCat can't start", InformativeText = e.Message };
-            alert.RunModal();
+            Program.Fail(e, folder);
             End();
             return;
         }
 
-        _ = _window.BeginAsync(Links);
+        _ = _window.BeginAsync(Links, isQuiet: Links.Count == 0 && IsLogin);
         _ = instance.ListenAsync(text => BeginInvokeOnMainThread(() => _window.Called(text)));
     }
+
+    /// <summary>The system opened AppleCat when the user logged in, and nobody asked for its window.</summary>
+    private static bool IsLogin => NSAppleEventManager.SharedAppleEventManager.CurrentAppleEvent is { } opened
+        && opened.ParamDescriptorForKeyword(Code("prdt"))?.EnumCodeValue() == Code("lgit");
+
+    /// <summary>The four letters by which the system calls something in its events.</summary>
+    private static uint Code(string letters) => letters.Aggregate(0u, (sum, letter) => (sum << 8) | letter);
+
+    /// <summary>Something went wrong that AppleCat got over.</summary>
+    public void Survived(Exception problem)
+    {
+        if (_window is null)
+        {
+            ErrorLog.Write(problem);
+        }
+        else
+        {
+            _window.Survived(problem);
+        }
+    }
+
+    /// <summary>AppleCat crashes.</summary>
+    public void Rescue() => _window?.Rescue();
 
     /// <summary>Links, and packages that were opened in the Finder. It can come before the start is done.</summary>
     public override void OpenUrls(NSApplication application, NSUrl[] urls)
@@ -162,7 +220,7 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
             return false;
         }
 
-        if (hasVisibleWindows)
+        if (hasVisibleWindows && !_window.IsAway)
         {
             // The system brings the one to the front that was there last.
             return true;

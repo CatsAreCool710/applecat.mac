@@ -24,6 +24,13 @@ namespace AppleCat.Forms;
 public sealed class PictureField(string about, ReadOnlyMemory<byte> image) : Field(Escape(about))
 {
     public ReadOnlyMemory<byte> Image { get; } = image;
+
+    /// <summary>As large as it is, with bars to scroll by, and not made to fit.</summary>
+    public bool IsFull
+    {
+        get;
+        set => Set(ref field, value);
+    }
 }
 
 /// <summary>The window of a picture: one of a link, or one that a script shows.</summary>
@@ -75,12 +82,25 @@ public static class PicturePages
     /// <param name="browse">Opens the page that it belongs to.</param>
     public static Pages Of(IDialogs dialogs, ShownPicture picture, Action<string> browse)
     {
+        ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(picture);
         return Pages.Reading(picture.Title, f =>
         {
             f.Note(picture.Text.Length > 0 ? Field.Escape(picture.Text) : "Nothing says what is in this picture.");
-            f.Add(new PictureField(picture.Text.Length > 0 ? picture.Text : "Picture", picture.Image));
-            List<ButtonAction> buttons = [new("_Save picture…", () => SaveAsync(dialogs, picture))];
+            var shown = f.Add(new PictureField(picture.Text.Length > 0 ? picture.Text : "Picture", picture.Image));
+            var full = f.Check("_Full size", false);
+            full.Changed += () => shown.IsFull = full.Value;
+            List<ButtonAction> buttons =
+            [
+                new("Cop_y picture", () =>
+                {
+                    if (!dialogs.CopyPicture(picture.Image, "Copied"))
+                    {
+                        dialogs.Say("This picture can't be copied");
+                    }
+                }),
+                new("_Save picture…", () => SaveAsync(dialogs, picture)),
+            ];
             if (picture.Link is { } link)
             {
                 buttons.Add(new("Open _link", () => browse(link)));

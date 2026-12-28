@@ -77,6 +77,9 @@ public sealed record SettingsHost(ChatApp App, IReadOnlyList<AppAction> Actions)
 
     /// <summary>The spelling can be checked.</summary>
     public bool HasSpelling { get; init; }
+
+    /// <summary>Why it isn't checked although it is turned on, such as without a dictionary. Null when it is.</summary>
+    public string? SpellingProblem { get; init; }
 }
 
 [Flags]
@@ -228,9 +231,10 @@ public sealed class SettingsPages
     private void AddPage(Extension extension) => _pages.Add(extension.Title, [.. extension.OwnSettings.GroupBy(s => s.Tab).Select(tab =>
     {
         var f = new Form(tab.Key.Length > 0 ? tab.Key : "Settings");
+        var letters = LettersFor(tab);
         foreach (var setting in tab)
         {
-            AddSetting(f, extension.App, setting, extension.Read(setting), t => extension.WhyNot(setting, t), v => extension.Change(setting, v));
+            AddSetting(f, extension.App, setting, letters, extension.Read(setting), t => extension.WhyNot(setting, t), v => extension.Change(setting, v));
         }
 
         AddVariables(f, _dialogs, extension, tab);
@@ -252,11 +256,15 @@ public sealed class SettingsPages
         }
     }
 
+    /// <summary>The access letters that are taken before any of the settings has one: that of the button with the variables.</summary>
+    internal static HashSet<char> LettersFor(IEnumerable<ExtensionSetting> settings) => settings.Any(s => s.HasVariables) ? ['V'] : [];
+
     /// <summary>The field of one setting, for the page of its extension, for those of a conversation, or in a question.</summary>
-    internal static void AddSetting(Form f, ChatApp app, ExtensionSetting setting, string value, Func<string, string?> whyNot, Action<string> change)
+    /// <param name="letters">The access letters that others on the page have.</param>
+    internal static void AddSetting(Form f, ChatApp app, ExtensionSetting setting, HashSet<char> letters, string value, Func<string, string?> whyNot, Action<string> change)
     {
-        var label = Field.Escape(setting.Label);
-        var presets = setting.Presets.IsEmpty ? null : f.Choice(label + ": preset", [.. setting.Presets.Select(p => p.Name), "Custom"], 0);
+        var presets = setting.Presets.IsEmpty ? null : f.Choice(Parts.WithLetter(setting.Label + ": preset", letters), [.. setting.Presets.Select(p => p.Name), "Custom"], 0);
+        var label = Parts.WithLetter(setting.Label, letters);
 
         // One that wasn't touched here stays as it is, also when a command changed it meanwhile.
         void Keep(string now)
@@ -617,6 +625,11 @@ public sealed class SettingsPages
     {
         var f = new Form("Spelling");
         f.Check("_Check spelling", _p.ChecksSpelling, v => _p.ChecksSpelling = v);
+        if (_host.SpellingProblem is { } problem)
+        {
+            f.Note(Field.Escape(problem));
+        }
+
         f.Text("_Language, such as en-US (blank for the system's language)", _p.SpellingLanguage, v => _p.SpellingLanguage = v);
         f.Lines("_Dictionary, one word per line", _p.SpellingWords, v => _p.SpellingWords = v);
         return f;
@@ -848,9 +861,11 @@ public sealed class SettingsPages
                 {
                     await TryAsync(() =>
                     {
-                        theme = ColorThemes.Add(_app.DataFolder, file);
+                        var added = ColorThemes.Add(_app.DataFolder, file);
+                        theme = added;
                         Fill(focuses: true);
                         ShowLook();
+                        _dialogs.Say($"{added.Name} added");
                     });
                 }
             }),
@@ -949,10 +964,14 @@ public sealed class SettingsPages
             }
             else if (await _dialogs.AgreesAsync($"Remove the color theme {gone.Name}?", isRisky: true))
             {
-                await TryAsync(() => ColorThemes.Remove(_app.DataFolder, gone.Name));
-                theme = null;
-                Fill(focuses: true);
-                ShowLook();
+                await TryAsync(() =>
+                {
+                    ColorThemes.Remove(_app.DataFolder, gone.Name);
+                    theme = null;
+                    Fill(focuses: true);
+                    ShowLook();
+                    _dialogs.Say($"{gone.Name} removed. The usual colors");
+                });
             }
         }
     }
@@ -1111,14 +1130,21 @@ public sealed class SettingsPages
     {
         var f = new Form("Copying");
         var ways = Wording.CopyFormats;
-        var now = _p.CopyFormat.Length == 0 ? ways[0].Format : _p.CopyFormat;
-        var at = ways.ToList().FindIndex(w => w.Format == now);
-        var way = f.Choice("Copy _messages as", [.. ways.Select(w => $"{w.Name}, {w.Example}"), "Custom"], at < 0 ? ways.Length : at);
-        var own = f.Text("C_ustom copy format, such as {nick}: {message}", now, null, SpeechFormats.WhyNot);
-        void ShowOwn() => own.IsShown = way.Value == ways.Length;
-        way.Changed += ShowOwn;
-        ShowOwn();
-        f.Keep(() => _p.CopyFormat = own.IsShown ? own.Trimmed : way.Value == 0 ? "" : ways[way.Value].Format);
+        void Way(string label, string ownLabel, string format, int usual, Action<string> keep)
+        {
+            var now = format.Length == 0 ? ways[usual].Format : format;
+            var at = ways.ToList().FindIndex(w => w.Format == now);
+            var way = f.Choice(label, [.. ways.Select(w => $"{w.Name}, {w.Example}"), "Custom"], at < 0 ? ways.Length : at);
+            var own = f.Text(ownLabel, now, null, SpeechFormats.WhyNot);
+            void ShowOwn() => own.IsShown = way.Value == ways.Length;
+            way.Changed += ShowOwn;
+            ShowOwn();
+            f.Keep(() => keep(own.IsShown ? own.Trimmed : way.Value == usual ? "" : ways[way.Value].Format));
+        }
+
+        Way("Copy _messages as", "C_ustom copy format, such as {nick}: {message}", _p.CopyFormat, 0, v => _p.CopyFormat = v);
+        Way("The _other format", "Custom other _format, such as {message}", _p.OtherCopyFormat, 1, v => _p.OtherCopyFormat = v);
+        f.Note(KeyStyle.In("Ctrl+C in the message list copies the first way. The Number keys tab of Keyboard shortcuts has which keys use which format."));
         return f;
     }
 
@@ -1406,23 +1432,37 @@ public sealed class SettingsPages
     {
         var f = new Form("Events");
         f.Add(_sounds);
+        string Profile() => "Profile: " + SoundProfiles.Current(_choice).Name;
+        var profile = f.Note(Field.Escape(Profile()));
+        _sounds.Filled += _ => profile.Text = Profile();
         FillSounds();
+
+        // Changing one of AppleCat's profiles makes it Custom, which nothing in the list tells.
+        void Fill(string done, bool isInList = false)
+        {
+            var before = profile.Text;
+            FillSounds(isInList);
+            var changed = profile.Text == before ? "" : profile.Text;
+            if (!isInList)
+            {
+                _dialogs.Say(changed.Length > 0 ? $"{done}. {changed}" : done);
+            }
+            else if (changed.Length > 0)
+            {
+                _dialogs.Say(changed);
+            }
+        }
 
         // From the list its new row is read. A button needs words.
         void Turn(bool isInList) => WithSound(info =>
         {
             SoundProfiles.Turn(_choice, info.Event, !IsOn(info));
-            FillSounds(isInList);
-            if (!isInList)
-            {
-                _dialogs.Say($"{info.Name} {(IsOn(info) ? "on" : "off")}");
-            }
+            Fill($"{info.Name} {(IsOn(info) ? "on" : "off")}", isInList);
         });
         void TurnAll(bool isOn)
         {
             SoundProfiles.TurnAll(_choice, isOn);
-            FillSounds();
-            _dialogs.Say("All sounds " + (isOn ? "on" : "off"));
+            Fill("All sounds " + (isOn ? "on" : "off"));
         }
 
         _sounds.Toggled = () => Turn(isInList: true);
@@ -1438,8 +1478,7 @@ public sealed class SettingsPages
             new ButtonAction("Reset to _default", () => WithSound(s =>
             {
                 _files.Remove(s.Event);
-                FillSounds();
-                _dialogs.Say("Default sound for " + s.Name);
+                Fill("Default sound for " + s.Name);
             })),
             new ButtonAction("_All on", () => TurnAll(true)),
             new ButtonAction("All _off", () => TurnAll(false)));
@@ -1995,7 +2034,7 @@ public sealed class SettingsPages
 
         async Task ResetAsync()
         {
-            if (Selected() is { CanReset: true, Usual: { } usual } its && await ShortcutPages.MayTakeAsync(_dialogs, edits, usual, its.Name))
+            if (Selected() is { CanReset: true, Usual: { } usual } its && await ShortcutPages.MayTakeAsync(_dialogs, edits, usual, its.Name, its))
             {
                 edits.Bind(its.Does, usual, its);
                 Fill(usual, focuses: true);
@@ -2040,7 +2079,7 @@ public sealed class SettingsPages
             if (!await _dialogs.ShowAsync(_ => Pages.Of(old is null ? "Add alias" : "Change alias", form =>
             {
                 form.Note("$* is all that you type after the name, $0 the first word of it, and $1- all from the second on. A ; goes between commands. /variables lists what else can be in it.");
-                form.Text("_Name, such as hi", old ?? "", v => name = v.TrimStart('/'), static t => Commands.AliasProblem(t.TrimStart('/')));
+                form.Text("_Name, such as hi", old ?? "", v => name = v.TrimStart('/'), t => WhyNotAlias(t.TrimStart('/'), aliases.Keys, old));
                 form.Text("_Command, such as /me waves at $*", old is null ? "" : aliases[old], v => text = v, Parts.Needed);
             })))
             {
@@ -2089,6 +2128,11 @@ public sealed class SettingsPages
         });
         return f;
     }
+
+    /// <summary>What is wrong with the name of an alias, or null. The one of another alias is taken.</summary>
+    internal static string? WhyNotAlias(string name, IEnumerable<string> taken, string? now) => Commands.AliasProblem(name)
+        ?? (taken.FirstOrDefault(t => t.Equals(name, StringComparison.OrdinalIgnoreCase) && !t.Equals(now, StringComparison.OrdinalIgnoreCase)) is { } other
+            ? $"There is an alias {other} already. Type another name, or change that one" : null);
 
     /// <summary>What matters most at the start. The rest is in the settings.</summary>
     public static Pages FirstSteps(SettingsHost host, IDialogs dialogs)

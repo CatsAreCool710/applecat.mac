@@ -54,7 +54,7 @@ public sealed class ExtensionPages
             }),
             new("_Get more…", async () =>
             {
-                await CatalogPages.ShowAsync(dialogs, app);
+                await CatalogPages.ShowAsync(dialogs, app, isAtScripts: _pages.OpenForm == _kinds[1].Form);
                 Refresh();
             }),
             new("_Install from file…", async () =>
@@ -196,12 +196,14 @@ public sealed class ExtensionPages
             Form = new(isPlugin ? "Plugins" : "Scripts");
             List = Form.Add(new ListField(isPlugin ? "_Plugins" : "_Scripts"));
             _about = Form.Reading("_Details");
-            _buttons = Form.Buttons(
+            ButtonAction[] own = isPlugin ? [] : [new("_Edit…", Edit) { CanRun = () => Selected is not null }, new("Ne_w script…", MakeAsync)];
+            _buttons = Form.Buttons([
                 new ButtonAction("_Load", ToggleAsync) { CanRun = () => Selected is not null, LabelNow = () => Selected?.IsLoaded == true ? "Un_load" : "_Load" },
                 new ButtonAction("_Reload", LoadAsync) { CanRun = () => Selected?.IsLoaded == true },
                 new ButtonAction("_Update", UpdateAsync) { CanRun = () => Selected?.Update is not null },
                 new ButtonAction("What's _new…", ShowNewsAsync) { CanRun = HasNews },
-                new ButtonAction("Re_move…", RemoveAsync) { CanRun = () => Selected is not null });
+                .. own,
+                new ButtonAction("Re_move…", RemoveAsync) { CanRun = () => Selected is not null }]);
             List.Changed += Show;
             List.Chosen = ToggleAsync;
             List.Removed = () => _ = RemoveAsync();
@@ -226,6 +228,7 @@ public sealed class ExtensionPages
             List<Row> rows = [.. App.Extensions.Available(_isPlugin).Select(n => new Row(n, App.Extensions.InfoOf(n, _isPlugin).Version,
                 App.Extensions.Find(n) is { } found && found.IsPlugin == _isPlugin,
                 App.Catalog.Find(n, _isPlugin) is { } item && App.Catalog.IsUpdate(item) ? item.Info.Version : null))];
+            Form.Title = (_isPlugin ? "Plugins" : "Scripts") + (rows.Count(r => r.Update is not null) is > 0 and var updates ? $" ({Wording.Count(updates, "update", "updates")})" : "");
             if (!rows.SequenceEqual(Rows))
             {
                 Rows = rows;
@@ -238,7 +241,8 @@ public sealed class ExtensionPages
         private void Show()
         {
             _buttons.Refresh();
-            _about.Value = Selected is not { } row ? $"No {(_isPlugin ? "plugins" : "scripts")} yet. Get more has those on AppleCat's site"
+            List.Empty = $"No {(_isPlugin ? "plugins" : "scripts")} yet. Get more has those on AppleCat's site";
+            _about.Value = Selected is not { } row ? List.Empty
                 : (row.Update is { } update ? $"Update to {update} available\n{Changes(row)}\n" : "") + App.Extensions.Describe(row.Name, _isPlugin);
         }
 
@@ -299,11 +303,42 @@ public sealed class ExtensionPages
                 menu.Add(new("Open _web page", () => Dialogs.Browse(Catalog.PageOf(item.Info).ToString())));
             }
 
+            if (!_isPlugin)
+            {
+                menu.Add(new("_Edit…", Edit));
+            }
+
             menu.Add(new("Chec_k for mistakes…", () => Check(row)));
             var isWatched = App.Extensions.Watched(_isPlugin).Contains(row.Name);
             menu.Add(new("Reload when sa_ved", () => _ = WatchAsync(row, !isWatched), isWatched));
             menu.Add(new("Re_move…", () => _ = RemoveAsync()));
             return menu;
+        }
+
+        private void Edit()
+        {
+            if (Selected is { } row)
+            {
+                ScriptEditor.Open(Dialogs, App, row.Name);
+            }
+        }
+
+        private async Task MakeAsync()
+        {
+            if (await Dialogs.AskAsync("New script", "_Name", "", n => ExtensionInfo.IsName(n) ? null : "Use letters, digits, - and _") is not { } name)
+            {
+                return;
+            }
+
+            if (App.Extensions.Make(name) is { } problem)
+            {
+                await Dialogs.TellAsync(problem);
+                return;
+            }
+
+            Refresh();
+            List.Fill(List.Rows, Rows.FindIndex(r => r.Name == name));
+            Edit();
         }
 
         /// <summary>For whoever makes it: what to mend before others get it.</summary>
@@ -406,7 +441,7 @@ public sealed class ExtensionPages
         var info = package.Info;
         if (app.Extensions.WhyNot(package) is { } problem)
         {
-            await dialogs.TellAsync($"{info.Name} can't be installed: {problem}.");
+            dialogs.ShowText($"Install {info.Name}", $"It can't be installed: {problem}.\n\n{TextOf(app.Extensions, package)}");
             return;
         }
 
@@ -466,49 +501,56 @@ public sealed class ExtensionPages
     }
 }
 
-/// <summary>The scripts and plugins on AppleCat's site.</summary>
+/// <summary>The plugins and scripts on AppleCat's site, on a tab each, to install or update.</summary>
 public sealed class CatalogPages
 {
     private readonly ChatApp _app;
     private readonly IDialogs _dialogs;
     private readonly Pages _pages;
-    private readonly ListField _list;
+    private readonly Group[] _groups;
     private readonly TextField _search;
     private readonly TextField _about;
     private readonly ButtonsField _buttons;
-    private List<Row> _rows = [];
     private string _state = "Getting the list…";
     private bool _isBusy;
 
-    private CatalogPages(IDialogs dialogs, ChatApp app)
+    private CatalogPages(IDialogs dialogs, ChatApp app, bool isAtScripts)
     {
         (_dialogs, _app) = (dialogs, app);
-        var f = new Form();
-        _search = f.Text("_Find", "");
-        _list = f.Add(new ListField("_Scripts and plugins"));
+        _groups = [new("Plugins", new("_Plugins")), new("Scripts", new("_Scripts"))];
+        var (top, f) = (new Form(), new Form());
+        _search = top.Text("_Find", "");
         _about = f.Reading("_Details", _state);
         _buttons = f.Buttons(
             new ButtonAction("_Install", InstallAsync) { CanRun = () => Selected is not null, LabelNow = InstallLabel },
             new ButtonAction("Update _all", UpdateAllAsync) { CanRun = () => app.Catalog.Updates.Count > 0 },
             new ButtonAction("Open _web page", OpenPage) { CanRun = () => Selected is not null });
-        _pages = new("Get scripts and plugins") { IsReading = true };
-        _pages.Add("", f);
+        _pages = new("Get scripts and plugins") { IsReading = true, Above = top, Below = f, StartField = _search, OpenForm = _groups[isAtScripts ? 1 : 0].Form, OpenFormChanged = Show };
+        _pages.Add("", [.. _groups.Select(g => g.Form)]);
+        foreach (var group in _groups)
+        {
+            group.List.Changed += Show;
+            group.List.Chosen = InstallAsync;
+            group.List.Menu = () => Selected is null ? [] : [new(InstallLabel(), () => _ = InstallAsync()), new("Open _web page", OpenPage)];
+        }
+
         _search.Changed += Refresh;
-        _list.Changed += Show;
-        _list.Chosen = InstallAsync;
-        _list.Menu = () => Selected is null ? [] : [new(InstallLabel(), () => _ = InstallAsync()), new("Open _web page", OpenPage)];
+        _pages.Closed += Pause.Saying(_search, dialogs, Found).Stop;
         Refresh();
         _ = LoadAsync();
     }
 
-    public static Task ShowAsync(IDialogs dialogs, ChatApp app)
+    /// <param name="isAtScripts">The scripts are the first to see, and not the plugins.</param>
+    public static Task ShowAsync(IDialogs dialogs, ChatApp app, bool isAtScripts = false)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(app);
-        return dialogs.ShowAsync(own => new CatalogPages(own, app)._pages);
+        return dialogs.ShowAsync(own => new CatalogPages(own, app, isAtScripts)._pages);
     }
 
-    private Row? Selected => _rows.ElementAtOrDefault(_list.Selected);
+    private Group Here => _groups[_pages.OpenForm == _groups[1].Form ? 1 : 0];
+
+    private Row? Selected => Here.Rows.ElementAtOrDefault(Here.List.Selected);
 
     private string InstallLabel() => Selected is not { } row ? "_Install" : row.IsUpdate ? "_Update" : row.Here is not null ? "_Install again" : "_Install";
 
@@ -534,20 +576,43 @@ public sealed class CatalogPages
         _dialogs.Say(problem ?? (_app.Catalog.Updates.Count is > 0 and var updates ? $"{count}, {Wording.Count(updates, "update", "updates")}" : count));
     }
 
-    /// <summary>Those to update first, then the rest by kind and name.</summary>
+    /// <summary>On each tab those to update first, then the rest by name. The tabs say how many there are of what was looked for.</summary>
     private void Refresh()
     {
         var text = _search.Trimmed;
-        var before = Selected?.Item.Info;
         bool Has(string where) => where.Contains(text, StringComparison.CurrentCultureIgnoreCase);
-        _rows = [.. _app.Catalog.Items.Where(i => Has(i.Info.Name) || Has(i.Info.About) || Has(i.Info.Group))
+        List<Row> all = [.. _app.Catalog.Items.Where(i => Has(i.Info.Name) || Has(i.Info.About) || Has(i.Info.Group))
             .Select(i => new Row(i, _app.Catalog.VersionHere(i), _app.Catalog.IsUpdate(i))).OrderByDescending(r => r.IsUpdate)];
-        _list.Fill(_rows.Select(r => r.ToString()), Math.Max(0, _rows.FindIndex(r => before is not null && r.Item.Info.Name == before.Name && r.Item.Info.IsPlugin == before.IsPlugin)));
+        foreach (var group in _groups)
+        {
+            var before = group.Rows.ElementAtOrDefault(group.List.Selected)?.Item.Info.Name;
+            group.Rows = all.FindAll(r => r.Item.Info.IsPlugin == (group == _groups[0]));
+            group.List.Fill(group.Rows.Select(r => r.ToString()), Math.Max(0, group.Rows.FindIndex(r => r.Item.Info.Name == before)));
+            group.List.Empty = _state.Length > 0 ? _state : "Nothing found";
+            var updates = group.Rows.Count(r => r.IsUpdate);
+            group.Form.Title = group.Name + (updates > 0 ? $" ({Wording.Count(updates, "update", "updates")})" : text.Length > 0 ? $" ({group.Rows.Count} found)" : "");
+        }
+
+        if (text.Length > 0 && Here.Rows.Count == 0 && _groups.FirstOrDefault(g => g.Rows.Count > 0) is { } other)
+        {
+            // What was looked for is on the other tab only.
+            _pages.Open(other.Form);
+        }
+
         Show();
+    }
+
+    /// <summary>How many there are on each tab of what was looked for.</summary>
+    private string Found()
+    {
+        var (plugins, scripts) = (Wording.Count(_groups[0].Rows.Count, "plugin", "plugins"), Wording.Count(_groups[1].Rows.Count, "script", "scripts"));
+        return _state.Length > 0 && _app.Catalog.Items.IsEmpty ? _state
+            : (_groups[0].Rows.Count, _groups[1].Rows.Count) switch { (0, 0) => "Nothing found", (_, 0) => plugins, (0, _) => scripts, _ => $"{plugins}, {scripts}" };
     }
 
     private void Show()
     {
+        _search.Finds = Here.List;
         _buttons.Refresh();
         _about.Value = Selected is { } row ? TextOf(row) : _state.Length > 0 ? _state : "Nothing found";
     }
@@ -638,6 +703,24 @@ public sealed class CatalogPages
         {
             await _dialogs.TellAsync(problem);
         }
+    }
+
+    /// <summary>One tab: the plugins or the scripts.</summary>
+    private sealed class Group
+    {
+        public Group(string name, ListField list)
+        {
+            (Name, List, Form) = (name, list, new(name));
+            Form.Add(list);
+        }
+
+        public string Name { get; }
+
+        public ListField List { get; }
+
+        public Form Form { get; }
+
+        public List<Row> Rows { get; set; } = [];
     }
 
     private sealed record Row(CatalogItem Item, string? Here, bool IsUpdate)

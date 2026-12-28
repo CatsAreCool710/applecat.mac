@@ -675,7 +675,7 @@ public sealed class NetworkPages
 
         async Task ChangeAsync(ChannelRow? old)
         {
-            if (await AskChannelAsync(old) is not { } changed)
+            if (await AskChannelAsync(old, channels) is not { } changed)
             {
                 return;
             }
@@ -713,13 +713,15 @@ public sealed class NetworkPages
     }
 
     /// <summary>A channel with all that goes with it.</summary>
-    private async Task<(ChannelRow Row, string Key)?> AskChannelAsync(ChannelRow? old)
+    /// <param name="all">Those that are in the list, which can't be added once more.</param>
+    private async Task<(ChannelRow Row, string Key)?> AskChannelAsync(ChannelRow? old, List<ChannelRow> all)
     {
         (ChannelRow Row, string Key)? made = null;
         var keyName = old is { HasKey: true } ? Secrets.ChannelKey(_config.Id, old.Name) : "";
         return await _dialogs.ShowAsync(_ => Pages.Of(old is null ? "Add channel" : "Edit channel", f =>
         {
-            var name = f.Text("_Channel", old?.Name ?? "#", null, static n => ServerRules.Default.ReadChannelName(n.Trim()) is null ? "Invalid channel name" : null);
+            var name = f.Text("_Channel", old?.Name ?? "#", null, n => ServerRules.Default.ReadChannelName(n.Trim()) is not { } typed ? "Invalid channel name"
+                : all.Exists(one => one != old && one.Name.Equals(typed, StringComparison.OrdinalIgnoreCase)) ? $"{typed} is in the list already. Edit that one" : null);
             var key = f.Secret("_Key (optional)", keyName.Length == 0 ? "" : _newSecrets.GetValueOrDefault(keyName) ?? Secret(keyName));
             var joins = f.Check("_Join when connecting", old?.Joins != false);
             var commands = f.Text("Commands to _run after joining, with ; between them (;; for a ; in one)", old?.Commands ?? "");

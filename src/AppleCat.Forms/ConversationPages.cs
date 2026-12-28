@@ -15,6 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Globalization;
 using AppleCat.Core;
 
 namespace AppleCat.Forms;
@@ -53,9 +54,10 @@ public static class ConversationPages
             if (extension.SettingsOf(conversation) is { Count: > 0 } settings)
             {
                 var form = new Form();
+                var letters = SettingsPages.LettersFor(settings);
                 foreach (var setting in settings)
                 {
-                    SettingsPages.AddSetting(form, extension.App, setting, extension.Read(setting, conversation), t => extension.WhyNot(setting, t), v => extension.Change(setting, conversation, v));
+                    SettingsPages.AddSetting(form, extension.App, setting, letters, extension.Read(setting, conversation), t => extension.WhyNot(setting, t), v => extension.Change(setting, conversation, v));
                 }
 
                 SettingsPages.AddVariables(form, dialogs, extension, settings);
@@ -148,6 +150,7 @@ public static class ConversationPages
             Check(f, speak, (c.SpokenLevels & level) != Core.Levels.None, v => c.SpokenLevels = v ? c.SpokenLevels | level : c.SpokenLevels & ~level);
         }
 
+        Check(f, "Hide all of these from _inactive nicks", c.HidesIdleTraffic, v => c.HidesIdleTraffic = v);
         f.Note("What isn't shown isn't spoken either. What you don't change here goes on following Settings and the network.");
         return f;
     }
@@ -163,17 +166,40 @@ public static class ConversationPages
         }
 
         Check(f, "Show the pictu_res of links", c.ShowsPictures, v => c.ShowsPictures = v);
+        if (c.IsTalk)
+        {
+            Check(f, "_Pin above other conversations", c.IsPinned, v => c.IsPinned = v);
+        }
+
+        f.Text("Window n_umber (0 for the next free one)", c.Number.ToString(CultureInfo.CurrentCulture), v =>
+        {
+            if (Number(v) is { } chosen && chosen != c.Number)
+            {
+                c.Network.App.SetNumber(c, chosen);
+            }
+        }, static t => Number(t) is null ? "Type a number from 0 to 999" : null);
+        f.Note($"{(KeyStyle.Range(KeyStyle.Numbers.Conversations) is { } digits ? $"{digits} go to 1 to 10, " : "")}{KeyStyle.In("Alt+Q to Alt+P to 11 to 20, and Alt+A to Alt+Semicolon to 21 to 30")}, unless you chose other keys.");
         Levels(f, dialogs, "Hidden _levels", c.AllHidden, v => c.AllHidden = v);
         Levels(f, dialogs, "_Spoken levels", c.SpokenLevels, v => c.SpokenLevels = v);
         Levels(f, dialogs, "_Window levels (lines from elsewhere shown here)", c.Levels, v => c.Levels = v);
         return f;
     }
 
+    private static int? Number(string text) => int.TryParse(text, NumberStyles.None, CultureInfo.CurrentCulture, out var number) && number <= 999 ? number : null;
+
     private static Form History(IDialogs dialogs, Conversation c)
     {
         var f = new Form();
         Check(f, "_Save message history", c.IsKept, v => c.IsKept = v);
         Check(f, "_Log to a text file", c.IsLogged, v => c.IsLogged = v);
+        f.Text("Log file _name pattern (blank for the same as others)", c.LogName ?? "", v =>
+        {
+            // Left alone, it goes on following the one of the network.
+            if (v != (c.LogName ?? ""))
+            {
+                c.LogName = v.Length > 0 ? v : null;
+            }
+        }, static t => t.Length == 0 ? null : LogStyle.WhyNotName(t));
         var (network, key) = (c.Network, c.Network.HistoryKey(c.Name));
         f.Buttons(
             new ButtonAction("_Export history…", () => HistoryPages.ExportAsync(dialogs, network.App, network.Config.Id, key, network.Title, c.Title)),

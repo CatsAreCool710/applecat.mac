@@ -24,10 +24,12 @@ namespace AppleCat.Mac;
 /// <summary>Questions that belong to a window. They come down from its top, as sheets.</summary>
 internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialogs
 {
-    public Task<bool> ShowAsync(Func<IDialogs, Pages> make) => new DialogWindow(Front, say, make).ShowAsync();
+    public Task<bool> ShowAsync(Func<IDialogs, Pages> make) => new DialogWindow(Front, say, make, isApart: false).ShowAsync();
+
+    public Task<bool> ShowApartAsync(Func<IDialogs, Pages> make) => new DialogWindow(Front, say, make, isApart: true).ShowAsync();
 
     /// <summary>What isn't a question has a window of its own.</summary>
-    public void Open(Func<IDialogs, Pages> make) => _ = ShowAsync(make);
+    public void Open(Func<IDialogs, Pages> make) => _ = ShowApartAsync(make);
 
     private NSWindow Front => Views.FrontOf(owner());
 
@@ -58,6 +60,20 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
             return true;
         });
         return await AskAsync(alert) == (nint)(long)NSAlertButtonReturn.First;
+    }
+
+    public async Task<bool?> AskToSaveAsync(string question)
+    {
+        using var alert = Make(question);
+        alert.AddButton("Save");
+        alert.AddButton("Cancel").KeyEquivalent = "\u001b";
+        alert.AddButton("Don't Save");
+        return await AskAsync(alert) switch
+        {
+            (nint)(long)NSAlertButtonReturn.First => true,
+            (nint)(long)NSAlertButtonReturn.Third => false,
+            _ => null,
+        };
     }
 
     public async Task TellAsync(string problem)
@@ -162,6 +178,37 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
         board.ClearContents();
         board.SetStringForType(text, NSPasteboardType.String.GetConstant()!);
         say(said);
+    }
+
+    public bool CopyPicture(ReadOnlyMemory<byte> picture, string said)
+    {
+        if (Pictures.Read(picture) is not { } image)
+        {
+            return false;
+        }
+
+        var board = NSPasteboard.GeneralPasteboard;
+        board.ClearContents();
+        if (!board.WriteObjects([image]))
+        {
+            return false;
+        }
+
+        say(said);
+        return true;
+    }
+
+    /// <summary>The Finder selects it. What someone sent isn't opened.</summary>
+    public void ShowFile(string path)
+    {
+        if (File.Exists(path))
+        {
+            NSWorkspace.SharedWorkspace.ActivateFileViewer([NSUrl.CreateFileUrl(path, false, null)]);
+        }
+        else if (Path.GetDirectoryName(path) is { } folder)
+        {
+            OpenPath(folder);
+        }
     }
 
     public void Browse(string address)

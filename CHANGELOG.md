@@ -6,6 +6,19 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- Settings has the other format for copying, with one of your own, on the Copying tab of Messages. The Events tab of Sounds says which profile its sounds belong to.
+- The settings of a conversation have its window number, its pin, the name of its log file, and joins and parts from inactive nicks.
+- The windows for formats explain the names in curly brackets, and the formats of a network can go by the settings again with one choice.
+- The window of a picture can copy it, and show it in its full size, to go around in with the arrow keys.
+- Scripts and plugins has an editor for your scripts, with Edit and New script. Command+S saves, F5 saves and loads, Command+G goes to a line, and Command+F and F3 find a text. A mistake is told with its line, and the cursor goes there. What you haven't saved is kept, also when AppleCat closes, and it asks before replacing what another program changed.
+- The tabs of Scripts and plugins say how many updates there are.
+- About AppleCat shows the license of everything that it is made with, copies the version, and opens the debug report and the folder with your data.
+- Adding or removing a color theme says that it is done.
+- The conversation list is a tree. Left puts away the conversations of a network, Right shows them again, and VoiceOver says the level. What is unread in them is then counted at the network. Space opens a conversation, like Return.
+- AppleCat can keep running when you close its window, with `/set keep_running on` or on the General page of Settings. A click on its icon in the Dock brings the window back. When macOS starts AppleCat at login, it stays in the Dock until you come.
+- The icon in the Dock can bounce for alerts, with `/set flash_taskbar`.
+- Typing the first letters goes to a nick or a conversation in its list. The back button of the mouse goes to the last viewed conversation.
+- A long message that shows only its start ends with Show more, which a click opens. Copy link is in the Edit menu.
 - A shortcut can have any number of keys, such as Command+K, C, X, also for what is in the menus. Each step is spoken, and Escape cancels it.
 - Pages of scripts and what is new have their headings in a list beside the text, and their links below it.
 - Network settings is in the AppleCat menu. Starting at login and opening irc: links can have shortcuts too.
@@ -83,6 +96,12 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- In windows with categories, such as Settings, Command+Page down and Command+Page up go to the next and previous category, past its other tabs. Control+Tab still goes through all the tabs.
+- Down goes from a field to search in to what was found.
+- The channel list has all the channels, and no longer only the first 500. How many there are is shown below it, and said once you pause typing.
+- Searching history shows below the list what came of it, and leaves you where you are when you went on to something else meanwhile.
+- Get scripts and plugins has a tab for plugins and one for scripts, with how many were found on each, and goes to the one that has what you look for.
+- A script or plugin that can't be installed shows its details with the reason.
 - Keyboard shortcuts in Settings lists only what has one. Add takes an action or a command, typed or chosen from a list of everything, and a shortcut, typed or pressed. `/bind` lists only those too, and `/bind -list` every action.
 - Shortcuts of your own can have Command and Option together.
 - What a command answers is a line in the messages too, and no longer only spoken.
@@ -97,6 +116,27 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- Channel tools show the topic with its colors and styles, so that changing a word of it keeps them. The field follows a topic that someone else sets, unless you are typing there, and one that is the same as before isn't sent.
+- An alias, a timer or a channel to join on connecting can't take the name of another one any more, which was replaced without a word. The window says so.
+- The list of variables shows them as they are typed, with their $.
+- Reset to default, for a shortcut, says so when a shortcut of two keys begins with the usual one. It was set and did nothing.
+- A list of a script can be opened again after it was closed. Nothing came up, and the message box lost the keyboard.
+- An older search that took longer no longer replaces what a newer one found.
+- Typing in the filter of links, mentions, bookmarks or a list of a script says how many are left, once you pause.
+- Several rows can be selected in lists of scripts and plugins that are made for it, and an empty list says why it is empty.
+- In the Timers window, timers that have ended go away by themselves.
+- A new answer of the bouncer no longer takes you away from the one you are reading.
+- Show in folder, for a file that was sent, selects the file in the Finder.
+- Restoring a backup says when it has no saved passwords, and Back up says that its password is needed to restore them.
+- The text of a license that Acornima needs comes with AppleCat, and About names three libraries that were missing there.
+- The window comes back where it was, and in full screen when you left it so.
+- What was said is saved after a crash too, errors in the background are told, and why AppleCat can't start is shown in a window.
+- Without a status bar, answers to commands and the names of sounds come up at the bottom for a moment. They weren't shown at all.
+- Links that are opened while AppleCat asks you something wait until you have answered.
+- After the network changes, connections are checked once it has settled, and not at each step.
+- Searching history and the channel list can stay open while you chat, and the raw log opens only once.
+- What a dialog says is no longer put among the messages when a command opened it.
+- The conversation list goes back to the open conversation when you leave it, and a click on Jump to latest goes on to the message box.
 - Changing the topic starts from its colors and formatting, which were lost before.
 - Irc: links that may be fake are asked about first, as links to the web are.
 - Reply is in the menu of messages from servers that give them no id.

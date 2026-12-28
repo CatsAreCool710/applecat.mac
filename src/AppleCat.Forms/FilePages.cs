@@ -133,12 +133,12 @@ public sealed class FilePages
         }
     }
 
-    /// <summary>Shows the folder a file is in. What someone sent isn't opened from here.</summary>
+    /// <summary>Shows a file in its folder. What someone sent isn't opened from here.</summary>
     private void ShowFile()
     {
-        if (Selected is FileTransfer transfer && Path.GetDirectoryName(transfer.Path) is { } folder)
+        if (Selected is FileTransfer transfer)
         {
-            _dialogs.OpenPath(folder);
+            _dialogs.ShowFile(transfer.Path);
         }
     }
 

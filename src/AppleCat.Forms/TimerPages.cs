@@ -36,22 +36,45 @@ public static class TimerPages
     private static Pages Make(IDialogs dialogs, ChatApp app, Conversation where)
     {
         var list = new ListField("_Timers");
-        var pages = Pages.Reading("Timers", f => Fill(f, list, dialogs, app, where));
+        Action look = () => { };
+        var pages = Pages.Reading("Timers", f => look = Fill(f, list, dialogs, app, where));
         pages.StartField = list;
+
+        // Those that have ended go away.
+        var second = new Pause(TimeSpan.FromSeconds(1));
+        void Look()
+        {
+            look();
+            second.Start(Look);
+        }
+
+        second.Start(Look);
+        pages.Closed += second.Stop;
         return pages;
     }
 
-    private static void Fill(Form f, ListField list, IDialogs dialogs, ChatApp app, Conversation where)
+    /// <summary>Gives what looks at the timers again.</summary>
+    private static Action Fill(Form f, ListField list, IDialogs dialogs, ChatApp app, Conversation where)
     {
         f.Note("A timer runs a command after a time, once or again and again. They end when AppleCat is closed.");
         f.Add(list);
         ButtonsField? buttons = null;
         List<CommandTimer> shown = [];
+        static string Row(CommandTimer timer) => $"{timer.Spoken}, in {timer.Where.Title}";
         void Show(int selected, bool focuses)
         {
             shown = [.. app.Timers];
-            list.Fill(shown.Select(t => $"{t.Spoken}, in {t.Where.Title}"), selected, focuses);
+            list.Fill(shown.Select(Row), selected, focuses);
             buttons?.Refresh();
+        }
+
+        void Look()
+        {
+            var its = shown.ElementAtOrDefault(list.Selected);
+            if (!app.Timers.Select(Row).SequenceEqual(list.Rows))
+            {
+                Show(its is not null && app.Timers.IndexOf(its) is >= 0 and var at ? at : Math.Max(0, list.Selected), focuses: false);
+            }
         }
 
         void Stop()
@@ -75,6 +98,7 @@ public static class TimerPages
             }),
             new ButtonAction("_Stop", Stop) { CanRun = () => shown.Count > 0 });
         Show(0, focuses: false);
+        return Look;
     }
 
     private static async Task<bool> AddAsync(IDialogs dialogs, ChatApp app, Conversation where)
@@ -87,7 +111,11 @@ public static class TimerPages
         TextField after = new("_After", "5") { WhyNot = Whole(1) };
         ChoiceField unit = new("_Unit", [.. Units.Select(u => u.Name)], 1);
         TextField times = new("How _often, or 0 until stopped", "1") { WhyNot = Whole(0) };
-        TextField name = new("_Name", $"timer{number}") { WhyNot = Parts.Word };
+        TextField name = new("_Name", $"timer{number}")
+        {
+            // One with the same name would end the other without a word.
+            WhyNot = n => Parts.Word(n) ?? (app.Timers.Exists(t => t.Name.Equals(n, StringComparison.OrdinalIgnoreCase)) ? $"There is a timer {n} already. Type another name, or stop that one first" : null),
+        };
         if (!await dialogs.AskFieldsAsync("Add timer", null, text, after, unit, times, name))
         {
             return false;

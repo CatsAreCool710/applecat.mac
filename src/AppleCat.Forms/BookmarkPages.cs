@@ -99,6 +99,8 @@ public static class BookmarkPages
             new("_Go to message", Go), new("_Note…", NoteAsync), new("_Copy message", () => With(b => dialogs.Copy(b.ToString(), "Copied"))), new("_Remove", Remove),
         ];
         filter.Changed += Fill;
+        filter.Finds = list;
+        var pause = Pause.Saying(filter, dialogs, () => Wording.Count(shown.Count, "bookmark", "bookmarks"));
         list.Chosen = () =>
         {
             Go();
@@ -108,7 +110,11 @@ public static class BookmarkPages
         list.Menu = () => [.. actions.Select(b => new MenuEntry(b.Label, () => _ = b.Run()))];
         f.Buttons(actions);
         app.Bookmarks.Changed += Load;
-        pages.Closed += () => app.Bookmarks.Changed -= Load;
+        pages.Closed += () =>
+        {
+            app.Bookmarks.Changed -= Load;
+            pause.Stop();
+        };
         Fill();
         return pages;
     }

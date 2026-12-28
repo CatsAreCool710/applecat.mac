@@ -32,13 +32,13 @@ public static class EmojiPages
         ArgumentNullException.ThrowIfNull(dialogs);
         List<(string Plain, string Text, string Name)> found = [];
         ListField? list = null;
-        var pause = new Pause(TimeSpan.FromMilliseconds(600));
+        Pause? pause = null;
         var isAgreed = await dialogs.ShowAsync(own =>
         {
             var find = new TextField("_Find", "");
 
             // The name alone is read, since screen readers have names of their own for the picture.
-            list = new ListField("_Emoji") { Signs = i => [new(found[i].Text)] };
+            list = find.Finds = new ListField("_Emoji") { Signs = i => [new(found[i].Text)] };
             void Fill()
             {
                 found = [.. Matching(find.Trimmed).Select(e => (e.Text, SkinTones.Apply(e.Text, tone), e.Name))];
@@ -51,13 +51,8 @@ public static class EmojiPages
                 list.Fill(found.Select(e => e.Name), 0);
             }
 
-            find.Changed += () =>
-            {
-                Fill();
-
-                // The list isn't where the keyboard is.
-                pause.Start(() => own.Say(found.Count == 0 ? "Nothing found" : $"{found[0].Name}{(found.Count > 1 ? $", and {found.Count - 1} more" : "")}"));
-            };
+            find.Changed += Fill;
+            pause = Pause.Saying(find, own, () => Pause.First(list.Rows));
             Fill();
             var pages = Pages.Of(title, f =>
             {
@@ -67,7 +62,7 @@ public static class EmojiPages
             pages.WhyNot = () => found.Count == 0 ? new(find, "No emoji has that name") : null;
             return pages;
         });
-        pause.Stop();
+        pause?.Stop();
         if (!isAgreed || list!.Selected < 0 || list.Selected >= found.Count)
         {
             return null;

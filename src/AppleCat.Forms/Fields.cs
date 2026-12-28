@@ -113,6 +113,9 @@ public sealed class TextField(string label, string value) : Field(label)
     /// <summary>What Enter does in it, instead of agreeing to the whole form.</summary>
     public Func<Task>? Entered { get; set; }
 
+    /// <summary>The list with what is found by it. Down goes there, when there is something in it.</summary>
+    public ListField? Finds { get; set; }
+
     /// <summary>What is wrong with a text, or null.</summary>
     public Func<string, string?>? WhyNot { get; init; }
 
@@ -120,6 +123,82 @@ public sealed class TextField(string label, string value) : Field(label)
     public string Trimmed => IsSecret ? Value : Value.Trim();
 
     public List<string> Lines => [.. Value.Split((char[])['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+}
+
+/// <summary>
+/// Code, in letters of equal width and lines that don't wrap. Tab leaves it, as it does every other
+/// field. Places in it are counted in characters of <see cref="Value"/>, whose lines end with \n.
+/// </summary>
+public sealed class CodeField(string label, string value) : Field(label)
+{
+    public string Value
+    {
+        get;
+        set => Set(ref field, value);
+    } = value;
+
+    /// <summary>Where what is selected starts, which is the cursor when nothing is. The view keeps it.</summary>
+    public int Start { get; private set; }
+
+    /// <summary>How much is selected. The view keeps it.</summary>
+    public int Length { get; private set; }
+
+    /// <summary>The line and column of the cursor, which start at 1.</summary>
+    public (int Line, int Column) Place
+    {
+        get
+        {
+            var before = Value.AsSpan(0, Math.Min(Start, Value.Length));
+            return (before.Count('\n') + 1, before.Length - before.LastIndexOf('\n'));
+        }
+    }
+
+    /// <summary>For the view: the cursor is somewhere else, or something else is selected.</summary>
+    public void Keep(int start, int length)
+    {
+        if ((start, length) != (Start, Length))
+        {
+            (Start, Length) = (start, length);
+            Moved?.Invoke();
+        }
+    }
+
+    public event Action? Moved;
+
+    /// <summary>Selects something, shows it and gives the field the keyboard, which its view does.</summary>
+    public void Select(int start, int length)
+    {
+        start = Math.Clamp(start, 0, Value.Length);
+        Keep(start, Math.Clamp(length, 0, Value.Length - start));
+        Selecting?.Invoke();
+    }
+
+    /// <inheritdoc cref="Select"/>
+    public event Action? Selecting;
+
+    /// <summary>Goes to a line and a column, or as near to it as there is.</summary>
+    public void GoTo(int line, int column = 1)
+    {
+        var at = 0;
+        for (var i = 1; i < line && Value.IndexOf('\n', at) is >= 0 and var end; i++)
+        {
+            at = end + 1;
+        }
+
+        var length = Value.AsSpan(at).IndexOf('\n');
+        Select(at + Math.Clamp(column - 1, 0, length < 0 ? Value.Length - at : length), 0);
+    }
+
+    /// <summary>What Enter puts in: a new line that begins as far in as the one that the cursor is in.</summary>
+    public string NewLine
+    {
+        get
+        {
+            var before = Value.AsSpan(0, Math.Min(Start, Value.Length));
+            var line = before[(before.LastIndexOf('\n') + 1)..];
+            return "\n" + line[..(line.IndexOfAnyExcept(' ', '\t') is >= 0 and var end ? end : line.Length)].ToString();
+        }
+    }
 }
 
 /// <summary>A title within a form.</summary>
@@ -149,6 +228,9 @@ public sealed record ButtonAction(string Label, Func<Task> Run, string? Spoken =
 
     /// <summary>What it is called now, for one whose meaning changes.</summary>
     public Func<string>? LabelNow { get; init; }
+
+    /// <summary>Keys that do the same, to be shown and told with it. The window listens to them itself.</summary>
+    public KeyChord? Keys { get; init; }
 }
 
 /// <summary>Buttons in a row.</summary>
@@ -177,12 +259,43 @@ public sealed class ListField(string label) : Field(label)
     /// <summary>What goes before the text of a row on the screen. The text alone is read, and has to say it all.</summary>
     public Func<int, IReadOnlyList<RowSign>>? Signs { get; init; }
 
-    /// <summary>The selected row, or -1.</summary>
+    /// <summary>The selected row, or -1. With several, the one that the keyboard is at.</summary>
     public int Selected
+    {
+        get => _selected;
+        set
+        {
+            _all = null;
+            Set(ref _selected, value);
+        }
+    }
+
+    private int _selected = -1;
+    private IReadOnlyList<int>? _all;
+
+    /// <summary>Several rows can be selected.</summary>
+    public bool TakesSeveral { get; init; }
+
+    /// <summary>All the selected rows, from the top.</summary>
+    public IReadOnlyList<int> AllSelected => _all ?? (Selected >= 0 ? [Selected] : []);
+
+    /// <summary>For the view: these rows are selected, and the keyboard is at one of them.</summary>
+    public void Select(int at, IReadOnlyList<int> all)
+    {
+        ArgumentNullException.ThrowIfNull(all);
+        if (at != Selected || !all.SequenceEqual(AllSelected))
+        {
+            (_selected, _all) = (at, all.Count > 1 ? all : null);
+            OnChanged();
+        }
+    }
+
+    /// <summary>Why there is nothing in it, to read with its name when it has no rows. Otherwise nobody would hear of it.</summary>
+    public string Empty
     {
         get;
         set => Set(ref field, value);
-    } = -1;
+    } = "";
 
     /// <summary>Enter or a double click.</summary>
     public Func<Task>? Chosen { get; set; }
@@ -199,13 +312,21 @@ public sealed class ListField(string label) : Field(label)
     /// <summary>It is as high as its rows need, for a short list among other fields.</summary>
     public bool IsShort { get; init; }
 
+    /// <summary>Gives the list the keyboard, at the selected row, which its view does.</summary>
+    public void Focus() => Focusing?.Invoke();
+
+    /// <inheritdoc cref="Focus"/>
+    public event Action? Focusing;
+
     /// <summary>The rows are new. True when the list gets the keyboard.</summary>
     public event Action<bool>? Filled;
 
-    public void Fill(IEnumerable<string> rows, int selected, bool focuses = false)
+    /// <param name="all">More rows that are selected, where there can be several.</param>
+    public void Fill(IEnumerable<string> rows, int selected, bool focuses = false, IReadOnlyList<int>? all = null)
     {
         Rows = [.. rows];
         Selected = Rows.Count == 0 ? -1 : Math.Clamp(selected, 0, Rows.Count - 1);
+        _all = all is { Count: > 1 } ? all : null;
         Filled?.Invoke(focuses);
     }
 }
@@ -237,7 +358,21 @@ public sealed class Form(string title = "")
 {
     private readonly List<Action> _keep = [];
 
-    public string Title { get; } = title;
+    /// <summary>What its tab is called. It can say how many there are of something.</summary>
+    public string Title
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                Retitled?.Invoke();
+            }
+        }
+    } = title;
+
+    public event Action? Retitled;
 
     public List<Field> Fields { get; } = [];
 
@@ -350,6 +485,9 @@ public sealed class Pages(string title)
     /// <summary>Looks at everything together, once each field is right by itself.</summary>
     public Func<FieldProblem?>? WhyNot { get; set; }
 
+    /// <summary>What stays above the categories and tabs, whichever is open.</summary>
+    public Form? Above { get; set; }
+
     /// <summary>What stays under the categories, whichever is open.</summary>
     public Form? Below { get; set; }
 
@@ -365,8 +503,34 @@ public sealed class Pages(string title)
     /// <summary>Keys that do something in this window alone. True when it did.</summary>
     public Func<KeyChord, bool>? Pressed { get; set; }
 
-    /// <summary>The form that is on the screen. The view keeps it.</summary>
-    public Form? OpenForm { get; set; }
+    /// <summary>The form that is on the screen. The view keeps it. One that is set before the window is shown is the first to see.</summary>
+    public Form? OpenForm
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                OpenFormChanged?.Invoke();
+            }
+        }
+    }
+
+    public Action? OpenFormChanged { get; init; }
+
+    /// <summary>The field that has the keyboard, or null when none of them has it. Set by the view.</summary>
+    public Func<Field?>? FindFocus { get; set; }
+
+    /// <summary>
+    /// Whether the user is still where they were, or in the list that is about to be filled. If not, they
+    /// went on to something else, and what was found meanwhile doesn't take the keyboard. A view that
+    /// can't tell where the keyboard is counts as still there.
+    /// </summary>
+    public bool IsStillAt(Field? before, ListField list) => FindFocus is null || (FindFocus() is { } now && (now == before || now == list));
+
+    /// <summary>Whether the window may close, for one that has something to lose. The view asks when the user closes it.</summary>
+    public Func<Task<bool>>? MayClose { get; set; }
 
     /// <summary>The window is in front again.</summary>
     public Action? Activated { get; set; }
@@ -391,6 +555,16 @@ public sealed class Pages(string title)
     public void Agree() => Agreeing?.Invoke();
 
     public void GoTo(Field field) => Going?.Invoke(field);
+
+    /// <summary>Shows another of the forms. The keyboard stays where it is, unless it was in the one that was open.</summary>
+    public void Open(Form form)
+    {
+        OpenForm = form;
+        Opening?.Invoke(form);
+    }
+
+    /// <inheritdoc cref="Open"/>
+    public event Action<Form>? Opening;
 
     /// <summary>Puts the window in front, which its view does.</summary>
     public void BringUp() => Rising?.Invoke();
@@ -469,8 +643,30 @@ public interface IDialogs
     /// <summary>Shows forms that stay open beside the window that asks, which goes on.</summary>
     void Open(Func<IDialogs, Pages> make);
 
+    /// <summary>Shows forms until the user agrees or closes them. Everything else goes on meanwhile.</summary>
+    Task<bool> ShowApartAsync(Func<IDialogs, Pages> make) => ShowAsync(make);
+
     /// <param name="isRisky">Enter alone doesn't agree.</param>
     Task<bool> AgreesAsync(string question, bool isRisky = false);
+
+    /// <summary>Asks whether to save something. Null when the user goes back to it instead.</summary>
+    async Task<bool?> AskToSaveAsync(string question)
+    {
+        bool? answer = null;
+        return await ShowAsync(_ =>
+        {
+            Pages? pages = null;
+            return pages = Pages.Of("Save changes", f =>
+            {
+                f.Note(Field.Escape(question));
+                f.Buttons(new ButtonAction("_Don't save", () =>
+                {
+                    answer = false;
+                    pages!.Close();
+                }));
+            }, "_Save");
+        }) ? true : answer;
+    }
 
     Task TellAsync(string problem);
 
@@ -499,11 +695,23 @@ public interface IDialogs
     /// <summary>Copies a text, and says that.</summary>
     void Copy(string text, string said);
 
+    /// <summary>Copies a picture, the file of it as it came, and says that. False when that can't be done here.</summary>
+    bool CopyPicture(ReadOnlyMemory<byte> picture, string said) => false;
+
     /// <summary>Opens an address in the browser.</summary>
     void Browse(string address);
 
     /// <summary>Shows a folder in the program that the system has for files.</summary>
     void OpenPath(string folder);
+
+    /// <summary>Shows a file where it is, selected where the system can do that. What someone sent isn't opened.</summary>
+    void ShowFile(string path)
+    {
+        if (Path.GetDirectoryName(path) is { } folder)
+        {
+            OpenPath(folder);
+        }
+    }
 }
 
 /// <summary>Short questions.</summary>

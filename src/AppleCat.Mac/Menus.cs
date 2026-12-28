@@ -43,7 +43,7 @@ internal static class Menus
             {
                 if (own.Exists(e => e?.Id == "bold"))
                 {
-                    AddEditing(menu);
+                    AddEditing(menu, Item(actions.All.First(a => a.Id == "copy_link"), actions, isUsable));
                 }
 
                 AddAll(menu, Items(own, actions, isUsable));
@@ -105,10 +105,11 @@ internal static class Menus
     }
 
     /// <summary>Without these, the keys to copy, paste and undo do nothing in any box.</summary>
-    private static void AddEditing(NSMenu menu) => AddAll(menu,
+    /// <param name="link">Copies the link of the selected message.</param>
+    private static void AddEditing(NSMenu menu, NSMenuItem link) => AddAll(menu,
     [
         System("Undo", "undo:", "z"), System("Redo", "redo:", "z", NSEventModifierMask.CommandKeyMask | NSEventModifierMask.ShiftKeyMask), null,
-        System("Cut", "cut:", "x"), System("Copy", "copy:", "c"), System("Paste", "pasteAsPlainText:", "v"), System("Select All", "selectAll:", "a"), null,
+        System("Cut", "cut:", "x"), System("Copy", "copy:", "c"), link, System("Paste", "pasteAsPlainText:", "v"), System("Select All", "selectAll:", "a"), null,
     ]);
 
     /// <summary>The entries of a menu. Those of a group are together in one of its own.</summary>

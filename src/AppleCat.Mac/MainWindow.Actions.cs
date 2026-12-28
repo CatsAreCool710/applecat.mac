@@ -35,6 +35,8 @@ internal sealed partial class MainWindow
         Voice = _speaker.Voices,
         HasSpelling = true,
         UpdatesItself = true,
+        Tray = "Dock",
+        Attention = "Have the icon in the _Dock bounce for alerts",
         Waiting = "Show how many wait _on the icon in the Dock",
         Switches = Switches,
     };
@@ -299,7 +301,7 @@ internal sealed partial class MainWindow
 
     public void ShowText(string title, string text, bool startsAtEnd = false) => TextWindow.Show(title, text, startsAtEnd);
 
-    public void ShowPages(Pages pages) => _ = new DialogWindow(_window, Say, _ => pages).ShowAsync();
+    public void ShowPages(Pages pages) => _ = new DialogWindow(_window, Say, _ => pages, isApart: true).ShowAsync();
 
     public void ShowSearch(Conversation where, string text) => _ = RunAsync(SearchAsync(where, text));
 
@@ -333,7 +335,7 @@ internal sealed partial class MainWindow
 
     public IProgramUpdates Updates => _updates;
 
-    public void ShowAbout() => ShowPages(About.Make(_folder));
+    public void ShowAbout() => About.Open(this, _app, _folder, Path.Combine(NSBundle.MainBundle.ResourcePath ?? "", "Licenses"));
 
     private async Task SearchAsync(Conversation where, string text)
     {
@@ -376,7 +378,7 @@ internal sealed partial class MainWindow
                 _ = RunAsync(_actions.BrowseAsync(text));
                 break;
             case WindowRequest.Copy:
-                Copy(text, "Copied " + text + _app.CopyNotice(text));
+                Copy(text, (text.Split('\n') is { Length: > 1 } lines ? $"Copied {lines.Length} lines" : "Copied " + text) + _app.CopyNotice(text));
                 break;
             case WindowRequest.Settings:
                 // Not while the command that asked for it is still running.
@@ -428,6 +430,23 @@ internal sealed partial class MainWindow
         Say("Something went wrong: " + problem.Message);
     }
 
+    /// <summary>
+    /// Says a mistake that AppleCat got over, and that nobody waits for an answer about. The same one
+    /// again and again is said only now and then.
+    /// </summary>
+    public void Survived(Exception problem)
+    {
+        ErrorLog.Write(problem);
+        if (_leaving is null && (_survived.Text != problem.Message || Environment.TickCount64 - _survived.At > 30_000))
+        {
+            _survived = (problem.Message, Environment.TickCount64);
+            Say("AppleCat error: " + problem.Message.Trim());
+        }
+    }
+
+    /// <summary>AppleCat crashes, and nothing can stop that. What was said goes to the disk first. Any thread may call it.</summary>
+    public void Rescue() => _app.Rescue(TimeSpan.FromSeconds(3));
+
     // ---- Leaving.
 
     public async Task ExitAsync()
@@ -441,6 +460,12 @@ internal sealed partial class MainWindow
             _isExiting = true;
             try
             {
+                if (IsAway && _app.Preferences.AsksBeforeExit)
+                {
+                    // A question needs a window that it belongs to.
+                    Present();
+                }
+
                 if (!_app.Preferences.AsksBeforeExit || !_app.Networks.Any(n => n.IsConnected) || await AgreesAsync("Exit AppleCat?"))
                 {
                     await LeaveAsync();
@@ -469,6 +494,7 @@ internal sealed partial class MainWindow
                 window.KeepPlace();
             }
 
+            ScriptEditor.KeepAll();
             _app.SaveSoon();
             foreach (var window in All)
             {

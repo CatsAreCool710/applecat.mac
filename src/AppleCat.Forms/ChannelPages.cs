@@ -17,6 +17,7 @@
 
 
 using System.Collections.Specialized;
+using System.ComponentModel;
 using AppleCat.Core;
 using AppleCat.Irc.Session;
 
@@ -43,6 +44,8 @@ public sealed class ChannelPages
     private bool _isOperator;
 
     private readonly List<(char Mode, string Name)> _kinds = [('b', "Bans")];
+    private TextField _topic = null!;
+    private string _knownTopic = "";
     private TextField _key = null!;
     private TextField _limit = null!;
     private ChoiceField _kind = null!;
@@ -63,10 +66,12 @@ public sealed class ChannelPages
 
         _isOperator = channel.IsOperator;
         channel.RulesChanged += Refresh;
+        channel.PropertyChanged += OnChannel;
         channel.People.CollectionChanged += OnPeople;
         _pages.Closed += () =>
         {
             channel.RulesChanged -= Refresh;
+            channel.PropertyChanged -= OnChannel;
             channel.People.CollectionChanged -= OnPeople;
         };
         Refresh();
@@ -109,10 +114,11 @@ public sealed class ChannelPages
     private Form Modes()
     {
         var f = new Form();
-        var topic = f.Add(new TextField("Topi_c", _channel.Topic) { HasLines = true });
+        _knownTopic = _channel.FormattedTopic;
+        _topic = f.Add(new TextField("Topi_c", _knownTopic) { HasLines = true });
 
         // Anyone may change the topic of a channel without +t.
-        f.Buttons(new ButtonAction("Set to_pic", () => _channel.Network.SetTopicAsync(_channel.Name, string.Join(' ', topic.Lines))));
+        f.Buttons(new ButtonAction("Set to_pic", SetTopicAsync));
         foreach (var (mode, label) in Switches)
         {
             _switches[mode] = f.Check(label, false);
@@ -124,6 +130,34 @@ public sealed class ChannelPages
         _forOps.ForEach(field => field.IsEnabled = _channel.IsOperator);
         _forOps.Add(f.Buttons(new ButtonAction("_Apply modes", ApplyAsync) { CanRun = () => _channel.IsOperator }));
         return f;
+    }
+
+    /// <summary>Sends the topic with its colors and styles, when it was changed.</summary>
+    private Task SetTopicAsync()
+    {
+        var topic = string.Join(' ', _topic.Lines);
+        if (topic == _channel.FormattedTopic.Trim())
+        {
+            _dialogs.Say("The topic is the same as before");
+            return Task.CompletedTask;
+        }
+
+        return _channel.Network.SetTopicAsync(_channel.Name, topic);
+    }
+
+    private void OnChannel(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is null or "" or nameof(Conversation.Topic))
+        {
+            // What the user is writing stays.
+            var now = _channel.FormattedTopic;
+            if (_topic.Value == _knownTopic)
+            {
+                _topic.Value = now;
+            }
+
+            _knownTopic = now;
+        }
     }
 
     private async Task ApplyAsync()

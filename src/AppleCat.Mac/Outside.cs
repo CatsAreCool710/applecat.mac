@@ -16,6 +16,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using AppleCat.Core;
+using AppleCat.Forms;
 
 namespace AppleCat.Mac;
 
@@ -47,7 +48,7 @@ internal sealed class Outside : IDisposable
     public void Update()
     {
         _notifications.Clean(_app.IsActive);
-        var count = !_app.Preferences.ShowsWaitingOnTaskbar ? 0 : _app.Conversations.Where(c => c.IsTalk && !c.IsMuted).Sum(c => c.Kind == ConversationKind.Chat ? c.Unread : c.Mentions);
+        var count = _app.Preferences.ShowsWaitingOnTaskbar ? MorePages.WaitingIn(_app.Conversations) : 0;
         if (count != _count)
         {
             _count = count;
@@ -70,6 +71,12 @@ internal sealed class Outside : IDisposable
     private void OnAlert(Alert alert)
     {
         var p = _app.Preferences;
+        if (p.FlashesTaskbar && !_app.IsActive)
+        {
+            // It bounces once. The other way goes on until the user comes.
+            NSApplication.SharedApplication.RequestUserAttention(NSRequestUserAttentionType.InformationalRequest);
+        }
+
         if (!alert.IsSeen && (!_app.IsActive || (p.NotifiesInFront && alert.Conversation != _app.Current)) && p.ShowsNotifications && (p.PopsUpSpoken || !alert.IsSpoken))
         {
             _ = _notifications.ShowAsync(alert, _app.Networks.Count(n => n.IsConnected) > 1);

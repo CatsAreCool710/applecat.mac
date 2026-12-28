@@ -54,13 +54,14 @@
     <!-- For NFloat, the numbers of AppKit's sizes. -->
     <Using Include="System.Runtime.InteropServices" />
     <None Include="../../LICENSE" CopyToOutputDirectory="PreserveNewest" Link="Licenses/GPL-3.0.txt" />
+    <None Include="Licenses/*.txt" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../AppleCat.Forms/AppleCat.Forms.csproj" />
     <InternalsVisibleTo Include="AppleCat.Tests" />
   </ItemGroup>
   <!-- Files of other projects, such as the sounds, get into the app only when their place in it is given. -->
   <Target Name="PlaceFiles" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(IsOnMac)' == 'true'">
     <ItemGroup>
-      <ResolvedFileToPublish Condition="'%(ResolvedFileToPublish.PublishFolderType)' == '' And ('%(Extension)' == '.wav' Or '%(Filename)' == 'LICENSE')">
+      <ResolvedFileToPublish Condition="'%(ResolvedFileToPublish.PublishFolderType)' == '' And ('%(Extension)' == '.wav' Or '%(Extension)' == '.txt' Or '%(Filename)' == 'LICENSE')">
         <PublishFolderType>Resource</PublishFolderType>
       </ResolvedFileToPublish>
     </ItemGroup>

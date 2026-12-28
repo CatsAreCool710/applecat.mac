@@ -27,9 +27,11 @@ namespace AppleCat.Mac;
 internal sealed class ConnectionWatch : IDisposable
 {
     private static readonly TimeSpan Gap = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan Moment = TimeSpan.FromSeconds(3);
     private readonly ChatApp _app;
     private DateTimeOffset _lastTick;
     private volatile bool _hasChanged;
+    private DateTimeOffset? _checksAt;
 
     public ConnectionWatch(ChatApp app)
     {
@@ -45,12 +47,18 @@ internal sealed class ConnectionWatch : IDisposable
         var now = _app.Clock.GetUtcNow();
         var hasSlept = now - _lastTick > Gap;
         _lastTick = now;
-        if (!hasSlept && !_hasChanged)
+        if (hasSlept || _hasChanged)
+        {
+            // Several changes come in a row, and the network needs a moment, so it is once for all of them.
+            (_hasChanged, _checksAt) = (false, now + Moment);
+        }
+
+        if (_checksAt is not { } at || now < at)
         {
             return;
         }
 
-        _hasChanged = false;
+        _checksAt = null;
         foreach (var network in _app.Networks)
         {
             network.CheckNow();

@@ -14,10 +14,13 @@
     <ProjectReference Include="../../applecat.core/src/AppleCat.Core/AppleCat.Core.csproj" />
     <ProjectReference Include="../../src/AppleCat.Forms/AppleCat.Forms.csproj" />
     <Compile Include="../../applecat.core/tests/AppleCat.Core.Tests/Helpers.cs" Link="Helpers.cs" />
+    <Compile Include="../../src/AppleCat.Mac/About.cs" Link="About.cs" />
     <Compile Include="../../src/AppleCat.Mac/KeyNames.cs" Link="KeyNames.cs" />
     <Compile Include="../../src/AppleCat.Mac/SavedPlaces.cs" Link="SavedPlaces.cs" />
     <Compile Include="../../src/AppleCat.Mac/Theme.Colors.cs" Link="Theme.Colors.cs" />
     <Compile Include="../../src/AppleCat.Mac/Updater.cs" Link="Updater.cs" />
+    <None Include="../../LICENSE" CopyToOutputDirectory="PreserveNewest" Link="Licenses/GPL-3.0.txt" />
+    <None Include="../../src/AppleCat.Mac/Licenses/*.txt" CopyToOutputDirectory="PreserveNewest" LinkBase="Licenses" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

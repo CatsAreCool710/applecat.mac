@@ -210,19 +210,19 @@ internal sealed class RowCell : NSTableCellView
     }
 
     /// <summary>VoiceOver's way to press something: the same as Enter.</summary>
-    public override bool AccessibilityPerformPress() => Do(static table => table.Choose());
+    public override bool AccessibilityPerformPress() => Do(static list => list.Choose());
 
-    public override bool AccessibilityPerformShowMenu() => Do(static table => table.ShowMenu(), keepsSeveral: true);
+    public override bool AccessibilityPerformShowMenu() => Do(static list => list.ShowMenu(), keepsSeveral: true);
 
-    private bool Do(Action<KeyTable> act, bool keepsSeveral = false)
+    private bool Do(Action<IRowTable> act, bool keepsSeveral = false)
     {
         var at = Superview;
-        while (at is not null and not KeyTable)
+        while (at is not null and not IRowTable)
         {
             at = at.Superview;
         }
 
-        if (at is not KeyTable table || table.RowForView(this) is not (>= 0 and var row))
+        if (at is not (NSTableView table and IRowTable list) || table.RowForView(this) is not (>= 0 and var row))
         {
             return false;
         }
@@ -232,7 +232,7 @@ internal sealed class RowCell : NSTableCellView
             table.SelectRow(row, false);
         }
 
-        act(table);
+        act(list);
         return true;
     }
 
@@ -243,8 +243,16 @@ internal sealed class RowCell : NSTableCellView
     }
 }
 
+/// <summary>What a row asks of the list it is in, whichever kind that is.</summary>
+internal interface IRowTable
+{
+    Action Choose { get; }
+
+    void ShowMenu();
+}
+
 /// <summary>A table that gives its keys and its menu to someone else.</summary>
-internal sealed class KeyTable : NSTableView
+internal sealed class KeyTable : NSTableView, IRowTable
 {
     public Func<KeyChord, bool>? Pressed { get; set; }
 
@@ -461,7 +469,8 @@ internal sealed class RowsView<T>
     /// <param name="name">What the list is called.</param>
     /// <param name="back">For messages: what is behind a row.</param>
     /// <param name="takesSeveral">Several rows can be selected, with Shift and the arrows, Command+A or the mouse.</param>
-    public RowsView(string name, Action<RowCell, T> show, Func<T, RowBack>? back = null, bool takesSeveral = false)
+    /// <param name="nameOf">What typing the first letters looks for.</param>
+    public RowsView(string name, Action<RowCell, T> show, Func<T, RowBack>? back = null, bool takesSeveral = false, Func<T, string>? nameOf = null)
     {
         _show = show;
         _source = new TableSource(() => _items.Count, (cell, at) => _show(cell, _items[at]), () =>
@@ -470,13 +479,13 @@ internal sealed class RowsView<T>
             {
                 SelectionChanged?.Invoke();
             }
-        }, back is null ? null : at => at < _items.Count ? back(_items[at]) : null);
+        }, back is null ? null : at => at < _items.Count ? back(_items[at]) : null, nameOf is null ? null : at => at < _items.Count ? nameOf(_items[at]) : "");
         Table = new KeyTable
         {
             HeaderView = null,
             AllowsEmptySelection = true,
             AllowsMultipleSelection = takesSeveral,
-            AllowsTypeSelect = back is null,
+            AllowsTypeSelect = nameOf is not null,
             UsesAutomaticRowHeights = back is not null,
             RowHeight = back is null ? Theme.RowHeight : 22,
             Style = NSTableViewStyle.FullWidth,
@@ -721,8 +730,11 @@ internal sealed class RowsView<T>
 }
 
 /// <summary>What AppKit asks about a table. It can't call a generic class, so this one stands between.</summary>
-internal sealed class TableSource(Func<int> count, Action<RowCell, int> show, Action selected, Func<int, RowBack?>? back) : NSTableViewSource
+internal sealed class TableSource(Func<int> count, Action<RowCell, int> show, Action selected, Func<int, RowBack?>? back, Func<int, string>? nameOf) : NSTableViewSource
 {
+    /// <summary>What typing the first letters looks for.</summary>
+    public override string GetSelectString(NSTableView tableView, NSTableColumn? tableColumn, nint row) => nameOf?.Invoke((int)row) ?? "";
+
     public override nint GetRowCount(NSTableView tableView) => count();
 
     public override NSView GetViewForItem(NSTableView tableView, NSTableColumn tableColumn, nint row)

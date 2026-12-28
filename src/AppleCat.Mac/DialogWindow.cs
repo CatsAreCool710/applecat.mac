@@ -33,17 +33,23 @@ internal sealed class DialogWindow
     private readonly List<(NSView View, NSTabView? Tabs, List<FormView> Forms)> _views = [];
     private readonly NSView _place = new() { TranslatesAutoresizingMaskIntoConstraints = false };
     private readonly RowsView<string>? _categories;
+    private readonly FormView? _above;
     private readonly FormView? _below;
+
+    /// <summary>It stays beside the others. Otherwise it is a sheet, and what it comes down from waits.</summary>
+    private readonly bool _isApart;
+    private bool _isAsking;
     private readonly IDisposable _keys;
     private int _page;
 
-    public DialogWindow(NSWindow owner, Action<string> say, Func<IDialogs, Pages> make)
+    public DialogWindow(NSWindow owner, Action<string> say, Func<IDialogs, Pages> make, bool isApart)
     {
         _owner = owner;
         _window = Views.Window("", 520, 360);
         _dialogs = new WindowDialogs(() => _window, say);
         _pages = make(_dialogs);
         _window.Title = _pages.Title;
+        _isApart = isApart || _pages.IsReading;
         var isLarge = _pages.All.Count > 1;
 
         foreach (var (title, forms) in _pages.All)
@@ -61,14 +67,16 @@ internal sealed class DialogWindow
             {
                 var page = new NSView();
                 page.Fill(view.View);
-                tabs.Add(new NSTabViewItem { Label = form.Title, View = page });
+                var its = new NSTabViewItem { Label = form.Title, View = page };
+                form.Retitled += () => its.Label = form.Title;
+                tabs.Add(its);
             }
 
             tabs.DidSelect += (_, _) => FindOpenForm();
             _views.Add((tabs, tabs, views));
         }
 
-        var cancel = Views.Button(_pages.IsReading ? "Close" : "Cancel", () => End(false));
+        var cancel = Views.Button(_pages.IsReading ? "Close" : "Cancel", () => _ = CloseAsync());
         cancel.KeyEquivalent = "\u001b";
         var buttons = Views.Row(8);
         foreach (var extra in _pages.Extras)
@@ -102,21 +110,35 @@ internal sealed class DialogWindow
             middle = row;
         }
 
-        if (_pages.Below is { } more)
+        FormView? Beside(Form? form)
         {
-            _below = new FormView(more, Accept, RunAsync);
+            if (form is null)
+            {
+                return null;
+            }
+
+            var view = new FormView(form, Accept, RunAsync);
+            view.View.HeightAnchor.ConstraintEqualTo(NFloat.Min(view.Height + 8, 200)).Active = true;
+            return view;
+        }
+
+        (_above, _below) = (Beside(_pages.Above), Beside(_pages.Below));
+        if (_above is not null || _below is not null)
+        {
             var column = Views.Column(0);
             column.Distribution = NSStackViewDistribution.Fill;
-            column.AddWide(middle);
-            column.AddWide(_below.View);
-            _below.View.HeightAnchor.ConstraintEqualTo(NFloat.Min(_below.Height + 8, 200)).Active = true;
+            foreach (var view in new[] { _above?.View, middle, _below?.View }.OfType<NSView>())
+            {
+                column.AddWide(view);
+            }
+
             middle.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Vertical);
             middle = column;
         }
 
         // A sheet shows no title of its own, so it goes on top. VoiceOver says it when the window opens.
         var heading = Views.Heading(_pages.Title);
-        heading.Hidden = _pages.IsReading;
+        heading.Hidden = _isApart;
         var content = _window.ContentView!;
         foreach (var view in new NSView[] { heading, middle, buttons })
         {
@@ -128,15 +150,23 @@ internal sealed class DialogWindow
             heading.TopAnchor.ConstraintEqualTo(content.TopAnchor, 12),
             heading.LeadingAnchor.ConstraintEqualTo(content.LeadingAnchor, 16),
             heading.TrailingAnchor.ConstraintLessThanOrEqualTo(content.TrailingAnchor, -16),
-            middle.TopAnchor.ConstraintEqualTo(_pages.IsReading ? content.TopAnchor : heading.BottomAnchor, _pages.IsReading ? 0 : 8),
+            middle.TopAnchor.ConstraintEqualTo(_isApart ? content.TopAnchor : heading.BottomAnchor, _isApart ? 0 : 8),
             middle.LeadingAnchor.ConstraintEqualTo(content.LeadingAnchor),
             middle.TrailingAnchor.ConstraintEqualTo(content.TrailingAnchor),
             buttons.TopAnchor.ConstraintEqualTo(middle.BottomAnchor, 12),
             buttons.TrailingAnchor.ConstraintEqualTo(content.TrailingAnchor, -16),
             buttons.BottomAnchor.ConstraintEqualTo(content.BottomAnchor, -12),
         ]);
+        var first = _pages.OpenForm;
         Reveal(0);
-        _window.SetContentSize(isLarge ? new CGSize(780, 600) : new CGSize(540, NFloat.Clamp(_views[0].Forms[0].Height + 90, 160, 640)));
+        if (first is not null)
+        {
+            Open(first);
+        }
+
+        bool Has(Func<Field, bool> what) => _pages.All.Any(p => p.Tabs.Any(t => t.Fields.Any(what)));
+        _window.SetContentSize(isLarge || Has(f => f is CodeField or PictureField) ? new CGSize(780, 600)
+            : new CGSize(Has(f => f is TextField { Fills: true }) ? 640 : 540, NFloat.Clamp(_views[0].Forms[0].Height + 90, 160, 640)));
         _keys = Views.OnKey(_window, e => KeyNames.From(e) is { } keys && OnKey(keys));
         Theme.Changed += Paint;
         Paint();
@@ -153,6 +183,18 @@ internal sealed class DialogWindow
                 _pages.Activated?.Invoke();
             }
         };
+        _window.WindowShouldClose = window =>
+        {
+            if (_pages.MayClose is null || _answer.Task.IsCompleted)
+            {
+                return true;
+            }
+
+            _ = CloseAsync();
+            return false;
+        };
+        _pages.FindFocus = FindFocus;
+        _pages.Opening += Open;
         _pages.Closing += () => End(false);
         _pages.Agreeing += Accept;
         _pages.Going += field => GoTo(field);
@@ -163,7 +205,7 @@ internal sealed class DialogWindow
     public Task<bool> ShowAsync()
     {
         Views.Keep(_window);
-        if (_pages.IsReading)
+        if (_isApart)
         {
             _window.Center();
             _window.MakeKeyAndOrderFront(null);
@@ -175,7 +217,8 @@ internal sealed class DialogWindow
 
         if (_categories is not null)
         {
-            _categories.Select(Math.Max(0, _pages.All.ToList().FindIndex(p => p.Title == _pages.Start)));
+            var start = _pages.All.ToList().FindIndex(p => p.Title == _pages.Start);
+            _categories.Select(start >= 0 ? start : _page);
         }
 
         if (_pages.StartField is { } field)
@@ -202,11 +245,57 @@ internal sealed class DialogWindow
         _categories?.Refresh();
     }
 
+    private Field? FindFocus() => _views.SelectMany(v => v.Forms).Prepend(_above).Append(_below).Select(f => f?.Focused).FirstOrDefault(f => f is not null);
+
+    /// <summary>Shows a form. The keyboard stays where it is, unless it was in the one that was open.</summary>
+    private void Open(Form form)
+    {
+        for (var page = 0; page < _views.Count; page++)
+        {
+            if (_pages.All[page].Tabs.ToList().IndexOf(form) is not (>= 0 and var tab))
+            {
+                continue;
+            }
+
+            var hadFocus = _views[_page].Forms.Any(f => f.Focused is not null);
+            Reveal(page, tab);
+            _categories?.Select(page);
+            if (hadFocus)
+            {
+                _views[page].Forms[tab].Focus();
+            }
+        }
+    }
+
+    /// <summary>The user closes it. Whatever could be lost is asked about first.</summary>
+    private async Task CloseAsync()
+    {
+        if (_isAsking || _answer.Task.IsCompleted)
+        {
+            return;
+        }
+
+        _isAsking = true;
+        try
+        {
+            if (_pages.MayClose is not { } may || await may())
+            {
+                End(false);
+            }
+        }
+        finally
+        {
+            _isAsking = false;
+        }
+    }
+
     private bool OnKey(KeyChord keys) => _pages.Pressed?.Invoke(keys) == true || keys.ToString() switch
     {
-        "Ctrl+Tab" or "Ctrl+Page down" => MoveTab(1),
-        "Ctrl+Shift+Tab" or "Ctrl+Page up" => MoveTab(-1),
-        "Ctrl+W" when _pages.IsReading => Leave(),
+        "Ctrl+Tab" => MoveTab(1),
+        "Ctrl+Shift+Tab" => MoveTab(-1),
+        "Ctrl+Page down" => _categories is null ? MoveTab(1) : MovePage(1),
+        "Ctrl+Page up" => _categories is null ? MoveTab(-1) : MovePage(-1),
+        "Ctrl+W" when _isApart => Leave(),
         _ => false,
     };
 
@@ -228,12 +317,24 @@ internal sealed class DialogWindow
         var from = _page;
         var now = (from, _views[from].Tabs is { } tabs ? (int)tabs.IndexOf(tabs.Selected) : 0);
         var (page, tab) = all[(all.IndexOf(now) + by + all.Count) % all.Count];
+        GoTo(page, tab, isSamePage: page == from);
+        return true;
+    }
+
+    /// <summary>Goes to the next category, past the other tabs of this one.</summary>
+    private bool MovePage(int by)
+    {
+        GoTo((_page + by + _views.Count) % _views.Count, tab: 0, isSamePage: false);
+        return true;
+    }
+
+    private void GoTo(int page, int tab, bool isSamePage)
+    {
         Reveal(page, tab);
         _categories?.Select(page);
         _views[page].Forms[tab].Focus();
         var title = _pages.All[page].Tabs[tab].Title;
-        _dialogs.Say(title.Length == 0 ? _pages.All[page].Title : page == from ? title : $"{_pages.All[page].Title}, {title}");
-        return true;
+        _dialogs.Say(title.Length == 0 ? _pages.All[page].Title : isSamePage ? title : $"{_pages.All[page].Title}, {title}");
     }
 
     private void Reveal(int page, int? tab = null)
@@ -274,7 +375,7 @@ internal sealed class DialogWindow
             }
         }
 
-        return _below?.Focus(field) == true;
+        return _above?.Focus(field) == true || _below?.Focus(field) == true;
     }
 
     private async void Accept()

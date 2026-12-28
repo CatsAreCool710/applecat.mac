@@ -149,16 +149,25 @@ public static class Parts
 
     private static void FormatsForm(Form form, FormatSet set, SpeechFormats formats, SpeechFormats? inherited)
     {
-        string[] names = [.. set.Presets.Select(p => p.Name), "Custom"];
-        int Now() => set.Presets.ToList().FindIndex(p => set.All.All(f => SpeechFormats.InUse(f, p.Formats) == SpeechFormats.InUse(f, formats, inherited))) is >= 0 and var at ? at : names.Length - 1;
+        // A network can go by the settings, which is what blank ones do.
+        List<(string Name, SpeechFormats Formats)> presets = inherited is null ? [.. set.Presets] : [("Same as in the settings", inherited), .. set.Presets];
+        string[] names = [.. presets.Select(p => p.Name), "Custom"];
+        int Now() => presets.FindIndex(p => SpeechFormats.Is(set, formats, inherited, p.Formats)) is >= 0 and var at ? at : names.Length - 1;
+
+        // What is the same in the settings goes on following them.
+        string Text(SpeechFormat format, SpeechFormats preset) => inherited is null ? format.Read(preset)
+            : SpeechFormats.InUse(format, preset) is var text && text == SpeechFormats.InUse(format, inherited) ? "" : text;
         var preset = form.Choice("_Preset", names, Now());
-        var texts = set.All.Select(f => form.Text($"{Field.Escape(f.Label)} (blank for {Field.Escape(SpeechFormats.InUse(f, inherited))})", f.Read(formats), v => f.Write(formats, v), SpeechFormats.WhyNot)).ToList();
+        HashSet<char> letters = ['P', 'E'];
+        var texts = set.All.Select(f => form.Text($"{WithLetter(f.Label, letters)} (blank for {Field.Escape(SpeechFormats.InUse(f, inherited))})", f.Read(formats), v => f.Write(formats, v), SpeechFormats.WhyNot)).ToList();
+        form.Note("Use {nick}, {role}, {sign}, {channel}, {network}, {time}, {mention} and {message}. {mention} is the word mention, when a message is one. {sign} is the channel's sign for the role, such as @. "
+            + "Text in [square brackets] is left out when its name has nothing to say. Type [[ and ]] for brackets that are always there.");
         var example = form.Add(new TextField("_Example", "") { HasLines = true, IsReadOnly = true });
         var isFilling = false;
 
         // Custom brings back what the user has, so that looking through the presets doesn't lose it.
         string[]? own = null;
-        void Changed()
+        void Changed(bool isPicked = false)
         {
             if (isFilling)
             {
@@ -174,8 +183,9 @@ public static class Parts
                 }
             }
 
-            preset.Value = Now();
-            if (preset.Value == set.Presets.Length && texts.All(t => SpeechFormats.WhyNot(t.Trimmed) is null))
+            // Two of the presets can come to the same, and the one that was picked stays.
+            preset.Value = isPicked ? preset.Value : Now();
+            if (preset.Value == presets.Count && texts.All(t => SpeechFormats.WhyNot(t.Trimmed) is null))
             {
                 own = [.. texts.Select(t => t.Value)];
             }
@@ -184,10 +194,10 @@ public static class Parts
             isFilling = false;
         }
 
-        texts.ForEach(t => t.Changed += Changed);
+        texts.ForEach(t => t.Changed += () => Changed());
         preset.Changed += () =>
         {
-            var chosen = preset.Value < set.Presets.Length ? [.. set.All.Select(f => f.Read(set.Presets[preset.Value].Formats))] : own;
+            var chosen = preset.Value < presets.Count ? [.. set.All.Select(f => Text(f, presets[preset.Value].Formats))] : own;
             if (!isFilling && chosen is not null)
             {
                 isFilling = true;
@@ -197,7 +207,7 @@ public static class Parts
                 }
 
                 isFilling = false;
-                Changed();
+                Changed(isPicked: true);
             }
         };
         Changed();
@@ -211,9 +221,9 @@ public static class Parts
         form.Buttons(new ButtonAction(label + "…", async () =>
         {
             var rows = all.Where(v => hasPlace || !v.NeedsPlace).ToList();
-            if (await dialogs.PickAsync("Variables", "_Variables", [.. rows.Select(v => $"{v.Name}: {v.About}")]) is { } picked)
+            if (await dialogs.PickAsync("Variables", "_Variables", [.. rows.Select(v => $"${v.Name}: {v.About}")]) is { } picked)
             {
-                dialogs.Say($"Type {rows[picked].Name} where you want it");
+                dialogs.Say($"Type ${rows[picked].Name} where you want it");
             }
         }));
     }

@@ -84,6 +84,20 @@ public sealed class IconTests
     });
 
     [Fact]
+    public void All_of_a_long_message_can_be_shown_with_a_click() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.Preferences.FoldsMessagesAt = 100;
+        var line = new ChatLine(app.App.Wording) { Time = DateTimeOffset.UtcNow, Kind = LineKind.Message, Level = Levels.Public, Sender = "ann", Text = string.Join(' ', Enumerable.Repeat("apple", 40)) };
+        List<Piece> Of(bool takesClicks) => [.. new LineComposer(app.App.Preferences, hasColors: true, Rgb.White) { TakesClicks = takesClicks }.Compose(line, ServerRules.Default).Text];
+        Assert.True(line.IsFolded);
+        Assert.Equal(("Show more", LineComposer.More), (Of(true)[^1].Text, Of(true)[^1].Look.Link));
+        Assert.DoesNotContain(Of(false), p => p.Look.Link is not null);
+        line.Unfold();
+        Assert.DoesNotContain(Of(true), p => p.Look.Link is not null);
+    });
+
+    [Fact]
     public void The_title_and_the_pictures_of_links_are_below_the_message() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

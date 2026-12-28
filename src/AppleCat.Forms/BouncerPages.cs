@@ -96,15 +96,17 @@ public sealed class BouncerPages
 
     private void Hear(string who, string text)
     {
-        // Someone who reads them stays where they are.
-        var wasAtEnd = _answers.Selected >= _said.Count - 1;
+        // Someone who reads them stays where they are, also at the last one.
+        var stays = _pages.FindFocus?.Invoke() == _answers || _answers.Selected < _said.Count - 1;
+        var at = _answers.Selected;
         _said.Add(text);
         if (_said.Count > 500)
         {
             _said.RemoveAt(0);
+            at--;
         }
 
-        _answers.Fill(_said, wasAtEnd ? _said.Count - 1 : _answers.Selected);
+        _answers.Fill(_said, stays ? Math.Max(0, at) : _said.Count - 1);
     }
 
     /// <summary>Does what /bouncer does with this, which says itself what came of it.</summary>

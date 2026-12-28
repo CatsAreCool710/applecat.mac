@@ -15,8 +15,6 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using System.Reflection;
-using System.Runtime.InteropServices;
 using AppleCat.Core;
 using AppleCat.Forms;
 
@@ -25,39 +23,9 @@ namespace AppleCat.Mac;
 /// <summary>The version, who made it, and what it is made with.</summary>
 internal static class About
 {
-    private static readonly string[] Parts =
-    [
-        "AppleCat, copyright 2026 Jeremiah Ticket, GPL-3.0 or later",
-        ".NET, copyright .NET Foundation and Contributors, MIT",
-        "Acornima, copyright Adam Simon, BSD-3-Clause",
-        "BouncyCastle.Cryptography, copyright Legion of the Bouncy Castle Inc., MIT",
-        "CommunityToolkit.Mvvm, copyright .NET Foundation and Contributors, MIT",
-        "Emoji names, copyright Unicode, Inc., Unicode-3.0",
-        "Jint, copyright Sebastien Ros, BSD-2-Clause",
-        "libotr, copyright Ian Goldberg, David Goulet and others, LGPL-2.1",
-        "Markdig, copyright Alexandre Mutel, BSD-2-Clause",
-        "Microsoft.Data.Sqlite, copyright Microsoft Corporation, MIT",
-        "Microsoft.macOS, copyright .NET Foundation and Contributors, MIT",
-        "MimeMapping, copyright Matthew Little, MIT",
-        "Sounds, by Jeremiah Ticket and Storm Dragon",
-        "SQLitePCLRaw, copyright SourceGear, LLC, Apache-2.0. SQLite itself is in the public domain",
-    ];
+    private static readonly MadeWith[] Parts = [new("Microsoft.macOS", "Copyright © .NET Foundation and Contributors", "MIT")];
 
-    public static Pages Make(string folder)
-    {
-        var whole = typeof(About).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
-        var commit = whole.IndexOf('+', StringComparison.Ordinal) is > 0 and var at ? whole[(at + 1)..] : "";
-        var pages = new Pages("About AppleCat") { IsReading = true };
-        var form = new Form();
-        form.Add(new TextField("_Version", $"AppleCat {ChatApp.Version}{(commit.Length >= 7 ? $" ({commit[..7]})" : "")}\n{RuntimeInformation.FrameworkDescription}, {RuntimeInformation.OSDescription}")
-        {
-            HasLines = true,
-            IsReadOnly = true,
-        });
-        form.Note("An IRC client for macOS. AppleCat is free software under the GNU General Public License, version 3 or later. It comes without any warranty.");
-        form.Note(Field.Escape($"Settings and history: {folder}"));
-        form.Add(new ListField("_Made with")).Fill(Parts, 0);
-        pages.Add("", form);
-        return pages;
-    }
+    /// <param name="licenses">The folder with the texts of the licenses.</param>
+    public static void Open(IDialogs dialogs, ChatApp app, string folder, string licenses) =>
+        dialogs.Open(own => AboutPages.Make(own, app, "macOS", folder, Parts, licenses));
 }
