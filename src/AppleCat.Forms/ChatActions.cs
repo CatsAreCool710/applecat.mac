@@ -181,6 +181,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private const string FormatMenu = "_Format";
 
     private const string ExtrasMenu = "E_xtras";
+    private const string NewsTitle = "What's new";
     private const string NotAKey = "isn't a shortcut. Type it as in Ctrl+Shift+A or F9";
 
     private static readonly string[] UsualReactions = ["👍", "❤️", "😂", "🎉", "😮", "😢", "👎"];
@@ -627,23 +628,40 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     bool IClientActions.ShowPage(string title, string markdown)
     {
-        _window.ShowPages(MarkdownPages.Of(title, markdown, OpenFromPage));
+        ShowHelp(title, own => WebPages.OfMarkdown(own, title, markdown, OpenFromPage), markdown);
         return true;
     }
 
-    private Pages? _guide;
+    private readonly Dictionary<string, (Pages Pages, string Content)> _help = [];
 
-    /// <summary>Shows the guide, or brings it up when it is open already.</summary>
-    private void ShowGuide()
+    /// <summary>Shows something to read, or brings it up when it is open already. There is one window of each.</summary>
+    /// <param name="content">What it says, where that isn't always the same. One that says something else goes away.</param>
+    private void ShowHelp(string title, Func<IDialogs, Pages> make, string content = "")
     {
-        if (_guide is { IsClosed: false })
+        if (_help.TryGetValue(title, out var there) && !there.Pages.IsClosed)
         {
-            _guide.BringUp();
-            return;
+            if (there.Content == content)
+            {
+                there.Pages.BringUp();
+                return;
+            }
+
+            there.Pages.Close();
         }
 
-        _window.Open(own => _guide = GuidePages.Of(own, OpenFromPage));
+        _window.Open(own =>
+        {
+            var pages = make(own);
+            _help[title] = (pages, content);
+            return pages;
+        });
     }
+
+    public void ShowCommands() => ShowHelp("Commands", own => own.HasWebPages ? WebPages.Commands(_app, OpenFromPage) : MorePages.CommandHelp(_app));
+
+    /// <summary>Shows what changed in all versions, or since the one that the user had before.</summary>
+    /// <param name="news">In Markdown.</param>
+    public void ShowNews(string news) => ShowHelp(NewsTitle, own => WebPages.OfMarkdown(own, NewsTitle, news, OpenFromPage), news);
 
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Pages> _open = [];
 
@@ -890,8 +908,8 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             Add(its.Id, its.Label, "", () => _window.Say(its.Write(!its.Read()) ?? $"{Field.Plain(its.Label)}: {(its.Read() ? "on" : "off")}"), isOn: its.Read);
         }
 
-        Add("help", "AppleCat _help", "F1", ShowGuide);
-        Add("commands", "_Commands", "Ctrl+Shift+/", () => _window.ShowPages(MorePages.CommandHelp(_app)));
+        Add("help", "AppleCat _help", "F1", () => ShowHelp("AppleCat help", own => GuidePages.Of(own, OpenFromPage)));
+        Add("commands", "_Commands", "Ctrl+Shift+/", ShowCommands);
         Add("shortcuts", "_Keyboard shortcuts", "Ctrl+/", ShowKeys);
         Add("setup", "_Setup…", "", () => _ = _window.SetUpAsync());
         if (_window.Updates is { } updates)
@@ -899,7 +917,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             Add("update", "Check for _updates…", "", () => _ = UpdatePages.CheckAsync(_window, updates));
         }
 
-        Add("whats_new", "What's _new", "", () => _window.ShowPages(MarkdownPages.Of("What's new in AppleCat", MorePages.WhatIsNew(_app), OpenFromPage)));
+        Add("whats_new", "What's _new", "", () => ShowNews(MorePages.AllNews(_app)));
         Add("about", "_About AppleCat", "", _window.ShowAbout);
 
         // Those of a message are in its own menu.
@@ -1499,8 +1517,27 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     private void ReadAsText() => _window.ShowText(Shown!.Buffer.Title, string.Join('\n', Shown.Buffer.Lines.Select(l => _app.Wording.Line(l, TimePlace.Before))), startsAtEnd: true);
 
+    private void ShowKeys() => ShowHelp("Keyboard shortcuts", own =>
+    {
+        var all = KeysByMenu().Where(c => c.Entries.Any());
+        if (own.HasWebPages)
+        {
+            return WebPages.Of("Keyboard shortcuts", HelpPage.Lists("Most of these can be changed on the Keyboard shortcuts page of Settings, which can also give one to anything else, or to a command.", all), OpenFromPage);
+        }
+
+        var pages = new Pages("Keyboard shortcuts") { IsReading = true };
+        foreach (var (category, entries) in all)
+        {
+            var form = new Form();
+            form.Add(new ListField(Field.Escape(category))).Fill(entries.Select(e => $"{e.Name}: {e.About}"), 0);
+            pages.Add(category, form);
+        }
+
+        return pages;
+    });
+
     /// <summary>All shortcuts, by menu.</summary>
-    private void ShowKeys()
+    private List<(string Category, IEnumerable<(string Name, string About)> Entries)> KeysByMenu()
     {
         var p = _app.Preferences;
         var numbers = new List<(string, string)>();
@@ -1522,7 +1559,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
 
         IEnumerable<(string, string)> Entries(IEnumerable<AppAction> some) => some.Where(a => KeysOf(a) is not null).Select(a => (KeysOf(a)!.Value.Shown, a.Name));
-        List<(string Category, IEnumerable<(string Name, string About)> Entries)> all =
+        return
         [
             ("Message box",
             [
@@ -1540,15 +1577,6 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             ("From scripts and plugins", Entries(_all.Where(a => a.IsAdded))),
             ("Your own, for commands", new ShortcutEdits(_all, p).All.Where(s => s.Action is null).Select(s => (KeyStyle.In(s.Keys), s.Name))),
         ];
-        var pages = new Pages("Keyboard shortcuts") { IsReading = true };
-        foreach (var (category, entries) in all.Where(c => c.Entries.Any()))
-        {
-            var form = new Form();
-            form.Add(new ListField(Field.Escape(category))).Fill(entries.Select(e => $"{e.Name}: {e.About}"), 0);
-            pages.Add(category, form);
-        }
-
-        _window.ShowPages(pages);
     }
 
     // ---- Links.

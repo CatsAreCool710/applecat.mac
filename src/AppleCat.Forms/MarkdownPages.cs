@@ -23,7 +23,7 @@ using Markdig.Syntax.Inlines;
 namespace AppleCat.Forms;
 
 /// <summary>
-/// Shows Markdown to read. Each heading is an entry of the list beside the text, to go from one to the next
+/// Shows Markdown to read, where there are no web pages. Each heading is an entry of the list beside the text, to go from one to the next
 /// with the arrow keys, and the links of what is open are in a list below it.
 /// </summary>
 public static class MarkdownPages
@@ -78,7 +78,7 @@ public static class MarkdownPages
         }
 
         // The title of the whole text isn't said again with every part of it.
-        var top = headings.Count > 1 && headings.Skip(1).All(h => h.Level > headings[0].Level) ? headings[0].Level : 0;
+        var top = headings.Count > 1 && headings[0].Level == 1 && headings.Skip(1).All(h => h.Level > headings[0].Level) ? 1 : 0;
         var above = new Stack<(int Level, string Title)>();
         for (var i = 0; i < headings.Count; i++)
         {
@@ -97,7 +97,7 @@ public static class MarkdownPages
     }
 
     /// <summary>A page can come from anywhere, so nothing but the web and IRC is opened from it.</summary>
-    private static bool IsForUs(string? address) => Uri.TryCreate(address, UriKind.Absolute, out var to) && to.Scheme is ("https" or "http" or "irc" or "ircs");
+    internal static bool IsForUs(string? address) => Uri.TryCreate(address, UriKind.Absolute, out var to) && to.Scheme is ("https" or "http" or "irc" or "ircs");
 
     internal static string TextOf(ContainerInline? inline) => inline is null ? "" : string.Concat(inline.Descendants().Select(i => i switch
     {

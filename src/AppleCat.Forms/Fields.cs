@@ -703,6 +703,9 @@ public interface IDialogs
     /// <summary>Waits for keys to be pressed.</summary>
     Task<KeyChord?> AskKeysAsync(string title);
 
+    /// <summary>Web pages can be shown in windows here, with a <see cref="WebField"/>.</summary>
+    bool HasWebPages => false;
+
     /// <summary>The system has a window of its own to pick a color with the mouse.</summary>
     bool HasColorPicker => false;
 

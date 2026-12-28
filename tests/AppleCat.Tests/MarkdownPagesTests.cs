@@ -56,7 +56,7 @@ public sealed class MarkdownPagesTests
     public void The_changelog_has_an_entry_for_each_kind_of_change() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
-        Assert.Contains(MarkdownPages.Of("New", MorePages.WhatIsNew(app.App), _ => { }).All, p => p.Title.EndsWith(": Added", StringComparison.Ordinal) && !p.Title.StartsWith("Changelog", StringComparison.Ordinal));
+        Assert.Contains(MarkdownPages.Of("New", MorePages.AllNews(app.App), _ => { }).All, p => p.Title.EndsWith(": Added", StringComparison.Ordinal) && !p.Title.StartsWith("Changelog", StringComparison.Ordinal));
     });
 }
 

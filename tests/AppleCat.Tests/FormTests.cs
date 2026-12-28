@@ -42,6 +42,8 @@ internal class Answers : IDialogs
 
     public List<string> Copied { get; } = [];
 
+    public bool HasWebPages { get; init; }
+
     public Task<bool> ShowAsync(Func<IDialogs, Pages> make)
     {
         var pages = make(this);
