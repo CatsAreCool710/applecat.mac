@@ -373,7 +373,7 @@ public sealed class NetworkPages
     private void AddColor(Form f)
     {
         var c = _config;
-        var color = f.Text("Co_lor of its mark in the conversation list, such as blue (blank for none)", c.Color, v => c.Color = NickColors.Kept(v), NickColors.WhyNot);
+        var color = f.Text("Co_lor of its mark in the buffer list, such as blue (blank for none)", c.Color, v => c.Color = NickColors.Kept(v), NickColors.WhyNot);
         if (ColorFields.Choose(_dialogs, color, "C_hoose a color…", "Color of the network") is { Length: > 0 } buttons)
         {
             f.Buttons(buttons);
@@ -632,8 +632,8 @@ public sealed class NetworkPages
         Field[] ofSoju =
         [
             usesCertificate,
-            bouncer.Check("Share _muted conversations with your other clients", c.SharesMutes, v => c.SharesMutes = v),
-            bouncer.Check("Share pinned conversations with your _other clients", c.SharesPins, v => c.SharesPins = v),
+            bouncer.Check("Share _muted buffers with your other clients", c.SharesMutes, v => c.SharesMutes = v),
+            bouncer.Check("Share pinned buffers with your _other clients", c.SharesPins, v => c.SharesPins = v),
         ];
         _toConfig.Add(() => (c.Login, c.Bouncer, c.UsesBouncerCertificate) = ((LoginKind)method.Value, (BouncerKind)kind.Value, usesCertificate.Value));
 
@@ -964,9 +964,9 @@ public sealed class NetworkPages
         var (f, c) = (new Form(), _config);
         var formats = c.SpeechFormats;
         f.Check("_Speech", c.Spoken.IsOn ?? true, v => c.Spoken.IsOn = v ? null : false);
-        Own(f, "Messages in the _current conversation", "speech_open");
+        Own(f, "Messages in the _current buffer", "speech_open");
         Maybe(f, "Messages in _other channels", c.Spoken.WhenNotOpen, _app.Preferences.SpeaksOtherChannels, v => c.Spoken.WhenNotOpen = v);
-        Own(f, "What ser_vers say while another conversation is open", "speech_servers");
+        Own(f, "What ser_vers say while another buffer is open", "speech_servers");
         Own(f, "_Mentions", "speech_mentions");
         Own(f, "_Private messages", "speech_private");
         Own(f, "Your o_wn messages", "speech_own");

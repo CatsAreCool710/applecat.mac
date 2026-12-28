@@ -105,7 +105,7 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
     private int Number => Key.Length == 1 && char.IsAsciiDigit(Key[0]) ? Key == "0" ? 10 : Key[0] - '0' : 0;
 
     /// <summary>What the keys do by number, as long as the user has nothing else on them, or null.</summary>
-    public string? ByNumber => ConversationNumber > 0 ? $"going to conversation {ConversationNumber}" : MessageNumber > 0 ? $"message {MessageNumber} from the end" : null;
+    public string? ByNumber => ConversationNumber > 0 ? $"going to buffer {ConversationNumber}" : MessageNumber > 0 ? $"message {MessageNumber} from the end" : null;
 
     /// <summary>These always do the same, in every program.</summary>
     public bool IsReserved => (Modifiers == KeyModifiers.Ctrl && Key is "A" or "C" or "V" or "X" or "Z" or "Y")

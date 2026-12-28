@@ -37,7 +37,7 @@ internal sealed partial class TabStrip
     public TabStrip()
     {
         (_row.AccessibilityElement, _row.AccessibilityRole, _row.EdgeInsets) = (true, NSAccessibilityRoles.TabGroupRole, new NSEdgeInsets(3, 6, 3, 6));
-        _row.Name("Conversation tabs");
+        _row.Name("Buffer tabs");
         _scroll.DocumentView = _row;
         NSLayoutConstraint.ActivateConstraints(
         [

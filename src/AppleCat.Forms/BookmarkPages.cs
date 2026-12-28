@@ -190,14 +190,14 @@ public static class LayoutPages
             new ButtonAction("_Keep all numbers", () =>
             {
                 layouts.KeepNumbers();
-                dialogs.Say("Every conversation keeps its number");
+                dialogs.Say("Every buffer keeps its number");
             }),
             new ButtonAction("_Number as in the list", () =>
             {
                 layouts.FreeNumbers();
-                dialogs.Say("Conversations are numbered as in the list");
+                dialogs.Say("Buffers are numbered as in the list");
             }));
-        f.Note("A layout has the numbers of the conversations, their pins and their order, which have a window of their own, and which are beside each other. Pins that your bouncer keeps for all your programs aren't changed by it.");
+        f.Note("A layout has the numbers of the buffers, their pins and their order, which have a window of their own, and which are beside each other. Pins that your bouncer keeps for all your programs aren't changed by it.");
         Fill();
         return pages;
     }

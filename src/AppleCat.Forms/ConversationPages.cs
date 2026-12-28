@@ -103,7 +103,7 @@ public static class ConversationPages
         Check(f, "Speak my o_wn messages", c.SpeaksOwn, v => c.SpeaksOwn = v);
         Check(f, "S_ummarize when many messages come at once", c.SumsUp, v => c.SumsUp = v);
         Check(f, "Don't speak in the _background", !c.SpeaksInBackground, v => c.SpeaksInBackground = !v);
-        Check(f, "Speak while _another conversation is open", c.SpeaksWhenNotOpen, v => c.SpeaksWhenNotOpen = v);
+        Check(f, "Speak while _another buffer is open", c.SpeaksWhenNotOpen, v => c.SpeaksWhenNotOpen = v);
         Muted(f, "S_ounds", c.SoundsMutedUntil, v => c.SoundsMutedUntil = v);
         Muted(f, "_Notifications", c.NotificationsMutedUntil, v => c.NotificationsMutedUntil = v);
         if (c.IsTalk)
@@ -169,7 +169,7 @@ public static class ConversationPages
         if (c.IsTalk)
         {
             AddBackground(f, dialogs, c);
-            Check(f, "_Pin above other conversations", c.IsPinned, v => c.IsPinned = v);
+            Check(f, "_Pin above other buffers", c.IsPinned, v => c.IsPinned = v);
         }
 
         f.Text("Window n_umber (0 for the next free one)", c.Number.ToString(CultureInfo.CurrentCulture), v =>

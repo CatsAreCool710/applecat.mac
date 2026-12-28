@@ -120,7 +120,7 @@ internal sealed partial class ConversationList
             AutoresizesOutlineColumn = false,
             ColumnAutoresizingStyle = NSTableViewColumnAutoresizingStyle.Uniform,
         };
-        Table.Name("Conversations");
+        Table.Name("Buffers");
         var column = new NSTableColumn("row") { ResizingMask = NSTableColumnResizing.Autoresizing };
         Table.AddColumn(column);
         Table.OutlineTableColumn = column;

@@ -159,7 +159,7 @@ public sealed record MenuEntry(string Title, Action? Run = null, bool? IsOn = nu
 /// <summary>Everything that can be done, with its keys, and the menus made from it.</summary>
 public sealed partial class ChatActions : IClientActions, IDisposable
 {
-    private const string ConversationMenuTitle = "Co_nversation";
+    private const string ConversationMenuTitle = "_Buffer";
     private const string ToolsMenu = "Too_ls";
 
     /// <summary>What goes from person to person, past the server.</summary>
@@ -782,7 +782,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }, isOn: () => _window.IsFullScreen);
         Add("new_window", "_New window…", "", () => _ = MakeWindowAsync(), () => _app.Networks.Count > 0);
         Add("nick_list", "Nick l_ist", "Ctrl+Shift+P", () => Toggle("Nick list", p => p.ShowsPeople = !p.ShowsPeople), isOn: () => _app.Preferences.ShowsPeople);
-        Add("conversation_list", "Conversation li_st", "", () => Toggle("Conversation list", p => p.ShowsConversations = !p.ShowsConversations), isOn: () => _app.Preferences.ShowsConversations);
+        Add("conversation_list", "Buffer li_st", "", () => Toggle("Buffer list", p => p.ShowsConversations = !p.ShowsConversations), isOn: () => _app.Preferences.ShowsConversations);
         Add("topic_bar", "Topic _bar", "", () => Toggle("Topic bar", p => p.ShowsTopic = !p.ShowsTopic), isOn: () => _app.Preferences.ShowsTopic);
         Add("status_bar", "Stat_us bar", "", () => Toggle("Status bar", p => p.ShowsStatusBar = !p.ShowsStatusBar), isOn: () => _app.Preferences.ShowsStatusBar);
         Add("zoom_in", "_Zoom in", "Ctrl++", () => Scale(_app.Preferences.TextScale + 0.1));
@@ -825,17 +825,17 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("move_up", "Move _up", "Ctrl+Shift+Page up", () => Move(-1), HasShown, group: OrderMenu);
         Add("move_down", "Move _down", "Ctrl+Shift+Page down", () => Move(1), HasShown, group: OrderMenu);
         Add("layouts", "_Layouts…", "", () => LayoutPages.Open(_window, _app), group: OrderMenu);
-        Add("conversation_settings", "Conversation s_ettings…", "Alt+Enter", () => _ = ConversationPages.ShowAsync(_window, Shown!), HasShown);
+        Add("conversation_settings", "Buffer s_ettings…", "Alt+Enter", () => _ = ConversationPages.ShowAsync(_window, Shown!), HasShown);
         Add("leave", "Leave _but keep open", "", () => _ = Shown!.Network.LeaveAsync(Shown, staysOpen: true), () => IsChannel() && Shown!.IsIn);
         Add("detach_channel", "Detach", "", () => _ = DetachAsync(Shown!), () => CanDetach(Shown));
         Add("close", "_Close", "Ctrl+W", () => _ = Shown!.Network.CloseAsync(Shown), () => Shown is { Kind: not ConversationKind.Server });
 
         Add("go_to", "Go to conversat_ion…", "Ctrl+G", () => _ = GoToAsync(), HasShown);
-        Add("next", "_Next conversation", "Ctrl+Tab", () => _window.Go(_app.Neighbor(1)), HasShown);
-        Add("previous", "Pre_vious conversation", "Ctrl+Shift+Tab", () => _window.Go(_app.Neighbor(-1)), HasShown);
+        Add("next", "_Next buffer", "Ctrl+Tab", () => _window.Go(_app.Neighbor(1)), HasShown);
+        Add("previous", "Pre_vious buffer", "Ctrl+Shift+Tab", () => _window.Go(_app.Neighbor(-1)), HasShown);
         Add("next_network", "Next _server", "Ctrl+Page down", () => GoToNetwork(1), HasShown);
         Add("previous_network", "Previous serve_r", "Ctrl+Page up", () => GoToNetwork(-1), HasShown);
-        Add("last_window", "L_ast viewed conversation", "Ctrl+Shift+Q", () => _window.Go(_app.Previous), () => _app.Previous is not null);
+        Add("last_window", "L_ast viewed buffer", "Ctrl+Shift+Q", () => _window.Go(_app.Previous), () => _app.Previous is not null);
         Add("last_query", "Last private c_hat", "Ctrl+Q", () => GoOrSay(_app.NextQuery(), "No private chats"));
         Add("activity", "Next _unread", "Ctrl+Shift+A", () => GoOrSay(_app.NextWithActivity(), "Nothing unread"), HasShown);
         Add("previous_activity", "Previous unrea_d", "Ctrl+Shift+E", () => GoOrSay(_app.NextWithActivity(isBack: true), "Nothing unread"), HasShown);
@@ -1025,9 +1025,9 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private async Task GoToAsync()
     {
         var found = new List<Conversation>();
-        var list = new ListField("_Conversations");
+        var list = new ListField("_Buffers");
         Pause? pause = null;
-        if (await _window.ShowAsync(_ => Pages.Of("Go to conversation", f =>
+        if (await _window.ShowAsync(_ => Pages.Of("Go to buffer", f =>
         {
             var text = f.Text("_Name", "");
             text.Finds = list;
@@ -1527,11 +1527,11 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         var numbers = new List<(string, string)>();
         if (KeyStyle.Range(KeyStyle.Numbers.Conversations) is { } conversations)
         {
-            numbers.Add((conversations, "Conversations 1 to 10"));
+            numbers.Add((conversations, "Buffers 1 to 10"));
         }
 
-        numbers.Add((KeyStyle.In("Alt+Q to Alt+P"), "Conversations 11 to 20"));
-        numbers.Add((KeyStyle.In("Alt+A to Alt+Semicolon"), "Conversations 21 to 30"));
+        numbers.Add((KeyStyle.In("Alt+Q to Alt+P"), "Buffers 11 to 20"));
+        numbers.Add((KeyStyle.In("Alt+A to Alt+Semicolon"), "Buffers 21 to 30"));
         if (KeyStyle.Numbers.Messages != KeyStyle.Numbers.Conversations && KeyStyle.Range(KeyStyle.Numbers.Messages) is { } messages)
         {
             numbers.Add((messages, "The last ten messages, the newest first. " + MessageActions.About(p, isOther: false)));
@@ -2054,7 +2054,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
 
         menu.Add(new("_Levels…", () => _ = ChangeLevelsAsync(c)));
-        menu.Add(new("Conversation s_ettings…", () => _ = ConversationPages.ShowAsync(_window, c)));
+        menu.Add(new("Buffer s_ettings…", () => _ = ConversationPages.ShowAsync(_window, c)));
         if (c.Kind != ConversationKind.Server)
         {
             menu.Add(MenuEntry.Line);

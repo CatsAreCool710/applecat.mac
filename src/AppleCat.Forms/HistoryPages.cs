@@ -34,7 +34,7 @@ public sealed class HistoryPages
     {
         (_dialogs, _app) = (dialogs, app);
         var f = new Form();
-        _list = f.Add(new ListField("_Conversations"));
+        _list = f.Add(new ListField("_Buffers"));
         _buttons = f.Buttons(
             new ButtonAction("_Export…", () => Selected is { } row ? ExportAsync(dialogs, app, row.Saved.NetworkId, row.Saved.Name, row.Network, row.Name) : Task.CompletedTask) { CanRun = () => Selected is not null },
             new ButtonAction("_Delete…", DeleteAsync) { CanRun = () => Selected is not null });
