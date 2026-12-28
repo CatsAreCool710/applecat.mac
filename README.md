@@ -39,7 +39,6 @@ Conversations are on the left, messages with the message box below them in the m
 - It follows the dark or light appearance of the system, unless you choose one in the settings. Color themes, an accent color and every single color are on the Colors page there.
 - Below the message box are buttons for formatting, color and emoji, which are two groups with the arrow keys inside. Tab reaches them when Keyboard navigation is on in the settings of macOS, and all of it is in the Edit menu too. Conversations can be tabs, and pictures of people can be shown.
 - The settings have a page for accessibility, with zoom, high contrast, bold text, shapes before nicks, larger buttons, a frame around the window for mentions, and the system's own voice.
-
 - Help, Check for updates looks for a newer version, shows what is new, and installs it if you want that.
 
 A plugin can also be for some systems only, and AppleCat says so.
