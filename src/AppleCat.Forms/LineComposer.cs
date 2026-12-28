@@ -25,7 +25,11 @@ namespace AppleCat.Forms;
 public readonly record struct Look(
     Rgb? Front = null, Rgb? Back = null, bool IsBold = false, bool IsItalic = false, bool IsUnderlined = false, bool IsStruck = false, bool IsReversed = false, string? Link = null);
 
-public readonly record struct Piece(string Text, Look Look = default);
+public readonly record struct Piece(string Text, Look Look = default)
+{
+    /// <summary>It is the nick of whoever wrote the line, which there can be more to know about.</summary>
+    public bool IsNick { get; init; }
+}
 
 /// <summary>
 /// What a line of a conversation is made of and how each part looks, by the settings. Where the
@@ -63,7 +67,7 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
         if (!line.IsChat)
         {
             AddFrom(text, line);
-            text.Add(new(line.LaidText ?? line.PlainText, LookOf(line)));
+            AddTold(text, line);
             return (Time(line), head, text);
         }
 
@@ -85,7 +89,7 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
     {
         var color = ChatColors.All.First(c => c.Name == name);
         var usual = ChatColors.All[0];
-        return !hasColors || (color.Light == usual.Light && color.Dark == usual.Dark && !preferences.Colors.ContainsKey(name)) ? null
+        return !hasColors || (color.Light == usual.Light && color.Dark == usual.Dark && ChatColors.OwnOf(preferences, name) is null) ? null
             : ChatColors.Of(preferences, color, _isDark, background);
     }
 
@@ -101,6 +105,19 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
         _ when (line.Level & (Levels.Parts | Levels.Quits | Levels.Kicks)) != 0 => new(Chat("part")),
         _ => new(Chat("event")),
     };
+
+    /// <summary>What a line says that isn't from a person. It can have colors too, as the list of them and what a script writes have.</summary>
+    public void AddTold(List<Piece> to, ChatLine line)
+    {
+        var usual = LookOf(line);
+        if (line.LaidText is not null || line.IsDeleted || line.Text == line.PlainText)
+        {
+            to.Add(new(line.LaidText ?? line.PlainText, usual));
+            return;
+        }
+
+        to.AddRange(FormattedText.Parse(line.Text).Select(s => new Piece(s.Text, Dress(usual, s.Style))));
+    }
 
     /// <summary>Where a line in a window of the user's is from.</summary>
     public void AddFrom(List<Piece> to, ChatLine line)
@@ -119,7 +136,8 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
         var shape = preferences.ShowsNickShapes && line.Sender.Length > 0 ? ReadableColors.ShapeOf(line.Sender) + " " : "";
         return new(shape + line.Sender, new(
             !hasColors ? null : preferences.ColorsNicks && !line.IsOwn ? ReadableColors.ForNick(line.Sender, background, Contrast) : Chat(line.IsOwn ? "own_nick" : "nick"),
-            IsBold: true));
+            IsBold: true))
+        { IsNick = true };
     }
 
     /// <summary>Who wrote it.</summary>
@@ -255,7 +273,8 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
         var links = Links.Find(FormattedText.Strip(line.VisibleText), rules, preferences.LinksMail);
         var at = 0;
         var link = 0;
-        foreach (var span in FormattedText.Parse(line.VisibleText))
+        var spans = FormattedText.Parse(line.VisibleText);
+        foreach (var span in preferences.ShowsTypedStyles ? TypedStyles.Apply(spans) : spans)
         {
             var text = span.Text;
             while (text.Length > 0)
@@ -281,6 +300,35 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
         }
     }
 
+    /// <summary>How a text will look that someone writes, with the codes for bold and the like in it.</summary>
+    public IReadOnlyList<Piece> Written(string text)
+    {
+        var spans = FormattedText.Parse(text);
+        return [.. (preferences.ShowsTypedStyles ? TypedStyles.Apply(spans) : spans).Select(s => new Piece(s.Text, Dress(default, s.Style)))];
+    }
+
+    /// <summary>
+    /// The same for what is in the message box, or nothing while all of it looks like any other text.
+    /// A command isn't seen by anyone, apart from /me.
+    /// </summary>
+    public IReadOnlyList<Piece> Preview(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        const string Action = "/me ";
+        if (text.StartsWith('/') && !text.StartsWith("//", StringComparison.Ordinal))
+        {
+            if (!text.StartsWith(Action, StringComparison.OrdinalIgnoreCase))
+            {
+                return [];
+            }
+
+            text = text[Action.Length..];
+        }
+
+        var pieces = Written(text);
+        return pieces.Any(p => p.Look != default) ? pieces : [];
+    }
+
     private Look Dress(Look look, TextStyle style)
     {
         if (preferences.ShowsFormatting)
@@ -290,7 +338,8 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
 
         if (!preferences.ShowsColors || !hasColors)
         {
-            return look;
+            // Reversing needs no colors.
+            return look with { IsReversed = style.Reversed && preferences.ShowsColors };
         }
 
         var (front, back) = style.Reversed ? (style.Background, style.Foreground) : (style.Foreground, style.Background);
@@ -301,17 +350,17 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
 
         if (back is { } b)
         {
-            var behind = ReadableColors.From(b);
+            var behind = ChatColors.Of(preferences, b);
 
             // Text in the color of its background is hidden on purpose.
             return look with
             {
                 Back = behind,
-                Front = front is not { } f ? ReadableColors.On(behind, _isDark ? Rgb.White : Rgb.Black, Contrast) : f == b ? behind : ReadableColors.On(behind, ReadableColors.From(f), Contrast),
+                Front = front is not { } f ? ReadableColors.On(behind, _isDark ? Rgb.White : Rgb.Black, Contrast) : f == b ? behind : ReadableColors.On(behind, ChatColors.Of(preferences, f), Contrast),
             };
         }
 
-        return front is { } own ? look with { Front = ReadableColors.On(background, ReadableColors.From(own), Contrast) } : look;
+        return front is { } own ? look with { Front = ReadableColors.On(background, ChatColors.Of(preferences, own), Contrast) } : look;
     }
 
     /// <summary>In the order that the user's own formats give.</summary>
@@ -339,7 +388,7 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
                     AddMessage(to, line, rules);
                     break;
                 case "message":
-                    to.Add(new(line.LaidText ?? line.PlainText, LookOf(line)));
+                    AddTold(to, line);
                     break;
                 default:
                     to.Add(new(text));

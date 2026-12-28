@@ -162,6 +162,45 @@ public sealed class ActionTests
     });
 
     [Fact]
+    public void Colors_and_emoji_are_chosen_for_the_message_box() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        app.App.Current = app.Network.OpenChat("ann");
+        window.Next.Enqueue(p =>
+        {
+            var fields = p.All[0].Tabs[0].Fields;
+            var list = fields.OfType<ListField>().Single();
+            Assert.Equal(99, list.Rows.Count);
+            Assert.Equal("Red, 4", list.Rows[4]);
+            list.Selected = 4;
+            return true;
+        });
+        Assert.True(actions.Press(Keys("Ctrl+K")));
+        Assert.Contains("format Red04", window.Did);
+        window.Next.Enqueue(p =>
+        {
+            p.All[0].Tabs[0].Fields.OfType<TextField>().Single().Value = "tada";
+            return true;
+        });
+        Assert.True(actions.Press(Keys("Ctrl+Shift+J")));
+        Assert.Equal("\U0001F389", window.Input);
+        Assert.Equal(["Bold", "Italic", "Underline", "Strikethrough", "Color", "Emoji"], actions.FormatBar.Select(b => b.Action.Name));
+    });
+
+    [Fact]
+    public void Details_of_a_person_are_in_their_menu() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        var chat = app.Network.OpenChat("ann");
+        actions.PersonMenu(chat, "ann").First(e => Field.Plain(e.Title) == "Details").Run!();
+        Assert.Contains(window.Did, d => d.StartsWith("ann: ann", StringComparison.Ordinal));
+    });
+
+    [Fact]
     public void No_usual_keys_are_given_twice() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

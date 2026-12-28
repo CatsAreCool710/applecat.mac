@@ -160,10 +160,22 @@ public sealed class ButtonsField(params ButtonAction[] buttons) : Field("")
     public void Refresh() => OnChanged();
 }
 
+/// <summary>Something small before the text of a row, for the eye: a character, or a color as a small field.</summary>
+public readonly record struct RowSign(string Text, Rgb? Color = null)
+{
+    public RowSign(Rgb color)
+        : this("", color)
+    {
+    }
+}
+
 /// <summary>A list with one thing in each row.</summary>
 public sealed class ListField(string label) : Field(label)
 {
     public IReadOnlyList<string> Rows { get; private set; } = [];
+
+    /// <summary>What goes before the text of a row on the screen. The text alone is read, and has to say it all.</summary>
+    public Func<int, IReadOnlyList<RowSign>>? Signs { get; init; }
 
     /// <summary>The selected row, or -1.</summary>
     public int Selected
@@ -202,6 +214,20 @@ public sealed class ListField(string label) : Field(label)
 public sealed class PreviewField(Func<Preferences> look) : Field("Preview")
 {
     public Preferences Look => look();
+
+    public void Refresh() => OnChanged();
+}
+
+/// <summary>
+/// A line of text as it would look, for the eye. It can't have the keyboard and isn't read, so
+/// whatever it shows is said elsewhere too.
+/// </summary>
+public sealed class SampleField(Func<LineComposer, IReadOnlyList<Piece>> make, Preferences preferences) : Field("")
+{
+    /// <summary>Whose colors it has.</summary>
+    public Preferences Look { get; } = preferences;
+
+    public IReadOnlyList<Piece> Pieces(LineComposer composer) => make(composer);
 
     public void Refresh() => OnChanged();
 }
@@ -450,6 +476,12 @@ public interface IDialogs
 
     /// <summary>Waits for keys to be pressed.</summary>
     Task<KeyChord?> AskKeysAsync(string title);
+
+    /// <summary>The system has a window of its own to pick a color with the mouse.</summary>
+    bool HasColorPicker => false;
+
+    /// <summary>Asks for any color, from the one it is now. Null when it was cancelled.</summary>
+    Task<Rgb?> AskColorAsync(string title, Rgb now) => Task.FromResult<Rgb?>(null);
 
     /// <summary>Says something at once.</summary>
     void Say(string text);

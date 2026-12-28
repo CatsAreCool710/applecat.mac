@@ -136,16 +136,10 @@ public sealed class ChatActions : IClientActions, IDisposable
 
     private static readonly string[] UsualReactions = ["👍", "❤️", "😂", "🎉", "😮", "😢", "👎"];
 
-    /// <summary>The colors of messages, by their numbers.</summary>
-    private static readonly string[] Colors =
-    [
-        "White", "Black", "Blue", "Green", "Red", "Brown", "Purple", "Orange", "Yellow", "Light green", "Teal", "Cyan", "Light blue", "Pink", "Gray", "Light gray",
-    ];
-
     private static readonly (string Title, string[] Ids)[] MenuBar =
     [
         ("Apple_Cat", ["networks", "connect", "reconnect", "disconnect", "log_in", "bouncer", "", "change_nick", "own_profile", "away", "register", "", "settings", "", "exit"]),
-        ("E_dit", ["search", "find_older", "find_newer", "", "view_message", "read_as_text", "show_picture", "bookmark", "", "bold", "italic", "underline", "strikethrough", "monospace", "reverse", "color", "plain"]),
+        ("E_dit", ["search", "find_older", "find_newer", "", "view_message", "read_as_text", "show_picture", "bookmark", "", "emoji", "bold", "italic", "underline", "strikethrough", "monospace", "reverse", "color", "plain"]),
         ("_View", ["full_screen", "own_window", "new_window", "", "nick_list", "conversation_list", "topic_bar", "status_bar", "always_on_top", "", "zoom_in", "zoom_out", "default_zoom"]),
         (ConversationMenuTitle, ["join", "ask_for_invite", "chat", "channels", "look_up", "", "topic", "change_topic", "channel_modes", "", "send_file", "send_to_person", "direct_chat", "",
             "mark_read", "mark_all_read", "history", "clear", "", "speech_here", "sounds_here", "notifications_here", "mute_here", "mute_for", "pinned", "move_up", "move_down", "layouts", "encryption", "conversation_settings", "",
@@ -407,6 +401,9 @@ public sealed class ChatActions : IClientActions, IDisposable
         return true;
     }))];
 
+    /// <summary>Whoever installed it brings the next version too.</summary>
+    bool IClientActions.Can(ClientAbility ability) => ability != ClientAbility.Updates;
+
     TimeSpan? IClientActions.IdleTime => IdleTime();
 
     string IClientActions.Input
@@ -593,6 +590,7 @@ public sealed class ChatActions : IClientActions, IDisposable
         Add("monospace", "_Monospace", "", () => _window.Format('\u0011', "Monospace"), HasShown, group: FormatMenu);
         Add("reverse", "Re_verse colors", "", () => _window.Format('\u0016', "Reverse colors"), HasShown, group: FormatMenu);
         Add("color", "C_olor…", "Ctrl+K", () => _ = ChooseColorAsync(), HasShown, group: FormatMenu);
+        Add("emoji", "Emo_ji…", "Ctrl+Shift+J", () => _ = ChooseEmojiAsync(), HasShown);
         Add("plain", "P_lain text", "Ctrl+O", () => _window.Format('\u000f', "Plain text"), HasShown, group: FormatMenu);
 
         Add("full_screen", "_Full screen", "F11", () =>
@@ -907,12 +905,30 @@ public sealed class ChatActions : IClientActions, IDisposable
         }
     }
 
+    /// <summary>What is on the buttons beside the message box, and the letter that each shows. Color and emoji open a window.</summary>
+    public IReadOnlyList<(AppAction Action, string Sign, char Code)> FormatBar =>
+    [
+        .. new (string Id, string Sign, char Code)[]
+        {
+            ("bold", "B", '\u0002'), ("italic", "I", '\u001d'), ("underline", "U", '\u001f'), ("strikethrough", "S", '\u001e'), ("color", "A", '\0'), ("emoji", "\u263A", '\0'),
+        }.Select(b => (_all.First(a => a.Id == b.Id), b.Sign, b.Code)),
+    ];
+
     private async Task ChooseColorAsync()
     {
-        if (await _window.PickAsync("Color", "_Colors", Colors) is { } color)
+        if (await ColorPages.AskForTextAsync(_window, _app.Preferences) is { } color)
         {
             _window.FocusBox();
-            _window.Format('\u0003', Colors[color], color.ToString("00", CultureInfo.InvariantCulture));
+            _window.Format(color.Code, color.Said, color.Value);
+        }
+    }
+
+    private async Task ChooseEmojiAsync()
+    {
+        if (await EmojiPages.AskAsync(_window, "Emoji", _app.Preferences.SkinTone) is { } emoji)
+        {
+            _window.FocusBox();
+            _window.InsertAsIs(emoji);
         }
     }
 
@@ -1187,7 +1203,7 @@ public sealed class ChatActions : IClientActions, IDisposable
 
     private async Task AskReactionAsync(ChatLine line)
     {
-        if (Shown is { } shown && await _window.AskAsync("React", "_Emoji") is { Length: > 0 } reaction)
+        if (Shown is { } shown && await EmojiPages.AskAsync(_window, "React", _app.Preferences.SkinTone) is { } reaction)
         {
             await shown.Network.ReactAsync(shown, line, reaction);
         }
@@ -1559,6 +1575,7 @@ public sealed class ChatActions : IClientActions, IDisposable
         {
             new("_Private chat", () => _window.Go(network.OpenChat(nick), focusesBox: true)),
             new("_Whois", () => _ = network.WhoisAsync(nick)),
+            new("_Details", () => _window.ShowText(nick, string.Join('\n', NickCard.Of(where, nick)))),
             new("_Mention", () =>
             {
                 _window.FocusBox();
@@ -1577,7 +1594,7 @@ public sealed class ChatActions : IClientActions, IDisposable
         };
         if (ToInviteTo(network, nick).Count > 0)
         {
-            menu.Insert(4, new("In_vite to channel…", () => _ = InviteAsync(network, nick)));
+            menu.Insert(5, new("In_vite to channel…", () => _ = InviteAsync(network, nick)));
         }
 
         if (where.Kind == ConversationKind.Channel && where.IsOperator)

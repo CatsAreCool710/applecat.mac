@@ -59,6 +59,47 @@ public sealed class WritingTests
         Assert.Equal("for bob", bob.Draft);
     });
 
+    [Theory]
+    [InlineData("so good", 3, 4, '\u0002', "", "so \u0002good\u0002")]
+    [InlineData("so \u0002good\u0002", 3, 6, '\u0002', "", "so good")]
+    [InlineData("\u0002\u001dgood\u001d\u0002", 0, 8, '\u001d', "", "\u0002good\u0002")]
+    [InlineData("so good", 3, 4, '\u0003', "04", "so \u000304good\u0003")]
+    [InlineData("4 cats", 0, 1, '\u0003', "04", "\u000304\u0002\u00024\u0003 cats")]
+    [InlineData("so ", 3, 0, '\u0002', "", "so \u0002")]
+    public void What_is_selected_gets_formatting_and_loses_it_again(string text, int start, int length, char code, string value, string expected) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var box = new TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        box.Put(text, 0);
+        box.Selection = (start, length);
+        writing.Format(code, "x", value);
+        Assert.Equal(expected, box.Text);
+    });
+
+    [Fact]
+    public void The_style_is_that_of_the_caret_or_of_all_that_is_selected() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var box = new TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        Assert.False(writing.StyleNow.Bold);
+        box.Put("a \u0002bold \u001dboth\u0002 b", 0);
+        void At(int start, int length, bool isBold, bool isItalic)
+        {
+            box.Selection = (start, length);
+            Assert.Equal((isBold, isItalic), (writing.StyleNow.Bold, writing.StyleNow.Italic));
+        }
+
+        At(1, 0, false, false);
+        At(4, 0, true, false);
+        At(10, 0, true, true);
+        At(3, 4, true, false);
+        At(3, 9, true, false);
+        At(0, 9, false, false);
+        At(9, 4, true, true);
+    });
+
     [Fact]
     public void What_was_sent_can_be_gone_back_to() => OneThread.Run(async () =>
     {

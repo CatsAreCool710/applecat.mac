@@ -570,6 +570,104 @@ public sealed class FormTests
         Assert.True(KeyChord.Parse("F9")!.Value.IsUsable);
     }
 
+    [Theory]
+    [InlineData(4, -1, "", "", '\u0003', "04", "Red")]
+    [InlineData(4, 1, "", "", '\u0003', "04,01", "Red on black")]
+    [InlineData(4, -1, "orange", "", '\u0004', "FFA500", "orange")]
+    [InlineData(4, 1, "#FF8800", "#000010", '\u0004', "FF8800,000010", "#FF8800 on #000010")]
+    public void A_color_to_write_with_has_its_code(int text, int back, string exactText, string exactBack, char code, string value, string said) =>
+        Assert.Equal((code, value, said), ColorPages.Compose(text, back, exactText, exactBack));
+
+    [Fact]
+    public void Any_color_can_be_changed_and_reset() => OneThread.Run(async () =>
+    {
+        var answers = new Answers();
+        var preferences = new Preferences { ColorTheme = ColorThemes.Own[0], Colors = { ["link"] = "#112233" } };
+        Pages? asked = null;
+        answers.Next.Enqueue(p =>
+        {
+            asked = p;
+            var list = Find<ListField>(p, "Colors");
+            Assert.Equal(ChatColors.Every.Length, list.Rows.Count);
+            var name = Find<TextField>(p, "Color name");
+            list.Selected = ChatColors.Every.ToList().FindIndex(c => c.Name == "link");
+            Assert.Equal("#112233", name.Value);
+            _ = Button(p, "Reset to default").Run();
+            Assert.EndsWith("from the color theme", list.Rows[list.Selected], StringComparison.Ordinal);
+            Find<ChoiceField>(p, "Show").Value = 3;
+            Assert.Equal(16, list.Rows.Count);
+            list.Selected = 4;
+            name.Value = "nothing";
+            Assert.NotNull(p.WhyNot!());
+            Assert.Equal("nothing", name.Value);
+            name.Value = "orange";
+            Assert.Null(p.WhyNot());
+            return true;
+        });
+        var changed = await ColorPages.ChangeAsync(answers, preferences, isSystemDark: false);
+        Assert.Equal(new Dictionary<string, string> { ["irc4"] = "#FFA500" }, changed);
+
+        // Only what comes back is new.
+        Assert.Equal("#112233", preferences.Colors["link"]);
+        Assert.Null(await ColorPages.ChangeAsync(answers, preferences, isSystemDark: false));
+    });
+
+    [Fact]
+    public void An_emoji_is_found_by_its_name() => OneThread.Run(async () =>
+    {
+        var answers = new Answers();
+        answers.Next.Enqueue(p =>
+        {
+            Find<TextField>(p, "Find").Value = "no such thing";
+            Assert.NotNull(p.WhyNot!());
+            Find<TextField>(p, "Find").Value = "wave";
+            var list = Find<ListField>(p, "Emoji");
+            list.Selected = list.Rows.ToList().FindIndex(r => r == "waving hand");
+            return true;
+        });
+        Assert.Equal(SkinTones.Apply("\U0001F44B", SkinTone.Dark), await EmojiPages.AskAsync(answers, "Emoji", SkinTone.Dark));
+
+        // The next time it is the first.
+        answers.Next.Enqueue(p => Find<ListField>(p, "Emoji").Rows[0] == "waving hand");
+        Assert.Equal("\U0001F44B", await EmojiPages.AskAsync(answers, "Emoji", SkinTone.None));
+    });
+
+    [Fact]
+    public void Color_themes_are_saved_chosen_and_removed() => OneThread.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("applecat-tests-");
+        await using var app = new TestApp(folder: folder.FullName);
+        app.App.Preferences.Colors["accent"] = "#FF8800";
+        var answers = new Answers();
+        var pages = SettingsPages.Make(new(app.App, []), answers);
+        var list = Find<ListField>(pages, "Color theme");
+        Assert.StartsWith("None", list.Rows[0], StringComparison.Ordinal);
+        list.Selected = 1;
+        Assert.False(Button(pages, "Remove").CanRun!());
+        answers.Next.Enqueue(p =>
+        {
+            Find<TextField>(p, "Name").Value = "Mine";
+            return true;
+        });
+        await Button(pages, "Save current colors as…").Run();
+        var mine = ColorThemes.Find(folder.FullName, "Mine")!;
+        Assert.Equal("#FF8800", mine.Colors["accent"]);
+        Assert.Equal("#FAF4E8", mine.Colors["background"]);
+
+        // It is chosen with OK, and there at once.
+        list.Selected = list.Rows.ToList().FindIndex(r => r.StartsWith("Mine", StringComparison.Ordinal));
+        Assert.Null(app.App.Preferences.ColorTheme);
+        Assert.Null(pages.Check());
+        pages.Accept();
+        Assert.Equal("Mine", app.App.Preferences.ColorTheme!.Name);
+        Assert.Equal("#FF8800", app.App.Preferences.Colors["accent"]);
+        answers.Agrees.Enqueue(true);
+        await Button(pages, "Remove").Run();
+        Assert.Null(ColorThemes.Find(folder.FullName, "Mine"));
+        Assert.Equal(0, list.Selected);
+        folder.Delete(recursive: true);
+    });
+
     [Fact]
     public void No_two_things_in_a_form_have_the_same_access_key() => OneThread.Run(async () =>
     {
@@ -601,6 +699,16 @@ public sealed class FormTests
 
 public sealed class LineComposerTests
 {
+    [Theory]
+    [InlineData("so \u0002good\u0002", "so good")]
+    [InlineData("/me is *very* glad", "is *very* glad")]
+    [InlineData("nothing special", "")]
+    [InlineData("/msg ann *hi*", "")]
+    [InlineData("/", "")]
+    [InlineData("", "")]
+    public void Only_what_is_formatted_has_a_preview(string text, string expected) =>
+        Assert.Equal(expected, string.Concat(new LineComposer(new() { ShowsTypedStyles = true }, hasColors: true, Rgb.White).Preview(text).Select(p => p.Text)));
+
     [Fact]
     public void Each_layout_puts_the_nick_where_it_belongs()
     {

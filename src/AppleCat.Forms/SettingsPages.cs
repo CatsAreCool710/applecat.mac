@@ -114,6 +114,9 @@ public sealed class SettingsPages
     private readonly List<Action<Preferences>> _looks = [];
     private readonly PreviewField _preview;
 
+    /// <summary>The same once more, on the page of the colors.</summary>
+    private readonly PreviewField _colorPreview;
+
     /// <summary>Which sounds are on, and by which profile. The preferences have it after OK.</summary>
     private readonly SoundChoice _choice;
     private readonly Dictionary<SoundEvent, string> _files;
@@ -129,17 +132,12 @@ public sealed class SettingsPages
     {
         (_host, _dialogs, _app, _p) = (host, dialogs, host.App, host.App.Preferences);
         (_choice, _files, _theme) = (new(_p), new(_p.SoundFiles), _p.SoundTheme);
-        _preview = new(() =>
-        {
-            var preferences = new Settings { Preferences = _p }.Copy().Preferences;
-            _looks.ForEach(l => l(preferences));
-            return preferences;
-        });
+        (_preview, _colorPreview) = (new(ChosenLook), new(ChosenLook));
         _pages = new("Settings") { Start = start };
-        Form[] typing = _host.HasSpelling ? [Typing(), Spelling(), Scrolling()] : [Typing(), Scrolling()];
+        Form[] typing = _host.HasSpelling ? [Typing(), Spelling(), LongTexts(), Scrolling()] : [Typing(), LongTexts(), Scrolling()];
         _pages.Add("General", [Program(), .. typing, .. _app.MayCheckForUpdates ? [Updates()] : Array.Empty<Form>(), Programs()]);
         _pages.Add("Connection", Connecting(), Reconnecting(), Proxy());
-        _pages.Add("Appearance", Look(), List(), Times(), NickList());
+        _pages.Add("Appearance", Look(), ColorsPage(), List(), Times(), NickList());
         _pages.Add("Accessibility", [Vision(), Hearing(), .. _host.Voice is { } voice ? [Voice(voice)] : Array.Empty<Form>()]);
         _pages.Add("Messages", Filters(), Places(), Chats(), Routes(), Reading(), Copies(), LinkGuarding(), Spam());
         _pages.Add("Speech", Speech(), WhenSpoken(), Spoken(), Missed(), ReadLists());
@@ -296,6 +294,20 @@ public sealed class SettingsPages
 
     // ---- What the preview shows.
 
+    /// <summary>What was chosen up to now about how things look. It isn't in use before OK.</summary>
+    private Preferences ChosenLook()
+    {
+        var preferences = new Settings { Preferences = _p }.Copy().Preferences;
+        _looks.ForEach(l => l(preferences));
+        return preferences;
+    }
+
+    private void ShowLook()
+    {
+        _preview.Refresh();
+        _colorPreview.Refresh();
+    }
+
     private void Keep(Form f, Action<Preferences> look)
     {
         _looks.Add(look);
@@ -306,7 +318,7 @@ public sealed class SettingsPages
     {
         var field = f.Choice(label, choices, value);
         Keep(f, p => keep(p, field.Value));
-        field.Changed += _preview.Refresh;
+        field.Changed += ShowLook;
         return field;
     }
 
@@ -314,7 +326,7 @@ public sealed class SettingsPages
     {
         var field = f.Check(label, value);
         Keep(f, p => keep(p, field.Value));
-        field.Changed += _preview.Refresh;
+        field.Changed += ShowLook;
     }
 
     /// <summary>One that was set with a command and lies between these stays, unless another is chosen.</summary>
@@ -461,10 +473,36 @@ public sealed class SettingsPages
         f.Check("Start _replies with the nick they are for", _p.NamesInReplies, v => _p.NamesInReplies = v);
         f.Check("_Quote the message in replies (for older clients)", _p.QuotesReplies, v => _p.QuotesReplies = v);
         f.Check("_Separate input history for each conversation", _p.KeepsSentApart, v => _p.KeepsSentApart = v);
-        f.Number("Ask before sending a _long text, from this many messages (0 for never)", _p.PasteAsksFrom, 0, 1000, v => _p.PasteAsksFrom = v);
         f.Check("Ask before a _pasted command runs", _p.AsksAboutPastedCommands, v => _p.AsksAboutPastedCommands = v);
+        f.Check("Show how formatted text looks, abo_ve the message box", _p.ShowsFormatPreview, v => _p.ShowsFormatPreview = v);
+        f.Check("Show buttons for formattin_g, color and emoji", _p.ShowsFormatBar, v => _p.ShowsFormatBar = v);
         f.Check("Sh_ow who is typing", _p.ShowsTyping, v => _p.ShowsTyping = v);
         f.Check("Ask about _Caps Lock after a message in capitals", _p.ChecksCapsLock, v => _p.ChecksCapsLock = v);
+        return f;
+    }
+
+    private Form LongTexts()
+    {
+        var f = new Form("Long texts");
+        f.Number("_Ask before sending a text of this many messages (0 for never)", _p.PasteAsksFrom, 0, 1000, v => _p.PasteAsksFrom = v);
+        f.Choice("_What happens with such a text", ["Ask", "Upload it to the server or your upload site", "Send it in one line", "Send it as it is", "Put it on the paste site"], (int)_p.LongPaste, v => _p.LongPaste = (LongPaste)v);
+        f.Text($"_Paste site: {string.Join(", ", PasteSite.Known)}, the address of another, {PasteSite.PrivateBinWord} and the address of one that runs PrivateBin, or none", _p.PasteSite, v => _p.PasteSite = v.Trim() is { Length: > 0 } site ? site : PasteSite.None, PasteSite.WhyNot);
+        f.Note("Anyone who has the link can read what is there.");
+        var before = _app.Secrets.Find(Secrets.PasteKey) ?? "";
+        var key = f.Secret($"Your API _key from {PasteSite.WithKey}", before);
+        f.Keep(() =>
+        {
+            if (key.Value != before)
+            {
+                _app.Secrets.Keep(Secrets.PasteKey, key.Value.Trim());
+            }
+        });
+        f.Text("What _your own paste site calls the text (blank if it takes the text as it is)", _p.PasteField, v => _p.PasteField = v);
+        f.Number("The paste site _deletes it after this many days", _p.PasteDays, 1, 365, v => _p.PasteDays = v);
+        f.Text("At the _end of a line that goes on in the next message, such as ...", _p.SplitLineEnd, v => _p.SplitLineEnd = v, Options.WhyNotMark);
+        f.Text("At the _start of that next message", _p.SplitLineStart, v => _p.SplitLineStart = v, Options.WhyNotMark);
+        f.Number("_Lines that are sent at once", _p.SendAtOnce, 1, 50, v => _p.SendAtOnce = v);
+        f.Number("_Milliseconds between the lines after that (0 for no wait)", _p.SendDelay, 0, 60_000, v => _p.SendDelay = v);
         return f;
     }
 
@@ -494,7 +532,6 @@ public sealed class SettingsPages
     private Form Look()
     {
         var f = new Form("Window");
-        f.Choice("_Theme", ["Same as the system", "Light", "Dark"], (int)_p.Theme, v => _p.Theme = (ThemeChoice)v);
         _zoom = Amount(f, "_Zoom", [80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400], Percentage, (int)Math.Round(_p.TextScale * 100), v => _p.TextScale = v / 100d, out _);
         Percent(f, "Text size of _messages", _partSizes, _p.MessageSize, (p, v) => p.MessageSize = v);
         Percent(f, "Text size of the message _box", _partSizes, _p.BoxSize, (p, v) => p.BoxSize = v);
@@ -502,12 +539,14 @@ public sealed class SettingsPages
         AddDensity(f);
         f.Check("Sho_w topic bar", _p.ShowsTopic, v => _p.ShowsTopic = v);
         f.Check("Show _conversation list", _p.ShowsConversations, v => _p.ShowsConversations = v);
+        f.Choice("Conversation _tabs", ["None", "Above the messages", "Below the messages"], (int)_p.ConversationTabs, v => _p.ConversationTabs = (TabPlace)v);
         f.Check("Show stat_us bar", _p.ShowsStatusBar, v => _p.ShowsStatusBar = v);
         if (Has(WindowTraits.OnTop))
         {
             f.Check("_Always on top of other programs", _p.StaysOnTop, v => _p.StaysOnTop = v);
         }
 
+        f.Check("Show pictures of _networks (the sites they are on see your IP address)", _p.ShowsNetworkIcons, v => _p.ShowsNetworkIcons = v);
         return f;
     }
 
@@ -579,7 +618,7 @@ public sealed class SettingsPages
         f.Formats(_dialogs, "Custom layo_ut…", SpeechFormats.List, () => formats, v =>
         {
             formats = v;
-            _preview.Refresh();
+            ShowLook();
         });
         var custom = f.Fields[^1];
         var nicks = Pick(f, "Nick st_yle", ["Colon, ann: hello", "Angle brackets, <ann> hello", "Square brackets, [ann] hello", "None, ann hello"], (int)_p.NickMarks, (p, v) => p.NickMarks = (NickMarks)v);
@@ -604,12 +643,9 @@ public sealed class SettingsPages
         Tick(f, "_Dividers between messages", _p.HasDividers, (p, v) => p.HasDividers = v);
         Tick(f, "Shade e_very other message", _p.ShadesRows, (p, v) => p.ShadesRows = v);
         Tick(f, "_Keep text art whole, and make it smaller when it doesn't fit", _p.FitsArt, (p, v) => p.FitsArt = v);
-        AddColors(f);
-        Tick(f, "Color _nicks", _p.ColorsNicks, (p, v) => p.ColorsNicks = v);
-        Tick(f, "Color rol_es", _p.ColorsRoles, (p, v) => p.ColorsRoles = v);
-        Tick(f, "Color _joins, parts and quits", _p.ColorsEvents, (p, v) => p.ColorsEvents = v);
-        Tick(f, "Show colors that others _put in messages", _p.ShowsColors, (p, v) => p.ShowsColors = v);
         Tick(f, "Show forma_tting (bold, italics, underline)", _p.ShowsFormatting, (p, v) => p.ShowsFormatting = v);
+        Tick(f, "Show *_bold* and __underlined__ that is typed", _p.ShowsTypedStyles, (p, v) => p.ShowsTypedStyles = v);
+        f.Check("Show _pictures of people (the sites they are on see your IP address)", _p.ShowsAvatars, v => _p.ShowsAvatars = v);
         FollowDensity();
         return f;
     }
@@ -671,27 +707,147 @@ public sealed class SettingsPages
         _compact!.Changed += Update;
     }
 
-    private void AddColors(Form f)
+    /// <summary>The colors of everything. Adding, saving and removing a color theme is done at once, choosing one with OK.</summary>
+    private Form ColorsPage()
     {
+        var f = new Form("Colors");
+        f.Add(_colorPreview);
+        Pick(f, "_Theme", ["Same as the system", "Light", "Dark"], (int)_p.Theme, (p, v) => p.Theme = (ThemeChoice)v);
+        var theme = _p.ColorTheme;
         var colors = new Dictionary<string, string>(_p.Colors);
-        Keep(f, p => p.Colors = new(colors));
-        f.Buttons(new ButtonAction("Message _colors…", async () =>
+        Keep(f, p => (p.ColorTheme, p.Colors) = (theme, new(colors)));
+        static bool IsSame(string name, string? other) => name.Equals(other, StringComparison.OrdinalIgnoreCase);
+        var all = new List<ColorTheme?>();
+        var list = f.Add(new ListField("Color t_heme") { IsShort = true, Signs = i => all[i] is { } its ? [.. Swatches(its)] : [] });
+        void Fill(bool focuses)
         {
-            var changed = new Preferences { Colors = new(colors) };
-            if (await _dialogs.ShowAsync(_ => Pages.Of("Message colors", form =>
+            // One that is in use stays when its file is gone, or it came from another computer.
+            all = [null, .. ColorThemes.List(_app.DataFolder)];
+            if (theme is not null && !all.Exists(t => IsSame(theme.Name, t?.Name)))
             {
-                form.Note("Type a color as a name, such as orange, or a number, such as #FF8800. One that is hard to read on the background is made lighter or darker.");
-                foreach (var color in ChatColors.All)
+                all.Add(theme);
+            }
+
+            list.Fill(all.Select(t => t?.Spoken ?? "None, the usual colors"), Math.Max(0, all.FindIndex(t => IsSame(theme?.Name ?? "", t?.Name ?? ""))), focuses);
+        }
+
+        Fill(focuses: false);
+        ColorTheme? Selected() => all.ElementAtOrDefault(list.Selected);
+        var buttons = new ButtonsField(
+            new ButtonAction("_Save current colors as…", SaveAsync),
+            new ButtonAction("_Add from file…", async () =>
+            {
+                if (await _dialogs.OpenFileAsync("Add a color theme", "json") is { } file)
                 {
-                    form.Text($"{Field.Escape(color.Label)} (blank for default)", colors.GetValueOrDefault(color.Name, ""), v => ChatColors.Set(changed, color.Name, v),
-                        t => ChatColors.Set(new Preferences(), color.Name, t));
+                    await TryAsync(() =>
+                    {
+                        theme = ColorThemes.Add(_app.DataFolder, file);
+                        Fill(focuses: true);
+                        ShowLook();
+                    });
                 }
-            })))
+            }),
+            new ButtonAction("E_xport…", async () =>
             {
-                colors = changed.Colors;
-                _preview.Refresh();
+                if (Selected() is { } given
+                    && await _dialogs.SaveFileAsync("Export " + given.Name, string.Concat(given.Name.Split(Path.GetInvalidFileNameChars())) + ".json") is { } path)
+                {
+                    await TryAsync(() =>
+                    {
+                        ColorThemes.Write(given, path);
+                        _dialogs.Say($"{given.Name} exported");
+                    });
+                }
+            }, "Export the color theme to a file")
+            { CanRun = () => Selected() is not null },
+            new ButtonAction("_Remove", RemoveAsync, "Remove the color theme") { CanRun = () => Selected() is { } its && !ColorThemes.IsOurs(its.Name) });
+        list.Removed = () => _ = RemoveAsync();
+        list.Changed += () =>
+        {
+            theme = Selected();
+            buttons.Refresh();
+            ShowLook();
+        };
+        f.Add(buttons);
+        var accent = f.Text("A_ccent color, such as orange or #FF8800 (blank for default)", colors.GetValueOrDefault("accent", ""), whyNot: t => ChatColors.Set(new Preferences(), "accent", t));
+        accent.Changed += () =>
+        {
+            var changed = new Preferences { Colors = colors };
+            if (ChatColors.Set(changed, "accent", accent.Trimmed) is null)
+            {
+                ShowLook();
+            }
+        };
+        f.Buttons(new ButtonAction("Change co_lors…", async () =>
+        {
+            if (await ColorPages.ChangeAsync(_dialogs, ChosenLook(), _app.IsSystemDark) is { } changed)
+            {
+                colors = changed;
+                accent.Value = colors.GetValueOrDefault("accent", "");
+                ShowLook();
             }
         }));
+        f.Note("A color theme is light or dark by itself, and goes before the theme above it. Colors that you choose yourself go before both.");
+        Tick(f, "Color _nicks", _p.ColorsNicks, (p, v) => p.ColorsNicks = v);
+        Tick(f, "Color rol_es", _p.ColorsRoles, (p, v) => p.ColorsRoles = v);
+        Tick(f, "Color _joins, parts and quits", _p.ColorsEvents, (p, v) => p.ColorsEvents = v);
+        Tick(f, "Show colors that others _put in messages", _p.ShowsColors, (p, v) => p.ShowsColors = v);
+        return f;
+
+        static IEnumerable<RowSign> Swatches(ColorTheme its)
+        {
+            var c = WindowColors.Of(new Preferences { ColorTheme = its }, isSystemDark: false);
+            return [new(c.Back), new(c.Text), new(c.Accent)];
+        }
+
+        async Task TryAsync(Action act)
+        {
+            try
+            {
+                act();
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                await _dialogs.TellAsync(e.Message.TrimEnd('.') + ".");
+            }
+        }
+
+        async Task SaveAsync()
+        {
+            if (await _dialogs.AskAsync("Save colors as a theme", "_Name", "", ColorThemes.WhyNot) is { Length: > 0 } name
+                && (ColorThemes.Find(_app.DataFolder, name) is null || await _dialogs.AgreesAsync($"There is a color theme {name} already. Replace it?", isRisky: true)))
+            {
+                await TryAsync(() =>
+                {
+                    var look = ChosenLook();
+                    var made = ColorThemes.Of(look, name, _app.Networks.FirstOrDefault()?.Nick ?? "", WindowColors.Of(look, _app.IsSystemDark).IsDark);
+                    ColorThemes.Save(_app.DataFolder, made);
+                    if (IsSame(name, theme?.Name))
+                    {
+                        // It is used as it is now.
+                        theme = made;
+                    }
+
+                    Fill(focuses: false);
+                    _dialogs.Say($"{name} saved");
+                });
+            }
+        }
+
+        async Task RemoveAsync()
+        {
+            if (Selected() is not { } gone || ColorThemes.IsOurs(gone.Name))
+            {
+                _dialogs.Say("Only your own color themes can be removed");
+            }
+            else if (await _dialogs.AgreesAsync($"Remove the color theme {gone.Name}?", isRisky: true))
+            {
+                await TryAsync(() => ColorThemes.Remove(_app.DataFolder, gone.Name));
+                theme = null;
+                Fill(focuses: true);
+                ShowLook();
+            }
+        }
     }
 
     private Form Times()
@@ -725,6 +881,8 @@ public sealed class SettingsPages
         f.Check("Show _nick list", _p.ShowsPeople, v => _p.ShowsPeople = v);
         Percent(f, "Text _size", _partSizes, _p.NickListSize, (p, v) => p.NickListSize = v);
         f.Choice("Ro_les (op, bot and so on)", ["None", "Signs, @ann", "Words, ann (op)", "Icons"], (int)_p.NickListRoles, v => _p.NickListRoles = (RoleStyle)v);
+        f.Check("_Dim people who are away", _p.DimsAway, v => _p.DimsAway = v);
+        f.Check("D_etails when the mouse points at a nick", _p.ShowsNickCards, v => _p.ShowsNickCards = v);
         return f;
     }
 
@@ -831,6 +989,8 @@ public sealed class SettingsPages
         f.Check("_Don't show it at all", _p.HidesSpam, v => _p.HidesSpam = v);
         f.Number("It is spam when the same text comes this many _times", _p.SpamRepeats, 2, 50, v => _p.SpamRepeats = v);
         f.Number("In this _many seconds", _p.SpamSeconds, 5, 3600, v => _p.SpamSeconds = v);
+        f.Number("How many messages of one _person in that time are spam (0 for no limit)", _p.SpamLines, 0, 100, v => _p.SpamLines = v);
+        f.Number("_Ignore whoever sent spam for this many minutes (0 for not at all)", _p.SpamIgnoreMinutes, 0, 10080, v => _p.SpamIgnoreMinutes = v);
         f.Number("And when a message _names this many people in the channel (0 for no limit)", _p.SpamNames, 0, 100, v => _p.SpamNames = v);
         f.Rest(guards);
         f.Note("Messages from friends, people with a status in the channel and people you have written to are never spam. /spam lists what was caught.");
