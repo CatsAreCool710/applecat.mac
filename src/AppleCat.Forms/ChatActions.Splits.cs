@@ -44,7 +44,7 @@ public sealed partial class ChatActions
 
     private void OpenSplit(Conversation conversation, bool isBelow)
     {
-        var wasOpen = _app.Current == conversation;
+        var wasOpen = _app.IsAt(conversation);
         if (_app.Splits.Open(conversation, isBelow) is { } problem)
         {
             _window.Say(problem);
@@ -74,7 +74,7 @@ public sealed partial class ChatActions
     /// </summary>
     private void Move(int by)
     {
-        var moved = _window.Chosen ?? Shown!;
+        var moved = _window.Chosen ?? Shown!.Buffer;
         _window.Say(_app.ListOrder.Step(moved, by) ? _app.ListOrder.Describe(moved) : $"{moved.Title} is {(by < 0 ? "first" : "last")} already");
     }
 }

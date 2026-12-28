@@ -27,7 +27,7 @@ The Joining tab of the Channels page of Settings says what happens when you join
 
 ## Leaving
 
-Command+W leaves a channel and closes it. Leave but keep open, in the Conversation menu, leaves it there to read. So does `/part -keep`, and the Joining tab of the Channels page of Settings can make `/part` always do that. Whether a channel is joined when you connect is in its conversation settings, Option+Enter.
+Command+W leaves a channel and closes it. You are back in the buffer you used last then. To go to the next one in the list instead, choose that under General, Scrolling and mouse in Settings, or type `/set buffer_after_close neighbor`. Leave but keep open, in the Buffer menu, leaves it there to read. So does `/part -keep`, and the Joining tab of the Channels page of Settings can make `/part` always do that. Whether a channel is joined when you connect is in its buffer settings, Option+Enter.
 
 ## Services
 
@@ -35,4 +35,4 @@ ChanServ keeps a channel yours while you are gone. `/cs help` tells what it can 
 
 ## Server operators
 
-IRCop tools in the Tools menu is for the people who run a network. Server notices there sorts what the server tells them, so that each kind can have a window of its own or be hidden. UnrealIRCd says what each notice is about, and AppleCat goes by that. Other servers only have words for it, so there it can be wrong at times.
+IRCop tools in the Tools menu is for the people who run a network. Server notices there sorts what the server tells them, so that each kind can have a buffer of its own or be hidden. UnrealIRCd says what each notice is about, and AppleCat goes by that. Other servers only have words for it, so there it can be wrong at times.

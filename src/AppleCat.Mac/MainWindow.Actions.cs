@@ -171,6 +171,7 @@ internal sealed partial class MainWindow
             return;
         }
 
+        conversation = conversation.Talk;
         if (focusesBox)
         {
             FocusBox();
@@ -179,7 +180,7 @@ internal sealed partial class MainWindow
         if (conversation != _app.Current)
         {
             // Taken before it is opened, which marks it as read.
-            Main._arriving = said ?? conversation.Spoken;
+            Main._arriving = said ?? MorePages.SpokenOf(conversation);
             _app.Current = conversation;
         }
 

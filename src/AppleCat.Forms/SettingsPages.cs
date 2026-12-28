@@ -158,7 +158,7 @@ public sealed class SettingsPages
         _pages = new("Settings") { Start = start, Problems = _problems };
         _pages.Add("General", [Program(), Scrolling(), .. _app.MayCheckForUpdates ? [Updates()] : Array.Empty<Form>(), Programs()]);
         _pages.Add("Writing", [Typing(), Pastes(), .. _host.HasSpelling ? [Spelling()] : Array.Empty<Form>()]);
-        _pages.Add("Connection", Connecting(), Reconnecting(), Sending(), Proxy());
+        _pages.Add("Connection", Connecting(), Reconnecting(), Bouncers(), Sending(), Proxy());
         _pages.Add("Appearance", Look(), Effects(), ColorsPage(), List(), Times(), NickList());
         _pages.Add("Accessibility", [Vision(), Hearing(), .. _host.Voice is { } voice ? [Voice(voice)] : Array.Empty<Form>()]);
         _pages.Add("Messages", Filters(), Chats(), Routes(), Reading(), Copies());
@@ -466,6 +466,15 @@ public sealed class SettingsPages
         return f;
     }
 
+    private Form Bouncers()
+    {
+        var f = new Form("Bouncers");
+        f.Check("_Show bouncers themselves in the buffer list, also when all is well", _p.ShowsBouncers, v => _p.ShowsBouncers = v);
+        f.Check("_Add networks that were added to my bouncer elsewhere, without asking", _p.AddsBouncerNetworks, v => _p.AddsBouncerNetworks = v);
+        f.Note($"Otherwise soju or ZNC itself is only in the list while you are at it, or while it can't connect. {KeyStyle.In("Ctrl+Shift+B")} opens its window from anywhere.");
+        return f;
+    }
+
     private Form Reconnecting()
     {
         var f = new Form("Reconnecting");
@@ -675,7 +684,7 @@ public sealed class SettingsPages
         }
 
         f.Check("Sho_w topic bar", _p.ShowsTopic, v => _p.ShowsTopic = v);
-        f.Check("Show _buffer list", _p.ShowsConversations, v => _p.ShowsConversations = v);
+        f.Check("_Show buffer list", _p.ShowsConversations, v => _p.ShowsConversations = v);
         f.Choice("Buffer _tabs", ["None", "Above the messages", "Below the messages"], (int)_p.ConversationTabs, v => _p.ConversationTabs = (TabPlace)v);
         f.Check("Show stat_us bar", _p.ShowsStatusBar, v => _p.ShowsStatusBar = v);
         f.Number("Lag in the status bar only above, in hundredths of a second (0 for always)", _p.LeastLag, 0, 6000, v => _p.LeastLag = v);
@@ -823,7 +832,7 @@ public sealed class SettingsPages
         f.Check("Mark the words that you search for", _p.MarksFound, v => _p.MarksFound = v);
         f.Check("Marks beside the scroll bar", _p.ShowsScrollMarks, v => _p.ShowsScrollMarks = v);
         f.Check("Buttons on the message under the mouse", _p.HasMessageButtons, v => _p.HasMessageButtons = v);
-        Tick(f, "Icons for events, encrypted messages and _buffers", _p.ShowsIcons, (p, v) => p.ShowsIcons = v);
+        Tick(f, "Ic_ons for events, encrypted messages and buffers", _p.ShowsIcons, (p, v) => p.ShowsIcons = v);
         Tick(f, "_Keep text art whole, and make it smaller when it doesn't fit", _p.FitsArt, (p, v) => p.FitsArt = v);
         Tick(f, "Show forma_tting (bold, italics, underline)", _p.ShowsFormatting, (p, v) => p.ShowsFormatting = v);
         var emphasis = Tick(f, "Show typed *_bold* and underscores as bold and underlined", _p.ShowsEmphasis, (p, v) => p.ShowsEmphasis = v);
@@ -846,6 +855,7 @@ public sealed class SettingsPages
     {
         var f = new Form("Reading");
         f.Check("Open buffers at the first _unread message", _p.OpensAtUnread, v => _p.OpensAtUnread = v);
+        f.Choice("_Closing a buffer goes to", ["The one you used last", "The next in the list"], (int)_p.AfterClosing, v => _p.AfterClosing = (AfterClosing)v);
         f.Choice("_Return to the list at", ["Last position", "Newest message"], _p.ListStartsAtNewest ? 1 : 0, v => _p.ListStartsAtNewest = v == 1);
         f.Number("Show only the start of messages _longer than (characters, 0 for never)", _p.FoldsMessagesAt, 0, 100000, v => _p.FoldsMessagesAt = v is > 0 and < 100 ? 100 : v);
         f.Note("Enter on such a message shows all of it. When it arrives, it is spoken whole.");

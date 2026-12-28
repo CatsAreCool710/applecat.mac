@@ -21,13 +21,13 @@ Most of these can be changed on the Keyboard shortcuts page of Settings, which c
 
 ## By number
 
-- **Option+1 to Option+0**: Conversations 1 to 10
-- **Option+Q to Option+P**: Conversations 11 to 20
-- **Option+A to Option+Semicolon**: Conversations 21 to 30
+- **Option+1 to Option+0**: Buffers 1 to 10
+- **Option+Q to Option+P**: Buffers 11 to 20
+- **Option+A to Option+Semicolon**: Buffers 21 to 30
 - **Command+1 to Command+0**: The last ten messages, the newest first. Once: read it. Twice: copy it. Three times: copy its link
 - **Command+Shift+1 to Command+Shift+0**: The same messages. Once: copy it in the other format. Twice: go to it in the message list. Three times: open its link
 
-macOS takes pictures of the screen with Command+Shift+3, 4 and 5. Under Number keys in Settings, Option+Shift can take the place of Command+Shift. In the message box, Option with a letter types what your keyboard has there, and the letters go to conversations from everywhere else.
+macOS takes pictures of the screen with Command+Shift+3, 4 and 5. Under Number keys in Settings, Option+Shift can take the place of Command+Shift. In the message box, Option with a letter types what your keyboard has there, and the letters go to buffers from everywhere else.
 
 ## AppleCat menu
 
@@ -69,7 +69,7 @@ macOS takes pictures of the screen with Command+Shift+3, 4 and 5. Under Number k
 - **Command+Plus**: Zoom in
 - **Command+Minus**: Zoom out
 
-## Conversation menu
+## Buffer menu
 
 - **Command+J**: Join channel
 - **Command+P**: Private chat
@@ -83,17 +83,18 @@ macOS takes pictures of the screen with Command+Shift+3, 4 and 5. Under Number k
 - **Shift+F5**: Speech here
 - **Command+Shift+Page up**: Move up
 - **Command+Shift+Page down**: Move down
-- **Option+Enter**: Conversation settings
+- **Option+Enter**: Buffer settings
 - **Command+W**: Close
 
 ## Go menu
 
-- **Command+G**: Go to conversation
-- **Control+Tab**: Next conversation
-- **Control+Shift+Tab**: Previous conversation
+- **Command+G**: Go to buffer
+- **Control+Tab**: Next buffer
+- **Control+Shift+Tab**: Previous buffer
 - **Command+Page down**: Next server
 - **Command+Page up**: Previous server
-- **Command+Option+K**: Last viewed conversation
+- **Command+Option+K**: Last viewed buffer
+- **Command+Option+Shift+K**: Type to next channel
 - **Command+Shift+K**: Last private chat
 - **Command+Shift+A**: Next unread
 - **Command+Shift+E**: Previous unread

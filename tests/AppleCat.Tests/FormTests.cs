@@ -387,7 +387,7 @@ public sealed class FormTests
         await using var app = new TestApp();
         var answers = new Answers();
         var pages = SettingsPages.Make(new(app.App, []), answers);
-        var (to, of) = (Find<ChoiceField>(pages, "Go to conversations"), Find<ChoiceField>(pages, "The newest messages"));
+        var (to, of) = (Find<ChoiceField>(pages, "Go to buffers"), Find<ChoiceField>(pages, "The newest messages"));
         var (first, second) = (to.Value, of.Value);
         to.Value = second;
         Assert.Equal((second, first), (to.Value, of.Value));

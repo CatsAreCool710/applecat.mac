@@ -29,7 +29,7 @@ Each message is one item, read in one go: who, what, and whatever else you chose
 - **Command+1 to Command+0** read the last ten messages, the newest first. Press twice to copy one, and three times to copy its link.
 - **F12** says the last thing again.
 - **Command+I** says where you are, how you are connected and what is unread.
-- **Option+1 to Option+0** open the first ten conversations.
+- **Option+1 to Option+0** open the first ten buffers.
 
 ## Braille
 
@@ -37,9 +37,9 @@ What AppleCat has VoiceOver say goes to the braille display as well. How long it
 
 ## Too much, or too little
 
-- **Command+Shift+S** turns all speech on or off, **Option+F5** the speech in the background, and **Shift+F5** the open conversation.
+- **Command+Shift+S** turns all speech on or off, **Option+F5** the speech in the background, and **Shift+F5** the open buffer.
 - Under Speech, Summaries, a busy channel can be summarized: after so many messages, you hear how many more there were.
-- The settings of a conversation have whether everything, only mentions, or nothing is spoken there, and whether joins, parts and quits are.
+- The settings of a buffer have whether everything, only mentions, or nothing is spoken there, and whether joins, parts and quits are.
 - Texts that you never want to hear, such as the lines of a file server, go under "Don't speak messages containing" on the tab What is spoken.
 - Under How it is spoken, a nick can be said only once for several messages in a row, and links and emoji can be shorter or left out.
 

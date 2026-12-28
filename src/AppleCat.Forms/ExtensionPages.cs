@@ -250,7 +250,10 @@ public sealed class ExtensionPages
 
         private string Changes(Row row) => App.Catalog.News(ItemOf(row)) is { Count: > 0 } news ? ExtensionChange.TextOf(news) + "\n" : "";
 
-        private bool HasNews() => Selected is { } row && (row.Update is not null || !App.Extensions.InfoOf(row.Name, _isPlugin).Changes.IsEmpty);
+        private bool HasNews() => Selected is { } row && (row.Update is not null || ChangesOf(row).Count > 0);
+
+        /// <summary>What is new in the one that is here, as far as it is for this program.</summary>
+        private IReadOnlyList<ExtensionChange> ChangesOf(Row row) => [.. ExtensionChange.For(App.Extensions.InfoOf(row.Name, _isPlugin).Changes, App.Kind)];
 
         private Task UpdateAsync() => Selected is { Update: not null } row ? _all.UpdateAsync([ItemOf(row)]) : Task.CompletedTask;
 
@@ -263,7 +266,7 @@ public sealed class ExtensionPages
 
             var has = $"You have {(row.Version.Length > 0 ? row.Version : "a version without a number")}.";
             if (row.Update is { } update ? await ExtensionPages.ShowNewsAsync(Dialogs, row.Name, $"{has} {update} is available.", App.Catalog.News(ItemOf(row)), canUpdate: !_all._isBusy)
-                : await ExtensionPages.ShowNewsAsync(Dialogs, row.Name, has, App.Extensions.InfoOf(row.Name, _isPlugin).Changes, canUpdate: false))
+                : await ExtensionPages.ShowNewsAsync(Dialogs, row.Name, has, ChangesOf(row), canUpdate: false))
             {
                 await UpdateAsync();
             }
@@ -441,14 +444,14 @@ public sealed class ExtensionPages
         var info = package.Info;
         if (app.Extensions.WhyNot(package) is { } problem)
         {
-            dialogs.ShowText($"Install {info.Name}", $"It can't be installed: {problem}.\n\n{TextOf(app.Extensions, package)}");
+            dialogs.ShowText($"Install {info.Name}", $"It can't be installed: {problem}.\n\n{TextOf(app, package)}");
             return;
         }
 
         var loads = true;
         if (!await dialogs.ShowAsync(_ => Pages.Of($"Install {info.Name}", f =>
         {
-            f.Reading("_Details", TextOf(app.Extensions, package), fills: true);
+            f.Reading("_Details", TextOf(app, package), fills: true);
             if (app.Extensions.Find(info.Name) is null)
             {
                 f.Check("_Load it now and each time AppleCat starts", true, v => loads = v);
@@ -468,10 +471,10 @@ public sealed class ExtensionPages
         }
     }
 
-    private static string TextOf(ExtensionList all, ExtensionPackage package)
+    private static string TextOf(ChatApp app, ExtensionPackage package)
     {
         static string Given(string text) => text.Length > 0 ? text : "not given";
-        var info = package.Info;
+        var (all, info) = (app.Extensions, package.Info);
         List<string> lines = [$"{info.Name}{(info.Version.Length > 0 ? " " + info.Version : "")}, {info.Kind}"];
         if (info.About.Length > 0)
         {
@@ -490,7 +493,7 @@ public sealed class ExtensionPages
         {
             var old = all.InfoOf(info.Name, info.IsPlugin).Version;
             lines.Add($"Replaces: {(old.Length > 0 ? "version " + old : "the one you have")}. Its settings are kept");
-            if (info.Changes.Where(c => old.Length == 0 || ProgramVersion.IsNewer(c.Version, old)).ToList() is { Count: > 0 } changes)
+            if (ExtensionChange.For(info.Changes, app.Kind).Where(c => old.Length == 0 || ProgramVersion.IsNewer(c.Version, old)).ToList() is { Count: > 0 } changes)
             {
                 lines.AddRange(["", ExtensionChange.TextOf(changes)]);
             }
@@ -631,10 +634,15 @@ public sealed class CatalogPages
             lines.Add($"Needs: AppleCat {info.NeedsInWords}");
         }
 
+        if (info.Places.Length > 0)
+        {
+            lines.Add(info.Places);
+        }
+
         lines.AddRange(info.Files.Select(f => $"Comes with {f}"));
 
         // Before an update only what it brings.
-        IReadOnlyList<ExtensionChange> changes = row.IsUpdate ? _app.Catalog.News(row.Item) : info.Changes;
+        IReadOnlyList<ExtensionChange> changes = row.IsUpdate ? _app.Catalog.News(row.Item) : [.. ExtensionChange.For(info.Changes, _app.Kind)];
         if (changes.Count > 0)
         {
             lines.InsertRange(row.IsUpdate ? 0 : lines.Count, row.IsUpdate ? [ExtensionChange.TextOf(changes), ""] : ["", ExtensionChange.TextOf(changes)]);

@@ -132,19 +132,31 @@ public sealed class NetworkPages
         ListField? list = null;
         Action? end = null;
         ChatNetwork? bouncer = null;
-        ChatNetwork? Selected() => list!.Selected < 0 ? null : app.Networks.ElementAtOrDefault(list.Selected);
+        ChatNetwork? Selected() => list!.Selected < 0 ? null : app.ListedNetworks.ElementAtOrDefault(list.Selected);
         Pages? pages = null;
         var isAgreed = await dialogs.ShowAsync(own => pages = Pages.Of("Networks", f =>
         {
             list = f.Add(new ListField("_Networks"));
             var atStart = f.Check("Auto-connect at _startup", false);
+            var onlyUsed = f.Check("On_ly networks that I use", app.Preferences.ListsOnlyUsedNetworks);
+            onlyUsed.Changed += () =>
+            {
+                if (app.Preferences.ListsOnlyUsedNetworks != onlyUsed.Value)
+                {
+                    var selected = Selected();
+                    app.Preferences.ListsOnlyUsedNetworks = onlyUsed.Value;
+                    app.SaveSoon();
+                    Fill(selected, focuses: false);
+                    own.Say(Wording.Count(list.Rows.Count, "network", "networks"));
+                }
+            };
             var watched = new List<ChatNetwork>();
             void ShowStart() => atStart.Value = Selected()?.Config.ConnectAtStart == true;
             void Fill(ChatNetwork? selected, bool focuses)
             {
                 list.Fill(
-                    app.Networks.Select(n => $"{n.Title}, {Parts.Lower(Wording.State(n.State))}{(n.Config.ConnectAtStart ? ", auto-connect" : "")}"),
-                    Math.Max(0, selected is null ? 0 : app.Networks.IndexOf(selected)), focuses);
+                    app.ListedNetworks.Select(n => $"{n.Title}, {Parts.Lower(Wording.State(n.State))}{(n.Config.ConnectAtStart ? ", auto-connect" : "")}"),
+                    Math.Max(0, selected is null ? 0 : app.ListedNetworks.ToList().IndexOf(selected)), focuses);
                 ShowStart();
             }
 
@@ -203,7 +215,7 @@ public sealed class NetworkPages
                     return;
                 }
 
-                var next = app.Networks.ElementAtOrDefault(list.Selected + 1) ?? app.Networks.ElementAtOrDefault(list.Selected - 1);
+                var next = app.ListedNetworks.ElementAtOrDefault(list.Selected + 1) ?? app.ListedNetworks.ElementAtOrDefault(list.Selected - 1);
                 var removing = app.RemoveNetworkAsync(network, forgets);
                 Watch();
                 Fill(next, focuses: true);
@@ -224,10 +236,10 @@ public sealed class NetworkPages
             {
                 if (Selected() is { } network)
                 {
-                    var hasMoved = app.MoveNetwork(network, by);
+                    var hasMoved = app.MoveListedNetwork(network, by);
                     Watch();
                     Fill(network, focuses: false);
-                    own.Say(hasMoved ? $"{network.Title} is {app.Networks.IndexOf(network) + 1} of {app.Networks.Count}" : $"{network.Title} is {(by < 0 ? "first" : "last")} already");
+                    own.Say(hasMoved ? $"{network.Title} is {list.Selected + 1} of {list.Rows.Count}" : $"{network.Title} is {(by < 0 ? "first" : "last")} already");
                 }
             }
 
@@ -609,7 +621,7 @@ public sealed class NetworkPages
 
         var bouncer = new Form("Bouncer");
         var kind = bouncer.Choice("_Bouncer", ["None", "ZNC", "soju"], (int)c.Bouncer);
-        Field[] ofBouncer =
+        List<Field> ofBouncer =
         [
             Text(bouncer, "_Username", c.BouncerUser, nameof(c.BouncerUser), v => c.BouncerUser = v),
             Secret(bouncer, "Pass_word", Secrets.Bouncer(c.Id)),
@@ -623,6 +635,9 @@ public sealed class NetworkPages
             }),
             bouncer.Text("Client _ID, a name for this computer (optional)", c.Device, v => c.Device = v),
         ];
+        var before = bouncer.Fields.Count;
+        Own(bouncer, "_Show the bouncer itself in the buffer list, also when all is well", "show_bouncers");
+        ofBouncer.AddRange(bouncer.Fields.Skip(before));
         Field[] ofZnc =
         [
             bouncer.Choice("_Playback", ["Missed messages", "All", "None"], (int)c.Playback, v => c.Playback = (PlaybackRange)v),
@@ -643,7 +658,7 @@ public sealed class NetworkPages
             var way = hasBouncer ? LoginKind.None : (LoginKind)method.Value;
             var isZnc = kind.Value == (int)BouncerKind.Znc;
             void Shown(bool isShown, params Field[] fields) => Array.ForEach(fields, f => f.IsShown = isShown);
-            Shown(hasBouncer, ofBouncer);
+            Shown(hasBouncer, [.. ofBouncer]);
             Shown(isZnc, ofZnc);
             Shown(hasBouncer && !isZnc, ofSoju);
             Shown(hasBouncer, byBouncer);

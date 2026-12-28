@@ -20,15 +20,17 @@ When the first notification comes, macOS asks whether AppleCat may show them. If
 
 Networks (Command+N) lists the well-known ones. Choose one and press Enter to connect. For one that isn't there, choose Add.
 
-Then join a channel with Command+J, or by typing `/join #channel`. If you don't know any, Channel list in the Conversation menu shows what the network has.
+When the list of networks is too long for you, Only networks that I use leaves out the rest, and so does `/set networks_used_only on`.
+
+Then join a channel with Command+J, or by typing `/join #channel`. If you don't know any, Channel list in the Buffer menu shows what the network has.
 
 ## Finding your way
 
-The main window has the list of conversations, the messages, the message box and the nick list. F6 and Shift+F6 go from one to the next. Typing in the message list goes on in the message box, and Escape goes there too.
+The main window has the list of buffers, which are the servers, channels and private chats that you have open, the messages, the message box and the nick list. F6 and Shift+F6 go from one to the next. Typing in the message list goes on in the message box, and Escape goes there too.
 
-Option+1 opens the first conversation, Option+2 the second and so on. The [keyboard shortcuts](keys) have all of them.
+Option+1 opens the first buffer, Option+2 the second and so on. The [keyboard shortcuts](keys) have all of them.
 
-In the list of conversations, each network has its conversations below it. Left puts them away, and Right shows them again. Enter or Space opens one, and typing its first letters finds it.
+In the list of buffers, each network has its buffers below it. Left puts them away, and Right shows them again. Enter or Space opens one, and typing its first letters finds it.
 
 F1 opens this guide, and Command+F finds a part of it. Shift+F1 lists every command, as Commands in the Help menu does.
 

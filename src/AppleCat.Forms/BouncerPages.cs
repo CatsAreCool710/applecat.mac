@@ -61,11 +61,25 @@ public sealed class BouncerPages
     }
 
     /// <summary>Opens it beside the window.</summary>
-    public static void Open(IDialogs dialogs, ChatNetwork network)
+    /// <param name="hears">Opens what the bouncer itself said, which isn't in the list otherwise.</param>
+    public static void Open(IDialogs dialogs, ChatNetwork network, Action? hears = null)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(network);
-        dialogs.Open(own => new BouncerPages(own, network)._pages);
+        dialogs.Open(own =>
+        {
+            var pages = new BouncerPages(own, network)._pages;
+            if (hears is not null)
+            {
+                pages.Extras.Add(new ButtonAction("Messages from the _bouncer", () =>
+                {
+                    pages.Close();
+                    hears();
+                }));
+            }
+
+            return pages;
+        });
     }
 
     private async Task ListAsync()

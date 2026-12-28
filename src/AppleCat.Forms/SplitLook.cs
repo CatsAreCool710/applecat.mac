@@ -105,6 +105,10 @@ public static class SplitLook
         return string.Join(", ", all);
     }
 
+    /// <summary>What the message box is called: what is written in it, and to whom where that isn't clear by itself.</summary>
+    public static string BoxName(Conversation? shown, string of) =>
+        Name(shown?.ReplyingTo is { } line ? $"Reply to {line.Sender}" : shown?.IsPart == true ? $"Message to {shown.Title}" : "Message", of);
+
     /// <summary>What is between one and the next, for whoever comes to it with the keyboard.</summary>
     public static string SizeOf(Splits splits, int at)
     {

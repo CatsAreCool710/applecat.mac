@@ -48,7 +48,7 @@ internal sealed class Outside : IDisposable
     public void Update()
     {
         _notifications.Clean(_app.IsActive);
-        var count = _app.Preferences.ShowsWaitingOnTaskbar ? MorePages.WaitingIn(_app.Conversations) : 0;
+        var count = _app.Preferences.ShowsWaitingOnTaskbar ? MorePages.WaitingIn(_app.AllConversations) : 0;
         if (count != _count)
         {
             _count = count;
@@ -77,7 +77,7 @@ internal sealed class Outside : IDisposable
             NSApplication.SharedApplication.RequestUserAttention(NSRequestUserAttentionType.InformationalRequest);
         }
 
-        if (!alert.IsSeen && (!_app.IsActive || (p.NotifiesInFront && alert.Conversation != _app.Current)) && p.ShowsNotifications && (p.PopsUpSpoken || !alert.IsSpoken))
+        if (!alert.IsSeen && (!_app.IsActive || (p.NotifiesInFront && !_app.IsAt(alert.Conversation))) && p.ShowsNotifications && (p.PopsUpSpoken || !alert.IsSpoken))
         {
             _ = _notifications.ShowAsync(alert, _app.Networks.Count(n => n.IsConnected) > 1);
         }
@@ -115,7 +115,7 @@ internal sealed class Outside : IDisposable
                 _app.Announcer.Answer($"{where.SpokenTitle}: notifications off for 1 hour");
                 break;
             default:
-                _open(_app.Conversations.Contains(where) ? where : null);
+                _open(_app.Conversations.Contains(where.Buffer) ? where : null);
                 break;
         }
     }

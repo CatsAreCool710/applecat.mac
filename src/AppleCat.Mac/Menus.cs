@@ -22,6 +22,9 @@ namespace AppleCat.Mac;
 /// <summary>The menu bar, and menus that come up where the user is.</summary>
 internal static class Menus
 {
+    /// <summary>What fills the menu of what is open. The menu itself doesn't hold on to it.</summary>
+    private static Filler? _filler;
+
     /// <summary>
     /// Makes the menu bar. AppleCat's own menus are in it, together with what every Mac program has,
     /// such as copying and hiding.
@@ -34,6 +37,16 @@ internal static class Menus
         foreach (var (title, entries) in actions.Menus)
         {
             var menu = new NSMenu(Field.Plain(title));
+            if (title == ChatActions.BufferMenuTitle)
+            {
+                _filler = new Filler(actions, isUsable);
+                menu.AutoEnablesItems = false;
+                menu.Delegate = _filler;
+                _filler.NeedsUpdate(menu);
+                bar.AddItem(new NSMenuItem(menu.Title) { Submenu = menu });
+                continue;
+            }
+
             var own = entries.Where(e => e?.Id is not ("exit" or "about" or "copy_link")).ToList();
             if (isFirst)
             {
@@ -69,7 +82,12 @@ internal static class Menus
             return null;
         }
 
-        var menu = new NSMenu();
+        var menu = new NSMenu { AutoEnablesItems = false };
+        Fill(menu, entries, isUsable: true);
+        return menu;
+    }
+
+    private static void Fill(NSMenu menu, IReadOnlyList<MenuEntry> entries, bool isUsable) =>
         AddAll(menu, entries.Select(entry =>
         {
             if (entry == MenuEntry.Line)
@@ -80,13 +98,37 @@ internal static class Menus
             var title = Field.Plain(entry.Title);
             if (entry.Entries is { } more)
             {
-                return new NSMenuItem(title) { Submenu = Of(more) ?? new NSMenu() };
+                var inner = new NSMenu(title) { AutoEnablesItems = false };
+                Fill(inner, more, isUsable);
+                return new NSMenuItem(title) { Submenu = inner };
             }
 
             // What was chosen runs when the menu is gone and the keyboard is back where it was.
-            return new NSMenuItem(title, (_, _) => Views.Later(() => entry.Run?.Invoke())) { State = entry.IsOn == true ? NSCellStateValue.On : NSCellStateValue.Off };
+            var item = new NSMenuItem(title, (_, _) => Views.Later(() => entry.Run?.Invoke()))
+            {
+                State = entry.IsOn == true ? NSCellStateValue.On : NSCellStateValue.Off,
+                Enabled = isUsable && entry.CanRun,
+            };
+            if (entry.Keys is { } keys)
+            {
+                (item.KeyEquivalent, item.KeyEquivalentModifierMask) = KeyNames.ToMenu(keys);
+            }
+
+            return item;
         }));
-        return menu;
+
+    /// <summary>Makes the menu of what is open anew whenever macOS is about to use it.</summary>
+    private sealed class Filler(ChatActions actions, Func<bool> isUsable) : NSMenuDelegate
+    {
+        public override void MenuWillHighlightItem(NSMenu menu, NSMenuItem item)
+        {
+        }
+
+        public override void NeedsUpdate(NSMenu menu)
+        {
+            menu.RemoveAllItems();
+            Fill(menu, actions.BufferMenu(), isUsable());
+        }
     }
 
     private static void AddProgram(NSMenu menu, ChatActions actions, IEnumerable<NSMenuItem?> own)

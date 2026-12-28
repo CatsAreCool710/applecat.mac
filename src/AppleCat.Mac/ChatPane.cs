@@ -193,7 +193,7 @@ internal sealed class ChatPane
     }
 
     /// <summary>The message box is called by what is written in it.</summary>
-    public void NameBox() => Box.View.Name(SplitLook.Name(Shown?.ReplyingTo is { } line ? $"Reply to {line.Sender}" : "Message", Called));
+    public void NameBox() => Box.View.Name(SplitLook.BoxName(Shown, Called));
 
     /// <summary>The bar at the side and the bold title tell which one the user is in, and not only a color.</summary>
     private void ShowTitle()

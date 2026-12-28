@@ -65,6 +65,9 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
     private TypingState _told = TypingState.Done;
     private long _typedAt;
 
+    /// <summary>Something is about to be sent. What it does comes before <see cref="Sent"/>.</summary>
+    public event Action? Sending;
+
     /// <summary>Something was sent, in the conversation that is still shown.</summary>
     public event Action? Sent;
 
@@ -82,6 +85,16 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
 
     public void Show(Conversation? conversation)
     {
+        if (_conversation is { } other && conversation is not null && conversation != other && conversation.Buffer == other.Buffer)
+        {
+            // Another channel to type to, with the same messages above. What is written goes there then.
+            Tell(TypingState.Done);
+            other.Draft = "";
+            _drafts.Remove(other);
+            _conversation = conversation;
+            return;
+        }
+
         Keep();
         _conversation = conversation;
         _back = 0;
@@ -301,6 +314,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         // Gone at once, so that what is typed next isn't mixed with it. While a question was open,
         // another conversation can have come up, and its text stays.
         var replyTo = here.ReplyingTo;
+        Sending?.Invoke();
         if (IsAt(here))
         {
             Put("");

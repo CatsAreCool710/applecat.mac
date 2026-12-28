@@ -48,11 +48,14 @@ public sealed class ConversationTree
         ArgumentNullException.ThrowIfNull(conversation);
         return conversation.Kind switch
         {
-            ConversationKind.Server => new(1, conversation.Network.Conversations.Count > 1 ? !_closed.Contains(conversation.Network) : null),
+            ConversationKind.Server => new(1, conversation.Network.Conversations.Count(IsInList) > 1 ? !_closed.Contains(conversation.Network) : null),
             ConversationKind.Window => new(1, null),
             _ => new(2, null),
         };
     }
+
+    /// <summary>It has a place of its own. Bouncers seldom do, and what is in a buffer of the user's is only there.</summary>
+    private static bool IsInList(Conversation conversation) => conversation is { IsListed: true, IsPart: false };
 
     /// <summary>Shows the conversations of a network, or puts them away.</summary>
     public void Open(ChatNetwork network, bool isOpen)
@@ -91,7 +94,7 @@ public sealed class ConversationTree
     public ActivityKind ActivityOf(Conversation conversation)
     {
         ArgumentNullException.ThrowIfNull(conversation);
-        return conversation.Kind == ConversationKind.Server && _closed.Contains(conversation.Network) ? conversation.Network.Conversations.Max(c => c.Activity) : conversation.Activity;
+        return conversation.Kind == ConversationKind.Server && _closed.Contains(conversation.Network) ? conversation.Network.Conversations.Where(IsInList).Append(conversation).Max(c => c.Activity) : conversation.Activity;
     }
 
     /// <summary>What is unread in what is put away isn't what it was. For now and then.</summary>
@@ -105,7 +108,7 @@ public sealed class ConversationTree
     /// <summary>What is unread in the conversations that a row stands for besides itself.</summary>
     private (int Unread, int Mentions) Inside(Conversation row)
     {
-        var inside = row.Kind == ConversationKind.Server && _closed.Contains(row.Network) ? row.Network.Conversations.Where(c => c != row) : [];
+        var inside = row.Kind == ConversationKind.Server && _closed.Contains(row.Network) ? row.Network.Conversations.Where(c => c != row && IsInList(c)) : [];
         return inside.Aggregate((Unread: 0, Mentions: 0), (sum, c) => (sum.Unread + c.Unread, sum.Mentions + c.Mentions));
     }
 }

@@ -5,7 +5,7 @@ Under Appearance in Settings:
 - **Theme:** light, dark or the same as the system, on the Colors tab. While Increase contrast is on in the settings of macOS, messages have more contrast.
 - **Color theme:** a set of colors that go together, also on the Colors tab. See Colors below.
 - **Zoom:** Command+Plus, Command+Minus, or Command with the mouse wheel. The View menu has the default zoom.
-- **Text sizes:** messages, the message box, the conversation list and the nick list each have their own, in percent of the zoom. 150% for messages makes only those larger. The first three are under Appearance, Window, and the last under Nick list. By command: `/set message_size 150`, `box_size`, `tree_size` and `nicklist_size`. `/set zoom 150` changes everything.
+- **Text sizes:** messages, the message box, the buffer list and the nick list each have their own, in percent of the zoom. 150% for messages makes only those larger. The first three are under Appearance, Window, and the last under Nick list. By command: `/set message_size 150`, `box_size`, `tree_size` and `nicklist_size`. `/set zoom 150` changes everything.
 - **Font:** any that is on your Mac, on the Message list tab.
 - **Font of the window:** another one for lists, dialogs, the message box and the status bar. By command, `/set window_font Verdana`.
 - **Title bar:** with a color theme or colors of your own, it has those too. `/set color_title_bar off` leaves it to macOS.
@@ -15,7 +15,7 @@ Under Appearance in Settings:
 - **Icons and roles:** roles such as op and bot can be signs, words or icons, with or without colors.
 - **Timestamps:** before or after a message, in a format of your own.
 - **Emoji:** in color, and larger when a message has nothing but up to five of them. Turn these off on the Message list tab, or with `/set color_emoji off` and `/set large_emoji off`. Without color they get the color of the text.
-- **What you search for:** after `/find`, F3 or going to a message from the search window, the words are marked in the messages until you press Escape, open another conversation or type `/find -clear`. F3 still goes on after Escape. `/set mark_found off` turns the marks off, and `/set color.found orange` changes their color, as Change colors does.
+- **What you search for:** after `/find`, F3 or going to a message from the search window, the words are marked in the messages until you press Escape, open another buffer or type `/find -clear`. F3 still goes on after Escape. `/set mark_found off` turns the marks off, and `/set color.found orange` changes their color, as Change colors does.
 
 Joins, parts and quits in a row can be one line, such as "3 joined, 1 left". Enter on it shows each of them. Long messages can show only their start: Enter, or Show more, opens the rest. Both are off until you turn them on in Settings, and `/unfold` opens the newest one, or `/unfold 3` that of the third last message.
 
@@ -30,8 +30,8 @@ The Colors tab, under Appearance in Settings, has everything about colors. An ex
 - **Day and night:** you can choose one color theme for day and one for night. AppleCat changes between them when your system changes between light and dark.
 - **Manage color themes:** a list of all themes, each with an example and its colors in words. You can use one, change its colors, save the colors you have now as a theme, export one to a file to give to others, and add one from such a file. Those that come with AppleCat stay as they are: changing one makes a new one.
 - **Accent color:** the color of what stands out. It can be that of the theme, that of your Mac, one from the list, or another one by name or number, such as #FF8800.
-- **Color manager:** a color of your own for each part of messages and windows, for conversations with something new, and for the first 16 colors that people put in messages. Those of a theme, and the usual ones, stay for the rest. For each it says the color in words and how well it stands out, and there are buttons to make it lighter or darker. The colors can be saved as a theme there too.
-- **Unread conversations:** in the list and the tabs, those with unread messages, private messages and mentions each have a color. The number and the @ before the name say the same. Color conversations with unread messages turns the colors off, as does `/set activity_colors off`.
+- **Color manager:** a color of your own for each part of messages and windows, for buffers with something new, and for the first 16 colors that people put in messages. Those of a theme, and the usual ones, stay for the rest. For each it says the color in words and how well it stands out, and there are buttons to make it lighter or darker. The colors can be saved as a theme there too.
+- **Unread buffers:** in the list and the tabs, those with unread messages, private messages and mentions each have a color. The number and the @ before the name say the same. Color buffers with unread messages turns the colors off, as does `/set activity_colors off`.
 
 Your own colors go before those of a theme. Text is made lighter or darker when it couldn't be read on its background.
 
@@ -47,7 +47,7 @@ By command:
 ### Nicks and networks
 
 - **A nick:** Nick color, in the menu of a nick, gives someone a color of your own, in messages and in the nick list. They keep it even when nicks aren't colored. Ignored, friends, relay bots and nick colors, in the Tools menu, has all of them. By command: `/nick_color ann purple`, and `/nick_color ann default` for the automatic color.
-- **A network:** the settings of a network have a color for its mark, a bar beside each of its conversations in the list and the tabs. By command: `/network set color blue`.
+- **A network:** the settings of a network have a color for its mark, a bar beside each of its buffers in the list and the tabs. By command: `/network set color blue`.
 
 ### In what you write
 
@@ -63,12 +63,12 @@ Some people type `*this*` for bold and `_this_` for underlined. AppleCat shows i
 
 These are off at first, on the Effects tab under Appearance in Settings.
 
-- **Background picture:** a file to show behind the messages. AppleCat makes it as faint as text needs, so a higher strength doesn't always show more of it. With high contrast there is none. By command, `/set background_picture ~/Pictures/cats.jpg` and `/set background_strength 20`. One conversation can have its own, or none, in its settings or with `/chanset background_picture none`.
+- **Background picture:** a file to show behind the messages. AppleCat makes it as faint as text needs, so a higher strength doesn't always show more of it. With high contrast there is none. By command, `/set background_picture ~/Pictures/cats.jpg` and `/set background_strength 20`. One buffer can have its own, or none, in its settings or with `/chanset background_picture none`.
 - **Moving pictures:** GIF files in messages, pictures of people and the picture window can move while you point at them or their message is selected, or always. By themselves they stop after five seconds. The picture window has Play to start and stop them. By command, `/set animations hover`, `always` or `never`. When Reduce motion is on in the settings of macOS, nothing moves.
 
-## Conversation tabs
+## Buffer tabs
 
-The open conversations can be tabs above or below the messages, besides the list at the side or in its place. Choose where under Appearance, Window in Settings, or with `/set conversation_tabs top`, `bottom` or `none`. A click or Enter opens a conversation, and the middle button and the menu work as in the list. A tab shows how many messages are unread.
+The open buffers can be tabs above or below the messages, besides the list at the side or in its place. Choose where under Appearance, Window in Settings, or with `/set conversation_tabs top`, `bottom` or `none`. A click or Enter opens a buffer, and the middle button and the menu work as in the list. A tab shows how many messages are unread.
 
 ## People
 
@@ -79,16 +79,16 @@ The open conversations can be tabs above or below the messages, besides the list
 ## With the mouse
 
 - **Point at a message** for buttons to reply, react, copy, and More for its menu. They are where the message has no words, so a message that fills all its lines has none. `/set message_buttons off` hides them.
-- **Right-click** a message, conversation or nick for its menu.
-- **Middle-click** a conversation to close it, which leaves a channel. It can open it in its own window instead, or do nothing.
+- **Right-click** a message, buffer or nick for its menu.
+- **Middle-click** a buffer to close it, which leaves a channel. It can open it in its own window instead, or do nothing.
 - **Double-click** a nick for a private chat, or to look them up or write their nick.
-- **The back button** goes to the conversation before.
+- **The back button** goes to the buffer before.
 - **Marks beside the scroll bar** show where things are in the messages that are loaded: a line across for the first unread message, a dash at the left for one that was found, a dot for a mention, and a ribbon at the right for a bookmark. Point at one to read what it is, and click it to go there. The keyboard has F3, the bookmarks, the mentions and First unread message for the same. `/set scroll_marks off` turns them off.
 - **New messages** scroll in by themselves while you are at the bottom, or within two lines of it, and also after you read a few lines back. Scroll further up, and nothing moves until you are back at the bottom, choose Jump to latest or write something.
 - **Jump to latest** shows once a screen and 50 newer messages are below you. Set another number with `/set scroll_jump_latest 20`. 0 never shows it.
 - **Jump to first unread** shows when that message is out of sight and you haven't been there, with the time it is from. It goes away once you go there or write something. `/set scroll_jump_unread off` never shows it.
-- **Drag a conversation**, in the list or in the tabs, to put it in another place. A line shows where it will be. Escape cancels.
-- **Drop files** anywhere on the window to send them. With conversations beside each other, they go to the one that you drop them on.
+- **Drag a buffer**, in the list or in the tabs, to put it in another place. A line shows where it will be. Escape cancels.
+- **Drop files** anywhere on the window to send them. With buffers beside each other, they go to the one that you drop them on.
 - **Point at a time** for the whole date, at a link for where it goes, or at a nick for details.
 
 What these clicks do is under General, Scrolling and mouse in Settings. The same tab has whether Page up and Page down scroll the messages while you are in the message box, and whether they go only half a page.
@@ -107,27 +107,40 @@ What is spoken, and how, is on the Speech page. The font is under Appearance, Me
 
 ## Windows
 
-Command+Shift+F is full screen. Command+Shift+W gives a conversation its own window, on another screen if you like. Closing it puts the conversation back. Every window comes back in its place the next time.
+Command+Shift+F is full screen. Command+Shift+W gives a buffer its own window, on another screen if you like. Closing it puts the buffer back. Every window comes back in its place the next time.
 
 ### Splits
 
-Up to four conversations can be in the main window at once, beside each other or below each other. Each has its messages, topic and message box. Open beside and Open below, under Splits in the View menu, put the conversation you were in before next to the open one. In the menu of a conversation in the list, they put that one there. `/window beside #dogs` and `/window below #dogs` do the same.
+Up to four buffers can be in the main window at once, beside each other or below each other. Each has its messages, topic and message box. Open beside and Open below, under Splits in the View menu, put the buffer you were in before next to the open one. In the menu of a buffer in the list, they put that one there. `/buffer beside #dogs` and `/buffer below #dogs` do the same.
 
 - **Command+F6** and **Command+Shift+F6** go to the next and the previous split. F6 goes through the parts of all of them.
 - **Close split** takes one out of the window. It stays open in the list. Each split also has a button for it, for the mouse.
-- **Size:** drag what is between two of them, or, with Keyboard navigation on in the settings of macOS, go there with Tab and press the arrow keys. `/window split_size 60` gives the open one 60 percent.
+- **Size:** drag what is between two of them, or, with Keyboard navigation on in the settings of macOS, go there with Tab and press the arrow keys. `/buffer split_size 60` gives the open one 60 percent.
 - **Swap splits** lets the open one and the next change places.
 
-The one you are in is the open conversation, for speech, sounds, commands and the lists beside it. Its name is bold and has a bar at its side, and the names of its message box and list say which one it is. The others are in view, but are treated like any conversation that isn't open: what is spoken and what makes a sound there is up to those settings, and messages count as unread until you go there. `/chanset speech_not_open on` speaks one of them all the same.
+The one you are in is the open buffer, for speech, sounds, commands and the lists beside it. Its name is bold and has a bar at its side, and the names of its message box and list say which one it is. The others are in view, but are treated like any buffer that isn't open: what is spoken and what makes a sound there is up to those settings, and messages count as unread until you go there. `/chanset speech_not_open on` speaks one of them all the same.
 
 In a narrow window or with large text, they are below each other when there is no room beside each other. When there is no room for that either, you see the one you are in. The splits come back the next time you start AppleCat.
 
+### Your own buffers
+
+New buffer, in the Buffer menu, makes a buffer of your own. It can be empty, show several channels and private chats together, collect lines of some kinds from elsewhere, such as notices, or do all of that.
+
+- **Channels and chats in it:** choose them in a list, where Space puts one in or takes it out. You can also use Put in buffer in the menu of a channel or chat, or type `/buffer new pets #cats #dogs`, and later `/buffer add #birds` and `/buffer remove #birds`.
+- **Reading:** their messages are in one list, by time, and each says which channel it is from.
+- **Writing:** what you type goes to one of them at a time. Command+Option+Shift+K goes to the next, says which it is, and keeps what you have written so far. The name of the message box and the title of the window have it too. The nick list, the topic and commands are about that one.
+- **In the list,** the buffer is there once, in place of its channels, with what is unread in all of them. Its menu has Type to, for going to one of them right away, and Change buffer, for everything above. The Buffer menu has both too while it is open.
+- **Closing it** with Command+W doesn't leave any channel. They go back to their own places in the list.
+- **Lines from elsewhere:** the levels say which. `/buffer new notices NOTICES` makes a buffer for all notices. `/help levels` has all of them.
+
+A channel is in one buffer at a time. When you leave one and join it again later, it comes back to the buffer that it was in.
+
 ### Order and layouts
 
-Command+Shift+Page up and Command+Shift+Page down move the open conversation up and down in the list, and its number with it. While you are in the list or the tabs, they move the one you are at there. Dragging one with the mouse does the same. A conversation stays in its network, and pinned ones stay above the others. On a server, the whole network moves. `/window order name` puts a network's conversations in the order of their names again.
+Command+Shift+Page up and Command+Shift+Page down move the open buffer up and down in the list, and its number with it. While you are in the list or the tabs, they move the one you are at there. Dragging one with the mouse does the same. A buffer stays in its network, and pinned ones stay above the others. On a server, the whole network moves. `/buffer order name` puts a network's buffers in the order of their names again.
 
-Window order, in the Conversation menu, has the same, and Layouts. A layout keeps the numbers, order and pins of all conversations, which have their own window and which are beside each other, so that you can go from one to another. `/layout save Work` saves one, and `/layout load Work` brings it back.
+Window order, in the Buffer menu, has the same, and Layouts. A layout keeps the numbers, order and pins of all buffers, which have their own window and which are beside each other, so that you can go from one to another. `/layout save Work` saves one, and `/layout load Work` brings it back.
 
 Pins that soju keeps for all your programs stay as they are when you load a layout.
 
-A window of its own can also collect lines from everywhere, such as all notices: see New window in the View menu, and `/help levels`.
+A buffer of your own can also collect lines from everywhere, such as all notices: see New buffer in the Buffer menu, and `/help levels`.

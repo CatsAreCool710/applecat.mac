@@ -26,7 +26,7 @@ namespace AppleCat.Tests;
 public sealed class WritingTests
 {
     /// <summary>A message box that isn't there.</summary>
-    private sealed class TestBox : ITextBox
+    internal sealed class TestBox : ITextBox
     {
         public string Text { get; private set; } = "";
 

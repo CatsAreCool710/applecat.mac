@@ -163,7 +163,7 @@ public sealed record BindChoice(string Text, string Name, string Place, string K
         ArgumentNullException.ThrowIfNull(edits);
         var keys = edits.All.Where(s => s.Action is not null).ToDictionary(s => s.Does, s => KeyStyle.In(s.Keys));
         BindChoice Of(AppAction action, string place) => new(action.Id, action.Name, place, keys.GetValueOrDefault(action.Id, ""));
-        var inMenus = host.Menus.SelectMany(m => m.Actions.OfType<AppAction>().Where(a => !a.IsAdded).Select(a => (Action: a, Place: Field.Plain(m.Title) + " menu"))).ToList();
+        var inMenus = host.Menus.SelectMany(m => m.Actions.OfType<AppAction>().Where(a => !a.IsAdded).Select(a => (Action: a, Place: Field.Plain(m.Title) + " menu"))).DistinctBy(a => a.Action.Id).ToList();
         return
         [
             .. inMenus.Select(a => Of(a.Action, a.Place)),

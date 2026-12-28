@@ -33,6 +33,9 @@ internal sealed class MessageList
     private Conversation? _conversation;
     private bool _isFollowing = true;
     private bool _isReading;
+
+    /// <summary>Something went to a line, or to another conversation, since <see cref="Answering"/>.</summary>
+    private bool _hasMoved;
     private bool _isScrollWaiting;
     private bool _isCheckWaiting;
     private ChatLine? _visited;
@@ -208,8 +211,12 @@ internal sealed class MessageList
 
     public bool IsReadingAbove(Conversation conversation) => conversation == _conversation && (!_isFollowing || (HasFocus && Rows.Index < Rows.Items.Count - 1));
 
+    /// <summary>What it shows now.</summary>
+    public Conversation? Shown => _conversation;
+
     public void Show(Conversation? conversation)
     {
+        _hasMoved |= conversation != _conversation;
         if (_conversation is { } old)
         {
             old.Lines.CollectionChanged -= OnLinesChanged;
@@ -279,9 +286,18 @@ internal sealed class MessageList
         ScrollToEnd();
     }
 
+    /// <summary>Something is about to be sent. A command can move the view by itself.</summary>
+    public void Answering() => _hasMoved = false;
+
     /// <summary>The user wrote something here, so there is no going back to what was missed. The button for it goes away.</summary>
     public void Answered()
     {
+        // What a command went to stays in view.
+        if (_hasMoved)
+        {
+            return;
+        }
+
         _visited = _conversation?.FirstUnread;
         GoToEnd();
         CheckSoon();
@@ -301,6 +317,7 @@ internal sealed class MessageList
 
     public void GoTo(ChatLine line, bool focuses = false)
     {
+        _hasMoved = true;
         _isFollowing = false;
         _isReading = true;
         Rows.Select(line);

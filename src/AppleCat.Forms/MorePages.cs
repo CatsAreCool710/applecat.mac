@@ -28,12 +28,19 @@ namespace AppleCat.Forms;
 public static partial class MorePages
 {
     /// <summary>What an address bar would show, and what the title of the window is.</summary>
-    public static string TitleOf(Conversation? shown) => shown is null ? "AppleCat" : shown.IsTalk ? $"{shown.Name}, {shown.Network.Title} - AppleCat" : $"{shown.Title} - AppleCat";
+    public static string TitleOf(Conversation? shown) => shown is null ? "AppleCat" : shown.IsTalk ? $"{shown.Name}, {shown.Network.Title}{(shown.IsPart ? " in " + shown.Buffer.Name : "")} - AppleCat" : $"{shown.Title} - AppleCat";
 
     public static string StatusOf(ChatApp app, Conversation? shown)
     {
         ArgumentNullException.ThrowIfNull(app);
         return (shown is null ? "Not connected" : Wording.StateOf(shown.Network)) + (app.Quiet.IsOn ? ". " + app.Quiet.Text : "") + string.Concat(app.Extensions.StatusTexts.Select(t => ". " + t));
+    }
+
+    /// <summary>What to say of one that is opened. In a buffer with several, that is also which of them the user types to.</summary>
+    public static string SpokenOf(Conversation conversation)
+    {
+        ArgumentNullException.ThrowIfNull(conversation);
+        return conversation.IsPart ? $"{conversation.Buffer.Spoken}. To {conversation.Title}" : conversation.Spoken;
     }
 
     /// <summary>What a conversation is called in the list of them, without its number of unread messages.</summary>
@@ -54,7 +61,7 @@ public static partial class MorePages
     }
 
     /// <summary>How many messages wait: those that are for the user, and all in private chats.</summary>
-    public static int WaitingIn(IEnumerable<Conversation> conversations) => conversations.Where(c => !c.IsMuted).Sum(c => c.IsPrivate ? c.Unread : c.Mentions);
+    public static int WaitingIn(IEnumerable<Conversation> conversations) => conversations.Where(c => c.Parts.Count == 0 && !c.IsMuted).Sum(c => c.IsPrivate ? c.Unread : c.Mentions);
 
     /// <summary>The icons of someone's roles for the nick list, and the color of each. None when the user wants signs, words or nothing.</summary>
     public static IReadOnlyList<(string Icon, string Color)> RoleIconsOf(Person person, Preferences preferences)

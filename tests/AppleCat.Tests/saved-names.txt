@@ -14,6 +14,7 @@ key bouncer
 key capabilities
 key change_nick
 key change_topic
+key change_window
 key channel_modes
 key channels
 key chat
@@ -80,6 +81,7 @@ key networks
 key new_window
 key next
 key next_area
+key next_channel
 key next_network
 key next_split
 key nick_list
@@ -131,6 +133,7 @@ key underline
 key update
 key view_message
 key whats_new
+key whois
 key zoom_in
 key zoom_out
 macOS defaults LinksFolder

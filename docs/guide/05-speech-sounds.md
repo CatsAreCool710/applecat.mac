@@ -2,25 +2,25 @@
 
 ## Speech
 
-AppleCat speaks through VoiceOver. It speaks everything in the conversation that is open, and mentions and private messages from the others. The Mac's own voice is only used if you turn it on, and while VoiceOver is off.
+AppleCat speaks through VoiceOver. It speaks everything in the buffer that is open, and mentions and private messages from the others. The Mac's own voice is only used if you turn it on, and while VoiceOver is off.
 
-On the Speech page of Settings you choose what is spoken, in which words and in what order. A network or a conversation can have its own.
+On the Speech page of Settings you choose what is spoken, in which words and in what order. A network or a buffer can have its own.
 
 - Command+Shift+S turns all speech on or off.
-- Shift+F5 turns the open conversation on or off.
+- Shift+F5 turns the open buffer on or off.
 - Option+F5 turns speech on or off for while another program is in front.
 
-On the tab What is spoken, one setting is for messages in the current conversation, and Also read messages from is for the others: none of them, server windows, all of them, or all except server windows. Mentions and private messages have settings of their own, and each conversation can differ from this in its own settings: everything, only mentions, or nothing, whether your own messages are read there, and whether many at once are summarized.
+On the tab What is spoken, one setting is for messages in the current buffer, and Also read messages from is for the others: none of them, server windows, all of them, or all except server windows. Mentions and private messages have settings of their own, and each buffer can differ from this in its own settings: everything, only mentions, or nothing, whether your own messages are read there, and whether many at once are summarized.
 
 The Speech page has a tab for each question:
 
-- **What is spoken:** which messages and other news, and from which conversations.
+- **What is spoken:** which messages and other news, and from which buffers.
 - **How it is spoken:** how a message is worded. Choose one of the presets, such as with the word "mention" before or after it, with the time last, or only the message. Speech formats, under them, lets you write your own. Timestamps, emoji, links and roles are here too.
 - **In the background:** what is different while another program is in front: everything as usual, or only mentions, private messages and notices to you, and whether speech goes on while the computer is locked.
 - **Summaries:** how many messages of a busy channel are read before the rest are only counted, and what you hear about the messages you missed when you come back.
 - **Lists:** how messages and nicks are read in their lists.
 
-Who is typing in the current conversation is spoken in the background too, and has a sound. The Speech and Sounds pages each have a setting to turn that off, and each conversation can have sound, speech, both or nothing.
+Who is typing in the current buffer is spoken in the background too, and has a sound. The Speech and Sounds pages each have a setting to turn that off, and each buffer can have sound, speech, both or nothing.
 
 [With a screen reader](screen-readers) says what is up to VoiceOver, and what to AppleCat.
 
@@ -38,7 +38,7 @@ A message that mentions you has the word "mention" after it in the list. The pre
 
 More than 60 events have a sound. Each can be turned off or have a file of your own, and [a sound theme](sound-themes) has files for many at once.
 
-A sound profile says which sounds are on: Default, Essentials, Conversations, Channels, Comings and goings, or Everything. Change a sound in one of them on the Events tab, and it becomes Custom. Save as keeps what is on as a profile of your own, and changes to that are kept in it. `/soundprofile Night` switches to one from the message box, and `/soundprofile rename Night Evening` gives yours another name.
+A sound profile says which sounds are on: Default, Essentials, Buffers, Channels, Comings and goings, or Everything. Change a sound in one of them on the Events tab, and it becomes Custom. Save as keeps what is on as a profile of your own, and changes to that are kept in it. `/soundprofile Night` switches to one from the message box, and `/soundprofile rename Night Evening` gives yours another name.
 
 ### Sounds of people
 
@@ -48,7 +48,7 @@ Someone can have a sound of their own for their messages. The People tab of Soun
 - **the sound:** one of AppleCat's, one of yours, or any file on your computer
 - **where you hear it:** everywhere, only in private messages, only in channels, or only in some channels, and on all networks or one
 
-Space turns one off without removing it. The same person can have different sounds in different places. The tab also has whether you hear them from conversations that aren't open, and what plays when one of them mentions you.
+Space turns one off without removing it. The same person can have different sounds in different places. The tab also has whether you hear them from buffers that aren't open, and what plays when one of them mentions you.
 
 Manage people sounds on that tab is where you import sounds of your own for them: several files at once if you like, or a zip file with many. AppleCat keeps copies, so they still play when the files are gone, and a backup has them too. It also plays, renames and removes them, and says who has which.
 
@@ -60,14 +60,14 @@ When a lot happens at once, sounds are held back. The Flood protection tab has t
 
 ## Notifications
 
-They are those of macOS, for mentions, private messages and more, each of which you can turn off. You can answer in the notification itself, mark the conversation as read there, or mute it for an hour.
+They are those of macOS, for mentions, private messages and more, each of which you can turn off. You can answer in the notification itself, mark the buffer as read there, or mute it for an hour.
 
 The icon in the Dock shows how many mentions and private messages wait, and can bounce when one comes. Both are on the Notifications page of Settings.
 
 ## Quiet
 
 - **Do not disturb** (Command+Shift+D) holds back speech, sounds and notifications until you turn it off, or every day in hours that you choose. `/dnd 30m` turns it on for half an hour. People you choose still get through.
-- **Mute everything here,** under Mute in the Conversation menu, is for one conversation. Mute everything for has a choice of times, from 30 minutes to a week.
+- **Mute everything here,** under Mute in the Buffer menu, is for one buffer. Mute everything for has a choice of times, from 30 minutes to a week.
 - **Filters** hide messages with a text in them, everywhere or in one channel.
 - **Don't speak messages containing** keeps such messages in the list and only leaves out the speech, for a channel with a file server, for example. It is on the Speech page of Settings and of a network, and in the settings of each channel and private chat. `/speechfilter` does the same.
 - **Joins, parts and quits,** in a channel's settings, says which of these the channel shows, and which are spoken.

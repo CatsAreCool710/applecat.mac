@@ -71,18 +71,6 @@ public static class Parts
         return await dialogs.ShowAsync(_ => Pages.Of(title, f => LevelsForm(f, levels, v => levels = v))) ? levels : null;
     }
 
-    /// <summary>The name and levels of a new window, or null when it was cancelled.</summary>
-    public static async Task<(string Name, Levels Levels)?> AskForWindowAsync(this IDialogs dialogs)
-    {
-        ArgumentNullException.ThrowIfNull(dialogs);
-        var (name, levels) = ("", Core.Levels.None);
-        return await dialogs.ShowAsync(_ => Pages.Of("New window", f =>
-        {
-            f.Text("_Name", "", v => name = v, Needed);
-            LevelsForm(f, levels, v => levels = v);
-        })) ? (name, levels) : null;
-    }
-
     public static string? Needed(string text) => string.IsNullOrWhiteSpace(text) ? "This can't be blank" : null;
 
     /// <summary>For one word, which can't be left empty either.</summary>

@@ -816,6 +816,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _messages.LinkOpened += (target, line) => Views.Later(() => _ = RunAsync(_actions.OpenTargetAsync(target, line)));
         _messages.PictureOpened += picture => Views.Later(() => _actions.Enlarge(picture));
         _messages.OlderWanted += isAsked => _ = RunAsync(LoadOlderAsync(pane, isAsked));
+        _box.Writing.Sending += _messages.Answering;
         _box.Writing.Sent += _messages.Answered;
         var table = _messages.Rows.Table;
         table.AllSelected = _actions.SaySelected;
@@ -1003,7 +1004,13 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         FillSoon();
     }
 
-    private void OnConversationsChanged(object? sender, NotifyCollectionChangedEventArgs e) => FillSoon();
+    private void OnConversationsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        _listed!.Look();
+        FillSoon();
+    }
+
+    private ListWatch? _listed;
 
     private void WatchNetworks()
     {
@@ -1019,6 +1026,15 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             added.PropertyChanged += OnNetworkChanged;
             added.Conversations.CollectionChanged += OnConversationsChanged;
         }
+
+        _listed ??= new ListWatch(_app, FillSoon, () => Views.Later(() =>
+        {
+            if (ListWatch.Follow(_app))
+            {
+                FollowCurrent();
+            }
+        }));
+        _listed.Look();
     }
 
     private void OnNetworkChanged(object? sender, PropertyChangedEventArgs e)
@@ -1063,10 +1079,10 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         }
 
         _tabs.Fill([.. _app.Conversations]);
-        _tabs.Open(_shown);
+        _tabs.Open(_shown?.Buffer);
     }
 
-    private void SelectShown() => _conversations.Select(_shown is null ? null : _tree.RowOf(_shown));
+    private void SelectShown() => _conversations.Select(_shown is null ? null : _tree.RowOf(_shown.Buffer));
 
     // ---- What is shown.
 
@@ -1092,8 +1108,12 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         }
 
         _box.Writing.Show(next);
-        _messages.Show(next);
-        _pane.Around.Show(next);
+        if (_messages.Shown != next?.Buffer)
+        {
+            _messages.Show(next?.Buffer);
+            _pane.Around.Show(next?.Buffer);
+        }
+
         ShowTopic();
         ShowTyping();
         ShowReply();
@@ -1122,7 +1142,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
                 _shownNetwork = _shown!.Network;
                 if (_main is not null)
                 {
-                    _app.Rename(_place, _shown);
+                    _app.Rename(_place, _shown.Buffer);
                 }
 
                 _messages.ShowName();

@@ -6,17 +6,20 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- Buffers of your own can show several channels and private chats together, with each message saying where it is from. Command+Option+Shift+K goes to the next one to type to. New buffer in the Buffer menu makes one, and so does `/buffer new pets #cats #dogs`.
+- Only networks that I use, in the Networks window, leaves out the others. So does `/set networks_used_only on`.
+- AppleCat tells you once about a network that you added to your bouncer from another program, or adds it by itself with `/set bouncer_add_networks on`.
 - Emoji are in color or in the color of the text, and larger in messages that are nothing but a few. The settings are `color_emoji` and `large_emoji`.
-- Words you search for are marked in the messages, until Escape, another conversation or `/find -clear`. `/set mark_found off` turns it off.
+- Words you search for are marked in the messages, until Escape, another buffer or `/find -clear`. `/set mark_found off` turns it off.
 - Marks beside the scroll bar show mentions, bookmarks, found messages and the first unread one. Point at one to read what it is, and click to go there. `/set scroll_marks off` turns them off.
 - The message under the mouse has buttons: Reply, React, Copy and More. They never cover words, and the menu of a message has the same for the keyboard. `/set message_buttons off` hides them.
-- There can be a picture behind the messages, for all conversations or for one, and moving pictures can move. Both are off until you turn them on, on the Effects tab of Appearance. A picture is always made faint enough to read on.
+- There can be a picture behind the messages, for all buffers or for one, and moving pictures can move. Both are off until you turn them on, on the Effects tab of Appearance. A picture is always made faint enough to read on.
 - Jump to first unread says what time that message is from. Two new settings say when it and Jump to latest show: `scroll_jump_unread` and `scroll_jump_latest`.
 - The Colors tab shows a small AppleCat in the colors that you choose, and says the same in words. You can have one color theme for day and one for night, and choose the accent color from a list, with that of your Mac among them.
 - Color themes have a window of their own, with an example and the colors of each in words. The colors of a theme can be changed there. The color manager says how well each color stands out, makes it lighter or darker, and saves the colors as a theme.
-- You can give a nick a color of your own, with Nick color in its menu, and a network one that marks its conversations. Conversations with something new are colored in the list and the tabs, by whether it is a message, a private message or a mention, and `/set activity_colors off` turns that off.
-- Up to four conversations can be beside each other or below each other in the main window, each with its messages and message box. Splits in the View menu opens them, Command+F6 goes to the next, and they come back after a restart and with a layout.
-- Conversations can be dragged into another order with the mouse, in the list and in the tabs. Command+Shift+Page up and Page down do the same for the one that you are at in the list: they move it there, and not only its number.
+- You can give a nick a color of your own, with Nick color in its menu, and a network one that marks its buffers. Buffers with something new are colored in the list and the tabs, by whether it is a message, a private message or a mention, and `/set activity_colors off` turns that off.
+- Up to four buffers can be beside each other or below each other in the main window, each with its messages and message box. Splits in the View menu opens them, Command+F6 goes to the next, and they come back after a restart and with a layout.
+- Buffers can be dragged into another order with the mouse, in the list and in the tabs. Command+Shift+Page up and Page down do the same for the one that you are at in the list: they move it there, and not only its number.
 - The title bar has the colors of a color theme. `/set color_title_bar off` turns it off.
 - Lists, dialogs, the message box and the status bar can have another font than messages, with `/set window_font` or on the Window tab of Appearance.
 - The window can let what is behind it shine through, with `/set window_opacity 90`. Dialogs stay solid, and with high contrast everything does.
@@ -24,27 +27,27 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - Settings has the thicker outline around what has the keyboard, on the page for accessibility. It could only be set with `/set thick_focus`.
 - F1 opens AppleCat help, a guide to all of it, which Command+F searches. The commands are on Shift+F1 now.
 - Settings has the other format for copying, with one of your own, on the Copying tab of Messages. The Events tab of Sounds says which profile its sounds belong to.
-- The settings of a conversation have its window number, its pin, the name of its log file, and joins and parts from inactive nicks.
+- The settings of a buffer have its window number, its pin, the name of its log file, and joins and parts from inactive nicks.
 - The windows for formats explain the names in curly brackets, and the formats of a network can go by the settings again with one choice.
 - The window of a picture can copy it, and show it in its full size, to go around in with the arrow keys.
 - Scripts and plugins has an editor for your scripts, with Edit and New script. Command+S saves, F5 saves and loads, Command+G goes to a line, and Command+F and F3 find a text. A mistake is told with its line, and the cursor goes there. What you haven't saved is kept, also when AppleCat closes, and it asks before replacing what another program changed.
 - The tabs of Scripts and plugins say how many updates there are.
 - About AppleCat shows the license of everything that it is made with, copies the version, and opens the debug report and the folder with your data.
 - Adding or removing a color theme says that it is done.
-- The conversation list is a tree. Left puts away the conversations of a network, Right shows them again, and VoiceOver says the level. What is unread in them is then counted at the network. Space opens a conversation, like Return.
+- The buffer list is a tree. Left puts away the buffers of a network, Right shows them again, and VoiceOver says the level. What is unread in them is then counted at the network. Space opens a buffer, like Return.
 - AppleCat can keep running when you close its window, with `/set keep_running on` or on the General page of Settings. A click on its icon in the Dock brings the window back. When macOS starts AppleCat at login, it stays in the Dock until you come.
 - The icon in the Dock can bounce for alerts, with `/set flash_taskbar`.
-- Typing the first letters goes to a nick or a conversation in its list. The back button of the mouse goes to the last viewed conversation.
+- Typing the first letters goes to a nick or a buffer in its list. The back button of the mouse goes to the last viewed buffer.
 - A long message that shows only its start ends with Show more, which a click opens. Copy link is in the Edit menu.
 - A shortcut can have any number of keys, such as Command+K, C, X, also for what is in the menus. Each step is spoken, and Escape cancels it.
 - Pages of scripts and what is new have their headings in a list beside the text, and their links below it.
 - Network settings is in the AppleCat menu. Starting at login and opening irc: links can have shortcuts too.
 - Several files can be chosen to upload at once.
-- Go to conversation says the first match while you type, and adds the network when there are several.
+- Go to buffer says the first match while you type, and adds the network when there are several.
 - AppleCat looks for newer versions of itself, as often as the settings say, and tells what is new. It installs one only when you choose that, or type `/update`: it checks the download, exits, puts the new version in its place and starts again. If that fails, the version you had stays.
 - The setup asks how often to look for updates.
-- Pictures of links can be shown below the messages, with the settings `link_pictures` and `link_picture_width`, or for one conversation with `pictures`. A click makes one larger. The title of a page is shown there too, with `link_titles`.
-- Joins, parts and other events, encrypted messages and conversations have icons, which `/set icons off` takes away. Roles can be icons too. Screen readers say what they mean, and not that there is an icon.
+- Pictures of links can be shown below the messages, with the settings `link_pictures` and `link_picture_width`, or for one buffer with `pictures`. A click makes one larger. The title of a page is shown there too, with `link_titles`.
+- Joins, parts and other events, encrypted messages and buffers have icons, which `/set icons off` takes away. Roles can be icons too. Screen readers say what they mean, and not that there is an icon.
 - Links in messages can be clicked, and pointing at one shows where it goes. Pointing at the time of a message shows its date.
 - Several messages can be selected, with Shift and the arrows, Command+A or the mouse, and copied together with Command+C. Several nicks can be selected in the same way, to mention, copy, invite, ignore, op or kick them all from their menu.
 - While you type a command, or a word that starts with @, # or a colon, suggestions come up: commands, nicks, channels and emoji. Up and Down choose one, Tab uses it, and Escape puts them away. Focus stays in the message box. The first one is spoken when you pause. The Typing tab of Settings has it all, and `/set suggestions off` turns it off.
@@ -63,30 +66,30 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - Colors for what you write are all there: the 99 numbered ones by name, any exact color, and a background, with a line that shows how it looks. Command+Shift+J finds an emoji by its name, for the message box and for reactions.
 - Color themes can be chosen, saved from the colors you have, added from a file, given to others and removed, on the Colors tab of Appearance in Settings. There is an accent color, and every color can be changed there, also those of the windows and the 16 that people use in messages. The window follows them, and high contrast, in all its parts.
 - How formatted text will look can be shown above the message box, and buttons for formatting, color and emoji below it. Text that people type as \*bold\* or \_underlined\_ is shown that way, with /slashes/ for italics if you like, and with or without the signs.
-- Conversations can be tabs in a row above or below the messages, besides the list.
+- Buffers can be tabs in a row above or below the messages, besides the list.
 - How fast many lines are sent can be set, whether people who flood you are ignored for a while, and what marks a message that goes on in the next line.
 - Pictures of people and of networks can be shown. This is off at first, since the sites they are on see your IP address.
 - People who are away are dimmer in the nick list, and pointing at a nick shows what is known about them. Details in the menu of a nick has the same.
 - Messages have more contrast while Increase contrast is on in the settings of macOS.
-- Option+Shift+Up and Option+Shift+Down go through the messages that mention you. Command+Shift+H lists all mentions, Command+Shift+R marks everything as read, Command+Option+K goes to the last viewed conversation, and F2 changes the topic.
+- Option+Shift+Up and Option+Shift+Down go through the messages that mention you. Command+Shift+H lists all mentions, Command+Shift+R marks everything as read, Command+Option+K goes to the last viewed buffer, and F2 changes the topic.
 - Text can be struck through, with Command+Shift+X, in letters of equal width, or with reversed colors, and Command+O goes back to plain text. All of it is under Format in the Edit menu.
 - Settings has a Connection page: prefer IPv4 or IPv6, how long to wait and how often to try again, which channels to join then, and one proxy for all networks and the web. Each network can have its own, and `/set` changes all of it.
 - Plugins can put something in the status bar, such as what is playing or how busy the computer is, in a format of your own. Status bar in the Extras menu turns each on, and Say status reads it.
-- `/exec` runs a program and shows what it writes, or sends it to a conversation or a person. The General page of Settings has a tab for it.
+- `/exec` runs a program and shows what it writes, or sends it to a buffer or a person. The General page of Settings has a tab for it.
 - You choose whether the time of a new message is spoken always, only while AppleCat is in the foreground, or only in the background.
 - Whoever makes scripts, plugins or sound themes can have them checked for mistakes, and loaded again each time they are saved. `/debug` shows what goes on inside AppleCat, and `/rawlog` writes what the servers send to a file.
 - Bookmarks keep a message for later, with a note. They are in the Go menu, and `/bookmark` adds one.
-- Conversations move up and down with Command+Shift+Page up and Page down, and a layout saves the whole order, with pins and windows, to go back to it.
-- The settings of a conversation have what is spoken there, whether that is everything, only mentions or nothing, your own messages, and whether many at once are summarized. What Settings hides everywhere can still be shown there.
+- Buffers move up and down with Command+Shift+Page up and Page down, and a layout saves the whole order, with pins and windows, to go back to it.
+- The settings of a buffer have what is spoken there, whether that is everything, only mentions or nothing, your own messages, and whether many at once are summarized. What Settings hides everywhere can still be shown there.
 - What you missed can be told when you come back from another program, with who wrote and how many messages mention you. `/missed` does it at any time.
 - Someone can have a sound of their own, for all their messages or only for private ones, some channels or a network. The People tab of Sounds in Settings lists them, and Sound in the menu of a nick adds one.
 - Sound files, or a zip file with many, can be imported and used for people, with Manage people sounds on the same tab. AppleCat keeps copies, and backups have them too.
 - What a server offers and what of it is used is in the Tools menu and with `/cap info`. The settings of a network turn each one on or off.
-- You choose what a double click on a nick and a middle click on a conversation do. Page up and Page down in the message box can scroll the messages, or go half a page, and Command with the mouse wheel changes the zoom.
+- You choose what a double click on a nick and a middle click on a buffer do. Page up and Page down in the message box can scroll the messages, or go half a page, and Command with the mouse wheel changes the zoom.
 - Plugins can ask players and browsers on the Mac what they show, after macOS has asked you for each of them.
-- Messages, the message box and the list of conversations each have a text size of their own, beside the zoom.
+- Messages, the message box and the list of buffers each have a text size of their own, beside the zoom.
 - Before a script or plugin is installed, the files that come with it are listed, with where they are from and their license.
-- Search history looks in the open conversation, its network or everywhere, for one person or all, and in what the bouncer keeps too.
+- Search history looks in the open buffer, its network or everywhere, for one person or all, and in what the bouncer keeps too.
 - Find their messages, in the menu of a message, goes back through what one person said.
 - Do not disturb can turn itself on every day, in hours you choose.
 - A script or plugin that needs a key for a site has a button to sign in on its page in Settings, and a command of its own for it.
@@ -95,24 +98,28 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - A picture that a link goes to can be shown in a window, and saved.
 - Several joins and quits can be gathered in one line, and long messages folded. `/unfold` shows all of it.
 - The settings have new pages for private chats, reading, links, spam and scams, many sounds at once, and privacy.
-- The list of conversations can be hidden, and the window made more compact.
+- The list of buffers can be hidden, and the window made more compact.
 - Drawings made of letters stay whole, and are made smaller to fit.
-- The number keys can go to conversations or networks, or read messages, and a shortcut can be two keys one after the other.
+- The number keys can go to buffers or networks, or read messages, and a shortcut can be two keys one after the other.
 - What's new is shown once after an update.
 - A command that you pasted is run only after a question.
 - Tools for channels, server operators, bouncers and timers, and lists of who is ignored, a friend or a relay bot, each in a window.
-- File transfers and direct chats in a window. Files can be dropped on a conversation or pasted into the message box.
+- File transfers and direct chats in a window. Files can be dropped on a buffer or pasted into the message box.
 - Scripts and plugins can be found, installed, updated and set up in one window, which also says what is new in each.
-- A conversation can have a window of its own (Command+Shift+W).
+- A buffer can have a window of its own (Command+Shift+W).
 - One message, or a report for whoever looks into a fault, opens as text that can be read by letter, word and line (F4).
 - Lists of every mention of you and every link, and F3 to find the same words again.
 - Buttons to go to the first unread and to the newest message, which are there only while they lead somewhere.
 - Networks can be imported from other programs, and accounts registered.
 - Encryption, saved history and the raw log each have a window.
-- AppleCat for the Mac, with networks, conversations, the nick list, search, backups and every setting.
+- AppleCat for the Mac, with networks, buffers, the nick list, search, backups and every setting.
 
 ### Changed
 
+- Buffer is the word for everything in the list now: servers, channels, private chats and what you make yourself. The command is `/buffer`. `/window`, `/w` and `/wc` still work.
+- The Buffer menu fits what is open: a server has its connection, features and settings there, a channel its topic and channel tools, a private chat Whois and direct connections, and a buffer of your own Change buffer and Type to. New buffer is in it now, and no longer in the View menu.
+- Closing a buffer goes back to the one you used last, and closing that to the one before it, through all networks. `/set buffer_after_close neighbor` goes to the next in the list instead.
+- soju or ZNC itself is only in the list while you are at it or while it can't connect. Command+Shift+B opens its window from anywhere, with a button for its messages, and `/soju`, `/znc` and `/bouncer` work on any network. `/set show_bouncers on` has it in the list as before.
 - Jump to latest shows once a screen and 50 newer messages are below you, and no longer after one screen.
 - The Speech page of Settings is easier to find your way in. Each tab answers one question: what is spoken, how it is spoken, what is different in the background, what is summarized, and how lists are read. The presets are right there instead of behind a button, also for each network.
 - There are more presets for speech: the word "mention" before or after a message, a short form, only the message, or the time last. The message list has more too, such as without the word "mention".
@@ -132,7 +139,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - AppleCat also asks about one very long line that makes many messages, and about commands such as `/me` with many lines. It says how long sending takes and where an upload goes, and doesn't offer to upload what you write in an encrypted chat.
 - A connection that breaks every few minutes is retried more slowly each time. Connect works while AppleCat waits, and connects at once.
 - What you send from another device, such as your phone, is read in the background too, as are reactions, deleted messages and channels you join or leave.
-- The Conversation menu has menus of their own for muting, DCC and the order of windows.
+- The Buffer menu has menus of their own for muting, DCC and the order of windows.
 - Shortcuts of your own go before the number keys, so a number can do something else. Two uses of the number keys can't have the same keys.
 - Variables of scripts and plugins start with the name of what they are from, such as `$nowplaying.title`.
 
@@ -140,7 +147,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 - Plugins load. None could, since AppleCat asked .NET for something that it can't tell in an app for the Mac.
 - A command leaves the message box also when you have no network at all. Up brings it back.
-- New messages keep scrolling in after you read a few lines back, and when you leave a conversation and come back. A message that has focus is never moved out of sight, and pictures that load later no longer push the newest message away.
+- New messages keep scrolling in after you read a few lines back, and when you leave a buffer and come back. A message that has focus is never moved out of sight, and pictures that load later no longer push the newest message away.
 - In the settings of scripts and plugins, the example under a format has the values of their own variables, instead of the variables as they are written.
 - macOS no longer asks after every update whether AppleCat may use the key for your passwords. It asks one last time. For that, AppleCat gets the key with a program of macOS, and other programs of yours could do so too, as on Windows.
 - Passwords from a backup are there after restoring it. They were encrypted with the wrong key, and couldn't be read.
@@ -149,7 +156,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - Quit in the menu of the Dock asks before AppleCat exits while you are connected, as Command+Q does. Logging out of the Mac doesn't ask.
 - Longer explanations in windows can be reached with Tab, gone through by letter and word, and copied.
 - Text that is only to read, such as the topic, a log or a page of the guide, no longer changes when you type in it.
-- A window of a conversation that was closed no longer uses time and memory.
+- A window of a buffer that was closed no longer uses time and memory.
 - VoiceOver no longer stops at an empty line above the message box, where it says who is typing, or at one in the status bar.
 - The time is shown after the message when you choose that. It always came first.
 - Show sound names in the status bar can be changed on the Hearing tab of Accessibility too. The Sounds page put it back.
@@ -157,7 +164,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - A network can't have the same server twice, which lost its password. Channels in its list compare as the network does, so #a[ and #a{ are the same, and one that is only kept open keeps its key and commands when you add it. When a name is refused, Cancel goes to the one in the list.
 - Saving a layout, or ignoring someone, asks before it replaces what is there.
 - A network's name keeps its underscores when AppleCat asks whether to remove it and its history.
-- A pasted command is asked about wherever it was pasted, also in front of, inside or after what you typed. It stays a pasted one when you type on, undo, or go to another conversation and back, which could make it run without the question.
+- A pasted command is asked about wherever it was pasted, also in front of, inside or after what you typed. It stays a pasted one when you type on, undo, or go to another buffer and back, which could make it run without the question.
 - Copy and Paste in the Edit menu work from the message list too. They did nothing there.
 - Channel tools show the topic with its colors and styles, so that changing a word of it keeps them. The field follows a topic that someone else sets, unless you are typing there, and one that is the same as before isn't sent.
 - An alias, a timer or a channel to join on connecting can't take the name of another one any more, which was replaced without a word. The window says so.
@@ -179,7 +186,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - After the network changes, connections are checked once it has settled, and not at each step.
 - Searching history and the channel list can stay open while you chat, and the raw log opens only once.
 - What a dialog says is no longer put among the messages when a command opened it.
-- The conversation list goes back to the open conversation when you leave it, and a click on Jump to latest goes on to the message box.
+- The buffer list goes back to the open buffer when you leave it, and a click on Jump to latest goes on to the message box.
 - Changing the topic starts from its colors and formatting, which were lost before.
 - Irc: links that may be fake are asked about first, as links to the web are.
 - Reply is in the menu of messages from servers that give them no id.
@@ -192,9 +199,9 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - Times are right again soon after the computer's time zone changes.
 - Your own colors behind messages give way when nobody could read the text on them.
 - AppleCat starts faster with a long history.
-- Notifications still open the right conversation, take your reply and go away when the person has changed their nick.
-- The nick list keeps the person you have selected when they become an operator, get voice or change their nick. When they leave, the next one is selected. The conversation list does the same when you close the one you are at.
-- When you change the conversation with the keyboard in the message list, the newest message is selected, and Up no longer loads older messages right away.
+- Notifications still open the right buffer, take your reply and go away when the person has changed their nick.
+- The nick list keeps the person you have selected when they become an operator, get voice or change their nick. When they leave, the next one is selected. The buffer list does the same when you close the one you are at.
+- When you change the buffer with the keyboard in the message list, the newest message is selected, and Up no longer loads older messages right away.
 - Stop in the Timers window stops the timer that is shown there, also when another one has ended since the window was opened.
 - Channel tools can be used as soon as you become an operator, without opening the window again.
 - When the system refuses to start AppleCat at login or to open links in it, you are told after the settings have closed. The message closed together with them.
@@ -208,7 +215,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - When several links or packages start AppleCat, all of them are opened.
 - Looking through the presets of a script's setting, or of a format, no longer loses your own text. Custom brings it back.
 - On networks that take IPv6 addresses away every few minutes, AppleCat no longer loses its connections again and again. After it happened once, it connects over IPv4. You can turn that off.
-- After Return, VoiceOver no longer reads the text that left the message box over the message that was sent. With Up, Down and Tab, and when a conversation with a draft opens, it reads the new text and not the old one.
+- After Return, VoiceOver no longer reads the text that left the message box over the message that was sent. With Up, Down and Tab, and when a buffer with a draft opens, it reads the new text and not the old one.
 - Closed private chats stay closed until someone writes something new there. They could come back after connecting.
 - A ban on the network behind your bouncer no longer cuts AppleCat off from the bouncer.
 - Page up, Page down, Home and End go to other messages in the list, so that VoiceOver reads them. They only scrolled.
@@ -221,12 +228,12 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - VoiceOver gets the name of a setting and the text of a message once, not twice.
 - Shortcuts work on keyboards with other letters, such as Cyrillic ones.
 - Command+W closes windows with help and texts.
-- Menus and lists of shortcuts say Control+Tab, which goes to the next conversation. Command+Tab goes to other programs.
+- Menus and lists of shortcuts say Control+Tab, which goes to the next buffer. Command+Tab goes to other programs.
 - You are marked away by yourself after the time you chose.
 - Command+V sends files and pictures that were copied.
 - The settings for spelling are there: whether it is checked, in which language, and words of your own.
-- Option types letters and signs in the message box, such as ł and €, instead of going to a conversation. Shortcuts that you choose yourself go first.
+- Option types letters and signs in the message box, such as ł and €, instead of going to a buffer. Shortcuts that you choose yourself go first.
 - Escape means no for risky questions too.
-- Notifications come as soon as you allow them in System Settings, and don't stay when you read the conversation at that moment.
+- Notifications come as soon as you allow them in System Settings, and don't stay when you read the buffer at that moment.
 - `irc:` links open with the data folder of the AppleCat that you turned them on in.
 - `/input` puts its text where the cursor is.

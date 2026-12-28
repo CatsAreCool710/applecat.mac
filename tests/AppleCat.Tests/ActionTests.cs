@@ -247,7 +247,9 @@ public sealed class ActionTests
         Assert.Empty(actions.All.Where(a => a.UsualKeys.Length > 0).GroupBy(a => KeyChord.Parse(a.UsualKeys)).Where(g => g.Key is null || g.Count() > 1).SelectMany(g => g).Select(a => a.Id));
         Assert.All(actions.All.Where(a => a.UsualKeys.Length > 0), a => Assert.NotNull(actions.KeysOf(a)));
         Assert.Equal(8, actions.Menus.Count);
-        foreach (var (title, entries) in actions.Menus)
+
+        // That of what is open has no more than fits it, which BufferTests looks at.
+        foreach (var (title, entries) in actions.Menus.Where(m => m.Title != ChatActions.BufferMenuTitle))
         {
             // A group is a menu of its own, with its name in the one around it.
             var all = entries.OfType<AppAction>().ToList();
