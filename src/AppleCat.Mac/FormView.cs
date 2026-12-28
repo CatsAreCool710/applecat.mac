@@ -153,14 +153,10 @@ internal sealed class FormView
 
     private static NSTextField Note(NoteField field)
     {
-        var label = Views.Label(field.Text);
-        field.Changed += () =>
-        {
-            if (label.StringValue != field.Text)
-            {
-                label.StringValue = field.Text;
-            }
-        };
+        var label = Views.Label("");
+        void Show() => label.Tell(field.Text);
+        field.Changed += Show;
+        Show();
         return label;
     }
 

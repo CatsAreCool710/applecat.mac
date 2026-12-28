@@ -59,6 +59,22 @@ internal static class Views
         label.Cell.AccessibilityElement = false;
     }
 
+    /// <summary>
+    /// Shows a text in a line of its own. Without one the line keeps its height, but VoiceOver doesn't
+    /// come across it, as it would stop there and say nothing.
+    /// </summary>
+    public static void Tell(this NSTextField label, string text)
+    {
+        var isSaid = !string.IsNullOrWhiteSpace(text);
+        text = isSaid ? text : " ";
+        if (label.StringValue != text)
+        {
+            label.StringValue = text;
+        }
+
+        label.Cell.AccessibilityElement = isSaid;
+    }
+
     /// <summary>A title, which VoiceOver knows as one where the system can say so.</summary>
     public static NSTextField Heading(string text)
     {
