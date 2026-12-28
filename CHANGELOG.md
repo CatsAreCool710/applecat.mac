@@ -119,6 +119,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- The raw log keeps to its last 5,000 lines after a burst of them.
 - Adding or renaming a channel or a server to one that a network has already is refused, and takes you to the one there. It lost its key, commands or password. Channels compare as the network does, so #a[ and #a{ are the same.
 - Saving a layout, or ignoring someone, asks before it replaces what is there.
 - A network's name keeps its underscores when AppleCat asks whether to remove it and its history.
