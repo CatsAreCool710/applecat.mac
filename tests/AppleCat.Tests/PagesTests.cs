@@ -231,9 +231,19 @@ public sealed class PagesTests
     });
 
     [Fact]
-    public void What_is_new_comes_with_the_program()
+    public void What_is_new_comes_with_the_program() => OneThread.Run(async () =>
     {
-        Assert.Contains("\nAdded\n", MorePages.TextOf(MorePages.WhatIsNew).ReplaceLineEndings("\n"), StringComparison.Ordinal);
-        Assert.DoesNotContain("**", MorePages.TextOf(MorePages.WhatIsNew), StringComparison.Ordinal);
+        await using var app = new TestApp();
+        var news = MorePages.TextOf(MorePages.WhatIsNew(app.App)).ReplaceLineEndings("\n");
+        Assert.Contains("\nAdded\n", news, StringComparison.Ordinal);
+        Assert.DoesNotContain("**", news, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void What_is_new_leaves_out_the_other_program()
+    {
+        const string All = "# Changelog\n\n## [0.2.0] Unreleased\n\n### Added\n\n- Terminal: Splits.\n- Desktop: A tray icon.\n- For both.\n\n### Changed\n\n- Desktop: Tabs.\n\n### Fixed\n\n- Terminal: Colors.\n";
+        Assert.Equal("# Changelog\n\n## [0.2.0] Unreleased\n\n### Added\n\n- Splits.\n- For both.\n\n### Fixed\n\n- Colors.\n", MorePages.ChangesFor(ClientKind.Cli, All));
+        Assert.Equal("# Changelog\n\n## [0.2.0] Unreleased\n\n### Added\n\n- A tray icon.\n- For both.\n\n### Changed\n\n- Tabs.\n\n", MorePages.ChangesFor(ClientKind.Gui, All));
     }
 }
