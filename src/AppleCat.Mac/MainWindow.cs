@@ -55,11 +55,13 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private readonly PartsView _split = new() { IsVertical = true, DividerStyle = NSSplitViewDividerStyle.Thin, TranslatesAutoresizingMaskIntoConstraints = false };
     private readonly NSTextField _status = Views.Label("", wraps: false);
     private readonly NSTextField _caption = Views.Label("", wraps: false);
+    private readonly NSTextField _sound = Views.Label("", wraps: false);
     private readonly NSStackView _bar;
     private readonly NSStackView _whole = Views.Column(0);
 
     private string? _arriving;
     private long _captionUntil;
+    private long _soundUntil;
     private long _frameAt;
     private bool _hasWidths;
     private bool _isAsking;
@@ -126,13 +128,14 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
                 // Pointing at the nick shows more than its text.
                 HasTip = !_app.Preferences.ShowsNickCards,
-            }), nameOf: p => p.Nick);
+            }), takesSeveral: true, nameOf: p => p.Nick);
         _panes = [_active = NewPane()];
         _area = new SplitArea(_app, Say);
         _actions = new ChatActions(_app, this) { IdleTime = static () => TimeSpan.FromSeconds(CGEventSource.GetSecondsSinceLastEventType(CGEventSourceStateID.CombinedSession, AnyInput)) };
-        _bar = Views.Row(8, _status, _caption);
+        _bar = Views.Row(8, _status, _caption, _sound);
         BuildPane();
         _caption.Tell("");
+        _sound.Tell("");
         BuildLayout();
         BuildMenus();
         Listen();
@@ -506,7 +509,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _window.AlphaValue = Theme.OpacityOf(p);
         _split.Line = Theme.IsPainted ? Theme.Colors.Line : null;
         Moving.All.Choice = p.Animations;
-        (_status.Font, _caption.Font) = (Theme.Control, Theme.Control);
+        (_status.Font, _caption.Font, _sound.Font) = (Theme.Control, Theme.Control, Theme.Control);
         InEach(UsePanePreferences);
         _area.Lay();
         foreach (var person in _shown?.People ?? [])
@@ -683,21 +686,21 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         {
             if (_app.Preferences.ShowsSounds)
             {
-                Front.ShowCaption("♪ " + Sounds.Of(sound).Name, seconds: 5);
+                Front.ShowSound("♪ " + Sounds.Of(sound).Name);
             }
         };
         _app.SoundTried += (sound, _) =>
         {
             if (_app.Preferences.ShowsSounds)
             {
-                Front.ShowCaption("♪ " + Sounds.Of(sound).Name, seconds: 5);
+                Front.ShowSound("♪ " + Sounds.Of(sound).Name);
             }
         };
         _app.FileSounded += (_, about) =>
         {
             if (_app.Preferences.ShowsSounds)
             {
-                Front.ShowCaption("♪ " + Wording.Shorten(about, 100), seconds: 5);
+                Front.ShowSound("♪ " + Wording.Shorten(about, 100));
             }
         };
 
@@ -860,6 +863,14 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         ShowBar();
     }
 
+    /// <summary>Shows what was played, beside an answer that is still to be read.</summary>
+    private void ShowSound(string text)
+    {
+        _sound.Tell(text.ReplaceLineEndings(" "));
+        _soundUntil = Environment.TickCount64 + 5000;
+        ShowBar();
+    }
+
     /// <summary>
     /// What VoiceOver is told is seen too, or a command that can't be done would seem to do nothing.
     /// Without a status bar, only what answers a command brings it out for a moment.
@@ -875,7 +886,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private void ShowBar()
     {
         _status.Hidden = !_app.Preferences.ShowsStatusBar;
-        _bar.Hidden = _status.Hidden && _captionUntil == 0;
+        _bar.Hidden = _status.Hidden && _captionUntil == 0 && _soundUntil == 0;
     }
 
     /// <summary>The buttons below the messages are only there while they lead somewhere.</summary>
@@ -894,10 +905,18 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         }
     }
 
+    /// <summary>To the newest message: to read it with the keyboard, or on to writing with the mouse.</summary>
     private void GoToLatest()
     {
         _messages.Move(1_000_000);
-        FocusBox();
+        if (NSApplication.SharedApplication.CurrentEvent?.Type is NSEventType.LeftMouseUp or NSEventType.LeftMouseDown)
+        {
+            FocusBox();
+        }
+        else
+        {
+            _messages.Focus();
+        }
     }
 
     private void OnActive()
@@ -971,6 +990,13 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         {
             _caption.Tell("");
             _captionUntil = 0;
+            ShowBar();
+        }
+
+        if (_soundUntil > 0 && Environment.TickCount64 > _soundUntil)
+        {
+            _sound.Tell("");
+            _soundUntil = 0;
             ShowBar();
         }
     }
@@ -1277,6 +1303,10 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private void ShowState()
     {
         _window.Title = MorePages.TitleOf(_active.Shown);
-        _status.Tell(MorePages.StatusOf(_app, _active.Shown));
+        var status = MorePages.StatusOf(_app, _active.Shown);
+        _status.Tell(status);
+
+        // What plugins and scripts put there can be too long for it. The system gives the tip to VoiceOver as help, and that would say it all again.
+        (_status.ToolTip, _status.AccessibilityHelp) = (_app.Extensions.StatusTexts.Count > 0 ? status : "", "");
     }
 }

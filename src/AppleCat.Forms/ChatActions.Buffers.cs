@@ -102,7 +102,7 @@ public sealed partial class ChatActions
                 };
 
                 // It can be that this menu was made a moment ago.
-                var entry = new MenuEntry(title, () =>
+                var entry = new MenuEntry(TitleOf(action, title), () =>
                 {
                     if (action.CanRun())
                     {

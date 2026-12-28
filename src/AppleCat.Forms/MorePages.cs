@@ -328,7 +328,7 @@ public static partial class MorePages
             f.Add(state);
             f.Buttons(new ButtonAction("_Refresh", LoadAsync));
             _ = LoadAsync();
-        }, "_Join"));
+        }, "_Join").Needs(list, "No channel selected"));
         app.ChannelsListed -= listen;
         pause?.Stop();
         if (isAgreed && list.Selected >= 0)

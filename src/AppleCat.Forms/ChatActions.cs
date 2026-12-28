@@ -269,6 +269,17 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         return _keys.KeysOf(action) ?? KeyChord.Parse(action.Gesture);
     }
 
+    /// <summary>What a menu calls it. A shortcut of several keys is in the text, as menus have a place for only one.</summary>
+    public string TitleOf(AppAction action, string? title = null)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        return (title ?? action.Title) + (KeysOf(action) is null && SeveralKeysOf(action) is { } keys ? Field.Escape($" ({KeyStyle.In(keys)})") : "");
+    }
+
+    private string? SeveralKeysOf(AppAction action) =>
+        _app.Preferences.CommandKeys.Concat(KeyMap.Longer(_app.Preferences.Keys).Select(k => KeyValuePair.Create(k.Keys, k.Command)))
+            .Where(k => k.Value == "/" + action.Id).Select(k => k.Key).Order(StringComparer.Ordinal).FirstOrDefault();
+
     private Conversation? Shown => _window.Shown;
 
     /// <summary>The selected message, or the newest one that someone wrote.</summary>
@@ -485,7 +496,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     // ---- For commands and scripts.
 
-    IReadOnlyList<ClientAction> IClientActions.Actions => [.. _all.Select(a => new ClientAction(a.Id, a.Name, _keys.KeysOf(a)?.Shown ?? "", () =>
+    IReadOnlyList<ClientAction> IClientActions.Actions => [.. _all.Select(a => new ClientAction(a.Id, a.Name, _keys.KeysOf(a)?.Shown ?? (SeveralKeysOf(a) is { } several ? KeyStyle.In(several) : ""), () =>
     {
         if (!a.CanRun())
         {
@@ -527,11 +538,16 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
         else if (Shortcuts.Split(keys).Length > 1 && KeyChord.Sequence(keys) is not null)
         {
+            if (WhyBlocked(keys, action) is { } blocked)
+            {
+                return blocked;
+            }
+
             // Those of several keys are kept as those of a command, which every action is.
             changed[action] = "";
             return ((IClientActions)this).BindCommand(keys, "/" + action);
         }
-        else if (WhyNot(keys, out var chord) is { } problem)
+        else if ((WhyNot(keys, out var chord) ?? WhyBlocked(keys, action)) is { } problem)
         {
             return problem;
         }
@@ -543,6 +559,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
                 changed[other.Id] = "";
             }
 
+            _app.Preferences.CommandKeys.Remove(chord.ToString());
             changed[action] = chord.ToString();
         }
 
@@ -562,17 +579,16 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         {
             commands.Remove(known);
         }
+        else if (WhyBlocked(known) is { } blocked)
+        {
+            return blocked;
+        }
         else
         {
-            // Whatever had them has none now, and so has what would come in the way of a second key.
-            if (_keys.Find(KeyChord.Parse(Shortcuts.Split(known)[0])!.Value) is { } other)
+            // Whatever had them has none now.
+            if (KeyChord.Parse(known) is { } chord && _keys.Find(chord) is { } other)
             {
                 _app.Preferences.Keys[other.Id] = "";
-            }
-
-            foreach (var gone in commands.Keys.Where(k => Shortcuts.IsStart(k, known) || Shortcuts.IsStart(known, k)).ToList())
-            {
-                commands.Remove(gone);
             }
 
             commands[known] = command;
@@ -580,6 +596,16 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
         _app.ApplyPreferences();
         return null;
+    }
+
+    /// <summary>Why keys can't be had beside another shortcut: one of them is only the start of the other.</summary>
+    /// <param name="action">What gets them, whose own keys don't count.</param>
+    private string? WhyBlocked(string keys, string? action = null)
+    {
+        var all = new ShortcutEdits(_all, _app.Preferences);
+        var known = KeyChord.Sequence(keys)!;
+        return all.Blocker(known, action is null ? null : all.All.FirstOrDefault(s => s.Action?.Id == action)) is { } other
+            ? KeyStyle.In($"{other} is a shortcut, so {known} can't be one. To free it, type /bind -delete {other}") : null;
     }
 
     string? IClientActions.KeyOf(string text) => KeyChord.Sequence(text);
@@ -1078,7 +1104,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             text.Changed += Fill;
             pause = Pause.Saying(text, _window, () => found.Count == 0 ? "Nothing found" : $"{NameOf(found[0])}, 1 of {found.Count}");
             Fill();
-        }, "_Go")))
+        }, "_Go").Needs(list, "No buffer selected")))
         {
             _window.Go(found.ElementAtOrDefault(list.Selected), focusesBox: true);
         }
@@ -1805,6 +1831,10 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         if (PicturePages.Has(line))
         {
             menu.Add(new("Show pictu_re", () => _ = ShowPictureAsync(line)));
+            if (line.Preview is { Image.IsEmpty: false })
+            {
+                menu.Add(new("_Hide picture", () => LinkPreviews.Hide(line)));
+            }
         }
 
         menu.Add(new("_View message", () => View(line)));

@@ -183,7 +183,7 @@ internal static class Menus
     private static NSMenuItem Item(AppAction action, ChatActions actions, Func<bool> isUsable)
     {
         // The window looks at the keys before the menu does. Here they are mostly to be seen.
-        var item = new NSMenuItem(Field.Plain(action.Title), "", (_, _) => Views.Later(action.Run), item =>
+        var item = new NSMenuItem(Field.Plain(actions.TitleOf(action)), "", (_, _) => Views.Later(action.Run), item =>
         {
             item.State = action.IsOn?.Invoke() == true ? NSCellStateValue.On : NSCellStateValue.Off;
             var canRun = isUsable() && action.CanRun();

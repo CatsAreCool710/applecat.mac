@@ -183,9 +183,19 @@ public sealed class WritingTests
         await writing.SendAsync();
         Assert.StartsWith("You pasted this command:", Assert.Single(dialogs.Asked), StringComparison.Ordinal);
         Assert.Equal("/echo one", box.Text);
-        dialogs.Agrees.Enqueue(true);
+        dialogs.Chooses.Enqueue(true);
         await writing.SendAsync();
         Assert.Equal(("", 2), (box.Text, dialogs.Asked.Count));
+
+        // It can be meant as a message, which nobody can send here. Then it stays, and nothing was run.
+        var before = ann.Lines.Count;
+        Paste(writing, box, "/echo five");
+        dialogs.Chooses.Enqueue(false);
+        await writing.SendAsync();
+        Assert.Equal("//echo five", box.Text);
+        Assert.DoesNotContain(ann.Lines.Skip(before), l => l.PlainText == "five");
+        dialogs.Asked.RemoveAt(2);
+        writing.Put("");
 
         // What was typed runs at once, and so does everything without the setting.
         writing.Put("/echo two");
@@ -281,7 +291,7 @@ public sealed class WritingTests
         // What is typed after it changes nothing.
         box.Put(box.Text, box.Text.Length);
         Type(writing, box, " more");
-        dialogs.Agrees.Enqueue(true);
+        dialogs.Chooses.Enqueue(true);
         await writing.SendAsync();
         Assert.Equal(asks ? 1 : 0, dialogs.Asked.Count);
         Assert.Equal("", box.Text);

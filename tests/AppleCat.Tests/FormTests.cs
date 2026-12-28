@@ -81,6 +81,15 @@ internal class Answers : IDialogs
         return Task.FromResult(Agrees.Count > 0 && Agrees.Dequeue());
     }
 
+    /// <summary>The next answers to questions with two choices. Null for neither.</summary>
+    public Queue<bool?> Chooses { get; } = [];
+
+    public Task<bool?> ChooseAsync(string title, string question, string first, string second)
+    {
+        Asked.Add(question);
+        return Task.FromResult(Chooses.Count > 0 ? Chooses.Dequeue() : null);
+    }
+
     /// <summary>The next answer to whether to save something. Null to go back.</summary>
     public bool? Saves { get; set; }
 

@@ -831,6 +831,7 @@ public sealed class SettingsPages
         Tick(f, "Larger emoji in messages of only emoji", _p.EnlargesEmoji, (p, v) => p.EnlargesEmoji = v);
         f.Check("Mark the words that you search for", _p.MarksFound, v => _p.MarksFound = v);
         f.Check("Marks beside the scroll bar", _p.ShowsScrollMarks, v => _p.ShowsScrollMarks = v);
+        f.Note("They show where mentions, bookmarks, found messages and the first unread one are. A click goes there.");
         f.Check("Buttons on the message under the mouse", _p.HasMessageButtons, v => _p.HasMessageButtons = v);
         Tick(f, "Ic_ons for events, encrypted messages and buffers", _p.ShowsIcons, (p, v) => p.ShowsIcons = v);
         Tick(f, "_Keep text art whole, and make it smaller when it doesn't fit", _p.FitsArt, (p, v) => p.FitsArt = v);
@@ -1254,7 +1255,8 @@ public sealed class SettingsPages
 
         Way("Copy _messages as", "C_ustom copy format, such as {nick}: {message}", _p.CopyFormat, 0, v => _p.CopyFormat = v);
         Way("The _other format", "Custom other _format, such as {message}", _p.OtherCopyFormat, 1, v => _p.OtherCopyFormat = v);
-        f.Note(KeyStyle.In("Ctrl+C in the message list copies the first way. The Number keys tab of Keyboard shortcuts has which keys use which format."));
+        f.Note(KeyStyle.In("Ctrl+C in the message list copies the first way, and Ctrl+Shift+C copies a link. The Number keys tab of Keyboard shortcuts has which keys use which format. "
+            + "Other shortcuts can copy only what was said, with the time, or the nick."));
         return f;
     }
 

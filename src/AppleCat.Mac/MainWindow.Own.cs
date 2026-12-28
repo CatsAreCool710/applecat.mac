@@ -128,7 +128,9 @@ internal sealed partial class MainWindow
         foreach (var conversation in wanted)
         {
             var wasCurrent = _app.IsAt(conversation);
-            OpenOwn(conversation)._window.OrderFront(null);
+            var made = OpenOwn(conversation);
+            made._window.OrderFront(null);
+            made.IsFullScreen = made._place.IsFullScreen;
             if (wasCurrent)
             {
                 // The user is still at the main window.

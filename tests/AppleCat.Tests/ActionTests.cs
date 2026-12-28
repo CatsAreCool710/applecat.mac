@@ -349,6 +349,26 @@ public sealed class ActionTests
     });
 
     [Fact]
+    public void A_shortcut_is_not_taken_from_something_else_by_one_that_starts_with_it() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var its = new ChatActions(app.App, new TestWindow(app.App));
+        IClientActions actions = its;
+        AppAction Of(string id) => its.All.First(a => a.Id == id);
+        Assert.Null(actions.Bind("join", "F9"));
+        Assert.Equal("F9 is a shortcut, so F9, C can't be one. To free it, type /bind -delete F9", actions.BindCommand("F9, C", "/echo hello"));
+        Assert.Contains("F9 is a shortcut", actions.Bind("lag", "F9, L"), StringComparison.Ordinal);
+        Assert.Equal("F9", actions.Actions.First(a => a.Name == "join").Keys);
+
+        // Its own keys don't count. The menu shows those of several keys too.
+        Assert.Null(actions.Bind("join", "F9, J"));
+        Assert.Equal("F9, J", actions.Actions.First(a => a.Name == "join").Keys);
+        Assert.Equal(Of("join").Title + " (F9, J)", its.TitleOf(Of("join")));
+        Assert.Contains("F9, J is a shortcut", actions.Bind("lag", "F9"), StringComparison.Ordinal);
+        Assert.Equal(Of("lag").Title, its.TitleOf(Of("lag")));
+    });
+
+    [Fact]
     public void Mentions_are_gone_through_from_where_the_user_reads() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
@@ -383,6 +403,10 @@ public sealed class ActionTests
     {
         await using var app = new TestApp();
         var actions = new ChatActions(app.App, new TestWindow(app.App));
+
+        // Ctrl+K is for something else until that is given up.
+        Assert.Contains("/bind -delete Ctrl+K", ((IClientActions)actions).BindCommand("Ctrl+K, W", "/echo waves"), StringComparison.Ordinal);
+        Assert.Null(((IClientActions)actions).Bind(((IClientActions)actions).ActionWith("Ctrl+K")!.Name, ""));
         Assert.Null(((IClientActions)actions).BindCommand("Ctrl+K, W", "/echo waves"));
         Assert.True(actions.Press(Keys("Ctrl+K")));
         Assert.True(actions.Press(Keys("W")));

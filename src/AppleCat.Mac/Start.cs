@@ -78,8 +78,10 @@ internal static class Start
             UsualLogFolder = Path.Combine(Home, "Documents", "AppleCat logs"),
             MayCheckForUpdates = true,
             Pause = static async () => await Task.Yield(),
+            BouncerPlace = "open Bouncer in the AppleCat menu, or ",
         };
         app.Files.UsualFolder = Path.Combine(Home, "Downloads");
+        app.Files.Received += Quarantine.Mark;
         app.Failed += ErrorLog.Write;
         if (store.Problem is { } unread)
         {

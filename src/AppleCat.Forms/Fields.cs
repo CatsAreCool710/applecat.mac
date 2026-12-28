@@ -641,6 +641,14 @@ public sealed class Pages(string title)
         return WhyNot?.Invoke();
     }
 
+    /// <summary>Has it stay open, and say this, while nothing is selected in a list.</summary>
+    public Pages Needs(ListField list, string text)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        WhyNot = () => list.Selected < 0 ? new(list, text) : null;
+        return this;
+    }
+
     /// <summary>What went wrong while everything was kept. Whoever showed this tells the user, as it is closed by then.</summary>
     public List<string> Problems { get; init; } = [];
 
@@ -670,21 +678,24 @@ public interface IDialogs
     Task<bool> AgreesAsync(string question, bool isRisky = false);
 
     /// <summary>Asks whether to save something. Null when the user goes back to it instead.</summary>
-    async Task<bool?> AskToSaveAsync(string question)
+    Task<bool?> AskToSaveAsync(string question) => ChooseAsync("Save changes", question, "_Save", "_Don't save");
+
+    /// <summary>Lets the user choose between two things. Null for neither. Where Enter alone could do harm, windows make it choose neither.</summary>
+    async Task<bool?> ChooseAsync(string title, string question, string first, string second)
     {
         bool? answer = null;
         return await ShowAsync(_ =>
         {
             Pages? pages = null;
-            return pages = Pages.Of("Save changes", f =>
+            return pages = Pages.Of(title, f =>
             {
                 f.Note(Field.Escape(question));
-                f.Buttons(new ButtonAction("_Don't save", () =>
+                f.Buttons(new ButtonAction(second, () =>
                 {
                     answer = false;
                     pages!.Close();
                 }));
-            }, "_Save");
+            }, first);
         }) ? true : answer;
     }
 

@@ -6,6 +6,11 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- Hide picture, in the menu of a message, puts a picture away again.
+- A pasted command can be sent as a message instead of being run.
+- Several nicks can be selected in the nick list, and the menu is then for all of them.
+- Buffer tabs have icons, and typing the first letters goes to one.
+- macOS warns before it opens a program that someone sent you, as it does with those from the web.
 - Buffers of your own can show several channels and private chats together, with each message saying where it is from. Command+Option+Shift+K goes to the next one to type to. New buffer in the Buffer menu makes one, and so does `/buffer new pets #cats #dogs`.
 - Only networks that I use, in the Networks window, leaves out the others. So does `/set networks_used_only on`.
 - AppleCat tells you once about a network that you added to your bouncer from another program, or adds it by itself with `/set bouncer_add_networks on`.
@@ -40,7 +45,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - The icon in the Dock can bounce for alerts, with `/set flash_taskbar`.
 - Typing the first letters goes to a nick or a buffer in its list. The back button of the mouse goes to the last viewed buffer.
 - A long message that shows only its start ends with Show more, which a click opens. Copy link is in the Edit menu.
-- A shortcut can have any number of keys, such as Command+K, C, X, also for what is in the menus. Each step is spoken, and Escape cancels it.
+- A shortcut can have any number of keys, such as Command+D, C, X, also for what is in the menus. Each step is spoken, and Escape cancels it.
 - Network settings is in the AppleCat menu. Starting at login and opening irc: links can have shortcuts too.
 - Several files can be chosen to upload at once.
 - Go to buffer says the first match while you type, and adds the network when there are several.
@@ -116,6 +121,9 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- Keys that begin a longer shortcut, or the other way round, aren't taken from it any more. AppleCat says which shortcut is in the way and how to free it.
+- Menus show shortcuts of several keys, such as Command+D, C.
+- What a sound was is shown beside an answer in the status bar, and not in its place.
 - AppleCat needs about half as much memory.
 - You are told who goes away in the open channel, and why, and who is back. There was only a sound before. `show_away` and `show_away_message` choose what is told. Your own `/away lunch` repeats your message too.
 - The mouse can't make a split too small to read in.
@@ -148,6 +156,9 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- Go to buffer and the channel list stay open when nothing is selected, and say so.
+- Jump to latest goes to the newest message when it is pressed with the keyboard.
+- Buffers in windows of their own are in full screen again after a restart, if they were.
 - Plugins load. None could, since AppleCat asked .NET for something that it can't tell in an app for the Mac.
 - A command leaves the message box also when you have no network at all. Up brings it back.
 - New messages keep scrolling in after you read a few lines back, and when you leave a buffer and come back. A message that has focus is never moved out of sight, and pictures that load later no longer push the newest message away.

@@ -78,6 +78,32 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
         };
     }
 
+    public async Task<bool?> ChooseAsync(string title, string question, string first, string second)
+    {
+        using var alert = Make(question);
+
+        // Return alone does neither, and nor does Escape.
+        alert.AddButton("Cancel");
+        alert.AddButton(Field.Plain(second));
+        alert.AddButton(Field.Plain(first));
+        using var escape = Views.OnKey(alert.Window, e =>
+        {
+            if (KeyNames.From(e) != new KeyChord("Escape", KeyModifiers.None))
+            {
+                return false;
+            }
+
+            alert.Buttons[0].PerformClick(alert);
+            return true;
+        });
+        return await AskAsync(alert) switch
+        {
+            (nint)(long)NSAlertButtonReturn.Third => true,
+            (nint)(long)NSAlertButtonReturn.Second => false,
+            _ => null,
+        };
+    }
+
     public async Task TellAsync(string problem)
     {
         using var alert = Make(problem);

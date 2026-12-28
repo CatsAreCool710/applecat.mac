@@ -281,10 +281,18 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
 
         // It stays in the box until all is answered.
         var kept = Kept();
-        if (IsCommand(text) && _pasted.HasFirstWord && app.Preferences.AsksAboutPastedCommands
-            && !await dialogs.AgreesAsync($"{(_pasted.IsOld ? "This command was left here before, and may be pasted" : "You pasted this command")}:\n\n{Wording.Shorten(text, 300)}\n\nRun it?", isRisky: true))
+        if (IsCommand(text) && _pasted.HasFirstWord && app.Preferences.AsksAboutPastedCommands)
         {
-            return;
+            switch (await dialogs.ChooseAsync("Pasted command", $"{(_pasted.IsOld ? "This command was left here before, and may be pasted" : "You pasted this command")}:\n\n{Wording.Shorten(text, 300)}", "_Run it", "_Send it as a message"))
+            {
+                case true:
+                    break;
+                case false:
+                    text = text[0] == '/' ? "/" + text : "/say " + text;
+                    break;
+                default:
+                    return;
+            }
         }
 
         if (PasteGuard.Asks(here, text) is { } count)

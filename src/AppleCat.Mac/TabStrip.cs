@@ -32,6 +32,7 @@ internal sealed partial class TabStrip
     private readonly WheelView _scroll = new() { HasHorizontalScroller = true, AutohidesScrollers = true, ScrollerStyle = NSScrollerStyle.Overlay, DrawsBackground = false, TranslatesAutoresizingMaskIntoConstraints = false };
     private List<Conversation> _order = [];
     private Conversation? _open;
+    private readonly FirstLetters _letters = new();
     private Conversation? _stop;
 
     public TabStrip()
@@ -166,6 +167,23 @@ internal sealed partial class TabStrip
         }
     }
 
+    /// <summary>Goes to the tab that begins with what is typed.</summary>
+    private bool OnLetter(Conversation from, NSEvent typed)
+    {
+        if ((typed.ModifierFlags & (NSEventModifierMask.CommandKeyMask | NSEventModifierMask.ControlKeyMask | NSEventModifierMask.AlternateKeyMask | NSEventModifierMask.FunctionKeyMask)) != 0
+            || typed.Characters is not { Length: > 0 } letter || letter.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)))
+        {
+            return false;
+        }
+
+        if (_letters.Find(letter, [.. _order.Select(MorePages.NameOf)], _order.IndexOf(from), Environment.TickCount64) is >= 0 and var found)
+        {
+            Focus(_order[found]);
+        }
+
+        return true;
+    }
+
     /// <summary>The wheel goes up and down, and the tabs go across.</summary>
     private sealed partial class WheelView : NSScrollView
     {
@@ -225,7 +243,9 @@ internal sealed partial class TabStrip
             // With the look of the system, the open one is on a color of the system's.
             var news = isOpen && !Theme.IsPainted ? null : Theme.Rows.Of(c.Activity);
             Painting.Title(this, text, news ?? Theme.Colors.Text, isOwn: news is not null);
-            Image = c.Kind == ConversationKind.Server && Pictures.ReadRound(c.Network.App.Avatars.OfNetwork(c.Network)) is { } icon ? Small(icon) : null!;
+            var icon = (c.Kind == ConversationKind.Server ? Pictures.ReadRound(c.Network.App.Avatars.OfNetwork(c.Network)) : null)
+                ?? (c.Network.App.Preferences.ShowsIcons ? Pictures.OfIcon(Icons.Of(c.Kind), Theme.Colors.Dim) : null);
+            Image = icon is null ? null! : Small(icon);
             FocusRingType = Theme.IsPainted ? NSFocusRingType.None : NSFocusRingType.Default;
             ToolTip = text;
             this.Name(c.Spoken);
@@ -298,7 +318,7 @@ internal sealed partial class TabStrip
 
         public override void KeyDown(NSEvent theEvent)
         {
-            if (KeyNames.From(theEvent) is not { } keys || !_strip.OnKey(Conversation, keys.ToString()))
+            if (!(KeyNames.From(theEvent) is { } keys && _strip.OnKey(Conversation, keys.ToString())) && !_strip.OnLetter(Conversation, theEvent))
             {
                 base.KeyDown(theEvent);
             }
