@@ -40,10 +40,6 @@ public sealed partial class EverySettingTests
         ["ShowsPictures"] = "as ShowsLinkPictures",
         ["LinkPictureWidth"] = "as ShowsLinkPictures",
         ["ShowsIcons"] = "events have no icons here",
-        ["ShowsSuggestions"] = "Tab completes, and nothing pops up while typing",
-        ["SpeaksSuggestions"] = "as ShowsSuggestions",
-        ["TellsSuggestionKeys"] = "as ShowsSuggestions",
-        ["EnterTakesSuggestion"] = "as ShowsSuggestions",
         ["ExecShell"] = "only Windows has more than one",
     };
 

@@ -40,7 +40,7 @@ Conversations are on the left, messages with the message box below them in the m
 - Below the message box are buttons for formatting, color and emoji, which are two groups with the arrow keys inside. Tab reaches them when Keyboard navigation is on in the settings of macOS, and all of it is in the Edit menu too. Conversations can be tabs, and pictures of people can be shown.
 - The settings have a page for accessibility, with zoom, high contrast, bold text, shapes before nicks, larger buttons, a frame around the window for mentions, and the system's own voice.
 
-Not there yet: suggestions while you type, pictures of links inside the list of messages, icons for joins and other events, choosing the device for sounds, selecting several messages, and updates of AppleCat itself. A plugin can also be for some systems only, and AppleCat says so.
+Not there yet: pictures of links inside the list of messages, icons for joins and other events, selecting several messages, and updates of AppleCat itself. A plugin can also be for some systems only, and AppleCat says so.
 
 ## Tests
 

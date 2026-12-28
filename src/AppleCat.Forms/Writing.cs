@@ -63,6 +63,12 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
     /// <summary>Something was sent.</summary>
     public event Action? Sent;
 
+    /// <summary>What can come next, to be shown beside the box.</summary>
+    public Suggestions Suggestions { get; } = new(app);
+
+    /// <summary>What the suggestions are for.</summary>
+    private (string Text, int Caret) _suggestedFor;
+
     public void Show(Conversation? conversation)
     {
         Keep();
@@ -94,11 +100,65 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         if (isTyped && app.Preferences.WritesEmoji && _conversation is { } here && !Commands.HasSecret(app, here, box.Text)
             && Emoji.Finish(box.Text, box.Caret, app.Preferences.SkinTone) is { } finished)
         {
-            box.Put(finished.Text, finished.Caret);
+            Put(finished.Text, finished.Caret);
             app.Announcer.Answer(finished.Emoji.Name);
         }
 
+        _suggestedFor = (box.Text, box.Caret);
+        Suggestions.Show(app.Preferences.ShowsSuggestions && _conversation is { } open ? Completion.Suggest(open, box.Text, box.Caret) : null);
         Tell(box.Text.Length == 0 || IsCommand(box.Text) ? TypingState.Done : TypingState.Active);
+    }
+
+    /// <summary>To be called when the caret moved. What was suggested is for where it was.</summary>
+    public void Moved()
+    {
+        if (Suggestions.IsOpen && _suggestedFor != (box.Text, box.Caret))
+        {
+            Suggestions.Hide();
+        }
+    }
+
+    /// <summary>Puts a suggestion in: the one given, or else the chosen or first one. Tab goes on to the next from there.</summary>
+    public bool TakeSuggestion(int? index = null)
+    {
+        if (Suggestions.Shown is not { } shown)
+        {
+            return false;
+        }
+
+        shown.Choose(index ?? Math.Max(0, Suggestions.Chosen));
+        Put(shown.Text, shown.Caret);
+        _completion = shown;
+        app.Announcer.Answer(shown.Chosen);
+        return true;
+    }
+
+    /// <summary>
+    /// Enter was pressed. It uses the suggestion that the arrows went to. Without one it sends, unless the
+    /// user has it use the first, and that is more than what is there already.
+    /// </summary>
+    public bool EnterTakesSuggestion()
+    {
+        if (Suggestions.Shown is not { } shown)
+        {
+            return false;
+        }
+
+        if (Suggestions.Chosen < 0)
+        {
+            if (!app.Preferences.EnterTakesSuggestion)
+            {
+                return false;
+            }
+
+            shown.Choose(0);
+            if (shown.Text.TrimEnd() == box.Text.TrimEnd())
+            {
+                return false;
+            }
+        }
+
+        return TakeSuggestion();
     }
 
     /// <summary>To be called when something came into the box at once, and it has nothing else.</summary>
@@ -117,8 +177,15 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
     public void Put(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        box.Put(text, text.Length);
+        Put(text, text.Length);
         _completion = null;
+    }
+
+    /// <summary>What the user didn't type needs no suggestions.</summary>
+    private void Put(string text, int caret)
+    {
+        Suggestions.Hide();
+        box.Put(text, caret);
     }
 
     /// <summary>Sends what is in the box.</summary>
@@ -252,7 +319,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         }
 
         known.Move(by);
-        box.Put(known.Text, known.Caret);
+        Put(known.Text, known.Caret);
         _completion = known;
         app.Announcer.Answer(known.Chosen);
         return true;
@@ -316,7 +383,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         }
 
         name += after.StartsWith(' ') ? "" : " ";
-        box.Put(before + name + after, before.Length + name.Length);
+        Put(before + name + after, before.Length + name.Length);
         box.Read(name.Trim());
     }
 
@@ -325,7 +392,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
     {
         var (before, selected, after) = Parts();
         text = (before.Length > 0 && !char.IsWhiteSpace(before[^1]) ? " " : "") + text + " ";
-        box.Put(before + text + selected + after, before.Length + text.Length);
+        Put(before + text + selected + after, before.Length + text.Length);
         box.Read(text.Trim());
     }
 
@@ -334,7 +401,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
     {
         ArgumentNullException.ThrowIfNull(text);
         var (before, _, after) = Parts();
-        box.Put(before + text + after, before.Length + text.Length);
+        Put(before + text + after, before.Length + text.Length);
         if (text.Length > 1)
         {
             box.Read(text.Trim());
@@ -370,7 +437,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
             text = code + value + (value.Length > 0 ? Apart(selected) : "") + selected + code + (value.Length > 0 ? Apart(after) : "");
         }
 
-        box.Put(before + text + after, before.Length + text.Length);
+        Put(before + text + after, before.Length + text.Length);
         app.Announcer.Answer(isOff ? name + " off" : name);
     }
 

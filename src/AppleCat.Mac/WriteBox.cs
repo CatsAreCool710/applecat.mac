@@ -68,6 +68,7 @@ internal sealed class WriteBox : ITextBox
                 Views.Later(() =>
                 {
                     isMoving = false;
+                    Writing.Moved();
                     Moved?.Invoke();
                 });
             }
@@ -83,6 +84,11 @@ internal sealed class WriteBox : ITextBox
         {
             switch (command.Name)
             {
+                case "insertNewline:" when !NSEvent.CurrentModifierFlags.HasFlag(NSEventModifierMask.ShiftKeyMask) && Writing.EnterTakesSuggestion():
+                case "insertTab:" when Writing.TakeSuggestion():
+                case "moveUp:" when Writing.Suggestions.Move(-1):
+                case "moveDown:" when Writing.Suggestions.Move(1):
+                    return true;
                 case "insertNewline:" when app.Preferences.SendsOnEnter && !NSEvent.CurrentModifierFlags.HasFlag(NSEventModifierMask.ShiftKeyMask):
                     Send();
                     return true;
@@ -115,6 +121,8 @@ internal sealed class WriteBox : ITextBox
             Send();
             return true;
         };
+        ((MessageBox)View).Left = () => Writing.Suggestions.Hide();
+        _ = new SuggestionList(Scroll, Writing.Suggestions, index => Writing.TakeSuggestion(index));
         _height = Scroll.HeightAnchor.ConstraintEqualTo(34);
         _height.Active = true;
 

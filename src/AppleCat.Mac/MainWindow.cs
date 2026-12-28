@@ -600,6 +600,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             return false;
         };
         _window.DidBecomeKey += (_, _) => OnFront();
+        _window.DidResignKey += (_, _) => _box.Writing.Suggestions.Hide();
         _listeners.Add(Views.OnKey(_window, OnKey));
         _listeners.Add(Views.OnCommandWheel(_window, _actions.Zoom));
     }

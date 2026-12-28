@@ -29,6 +29,7 @@ internal sealed partial class MainWindow
         Menus = _actions.Menus,
         Play = (sound, files, volume) => _outside.Player.Play(sound, files, volume),
         WhyNotSound = SoundPlayer.WhyNot,
+        Devices = SoundDevices.Names(),
         Fonts = NSFontManager.SharedFontManager.AvailableFontFamilies,
         Traits = WindowTraits.LargeTargets | WindowTraits.Frame | WindowTraits.OnTop,
         Voice = _speaker.Voices,
@@ -60,6 +61,11 @@ internal sealed partial class MainWindow
         switch (keys.ToString())
         {
             case "Escape":
+                if (IsIn(_box.View) && _box.Writing.Suggestions.Hide())
+                {
+                    return true;
+                }
+
                 if (IsIn(_box.View) && _shown?.ReplyingTo is not null)
                 {
                     _actions.CancelReply();

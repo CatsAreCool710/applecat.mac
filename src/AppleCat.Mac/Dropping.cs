@@ -78,6 +78,15 @@ internal sealed class MessageBox(Func<bool> paste, Action<IReadOnlyList<string>>
     /// <summary>Keys that are something else here. True when they were.</summary>
     public Func<NSEvent, bool>? Pressed { get; set; }
 
+    /// <summary>The keyboard goes elsewhere.</summary>
+    public Action? Left { get; set; }
+
+    public override bool ResignFirstResponder()
+    {
+        Left?.Invoke();
+        return base.ResignFirstResponder();
+    }
+
     public override bool PerformKeyEquivalent(NSEvent theEvent) =>
         (Window?.FirstResponder == this && theEvent.Type == NSEventType.KeyDown && Pressed?.Invoke(theEvent) == true) || base.PerformKeyEquivalent(theEvent);
 

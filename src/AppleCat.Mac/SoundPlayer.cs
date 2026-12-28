@@ -30,6 +30,9 @@ internal sealed class SoundPlayer : IDisposable
 
     private readonly List<NSSound> _playing = [];
 
+    /// <summary>What the user wants the sounds played by, or nothing for what everything else uses.</summary>
+    public string Device { get; set; } = "";
+
     /// <summary>The file of AppleCat's own sound for something.</summary>
     private static string FileOf(SoundEvent sound)
     {
@@ -66,18 +69,32 @@ internal sealed class SoundPlayer : IDisposable
             return;
         }
 
+        // One that was pulled out just now can't be used, and then the usual one plays it.
+        if (SoundDevices.IdOf(Device) is not { } device || !Play(file, volume, device))
+        {
+            _ = Play(file, volume, null);
+        }
+    }
+
+    private bool Play(string file, int volume, string? device)
+    {
         // Ears hear steps of loudness, not of strength.
         var one = new NSSound(file, byRef: true) { Volume = (float)Math.Pow(Math.Clamp(volume, 0, 100) / 100.0, 2) };
-        one.DidFinishPlaying += (_, _) => _playing.Remove(one);
-        if (one.Play())
+        if (device is not null)
         {
-            _playing.Add(one);
-            NSTimer.CreateScheduledTimer(Longest, _ => one.Stop());
+            one.PlaybackDeviceID = device;
         }
-        else
+
+        one.DidFinishPlaying += (_, _) => _playing.Remove(one);
+        if (!one.Play())
         {
             ErrorLog.Write(file + " couldn't be played");
+            return false;
         }
+
+        _playing.Add(one);
+        NSTimer.CreateScheduledTimer(Longest, _ => one.Stop());
+        return true;
     }
 
     public void Dispose() => _playing.ToList().ForEach(s => s.Stop());

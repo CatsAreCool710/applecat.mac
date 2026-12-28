@@ -518,6 +518,9 @@ public sealed class SettingsPages
         f.Text("Commands begin with (the / al_ways works)", _p.CommandMarks, v => _p.CommandMarks = v.Length == 0 ? "/" : v, static t => Options.Find(Options.Program, "cmdchars")[0].Write(new Preferences(), t));
         f.Check("_Tab completion", _p.TabCompletes, v => _p.TabCompletes = v);
         f.Text("After a completed _nick, such as : or ,", _p.NickSuffix, v => _p.NickSuffix = v, static t => t.Length > 5 ? "Type up to 5 characters" : null);
+        f.Check("S_uggestions as you type (commands, @nicks, #channels and :emoji)", _p.ShowsSuggestions, v => _p.ShowsSuggestions = v);
+        f.Check("Say and show which ke_ys choose a suggestion", _p.TellsSuggestionKeys, v => _p.TellsSuggestionKeys = v);
+        f.Check("Enter uses the _first suggestion", _p.EnterTakesSuggestion, v => _p.EnterTakesSuggestion = v);
         f.Check("Turn names such as :_heart: into emoji", _p.WritesEmoji, v => _p.WritesEmoji = v);
         f.Choice("Emoji s_kin tone", [.. Enum.GetValues<SkinTone>().Select(t => t == SkinTone.None ? "None" : $"{SkinTones.NameOf(t)} {SkinTones.Apply("\U0001F44B", t)}")], (int)_p.SkinTone, v => _p.SkinTone = (SkinTone)v);
         f.Check("Start _replies with the nick they are for", _p.NamesInReplies, v => _p.NamesInReplies = v);
@@ -1162,6 +1165,7 @@ public sealed class SettingsPages
         f.Check("_Friends going online and offline", _p.SpeaksFriends, v => _p.SpeaksFriends = v);
         f.Check("Topic when you _join a channel", _p.SpeaksTopicOnJoin, v => _p.SpeaksTopicOnJoin = v);
         f.Check("T_yping notifications", _p.SpeaksTyping, v => _p.SpeaksTyping = v);
+        f.Check("The first suggestion _when you pause while typing", _p.SpeaksSuggestions, v => _p.SpeaksSuggestions = v);
         f.Check("Scripts and plu_gins", _p.SpeaksScripts, v => _p.SpeaksScripts = v);
         f.Number("At most this many things from t_hem in 10 seconds (0 for no limit)", _p.ScriptSpeechLimit, 0, 1000, v => _p.ScriptSpeechLimit = v);
         f.Levels(_dialogs, "Spoken _levels", _p.SpokenLevels, v => _p.SpokenLevels = v);

@@ -219,6 +219,106 @@ public sealed class WritingTests
         Assert.NotEqual("", box.Text);
     });
 
+    /// <summary>Types as someone would, letter by letter.</summary>
+    private static void Type(Writing writing, TestBox box, string text)
+    {
+        foreach (var letter in text)
+        {
+            box.Put(box.Text[..box.Caret] + letter + box.Text[box.Caret..], box.Caret + 1);
+            writing.Changed(isTyped: true);
+        }
+    }
+
+    [Fact]
+    public void Suggestions_come_while_typing_and_the_keyboard_chooses_from_them() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var box = new TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        ShownSuggestions? shown = null;
+        writing.Suggestions.Changed += s => shown = s;
+        writing.Show(app.Network.OpenChat("ann"));
+        Type(writing, box, "hello");
+        Assert.Null(shown);
+        box.Put("", 0);
+        Type(writing, box, "/jo");
+        Assert.StartsWith("/join", shown!.Rows[0], StringComparison.Ordinal);
+        Assert.Equal(-1, shown.Chosen);
+        Assert.StartsWith("Tab to use it", shown.Keys, StringComparison.Ordinal);
+
+        // Enter means sending as long as nothing was chosen.
+        Assert.False(writing.EnterTakesSuggestion());
+        Assert.True(writing.Suggestions.Move(1));
+        Assert.Equal(0, shown!.Chosen);
+        Assert.Contains("Enter to use it", app.Listener.Said[^1], StringComparison.Ordinal);
+        Assert.True(writing.EnterTakesSuggestion());
+        Assert.StartsWith("/join", box.Text, StringComparison.Ordinal);
+        Assert.Null(shown);
+        Assert.False(writing.EnterTakesSuggestion());
+    });
+
+    [Fact]
+    public void Suggestions_go_when_the_caret_does_or_they_are_put_away() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var box = new TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        writing.Show(app.Network.OpenChat("ann"));
+        Type(writing, box, "/jo");
+        writing.Moved();
+        Assert.True(writing.Suggestions.IsOpen);
+        box.Put(box.Text, 1);
+        writing.Moved();
+        Assert.False(writing.Suggestions.IsOpen);
+        Assert.False(writing.Suggestions.Move(1));
+        box.Put("", 0);
+        Type(writing, box, "/jo");
+        Assert.True(writing.Suggestions.Hide());
+        Assert.False(writing.Suggestions.Hide());
+        Assert.Equal("/jo", box.Text);
+        app.App.Preferences.ShowsSuggestions = false;
+        Type(writing, box, "i");
+        Assert.False(writing.Suggestions.IsOpen);
+    });
+
+    [Fact]
+    public void The_first_suggestion_is_spoken_once_when_nobody_types_and_only_if_wanted() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var box = new TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        writing.Suggestions.Pause = TimeSpan.FromMilliseconds(30);
+        writing.Show(app.Network.OpenChat("ann"));
+        app.Listener.Said.Clear();
+        Type(writing, box, "/joi");
+        Assert.Empty(app.Listener.Said);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+
+        // Without the sign that it cuts off what is being said.
+        Assert.StartsWith("join", Assert.Single(app.Listener.Said), StringComparison.Ordinal);
+        app.Listener.Said.Clear();
+        (app.App.Preferences.SpeaksSuggestions, app.App.Preferences.TellsSuggestionKeys) = (false, false);
+        Type(writing, box, "n");
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Empty(app.Listener.Said);
+    });
+
+    [Fact]
+    public void Enter_uses_the_first_suggestion_only_where_that_is_wanted_and_does_something() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.Preferences.EnterTakesSuggestion = true;
+        var box = new TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        writing.Show(app.Network.OpenChat("ann"));
+        Type(writing, box, "/joi");
+        Assert.True(writing.EnterTakesSuggestion());
+        Assert.StartsWith("/join", box.Text, StringComparison.Ordinal);
+        var text = box.Text;
+        Assert.False(writing.EnterTakesSuggestion());
+        Assert.Equal(text, box.Text);
+    });
+
     [Fact]
     public void Only_what_comes_into_the_box_is_read_and_never_what_leaves_it() => OneThread.Run(async () =>
     {

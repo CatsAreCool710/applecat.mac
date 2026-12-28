@@ -37,7 +37,8 @@ internal sealed class Outside : IDisposable
         app.Sounded += OnSound;
         app.SoundTried += OnSoundTried;
         app.FileSounded += OnFileSound;
-        app.PreferencesChanged += ForgetFiles;
+        app.PreferencesChanged += UsePreferences;
+        UsePreferences();
     }
 
     public SoundPlayer Player { get; } = new();
@@ -60,7 +61,7 @@ internal sealed class Outside : IDisposable
         _app.Sounded -= OnSound;
         _app.SoundTried -= OnSoundTried;
         _app.FileSounded -= OnFileSound;
-        _app.PreferencesChanged -= ForgetFiles;
+        _app.PreferencesChanged -= UsePreferences;
         _notifications.RemoveAll();
         _notifications.Dispose();
         Player.Dispose();
@@ -84,7 +85,7 @@ internal sealed class Outside : IDisposable
     /// <summary>One that a script or plugin plays.</summary>
     private void OnFileSound(string path, string about) => Player.Play(path, _app.Preferences.SoundVolume);
 
-    private void ForgetFiles() => _files = null;
+    private void UsePreferences() => (_files, Player.Device) = (null, _app.Preferences.SoundDevice);
 
     private void Chosen(Alert alert, string what, string text)
     {
