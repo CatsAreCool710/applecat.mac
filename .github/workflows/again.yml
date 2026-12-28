@@ -1,0 +1,35 @@
+name: Try again without a Mac
+
+# When GitHub has no Mac free for 15 minutes, it cancels the job that waits for one. This starts it
+# again, up to three times. It runs nothing from the repository or from a pull request.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  again:
+    name: Start the job again
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 4
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - run: |
+          # Only a job that never got a computer counts. A real failure stays one.
+          waited=$(gh api "$RUN/attempts/$ATTEMPT/jobs" --paginate \
+            --jq '.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0 and (.runner_name // "") == "") | .id')
+          failed=$(gh api "$RUN/attempts/$ATTEMPT/jobs" --paginate --jq '.jobs[] | select(.conclusion == "failure") | .name')
+          if [ -z "$waited" ] || [ -n "$failed" ]; then
+            echo "Nothing to start again. Failed: ${failed:-none}"
+            exit 0
+          fi
+          gh api --method POST "$RUN/rerun-failed-jobs"
+          echo "Started again after attempt $ATTEMPT." >>"$GITHUB_STEP_SUMMARY"

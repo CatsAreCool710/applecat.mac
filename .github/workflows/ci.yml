@@ -33,7 +33,9 @@ jobs:
 
   app:
     name: The app
-    runs-on: macos-26
+    # GitHub often has no Mac with Apple silicon free, but these. They have the same Xcode, and the app is
+    # built for both kinds of processor on either. Nothing here starts it.
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,6 +50,8 @@ jobs:
       - run: >
           dotnet build src/AppleCat.Mac --configuration Release
           -p:ValidateXcodeVersion=false -p:Registrar=dynamic
+      - name: Every part is there for Apple silicon and Intel
+        run: scripts/processors.sh src/AppleCat.Mac/bin/Release/net11.0-macos/AppleCat.app
       - run: scripts/test.sh
 
   repository:
