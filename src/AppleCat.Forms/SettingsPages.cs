@@ -138,6 +138,7 @@ public sealed class SettingsPages
 
     private ChoiceField? _volume;
     private ChoiceField? _zoom;
+    private CheckField? _soundNames;
     private int[] _volumes = [];
     private string _theme;
     private readonly List<string> _problems = [];
@@ -240,7 +241,7 @@ public sealed class SettingsPages
         var letters = LettersFor(tab);
         foreach (var setting in tab)
         {
-            AddSetting(f, extension.App, setting, letters, extension.Read(setting), t => extension.WhyNot(setting, t), v => extension.Change(setting, v));
+            AddSetting(f, extension.App, setting, letters, extension.Read(setting), t => extension.WhyNot(setting, t), v => extension.Change(setting, v), extension.VariableSpace);
         }
 
         AddVariables(f, _dialogs, extension, tab);
@@ -267,7 +268,9 @@ public sealed class SettingsPages
 
     /// <summary>The field of one setting, for the page of its extension, for those of a conversation, or in a question.</summary>
     /// <param name="letters">The access letters that others on the page have.</param>
-    internal static void AddSetting(Form f, ChatApp app, ExtensionSetting setting, HashSet<char> letters, string value, Func<string, string?> whyNot, Action<string> change)
+    /// <param name="space">Where the extension's own variables are, which its texts have by their short names.</param>
+    internal static void AddSetting(Form f, ChatApp app, ExtensionSetting setting, HashSet<char> letters, string value, Func<string, string?> whyNot, Action<string> change,
+        string? space = null)
     {
         var presets = setting.Presets.IsEmpty ? null : f.Choice(Parts.WithLetter(setting.Label + ": preset", letters), [.. setting.Presets.Select(p => p.Name), "Custom"], 0);
         var label = Parts.WithLetter(setting.Label, letters);
@@ -299,7 +302,7 @@ public sealed class SettingsPages
                 f.Keep(() => Keep(text.Trimmed));
                 if (setting.HasVariables)
                 {
-                    AddExample(f, app, text);
+                    AddExample(f, app, text, space);
                 }
 
                 if (presets is not null)
@@ -340,14 +343,14 @@ public sealed class SettingsPages
     }
 
     /// <summary>Shows what a text with variables comes to in the conversation that is open.</summary>
-    private static void AddExample(Form f, ChatApp app, TextField text)
+    private static void AddExample(Form f, ChatApp app, TextField text, string? space)
     {
         var example = f.Add(new TextField("Example", "") { IsReadOnly = true });
         void Fill()
         {
             if ((app.Current ?? app.Networks.FirstOrDefault()?.Server) is { } here)
             {
-                var (composed, isAction) = Variables.Compose(text.Value, here.Network, here);
+                var (composed, isAction) = Variables.Compose(text.Value, here.Network, here, space);
                 example.Value = isAction ? $"{here.Network.Nick} {composed}" : composed;
             }
         }
@@ -431,6 +434,7 @@ public sealed class SettingsPages
 
         f.Check("Show _what's new after an update", _p.ShowsWhatIsNew, v => _p.ShowsWhatIsNew = v);
         f.Text("Your _usual nick, for new networks", _p.UsualNick, v => _p.UsualNick = v, static t => t.Any(char.IsWhiteSpace) ? "Type one word, without spaces" : null);
+        f.Text("Al_ternate nicks, for networks without their own", _p.AlternateNicks, v => _p.AlternateNicks = string.Join(' ', v.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries)));
         f.Check("_Ask before exiting while connected", _p.AsksBeforeExit, v => _p.AsksBeforeExit = v);
         f.Check("Keep the co_mputer awake while connected", _p.KeepsAwake, v => _p.KeepsAwake = v);
         System(f, _host, _problems);
@@ -705,7 +709,7 @@ public sealed class SettingsPages
     private Form Hearing()
     {
         var f = new Form("Hearing");
-        f.Check("Sho_w sound names in the status bar", _p.ShowsSounds, v => _p.ShowsSounds = v);
+        _soundNames = f.Check("Sho_w sound names in the status bar", _p.ShowsSounds, v => _p.ShowsSounds = v);
         if (Has(WindowTraits.Frame))
         {
             f.Check("Show a _frame around the window for mentions and private messages", _p.FlashesWindow, v => _p.FlashesWindow = v);
@@ -1213,7 +1217,7 @@ public sealed class SettingsPages
         f.Check("Look up the titles of lin_ks in new messages", _p.ShowsLinkTitles, v => _p.ShowsLinkTitles = v);
         f.Check("Show the _pictures of links in new messages, too", _p.ShowsLinkPictures, v => _p.ShowsLinkPictures = v);
         f.Number("_Most width of these pictures, in pixels", _p.LinkPictureWidth, 80, 1200, v => _p.LinkPictureWidth = v);
-        f.Note("For titles and pictures, the sites of the links see your address, or that of your proxy. Without this, the menu of a message can still look up its link or show its picture.");
+        f.Note("For titles and pictures, AppleCat asks the sites of the links as soon as a message comes, and they see your address, or that of your proxy. Without this, the menu of a message can still look up its link or show its picture.");
         return f;
     }
 
@@ -1359,7 +1363,11 @@ public sealed class SettingsPages
         _volume = Amount(f, "_Volume", [10, 20, 30, 40, 50, 60, 70, 80, 90, 100], Percentage, _p.SoundVolume, v => _p.SoundVolume = v, out _volumes);
         f.Choice("_Play message and event sounds for", ["Current conversation", "All conversations"], (int)_p.SoundPlace, v => _p.SoundPlace = (SoundPlace)v);
         f.Check("Play sounds when AppleCat is in the bac_kground", _p.PlaysSoundsInBackground, v => _p.PlaysSoundsInBackground = v);
-        f.Check("Sho_w sound names in the status bar", _p.ShowsSounds, v => _p.ShowsSounds = v);
+
+        // The same setting as under Hearing. Only one of them keeps it, and each follows the other.
+        var names = f.Check("Sho_w sound names in the status bar", _soundNames!.Value);
+        names.Changed += () => _soundNames.Value = names.Value;
+        _soundNames.Changed += () => names.Value = _soundNames.Value;
         f.Check("Pla_y the typing sound when AppleCat is in the background", _p.PlaysTypingInBackground, v => _p.PlaysTypingInBackground = v);
         f.Check("Play sounds of mentions and private messages in the conversation I'm _reading", _p.PlaysWhenReading, v => _p.PlaysWhenReading = v);
         f.Check("Play sounds of _joins, parts and quits that aren't shown", _p.SoundsHiddenEvents, v => _p.SoundsHiddenEvents = v);

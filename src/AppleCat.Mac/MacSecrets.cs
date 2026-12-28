@@ -16,17 +16,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using AppleCat.Core;
-using Security;
 
 namespace AppleCat.Mac;
 
 /// <summary>
 /// Keeps passwords in a file, encrypted with a key that is in the user's keychain. So there is one
-/// thing in the keychain that macOS asks about, however many passwords there are.
+/// thing in the keychain, however many passwords there are.
 /// </summary>
-internal sealed class MacSecrets : SecretFile
+internal sealed partial class MacSecrets : SecretFile
 {
+    private const string FileName = "secrets.json";
     private const int NonceSize = 12;
     private const int TagSize = 16;
     private readonly byte[] _key;
@@ -38,30 +41,115 @@ internal sealed class MacSecrets : SecretFile
     /// Opens the passwords of a data folder. While none is saved, the keychain is left alone: macOS can
     /// ask the user about it, and AppleCat has no window until that is answered.
     /// </summary>
-    public static ISecretStore Open(string folder) => File.Exists(Path.Combine(folder, "secrets.json")) ? OpenKey(folder) : new LateSecrets(() => OpenKey(folder));
+    /// <param name="folder">Where the file with them is.</param>
+    /// <param name="owner">The data folder that they are for. A backup is made ready in another one first, and its key has to be that of the data folder.</param>
+    /// <param name="keychain">Where the key is, by the path of the data folder.</param>
+    /// <param name="old">Asks for a key where it was kept before, by the path that AppleCat was started with then.</param>
+    /// <param name="oldPaths">The paths to ask for there.</param>
+    public static ISecretStore Open(string folder, string owner, IKeychain keychain, Func<string, KeyAnswer> old, params IReadOnlyList<string> oldPaths) =>
+        Saved(folder) is { Count: 0 } ? new LateSecrets(() => OpenKey(folder, owner, keychain, old, oldPaths)) : OpenKey(folder, owner, keychain, old, oldPaths);
 
-    private static ISecretStore OpenKey(string folder)
+    private static ISecretStore OpenKey(string folder, string owner, IKeychain keychain, Func<string, KeyAnswer> old, IReadOnlyList<string> oldPaths)
     {
-        var account = Path.GetFullPath(folder);
-        using var query = new SecRecord(SecKind.GenericPassword) { Service = SavedPlaces.Keychain, Account = account };
-        using var found = SecKeyChain.QueryAsData(query, false, out var status);
-        if (status == SecStatusCode.Success && found?.ToArray() is { Length: 32 } known)
+        // Another key than the right one would make what is saved useless, so each shows first what it opens.
+        var saved = Saved(owner);
+        bool IsRight(byte[] key) => saved is not { Count: > 0 } || saved.Any(s => Opens(key, s.Key, s.Value));
+        var (now, problem) = keychain.Find(owner);
+        if (problem is not null)
         {
-            return new MacSecrets(folder, known);
+            return Unreachable(problem);
         }
 
-        if (status is not (SecStatusCode.Success or SecStatusCode.ItemNotFound))
+        if (now is not null && IsRight(now))
         {
-            // Locked, or the user said no. A new key would make what is saved useless.
-            return new ForgetfulSecrets($"Your saved passwords can't be reached, because the keychain didn't give their key ({status}). Until it does, new ones are forgotten when AppleCat closes");
+            return new MacSecrets(folder, now);
         }
 
-        var key = RandomNumberGenerator.GetBytes(32);
-        using var data = NSData.FromArray(key);
-        using var record = new SecRecord(SecKind.GenericPassword) { Service = SavedPlaces.Keychain, Account = account, Label = "AppleCat: key for saved passwords", ValueData = data };
-        status = SecKeyChain.Add(record);
-        return status == SecStatusCode.Success ? new MacSecrets(folder, key)
-            : new ForgetfulSecrets($"The keychain didn't take the key for saved passwords ({status}), so passwords are forgotten when AppleCat closes");
+        var key = now;
+        if (saved is not { Count: 0 })
+        {
+            foreach (var path in oldPaths.Distinct())
+            {
+                (var before, problem) = old(path);
+                if (problem is not null)
+                {
+                    return Unreachable(problem);
+                }
+
+                key ??= before;
+                if (before is not null && IsRight(before))
+                {
+                    key = before;
+                    break;
+                }
+            }
+
+            if (key is null)
+            {
+                return new ForgetfulSecrets($"Your saved passwords can't be read, because their key isn't in the keychain. New ones are forgotten when AppleCat closes. To save passwords again, take {FileName} out of {owner}");
+            }
+        }
+
+        if (now is null)
+        {
+            var isNew = key is null;
+            key ??= RandomNumberGenerator.GetBytes(32);
+            if (Keep(owner, key, keychain) is { } trouble)
+            {
+                if (isNew)
+                {
+                    return new ForgetfulSecrets($"The keychain didn't take the key for saved passwords ({trouble}), so passwords are forgotten when AppleCat closes");
+                }
+
+                // The old one is still there, and does it until the next start.
+                ErrorLog.Write($"The key for saved passwords couldn't be moved: {trouble}");
+            }
+        }
+
+        return new MacSecrets(folder, key!);
+
+        static ForgetfulSecrets Unreachable(string why) =>
+            new($"Your saved passwords can't be reached, because the keychain didn't give their key ({why}). Until it does, new ones are forgotten when AppleCat closes");
+    }
+
+    /// <summary>Puts a key into the keychain. It only counts when the same one comes back.</summary>
+    private static string? Keep(string owner, byte[] key, IKeychain keychain)
+    {
+        if (keychain.Add(owner, key) is { } problem)
+        {
+            return problem;
+        }
+
+        var (back, trouble) = keychain.Find(owner);
+        return trouble ?? (back is not null && back.AsSpan().SequenceEqual(key) ? null : "it gave another one back");
+    }
+
+    /// <summary>What is saved in a folder, still encrypted, or null when that can't be told.</summary>
+    private static Dictionary<string, string>? Saved(string folder)
+    {
+        var path = Path.Combine(folder, FileName);
+        try
+        {
+            return File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllText(path), Json.Default.DictionaryStringString) ?? [] : [];
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        {
+            // Whoever reads it next tells the user.
+            return null;
+        }
+    }
+
+    private static bool Opens(byte[] key, string name, string secret)
+    {
+        try
+        {
+            Decrypt(key, Convert.FromBase64String(secret), Encoding.UTF8.GetBytes(name));
+            return true;
+        }
+        catch (Exception e) when (e is CryptographicException or FormatException)
+        {
+            return false;
+        }
     }
 
     protected override byte[] Protect(byte[] secret, byte[] name)
@@ -77,16 +165,24 @@ internal sealed class MacSecrets : SecretFile
     protected override byte[] Unprotect(byte[] secret, byte[] name)
     {
         ArgumentNullException.ThrowIfNull(secret);
+        return Decrypt(_key, secret, name);
+    }
+
+    private static byte[] Decrypt(byte[] key, byte[] secret, byte[] name)
+    {
         if (secret.Length < NonceSize + TagSize)
         {
             throw new CryptographicException("It is too short");
         }
 
         var plain = new byte[secret.Length - NonceSize - TagSize];
-        using var cipher = new AesGcm(_key, TagSize);
+        using var cipher = new AesGcm(key, TagSize);
         cipher.Decrypt(secret.AsSpan(0, NonceSize), secret.AsSpan(NonceSize + TagSize), secret.AsSpan(NonceSize, TagSize), plain, name);
         return plain;
     }
+
+    [JsonSerializable(typeof(Dictionary<string, string>))]
+    private sealed partial class Json : JsonSerializerContext;
 
     /// <summary>For when nothing is saved yet. The first password opens the real ones.</summary>
     private sealed class LateSecrets(Func<ISecretStore> open) : ISecretStore

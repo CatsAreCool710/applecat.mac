@@ -80,7 +80,7 @@ internal sealed class ChatPane
 
     public MessageList Messages { get; }
 
-    public NSTextField Typing { get; } = Views.Label(" ", wraps: false);
+    public NSTextField Typing { get; } = Views.Label("", wraps: false);
 
     public NSTextField ReplyText { get; } = Views.Label("", wraps: false);
 

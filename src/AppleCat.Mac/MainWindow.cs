@@ -128,6 +128,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _actions = new ChatActions(_app, this) { IdleTime = static () => TimeSpan.FromSeconds(CGEventSource.GetSecondsSinceLastEventType(CGEventSourceStateID.CombinedSession, AnyInput)) };
         _bar = Views.Row(8, _status, _caption);
         BuildPane();
+        _caption.Tell("");
         BuildLayout();
         BuildMenus();
         Listen();
@@ -841,7 +842,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     /// <summary>Shows something at the bottom of the window for a while.</summary>
     private void ShowCaption(string text, int seconds)
     {
-        _caption.StringValue = text.ReplaceLineEndings(" ");
+        _caption.Tell(text.ReplaceLineEndings(" "));
         _captionUntil = Environment.TickCount64 + (seconds * 1000);
         ShowBar();
     }
@@ -861,7 +862,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private void ShowBar()
     {
         _status.Hidden = !_app.Preferences.ShowsStatusBar;
-        _bar.Hidden = _status.Hidden && _caption.StringValue.Length == 0;
+        _bar.Hidden = _status.Hidden && _captionUntil == 0;
     }
 
     /// <summary>The buttons below the messages are only there while they lead somewhere.</summary>
@@ -954,7 +955,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
         if (_captionUntil > 0 && Environment.TickCount64 > _captionUntil)
         {
-            _caption.StringValue = "";
+            _caption.Tell("");
             _captionUntil = 0;
             ShowBar();
         }
@@ -1034,6 +1035,12 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
     private void FillConversations()
     {
+        if (_main is not null)
+        {
+            // A window of its own has no such list. Rows listen to their conversations, and would go on after it closed.
+            return;
+        }
+
         _conversations.Fill(_app.Conversations);
 
         // Whoever moves through the list keeps their place in it.
@@ -1042,11 +1049,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             SelectShown();
         }
 
-        if (_main is null)
-        {
-            _tabs.Fill([.. _app.Conversations]);
-            _tabs.Open(_shown);
-        }
+        _tabs.Fill([.. _app.Conversations]);
+        _tabs.Open(_shown);
     }
 
     private void SelectShown() => _conversations.Select(_shown is null ? null : _tree.RowOf(_shown));
@@ -1225,7 +1229,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     }
 
     // Its line stays when it is empty, so that the messages don't jump.
-    private void ShowTyping() => _typing.StringValue = _shown?.TypingText is { Length: > 0 } text ? text : " ";
+    private void ShowTyping() => _typing.Tell(_shown?.TypingText ?? "");
 
     private void ShowReply()
     {
@@ -1245,6 +1249,6 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private void ShowState()
     {
         _window.Title = MorePages.TitleOf(_active.Shown);
-        _status.StringValue = MorePages.StatusOf(_app, _active.Shown);
+        _status.Tell(MorePages.StatusOf(_app, _active.Shown));
     }
 }

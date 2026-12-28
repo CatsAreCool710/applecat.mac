@@ -30,4 +30,6 @@ Settings and history are in `~/Library/Application Support/AppleCat`. To keep th
 
 Passwords and keys are encrypted in a file there, and the key to it is in your keychain. When the keychain can't be used, AppleCat forgets passwords when it closes, and says so.
 
+AppleCat gets the key with a program of macOS, `/usr/bin/security`, so that macOS doesn't ask again after each update. Your other programs could get the key in the same way without a question, as on Windows, so this protects your passwords from other people and in copies of the file, and not from a program that you run.
+
 If something goes wrong, `errors.log` in that folder tells what. Debug report, in About AppleCat, puts the latest errors together with versions and changed settings, without names, addresses or messages, so that you can copy it into a report. Nothing is sent by itself.

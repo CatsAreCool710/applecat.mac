@@ -14,7 +14,7 @@ If IRC itself is new to you, [IRC basics](irc-basics) explains the words and the
 
 Setup asks for your nick, how AppleCat looks, and what it speaks and plays. Nothing in it is final: Setup in the Help menu opens it again, and Settings (Command+Comma) has much more.
 
-When the first notification comes, macOS asks whether AppleCat may show them. When there is a password to keep or to read, it can also ask whether AppleCat may use its key in your keychain.
+When the first notification comes, macOS asks whether AppleCat may show them. If your keychain is locked when there is a password to keep or to read, macOS asks for the password of the keychain.
 
 ## Joining a network
 

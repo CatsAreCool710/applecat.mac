@@ -135,3 +135,4 @@ key zoom_in
 key zoom_out
 macOS defaults LinksFolder
 macOS keychain AppleCat
+macOS keychain AppleCat passwords

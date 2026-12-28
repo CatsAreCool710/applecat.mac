@@ -106,7 +106,7 @@ public sealed class DialogTests
             var channels = Find<ListField>(network, "Channels");
             Ask("Channel", "#CATS");
             Press(network, channels, "Add…").Wait();
-            Assert.StartsWith("#CATS is in the list already", problem, StringComparison.Ordinal);
+            Assert.StartsWith("#cats is in the list already", problem, StringComparison.Ordinal);
             Ask("Channel", "#Cats");
             channels.Selected = 0;
             channels.Chosen!().Wait();

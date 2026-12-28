@@ -60,7 +60,7 @@ A change that people would notice also gets a line in `CHANGELOG.md`, in the sam
 1. On `dev`, set `Version` in `Directory.Build.props` and date the section in `CHANGELOG.md`, in one commit: `Release X.Y.Z`.
 2. Merge it: `git switch main && git merge --no-ff dev`.
 3. Tag it: `git tag -a vX.Y.Z -m "X.Y.Z"`.
-4. On a Mac, make the download with `scripts/pack.sh`, and attach it to the release of that tag. Its name has to stay, as the app looks for it.
+4. On a Mac, make the download with `scripts/pack.sh`, and attach it to the release of that tag. Its name has to stay, as the app looks for it. `scripts/dmg.sh` makes it too, and a disk image to download by hand. Attach both then.
 5. Bring `dev` along: `git switch dev && git merge main`.
 
 ## License

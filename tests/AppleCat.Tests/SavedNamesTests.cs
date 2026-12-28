@@ -38,7 +38,7 @@ public sealed class SavedNamesTests
 
     [Fact]
     public void What_macOS_keeps_is_found_again() =>
-        SavedNames.Check(List, "macOS ", ["macOS keychain " + SavedPlaces.Keychain, "macOS defaults " + SavedPlaces.LinksFolder]);
+        SavedNames.Check(List, "macOS ", ["macOS keychain " + SavedPlaces.Keychain, "macOS keychain " + SavedPlaces.KeychainKey, "macOS defaults " + SavedPlaces.LinksFolder]);
 
     private static string Find(DirectoryInfo folder) =>
         Path.Combine(folder.FullName, "saved-names.txt") is var file && File.Exists(file) ? file
