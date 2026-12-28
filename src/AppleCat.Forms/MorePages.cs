@@ -56,14 +56,23 @@ public static partial class MorePages
         return conversation.Unread == 0 ? "" : conversation.Mentions > 0 ? $"{conversation.Unread} @" : $"{conversation.Unread}";
     }
 
-    /// <summary>What the nick list shows for someone. Signs stand for icons.</summary>
+    /// <summary>The icons of someone's roles for the nick list, and the color of each. None when the user wants signs, words or nothing.</summary>
+    public static IReadOnlyList<(string Icon, string Color)> RoleIconsOf(Person person, Preferences preferences)
+    {
+        ArgumentNullException.ThrowIfNull(person);
+        ArgumentNullException.ThrowIfNull(preferences);
+        return preferences.NickListRoles != RoleStyle.Icons ? []
+            : [.. RoleMark.Of(person.Status, person.Member.User.IsServerOperator, person.Member.User.IsBot).Select(r => (Icons.Of(r.Role), r.Color))];
+    }
+
+    /// <summary>What the nick list shows for someone.</summary>
     public static string TextOf(Person person, Preferences preferences)
     {
         ArgumentNullException.ThrowIfNull(person);
         ArgumentNullException.ThrowIfNull(preferences);
         var user = person.Member.User;
         var roles = RoleMark.Of(person.Status, user.IsServerOperator, user.IsBot);
-        var hasSigns = preferences.NickListRoles is RoleStyle.Signs or RoleStyle.Icons;
+        var hasSigns = preferences.NickListRoles == RoleStyle.Signs;
         var words = preferences.NickListRoles == RoleStyle.Words ? roles.Select(r => r.Name) : hasSigns ? roles.Where(r => r.Sign.Length == 0).Select(r => r.Name) : [];
         var more = string.Join(", ", user.IsAway ? words.Append(person.Away) : words);
         return (hasSigns ? string.Concat(roles.Select(r => r.Sign)) : "") + (preferences.ShowsNickShapes ? ReadableColors.ShapeOf(person.Nick) + " " : "")

@@ -29,6 +29,9 @@ public readonly record struct Piece(string Text, Look Look = default)
 {
     /// <summary>It is the nick of whoever wrote the line, which there can be more to know about.</summary>
     public bool IsNick { get; init; }
+
+    /// <summary>The icon that stands here, which is one of <see cref="Icons"/>. There is no text then.</summary>
+    public string? Icon { get; init; }
 }
 
 /// <summary>
@@ -39,6 +42,9 @@ public readonly record struct Piece(string Text, Look Look = default)
 public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb background)
 {
     private readonly bool _isDark = ReadableColors.Contrast(background, Rgb.White) > ReadableColors.Contrast(background, Rgb.Black);
+
+    /// <summary>What shows the line can draw icons. Otherwise signs stand for those of roles, and events have none.</summary>
+    public bool HasIcons { get; init; }
 
     /// <summary>The time as it is shown, or nothing.</summary>
     public string Time(ChatLine line) => preferences.ShownTime == TimePlace.None || line.ShownTime.Length == 0
@@ -67,6 +73,7 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
         if (!line.IsChat)
         {
             AddFrom(text, line);
+            AddIcon(text, line);
             AddTold(text, line);
             return (Time(line), head, text);
         }
@@ -105,6 +112,22 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
         _ when (line.Level & (Levels.Parts | Levels.Quits | Levels.Kicks)) != 0 => new(Chat("part")),
         _ => new(Chat("event")),
     };
+
+    private void AddIcon(List<Piece> to, ChatLine line)
+    {
+        if (HasIcons && preferences.ShowsIcons && Icons.Of(line) is { } icon)
+        {
+            to.Add(new("", LookOf(line)) { Icon = icon });
+        }
+    }
+
+    /// <summary>What the page of a link calls itself, for below the message, or nothing.</summary>
+    public IReadOnlyList<Piece> TitleBelow(ChatLine line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return line is { IsDeleted: false, Preview: { Title.Length: > 0 } page }
+            ? [new(page.Site.Length > 0 && !page.Title.Contains(page.Site, StringComparison.CurrentCultureIgnoreCase) ? $"{page.Title} · {page.Site}" : page.Title, new(Chat("event")))] : [];
+    }
 
     /// <summary>What a line says that isn't from a person. It can have colors too, as the list of them and what a script writes have.</summary>
     public void AddTold(List<Piece> to, ChatLine line)
@@ -174,11 +197,23 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
         to.Add(new(after + (isApart ? "" : " ")));
     }
 
-    /// <summary>Signs stand for icons.</summary>
+    private bool ShowsRoleIcons => HasIcons && preferences.MessageRoles == RoleStyle.Icons;
+
     private void AddRoles(List<Piece> to, ChatLine line)
     {
+        if (HasIcons && preferences.ShowsIcons && line.IsEncrypted)
+        {
+            to.Add(new("", new(Chat("time"))) { Icon = "lock" });
+        }
+
         foreach (var role in preferences.MessageRoles == RoleStyle.None ? [] : line.Roles)
         {
+            if (ShowsRoleIcons)
+            {
+                to.Add(new("", new(preferences.ColorsRoles ? Chat(role.Color) : null)) { Icon = Icons.Of(role.Role) });
+                continue;
+            }
+
             var text = preferences.MessageRoles == RoleStyle.Words ? role.Name + " " : role.Sign;
             to.Add(new(text, new(preferences.ColorsRoles ? Chat(role.Color) : null)));
         }
@@ -192,7 +227,7 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
     private void AddAbout(List<Piece> to, ChatLine line)
     {
         void Say(string text) => to.Add(new($" ({text})", new(Chat("event"))));
-        if (preferences.MessageRoles is RoleStyle.Signs or RoleStyle.Icons)
+        if (preferences.MessageRoles is RoleStyle.Signs or RoleStyle.Icons && !ShowsRoleIcons)
         {
             foreach (var role in line.Roles.Where(r => r.Sign.Length == 0))
             {
@@ -383,6 +418,9 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
                     to.Add(Nick(line));
                     AddAbout(to, line);
                     break;
+                case "role" when ShowsRoleIcons:
+                    AddRoles(to, line);
+                    break;
                 case "role" or "sign":
                     to.Add(new(text, new(preferences.ColorsRoles && line.Roles.Length > 0 ? Chat(line.Roles[0].Color) : null)));
                     break;
@@ -393,6 +431,7 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
                     AddMessage(to, line, rules);
                     break;
                 case "message":
+                    AddIcon(to, line);
                     AddTold(to, line);
                     break;
                 default:

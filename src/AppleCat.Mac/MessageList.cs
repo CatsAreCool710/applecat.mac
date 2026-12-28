@@ -44,12 +44,27 @@ internal sealed class MessageList
         Rows = new RowsView<ChatLine>("Messages", (cell, line) =>
         {
             var (text, nick) = MessageText.Of(line, look());
-            cell.Show(text, line.ToString(), nick);
+            cell.Show(text, PicturePages.SpokenOf(line), nick);
         }, line => look().BackOf(line), takesSeveral: true);
         Rows.SelectionChanged += OnSelected;
         Rows.Chosen += line => Chosen?.Invoke(line);
         Rows.Table.Pointed = point => Rows.At(point) is var (line, cell, _) && look().Home(line) is { } home && cell?.NickPlace is { } its
             && Rows.Table.ConvertRectFromView(its, cell) is var place && place.Contains(point) ? new(home, line.Sender, place) : null;
+        Rows.Table.Spotted = point =>
+        {
+            if (Rows.At(point) is not var (line, cell, _) || cell is null)
+            {
+                return default;
+            }
+
+            var (link, tip) = cell.SpotAt(cell.ConvertPointFromView(point, Rows.Table));
+            return (link switch
+            {
+                NSString target => () => LinkOpened?.Invoke(target.ToString(), line),
+                NSNumber which when PicturePages.Below(line).ElementAtOrDefault(which.Int32Value) is { } picture => () => PictureOpened?.Invoke(picture),
+                _ => null,
+            }, tip);
+        };
         Rows.Table.Focused = isIn =>
         {
             _isReading = isIn || (_isReading && Rows.Index != Rows.Items.Count - 1);
@@ -113,6 +128,12 @@ internal sealed class MessageList
     public bool IsAtTop => Rows.Index == 0;
 
     public event Action<ChatLine>? Chosen;
+
+    /// <summary>A link was clicked, in a message.</summary>
+    public event Action<string, ChatLine>? LinkOpened;
+
+    /// <summary>A picture below a message was clicked, to see it larger.</summary>
+    public event Action<LinkPreview>? PictureOpened;
 
     /// <summary>Older messages are wanted. True when that was by keyboard, and so has to be said.</summary>
     public event Action<bool>? OlderWanted;

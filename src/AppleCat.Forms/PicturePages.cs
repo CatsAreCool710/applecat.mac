@@ -39,6 +39,39 @@ public static class PicturePages
         return !line.IsDeleted && (line.Preview is { Image.IsEmpty: false } || LinkPreviews.LinkIn(line) is not null);
     }
 
+    /// <summary>What a screen reader reads for a message, with what its link goes to.</summary>
+    public static string SpokenOf(ChatLine line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        var said = line.ToString();
+
+        // What people write has it already, and what a script prints doesn't.
+        return line is { IsDeleted: false, Preview.Spoken: { Length: > 0 } behind } && !said.Contains(behind, StringComparison.CurrentCultureIgnoreCase) ? $"{said}, {behind}" : said;
+    }
+
+    /// <summary>The pictures to show below a message.</summary>
+    public static IEnumerable<LinkPreview> Below(ChatLine line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return line is { IsDeleted: false, Preview: { } first } ? line.MorePictures.Insert(0, first).Where(p => !p.Image.IsEmpty) : [];
+    }
+
+    /// <summary>One of those, for its own window.</summary>
+    public static ShownPicture Shown(LinkPreview picture)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        return new(picture.Title.Length > 0 ? picture.Title : "Picture", picture.PictureText, picture.Image, picture.Target);
+    }
+
+    /// <summary>How large a picture is in the list: never larger than it is, and at most as wide as the setting and nine sixteenths of that high.</summary>
+    /// <param name="room">How wide the list is, or 0 when that isn't known.</param>
+    public static (int Width, int Height) SizeBelow(int width, int height, int most, int room)
+    {
+        var widest = room > 0 ? Math.Min(most, room) : most;
+        var scale = Math.Min(1, Math.Min(widest / (double)width, most * 9 / 16d / height));
+        return (Math.Max(1, (int)(width * scale)), Math.Max(1, (int)(height * scale)));
+    }
+
     /// <param name="browse">Opens the page that it belongs to.</param>
     public static Pages Of(IDialogs dialogs, ShownPicture picture, Action<string> browse)
     {

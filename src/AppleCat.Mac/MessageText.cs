@@ -25,8 +25,8 @@ namespace AppleCat.Mac;
 /// <param name="Home">Where a line is from. Null in a preview.</param>
 internal sealed record MessageLook(Preferences Preferences, WindowColors Colors, Func<ChatLine, Conversation?> Home)
 {
-    private readonly LineComposer _usual = new(Preferences, hasColors: true, Theme.Hardest(Preferences, Colors, isMention: false));
-    private readonly LineComposer _mention = new(Preferences, hasColors: true, Theme.Hardest(Preferences, Colors, isMention: true));
+    private readonly LineComposer _usual = new(Preferences, hasColors: true, Theme.Hardest(Preferences, Colors, isMention: false)) { HasIcons = true };
+    private readonly LineComposer _mention = new(Preferences, hasColors: true, Theme.Hardest(Preferences, Colors, isMention: true)) { HasIcons = true };
 
     /// <summary>The look with some preferences, which needn't be in use.</summary>
     public static MessageLook Of(Preferences p, Func<ChatLine, Conversation?>? home = null) => new(Theme.Shown(p), Theme.ColorsOf(p), home ?? (static _ => null));
@@ -58,6 +58,12 @@ internal static class MessageText
     /// <summary>Goes to a new line without starting a new paragraph, which would lose the indent.</summary>
     private const char LineSeparator = '\u2028';
 
+    /// <summary>What a part of the text has when there is something about it for the mouse: an address, or which picture it is.</summary>
+    public static readonly NSString Link = new("AppleCatLink");
+
+    /// <summary>What comes up when the mouse points at it.</summary>
+    public static readonly NSString Tip = new("AppleCatTip");
+
     /// <returns>The text, and where the nick of whoever wrote it is in there.</returns>
     public static (NSAttributedString Text, NSRange Nick) Of(ChatLine line, MessageLook look)
     {
@@ -65,12 +71,33 @@ internal static class MessageText
         var ink = new Ink(look.TextOf(line), look.BackOf(line).Color, look.Fonts);
         var all = new NSMutableAttributedString();
         var nick = new NSRange(0, 0);
-        void Add(string text, Look its = default) => all.Append(ink.Write(text, its));
+        void Add(string text, Look its = default)
+        {
+            var start = all.Length;
+            all.Append(ink.Write(text, its));
+            if (its.Link is { } link && all.Length > start)
+            {
+                using var target = new NSString(link);
+                all.AddAttribute(Link, target, new NSRange(start, all.Length - start));
+                all.AddAttribute(Tip, target, new NSRange(start, all.Length - start));
+            }
+        }
+
+        void AddImage(NSImage image, CGRect place) => all.Append(NSAttributedString.FromAttachment(new NSTextAttachment { Image = image, Bounds = place }));
         void AddAll(IReadOnlyList<Piece> pieces)
         {
             foreach (var piece in pieces)
             {
                 var start = all.Length;
+                if (piece.Icon is { } name && Pictures.OfIcon(name, piece.Look.Front ?? ink.Text) is { } icon)
+                {
+                    // As large as the letters, and at their height.
+                    var size = NFloat.Round(ink.Fonts.Plain.PointSize);
+                    AddImage(icon, new CGRect(0, NFloat.Round((ink.Fonts.Plain.CapHeight - size) / 2), size, size));
+                    Add(" ");
+                    continue;
+                }
+
                 Add(piece.Text, piece.Look);
                 if (piece.IsNick)
                 {
@@ -93,12 +120,20 @@ internal static class MessageText
             if (picture is not null)
             {
                 // It is as high as the letters, so that no row gets higher with it.
-                all.Append(NSAttributedString.FromAttachment(new NSTextAttachment { Image = picture, Bounds = new CGRect(0, ink.Fonts.Plain.Descender, side, side) }));
+                AddImage(picture, new CGRect(0, ink.Fonts.Plain.Descender, side, side));
                 Add(" ");
             }
         }
 
         var dim = new Look(look.TextOf(line, isTime: true));
+        void AddTime(string text)
+        {
+            var start = all.Length;
+            Add(text, dim);
+            using var whole = new NSString(line.Time.ToLocalTime().ToString("F", System.Globalization.CultureInfo.CurrentCulture));
+            all.AddAttribute(Tip, whole, new NSRange(start, all.Length - start));
+        }
+
         using var paragraph = new NSMutableParagraphStyle { LineHeightMultiple = p.LineHeight / (NFloat)100 };
         if (p.Layout == MessageLayout.Columns && line.IsChat)
         {
@@ -106,7 +141,7 @@ internal static class MessageText
             var nicks = (time.Length == 0 ? 0 : ink.WidthOf(time) + 8) + (NFloat)(p.NickColumnWidth * p.TextScale * p.MessageSize / 100) + (p.ShowsAvatars ? side + 4 : 0);
             paragraph.TabStops = [new(NSTextTabType.Right, nicks), new(NSTextTabType.Left, nicks + 8)];
             paragraph.HeadIndent = nicks + 8;
-            Add(time + "\t", dim);
+            AddTime(time + "\t");
             AddPicture();
             AddAll(head);
             Add("\t");
@@ -115,7 +150,7 @@ internal static class MessageText
         {
             if (time.Length > 0)
             {
-                Add(time + " ", dim);
+                AddTime(time + " ");
             }
 
             AddPicture();
@@ -136,6 +171,26 @@ internal static class MessageText
         else
         {
             AddAll(body);
+        }
+
+        if (look.ComposerFor(line).TitleBelow(line) is { Count: > 0 } title)
+        {
+            Add(LineSeparator.ToString());
+            AddAll(title);
+        }
+
+        // Beside each other as far as there is room, as words are.
+        var isFirst = true;
+        foreach (var (at, below) in PicturePages.Below(line).Index())
+        {
+            if (Pictures.ReadBelow(below, p.LinkPictureWidth, (int)(look.Width() - 24 - paragraph.HeadIndent)) is var (image, size))
+            {
+                Add(isFirst ? LineSeparator.ToString() : " ");
+                isFirst = false;
+                AddImage(image, new CGRect(0, 0, size.Width, size.Height));
+                using var which = NSNumber.FromInt32(at);
+                all.AddAttribute(Link, which, new NSRange(all.Length - 1, 1));
+            }
         }
 
         all.AddAttribute(NSStringAttributeKey.ParagraphStyle, paragraph, new NSRange(0, all.Length));

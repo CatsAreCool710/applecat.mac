@@ -1302,6 +1302,9 @@ public sealed class ChatActions : IClientActions, IDisposable
         }
     }
 
+    /// <summary>A picture below a message was clicked, to see it larger.</summary>
+    public void Enlarge(LinkPreview picture) => ((IClientActions)this).ShowPicture(PicturePages.Shown(picture));
+
     bool IClientActions.ShowPicture(ShownPicture picture)
     {
         _window.ShowPages(PicturePages.Of(_window, picture, link => _ = BrowseAsync(link)));

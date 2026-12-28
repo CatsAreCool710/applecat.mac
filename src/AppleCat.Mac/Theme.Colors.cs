@@ -36,6 +36,9 @@ internal static partial class Theme
         return all.MinBy(b => ReadableColors.Contrast(b, colors.IsDark ? Rgb.White : Rgb.Black));
     }
 
+    /// <summary>One of the colors of chat, for what is in the lists beside the messages.</summary>
+    public static Rgb Chat(Preferences p, WindowColors colors, string name) => ChatColors.Of(p, ChatColors.All.First(c => c.Name == name), colors.IsDark, colors.Selected);
+
     /// <summary>The color of plain text in messages, or of what is less important, such as the time.</summary>
     /// <param name="behind">The background it has to be readable on.</param>
     public static Rgb InMessages(Preferences p, WindowColors colors, Rgb behind, bool isTime = false)

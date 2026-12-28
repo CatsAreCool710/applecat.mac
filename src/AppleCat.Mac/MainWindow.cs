@@ -105,7 +105,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
                 Indent = c.IsTalk ? 16 : 2,
                 IsBold = c.Unread > 0,
                 Scale = _app.Preferences.TreeSize / (NFloat)100,
-                Picture = c.Kind == ConversationKind.Server ? Pictures.ReadRound(_app.Avatars.OfNetwork(c.Network)) : null,
+                Picture = (c.Kind == ConversationKind.Server ? Pictures.ReadRound(_app.Avatars.OfNetwork(c.Network)) : null)
+                    ?? (_app.Preferences.ShowsIcons ? Pictures.OfIcon(Icons.Of(c.Kind), Theme.Colors.Dim) : null),
             }));
         _messages = new MessageList(() => _look);
         _people = new RowsView<Person>("Nick list", (cell, p) =>
@@ -114,7 +115,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
                 // The words after the nick say it too.
                 IsDim = p.IsAway && _app.Preferences.DimsAway,
                 Scale = _app.Preferences.NickListSize / (NFloat)100,
-                Picture = _shown is { } here ? Pictures.ReadRound(_app.Avatars.Of(here.Network, p.Nick)) : null,
+                Picture = Pictures.Beside(_shown is { } here ? Pictures.ReadRound(_app.Avatars.Of(here.Network, p.Nick)) : null, Pictures.OfIcons(
+                    [.. MorePages.RoleIconsOf(p, _app.Preferences).Select(r => (r.Icon, _app.Preferences.ColorsRoles ? Theme.Chat(_app.Preferences, Theme.Colors, r.Color) : Theme.Colors.Text))])),
 
                 // Pointing at the nick shows more than its text.
                 HasTip = !_app.Preferences.ShowsNickCards,
@@ -582,6 +584,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _people.Table.Pointed = point => _shown is { } here && _people.At(point) is var (person, _, place) ? new(here, person.Nick, place) : null;
         _people.Chosen += p => _actions.ChooseNick(p.Nick);
         _messages.Chosen += _ => _actions.ChooseMessage();
+        _messages.LinkOpened += (target, line) => Views.Later(() => _ = RunAsync(_actions.OpenTargetAsync(target, line)));
+        _messages.PictureOpened += picture => Views.Later(() => _actions.Enlarge(picture));
         _messages.OlderWanted += isAsked => _ = RunAsync(LoadOlderAsync(isAsked));
         _box.Writing.Sent += _messages.GoToEnd;
         _conversations.Table.MenuWanted = () => Menus.Of(_actions.ConversationMenu(_conversations.Selected));

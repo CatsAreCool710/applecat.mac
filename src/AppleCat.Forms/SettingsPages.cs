@@ -722,6 +722,7 @@ public sealed class SettingsPages
         _lineHeight = Percent(f, "Line _height", _lineHeights, _p.LineHeight, (p, v) => p.LineHeight = v);
         Tick(f, "_Dividers between messages", _p.HasDividers, (p, v) => p.HasDividers = v);
         Tick(f, "Shade e_very other message", _p.ShadesRows, (p, v) => p.ShadesRows = v);
+        Tick(f, "Icons for events, encrypted messages and _conversations", _p.ShowsIcons, (p, v) => p.ShowsIcons = v);
         Tick(f, "_Keep text art whole, and make it smaller when it doesn't fit", _p.FitsArt, (p, v) => p.FitsArt = v);
         Tick(f, "Show forma_tting (bold, italics, underline)", _p.ShowsFormatting, (p, v) => p.ShowsFormatting = v);
         var emphasis = Tick(f, "Show typed *_bold* and underscores as bold and underlined", _p.ShowsEmphasis, (p, v) => p.ShowsEmphasis = v);
@@ -1112,7 +1113,9 @@ public sealed class SettingsPages
         f.Lines("Sites to a_lways ask about, one per line", _p.UnwantedSites, v => _p.UnwantedSites = v);
         f.Check("Make _e-mail addresses links", _p.LinksMail, v => _p.LinksMail = v);
         f.Check("Look up the titles of lin_ks in new messages", _p.ShowsLinkTitles, v => _p.ShowsLinkTitles = v);
-        f.Note("For titles, the sites of the links see your address, or that of your proxy. Without this, the menu of a message can still look up its link or show its picture.");
+        f.Check("Show the _pictures of links in new messages, too", _p.ShowsLinkPictures, v => _p.ShowsLinkPictures = v);
+        f.Number("_Most width of these pictures, in pixels", _p.LinkPictureWidth, 80, 1200, v => _p.LinkPictureWidth = v);
+        f.Note("For titles and pictures, the sites of the links see your address, or that of your proxy. Without this, the menu of a message can still look up its link or show its picture.");
         return f;
     }
 

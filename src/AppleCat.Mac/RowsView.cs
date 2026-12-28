@@ -130,14 +130,44 @@ internal sealed class RowCell : NSTableCellView
                 return null;
             }
 
-            // The control doesn't say where its letters are, so they are laid out once more in the same way.
-            using var storage = new NSTextStorage(_text.AttributedStringValue);
-            using var layout = new NSLayoutManager();
-            using var container = new NSTextContainer(new CGSize(_text.Bounds.Width, NFloat.MaxValue)) { LineFragmentPadding = 2 };
-            layout.AddTextContainer(container);
-            storage.AddLayoutManager(layout);
-            return ConvertRectFromView(layout.GetBoundingRect(layout.GetGlyphRange(_nick), container), _text);
+            return Laid((layout, container) => ConvertRectFromView(layout.GetBoundingRect(layout.GetGlyphRange(_nick), container), _text));
         }
+    }
+
+    /// <summary>What a message has at a place in this view: something that a click opens, and what to say about it.</summary>
+    public (NSObject? Link, string? Tip) SpotAt(CGPoint point)
+    {
+        if (!_isMessage || _text.AttributedStringValue.Length == 0)
+        {
+            return default;
+        }
+
+        var place = _text.ConvertPointFromView(point, this);
+        return Laid<(NSObject?, string?)>((layout, container) =>
+        {
+            var glyph = layout.GetGlyphIndex(place, container);
+
+            // Beside the end of a line the nearest letter would be given.
+            if (!layout.GetBoundingRect(new NSRange((nint)glyph, 1), container).Contains(place))
+            {
+                return default;
+            }
+
+            var at = (nint)layout.GetCharacterIndex(glyph);
+            var text = _text.AttributedStringValue;
+            return at >= text.Length ? default : (text.GetAttribute(MessageText.Link, at, out _), text.GetAttribute(MessageText.Tip, at, out _)?.ToString());
+        });
+    }
+
+    /// <summary>The control doesn't say where its letters are, so they are laid out once more in the same way.</summary>
+    private TResult Laid<TResult>(Func<NSLayoutManager, NSTextContainer, TResult> find)
+    {
+        using var storage = new NSTextStorage(_text.AttributedStringValue);
+        using var layout = new NSLayoutManager();
+        using var container = new NSTextContainer(new CGSize(_text.Bounds.Width, NFloat.MaxValue)) { LineFragmentPadding = 2 };
+        layout.AddTextContainer(container);
+        storage.AddLayoutManager(layout);
+        return find(layout, container);
     }
 
     /// <summary>How much room the picture before the text takes.</summary>
@@ -252,9 +282,27 @@ internal sealed class KeyTable : NSTableView
         }
     }
 
+    /// <summary>What is at a place in the table: what a click there does, and what to say about it.</summary>
+    public Func<CGPoint, (Action? Click, string? Tip)>? Spotted { get; set; }
+
+    /// <summary>The last click was on a link or a picture, and so wasn't about the row.</summary>
+    public bool WasOnSpot { get; private set; }
+
     public override void MouseMoved(NSEvent theEvent)
     {
         base.MouseMoved(theEvent);
+        if (Spotted?.Invoke(ConvertPointFromView(theEvent.LocationInWindow, null)) is var (click, tip))
+        {
+            (click is null ? NSCursor.ArrowCursor : NSCursor.PointingHandCursor).Set();
+            if (ToolTip != tip)
+            {
+                ToolTip = tip;
+
+                // The system gives it to VoiceOver as help, and that would be about something else.
+                AccessibilityHelp = "";
+            }
+        }
+
         if (Pointed is { } pointed)
         {
             NickCards.Point(this, pointed(ConvertPointFromView(theEvent.LocationInWindow, null)));
@@ -270,7 +318,18 @@ internal sealed class KeyTable : NSTableView
     public override void MouseDown(NSEvent theEvent)
     {
         NickCards.Hide();
+        var place = theEvent.LocationInWindow;
+        var click = Spotted?.Invoke(ConvertPointFromView(place, null)).Click;
+        WasOnSpot = click is not null;
+
+        // This only comes back when the button is up again.
         base.MouseDown(theEvent);
+        const NSEventModifierMask Selecting = NSEventModifierMask.ShiftKeyMask | NSEventModifierMask.CommandKeyMask | NSEventModifierMask.ControlKeyMask;
+        if (click is not null && theEvent.ClickCount == 1 && (theEvent.ModifierFlags & Selecting) == 0
+            && Window?.MouseLocationOutsideOfEventStream is { } now && NFloat.Abs(now.X - place.X) < 4 && NFloat.Abs(now.Y - place.Y) < 4)
+        {
+            click();
+        }
     }
 
     /// <summary>Shows the menu of the selected row, below it.</summary>
@@ -428,7 +487,13 @@ internal sealed class RowsView<T>
         Table.AddColumn(new NSTableColumn("row") { ResizingMask = NSTableColumnResizing.Autoresizing });
         Table.Source = _source;
         Table.Choose = () => Choose();
-        Table.DoubleClick += (_, _) => Choose();
+        Table.DoubleClick += (_, _) =>
+        {
+            if (!Table.WasOnSpot)
+            {
+                Choose();
+            }
+        };
         Table.MiddleClicked = at =>
         {
             if (at < _items.Count)

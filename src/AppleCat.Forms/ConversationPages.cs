@@ -162,6 +162,7 @@ public static class ConversationPages
             f.Lines("Message _filters, one per line (* is a wildcard, mentions still show)", c.Filters, v => c.Filters = v);
         }
 
+        Check(f, "Show the pictu_res of links", c.ShowsPictures, v => c.ShowsPictures = v);
         Levels(f, dialogs, "Hidden _levels", c.AllHidden, v => c.AllHidden = v);
         Levels(f, dialogs, "_Spoken levels", c.SpokenLevels, v => c.SpokenLevels = v);
         Levels(f, dialogs, "_Window levels (lines from elsewhere shown here)", c.Levels, v => c.Levels = v);

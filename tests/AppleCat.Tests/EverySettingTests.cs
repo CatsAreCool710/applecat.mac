@@ -36,10 +36,6 @@ public sealed partial class EverySettingTests
         ["SpeaksServerWindows"] = "Also read messages from, as SpokenPlaces",
         ["UpdateCheck"] = "the system updates AppleCat",
         ["OpensUpdates"] = "the system updates AppleCat",
-        ["ShowsLinkPictures"] = "pictures open in a window, and aren't in the list",
-        ["ShowsPictures"] = "as ShowsLinkPictures",
-        ["LinkPictureWidth"] = "as ShowsLinkPictures",
-        ["ShowsIcons"] = "events have no icons here",
         ["ExecShell"] = "only Windows has more than one",
     };
 

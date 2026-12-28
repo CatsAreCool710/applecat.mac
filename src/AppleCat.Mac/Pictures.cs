@@ -35,6 +35,11 @@ internal static class Pictures
     /// <summary>What was read of each picture, or null when it couldn't be. They come again and again as lists scroll.</summary>
     private static readonly ConditionalWeakTable<byte[], StrongBox<NSImage?>> Known = [];
 
+    private static readonly Dictionary<(string Name, Rgb Color), NSImage?> Drawn = [];
+
+    /// <summary>The same for the pictures of links, and for which width.</summary>
+    private static readonly ConditionalWeakTable<LinkPreview, StrongBox<(int Most, NSImage? Picture)>> Below = [];
+
     /// <summary>The picture, or null when the system can't read it.</summary>
     public static NSImage? Read(ReadOnlyMemory<byte> file)
     {
@@ -46,6 +51,81 @@ internal static class Pictures
     public static NSImage? ReadRound(ReadOnlyMemory<byte> file) => file.IsEmpty ? null
         : MemoryMarshal.TryGetArray(file, out var held) && held.Array is { } array ? Known.GetValue(array, _ => new(Round(file))).Value
         : Round(file);
+
+    /// <summary>The picture of a link as large as it is in the list, or null when there is none that the system can read.</summary>
+    /// <param name="most">How wide it is at most.</param>
+    /// <param name="room">How wide the list is, or 0 when that isn't known.</param>
+    public static (NSImage Image, CGSize Size)? ReadBelow(LinkPreview link, int most, int room)
+    {
+        // Twice as many points as are shown, for screens with a high resolution.
+        NSImage? Decode()
+        {
+            using var image = Load(link.Image, most * 2);
+            return image is null ? null : new NSImage(image, new CGSize(image.Width, image.Height));
+        }
+
+        var known = Below.GetValue(link, _ => new((most, Decode())));
+        if (known.Value.Most != most)
+        {
+            known.Value = (most, Decode());
+        }
+
+        if (known.Value.Picture is not { Size: var size } picture)
+        {
+            return null;
+        }
+
+        var (width, height) = PicturePages.SizeBelow((int)size.Width, (int)size.Height, most, room);
+        return (picture, new CGSize(width, height));
+    }
+
+    /// <summary>One of <see cref="Icons"/>, drawn sharply at any size.</summary>
+    public static NSImage? OfIcon(string name, Rgb color)
+    {
+        if (!Drawn.TryGetValue((name, color), out var icon))
+        {
+            using var data = NSData.FromString(Icons.SvgOf(name, color));
+            Drawn[(name, color)] = icon = new NSImage(data);
+        }
+
+        return icon;
+    }
+
+    /// <summary>Some icons beside each other, or null when there are none.</summary>
+    public static NSImage? OfIcons(IReadOnlyList<(string Name, Rgb Color)> icons)
+    {
+        const int Side = Icons.Side;
+        const int Space = 3;
+        return icons.Count == 0 ? null : NSImage.ImageWithSize(new CGSize((icons.Count * (Side + Space)) - Space, Side), false, _ =>
+        {
+            foreach (var (i, (name, color)) in icons.Index())
+            {
+                OfIcon(name, color)?.Draw(new CGRect(i * (Side + Space), 0, Side, Side));
+            }
+
+            return true;
+        });
+    }
+
+    /// <summary>One picture before another, each as high as the other. Either can be missing.</summary>
+    public static NSImage? Beside(NSImage? first, NSImage? second)
+    {
+        if (first is null || second is null)
+        {
+            return first ?? second;
+        }
+
+        const int Side = 32;
+        const int Space = 6;
+        static NFloat WidthOf(NSImage image) => NFloat.Ceiling(image.Size.Width * Side / image.Size.Height);
+        var (left, right) = (WidthOf(first), WidthOf(second));
+        return NSImage.ImageWithSize(new CGSize(left + Space + right, Side), false, _ =>
+        {
+            first.Draw(new CGRect(0, 0, left, Side));
+            second.Draw(new CGRect(left + Space, 0, right, Side));
+            return true;
+        });
+    }
 
     /// <summary>What goes before the text of a row: characters, or colors as small fields with a line around each.</summary>
     public static NSImage? Of(IReadOnlyList<RowSign> signs)
