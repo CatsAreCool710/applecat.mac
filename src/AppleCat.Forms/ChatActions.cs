@@ -559,7 +559,7 @@ public sealed class ChatActions : IClientActions, IDisposable
         void Command(string text) => _ = Commands.TypedAsync(_app, Shown!, text);
 
         Add("networks", "_Networks…", "Ctrl+N", () => _ = ShowNetworksAsync());
-        Add("connect", "_Connect", "", () => _ = Shown!.Network.ConnectAsync(), () => Shown?.Network.State == ConnectionState.Disconnected);
+        Add("connect", "_Connect", "", () => _ = Shown!.Network.ConnectAsync(), () => Shown?.Network.State is ConnectionState.Disconnected or ConnectionState.WaitingToReconnect);
         Add("disconnect", "_Disconnect", "", () => _ = Shown!.Network.DisconnectAsync(), () => Shown is not null && Shown.Network.State != ConnectionState.Disconnected);
         Add("reconnect", "_Reconnect", "", () => Command("/reconnect"), IsConnected);
         Add("change_nick", "Change nic_k…", "", () => _ = ChangeNickAsync(), IsConnected);
@@ -1601,7 +1601,16 @@ public sealed class ChatActions : IClientActions, IDisposable
         var menu = new List<MenuEntry> { new("_Open", () => _window.Go(c, focusesBox: true)) };
         if (c.Kind == ConversationKind.Server)
         {
-            menu.Add(network.State == ConnectionState.Disconnected ? new("_Connect", () => _ = network.ConnectAsync()) : new("_Disconnect", () => _ = network.DisconnectAsync()));
+            if (network.State is ConnectionState.Disconnected or ConnectionState.WaitingToReconnect)
+            {
+                menu.Add(new("_Connect", () => _ = network.ConnectAsync()));
+            }
+
+            if (network.State != ConnectionState.Disconnected)
+            {
+                menu.Add(new("_Disconnect", () => _ = network.DisconnectAsync()));
+            }
+
             menu.Add(new("Edit networ_k…", () => _ = NetworkPages.EditAsync(_window, _app, network)));
             menu.Add(new("C_hannel list", () => _window.ShowChannels(network, "")));
         }

@@ -42,12 +42,19 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- Removing a network asks about its history only when there is some. For one that never connected it is just yes or no.
+- AppleCat also asks about one very long line that makes many messages, and about commands such as `/me` with many lines. It says how long sending takes and where an upload goes, and doesn't offer to upload what you write in an encrypted chat.
+- A connection that breaks every few minutes is retried more slowly each time. Connect works while AppleCat waits, and connects at once.
+- What you send from another device, such as your phone, is read in the background too, as are reactions, deleted messages and channels you join or leave.
 - The Conversation menu has menus of their own for muting, DCC and the order of windows.
 - Shortcuts of your own go before the number keys, so a number can do something else. Two uses of the number keys can't have the same keys.
 - Variables of scripts and plugins start with the name of what they are from, such as `$nowplaying.title`.
 
 ### Fixed
 
+- After Return, VoiceOver no longer reads the text that left the message box over the message that was sent. With Up, Down and Tab, and when a conversation with a draft opens, it reads the new text and not the old one.
+- Closed private chats stay closed until someone writes something new there. They could come back after connecting.
+- A ban on the network behind your bouncer no longer cuts AppleCat off from the bouncer.
 - Page up, Page down, Home and End go to other messages in the list, so that VoiceOver reads them. They only scrolled.
 - Settings, passwords and logs can only be read by you, also those from before.
 - The app can be built on a Mac. A list of packages for other systems was in the way, and so was a missing name.

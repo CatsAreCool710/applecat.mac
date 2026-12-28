@@ -328,22 +328,46 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void Removing_a_network_asks_only_about_what_it_has() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var answers = new Answers();
+        var title = app.Network.Title;
+
+        // Nothing is saved, so it is just yes or no.
+        Assert.Null(await NetworkPages.AgreesToRemoveAsync(answers, app.App, app.Network));
+        answers.Agrees.Enqueue(true);
+        Assert.False(await NetworkPages.AgreesToRemoveAsync(answers, app.App, app.Network));
+        Assert.Equal([$"Remove {title}?", $"Remove {title}?"], answers.Asked);
+
+        // With history, that can go too.
+        app.App.History.Add(app.Network.Config.Id, "bob", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "bob", "hi"));
+        answers.Next.Enqueue(pages =>
+        {
+            Assert.Contains(FieldsOf(pages), f => f.Label.Contains("history", StringComparison.Ordinal));
+            return true;
+        });
+        Assert.False(await NetworkPages.AgreesToRemoveAsync(answers, app.App, app.Network));
+    });
+
+    [Fact]
     public void A_removed_network_goes_from_the_list_too() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
         var answers = new Answers();
         ListField? list = null;
+        var removing = Task.CompletedTask;
         answers.Next.Enqueue(pages =>
         {
             list = Find<ListField>(pages, "Networks");
             Assert.StartsWith("Net, not connected", list.Rows[0], StringComparison.Ordinal);
-            answers.Next.Enqueue(_ => true);
-            _ = Button(pages, "Remove…").Run();
-            Assert.DoesNotContain(list.Rows, r => r.StartsWith("Net,", StringComparison.Ordinal));
+            answers.Agrees.Enqueue(true);
+            removing = Button(pages, "Remove…").Run();
             return false;
         });
         Assert.Null(await NetworkPages.ChooseAsync(answers, app.App));
-        Assert.NotNull(list);
+        await removing;
+        Assert.DoesNotContain(list!.Rows, r => r.StartsWith("Net,", StringComparison.Ordinal));
     });
 
     [Fact]

@@ -34,7 +34,12 @@ public sealed class WritingTests
 
         public (int Start, int Length) Selection { get; set; }
 
+        /// <summary>What was read of it, with a + when it waits for something else.</summary>
+        public List<string> Heard { get; } = [];
+
         public void Put(string text, int caret) => (Text, Caret, Selection) = (text, caret, (caret, 0));
+
+        public void Read(string text, bool waits = false) => Heard.Add((waits ? "+" : "") + text);
     }
 
     [Fact]
@@ -136,8 +141,65 @@ public sealed class WritingTests
         writing.Show(app.Network.OpenChat("ann"));
         writing.Put("one\ntwo\nthree");
         await writing.SendAsync();
-        Assert.Contains("3 lines", Assert.Single(answers.Asked), StringComparison.Ordinal);
+        Assert.Contains("3 messages", Assert.Single(answers.Asked), StringComparison.Ordinal);
         Assert.Equal("one\ntwo\nthree", box.Text);
+    });
+
+    [Fact]
+    public void One_long_line_is_asked_about_as_the_messages_it_makes() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.Preferences.PasteAsksFrom = 3;
+        var (box, answers) = (new TestBox(), new Answers());
+        var writing = new Writing(app.App, answers, box);
+        writing.Show(app.Network.OpenChat("ann"));
+        writing.Put(string.Join(' ', Enumerable.Repeat("words", 300)));
+        await writing.SendAsync();
+        Assert.Contains("messages to ann", Assert.Single(answers.Asked), StringComparison.Ordinal);
+        Assert.NotEqual("", box.Text);
+    });
+
+    [Fact]
+    public void Only_what_comes_into_the_box_is_read_and_never_what_leaves_it() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var box = new TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        var (ann, bob) = (app.Network.OpenChat("ann"), app.Network.OpenChat("bob"));
+        List<string> Take()
+        {
+            List<string> all = [.. box.Heard];
+            box.Heard.Clear();
+            return all;
+        }
+
+        writing.Show(ann);
+        writing.Put("/echo one");
+        await writing.SendAsync();
+        Assert.Equal("", box.Text);
+        Assert.Empty(Take());
+
+        // Up and Down read what comes, also when that is nothing.
+        writing.GoBack(1);
+        Assert.Equal(["/echo one"], Take());
+        writing.GoBack(-1);
+        Assert.Equal([""], Take());
+
+        // A draft comes after the name of its conversation.
+        writing.Put("for ann");
+        writing.Show(bob);
+        Assert.Empty(Take());
+        writing.Show(ann);
+        Assert.Equal(["+for ann"], Take());
+        writing.InsertName("joe");
+        Assert.Equal(["joe"], Take());
+
+        // Tab says what it chose, which can be more than what came into the box.
+        writing.Put("/whoi");
+        app.Listener.Take();
+        writing.Complete(1);
+        Assert.Empty(Take());
+        Assert.NotEmpty(app.Listener.Take());
     });
 
     [Fact]

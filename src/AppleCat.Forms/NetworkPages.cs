@@ -188,7 +188,7 @@ public sealed class NetworkPages
                     return;
                 }
 
-                if (await AgreesToRemoveAsync(own, network) is not { } forgets)
+                if (await AgreesToRemoveAsync(own, app, network) is not { } forgets || !app.Networks.Contains(network))
                 {
                     return;
                 }
@@ -280,12 +280,21 @@ public sealed class NetworkPages
     }
 
     /// <summary>Whether its history goes too, or null when it stays.</summary>
-    internal static async Task<bool?> AgreesToRemoveAsync(IDialogs dialogs, ChatNetwork network)
+    public static async Task<bool?> AgreesToRemoveAsync(IDialogs dialogs, ChatApp app, ChatNetwork network)
     {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(network);
+        var (question, hasHistory) = await app.AskBeforeRemovingAsync(network);
+        if (!hasHistory)
+        {
+            return await dialogs.AgreesAsync(question, isRisky: true) ? false : null;
+        }
+
         var forgets = false;
         return await dialogs.ShowAsync(_ => Pages.Of("Remove " + network.Title, f =>
         {
-            f.Note($"Remove {network.Title} and its saved passwords?");
+            f.Note(question);
             f.Check("Also delete its _history on this computer (can't be undone)", false, v => forgets = v);
         }, "_Remove")) ? forgets : null;
     }

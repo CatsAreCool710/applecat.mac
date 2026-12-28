@@ -383,7 +383,7 @@ public sealed class SettingsPages
         f.Check("Start _replies with the nick they are for", _p.NamesInReplies, v => _p.NamesInReplies = v);
         f.Check("_Quote the message in replies (for older clients)", _p.QuotesReplies, v => _p.QuotesReplies = v);
         f.Check("_Separate input history for each conversation", _p.KeepsSentApart, v => _p.KeepsSentApart = v);
-        f.Number("Ask before sending this many _lines or more (0 for never)", _p.PasteAsksFrom, 0, 1000, v => _p.PasteAsksFrom = v);
+        f.Number("Ask before sending a _long text, from this many messages (0 for never)", _p.PasteAsksFrom, 0, 1000, v => _p.PasteAsksFrom = v);
         f.Check("Ask before a _pasted command runs", _p.AsksAboutPastedCommands, v => _p.AsksAboutPastedCommands = v);
         f.Check("Sh_ow who is typing", _p.ShowsTyping, v => _p.ShowsTyping = v);
         f.Check("Ask about _Caps Lock after a message in capitals", _p.ChecksCapsLock, v => _p.ChecksCapsLock = v);

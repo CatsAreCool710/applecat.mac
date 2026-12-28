@@ -99,7 +99,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _messages = new MessageList(() => _look);
         _people = new RowsView<Person>("Nick list", (cell, p) =>
             cell.Show(MorePages.TextOf(p, _app.Preferences), p.Spoken, 2, isBold: false, _app.Preferences.NickListSize / (NFloat)100));
-        _box = new WriteBox(_app, this, RunAsync, Paste, files => _ = RunAsync(_actions!.OfferAsync(files)), step => _messages.Page(step, _app.Preferences.ScrollsHalfPages));
+        _box = new WriteBox(_app, this, _speaker, RunAsync, Paste, files => _ = RunAsync(_actions!.OfferAsync(files)), step => _messages.Page(step, _app.Preferences.ScrollsHalfPages));
         (_topic, _topicPart) = Views.TextBox("Topic", "", isReadOnly: true, hasBorder: false);
         _topic.DoCommandBySelector = static (box, command) => FormView.LeavesWithTab(box, command);
         _topicHeight = _topicPart.HeightAnchor.ConstraintEqualTo(24);

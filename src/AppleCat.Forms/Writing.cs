@@ -31,8 +31,15 @@ public interface ITextBox
     /// <summary>What is selected, or an empty part at the caret.</summary>
     (int Start, int Length) Selection { get; }
 
-    /// <summary>Puts other text there. This isn't typing.</summary>
+    /// <summary>Puts other text there. This isn't typing, so nobody should hear what was there before.</summary>
     void Put(string text, int caret);
+
+    /// <summary>
+    /// Reads what was just put there, as far as the screen reader doesn't do that by itself. It is what the
+    /// user wrote, so it isn't an answer: nothing shows it, keeps it or hands it to scripts.
+    /// </summary>
+    /// <param name="waits">Something more important is said in a moment, and this comes after it.</param>
+    void Read(string text, bool waits = false);
 }
 
 /// <summary>
@@ -62,6 +69,10 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         _back = 0;
         _changed.Clear();
         Put(conversation?.Draft ?? "");
+        if (box.Text.Length > 0)
+        {
+            box.Read(box.Text, waits: true);
+        }
     }
 
     /// <summary>Keeps what was typed with its conversation.</summary>
@@ -125,22 +136,6 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
             return;
         }
 
-        var lines = text.TrimEnd().Split('\n').Length;
-        if (!IsCommand(text) && app.Preferences.PasteAsksFrom is > 0 and var many && lines >= many)
-        {
-            switch (await LongText.AskAsync(dialogs, here, lines))
-            {
-                case null:
-                    return;
-                case LongText.Way.AsFile:
-                    await UploadAsync(here, text);
-                    return;
-                case LongText.Way.InOneLine:
-                    text = Uploads.JoinLines(text);
-                    break;
-            }
-        }
-
         var pasted = _pasted;
         _pasted = null;
         if (IsCommand(text) && pasted is not null && app.Preferences.AsksAboutPastedCommands && text.TrimStart().StartsWith(pasted, StringComparison.Ordinal)
@@ -149,6 +144,26 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
             // It is still in the box, and still pasted.
             _pasted = pasted;
             return;
+        }
+
+        if (PasteGuard.Asks(here, text) is { } count)
+        {
+            var choices = PasteGuard.Choices(here, text);
+            if (await dialogs.PickAsync(PasteGuard.Question(here, text, count), "_How", [.. choices.Select(c => c.Text)]) is not { } picked)
+            {
+                _pasted = pasted;
+                return;
+            }
+
+            switch (choices[picked].Choice)
+            {
+                case PasteChoice.Upload:
+                    await UploadAsync(here, text);
+                    return;
+                case PasteChoice.InOneLine:
+                    text = Uploads.JoinLines(text);
+                    break;
+            }
         }
 
         // Gone at once, so that what is typed next isn't mixed with it. While a question was open,
@@ -276,12 +291,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         _changed[_back] = box.Text;
         _back += by;
         Put(_changed.GetValueOrDefault(_back) ?? (_back == 0 ? "" : sent[^_back]));
-        if (box.Text.Contains('\n', StringComparison.Ordinal))
-        {
-            // Screen readers read the line that the caret is on by themselves, but only that one.
-            app.Announcer.Answer(box.Text);
-        }
-
+        box.Read(box.Text);
         return true;
     }
 
@@ -301,6 +311,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
 
         name += after.StartsWith(' ') ? "" : " ";
         box.Put(before + name + after, before.Length + name.Length);
+        box.Read(name.Trim());
     }
 
     /// <summary>Puts text at the caret as it is, but apart from the words around it.</summary>
@@ -309,6 +320,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         var (before, selected, after) = Parts();
         text = (before.Length > 0 && !char.IsWhiteSpace(before[^1]) ? " " : "") + text + " ";
         box.Put(before + text + selected + after, before.Length + text.Length);
+        box.Read(text.Trim());
     }
 
     /// <summary>Goes on with what was typed elsewhere, as if it had been typed here.</summary>
@@ -317,6 +329,11 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         ArgumentNullException.ThrowIfNull(text);
         var (before, _, after) = Parts();
         box.Put(before + text + after, before.Length + text.Length);
+        if (text.Length > 1)
+        {
+            box.Read(text.Trim());
+        }
+
         Changed(isTyped: true);
     }
 

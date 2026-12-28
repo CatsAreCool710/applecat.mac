@@ -214,27 +214,3 @@ public static class RawPages
         });
     }
 }
-
-/// <summary>What to do with a text of many lines.</summary>
-public static class LongText
-{
-    public enum Way
-    {
-        AsFile,
-        InOneLine,
-        AsItIs,
-    }
-
-    /// <summary>What the user chose, or null to go back to the text.</summary>
-    public static async Task<Way?> AskAsync(IDialogs dialogs, Conversation where, int lines)
-    {
-        ArgumentNullException.ThrowIfNull(dialogs);
-        ArgumentNullException.ThrowIfNull(where);
-
-        // The first is what fills a channel the least, for whoever presses Enter once too often.
-        List<(Way Way, string Text)> ways = where.Network.CanUpload ? [(Way.AsFile, "Upload it as a text file, and send the link")] : [];
-        ways.Add((Way.InOneLine, "Join it into one line"));
-        ways.Add((Way.AsItIs, where.Network.Can("draft/multiline") ? $"Send it as one message with {lines} lines" : $"Send it as {lines} messages"));
-        return await dialogs.PickAsync($"Send {lines} lines to {where.Title}", "_How", [.. ways.Select(w => w.Text)]) is { } picked ? ways[picked].Way : null;
-    }
-}

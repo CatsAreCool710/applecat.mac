@@ -26,6 +26,11 @@ namespace AppleCat.Mac;
 /// </summary>
 internal sealed class WriteBox : ITextBox
 {
+    // VoiceOver looks for this in what comes with a changed value. It then takes the new text without
+    // reading what changed. Apple has it in VoiceOver, but in no header. One that doesn't know it ignores it.
+    private static readonly NSDictionary Unread = NSDictionary.FromObjectAndKey(NSNumber.FromBoolean(true), new NSString("AXSuppressOutputForTextContentChanged"));
+
+    private readonly Speaker _speaker;
     private readonly NSUndoManager _undo = new();
     private readonly NSLayoutConstraint _height;
     private int _length;
@@ -33,8 +38,9 @@ internal sealed class WriteBox : ITextBox
     /// <param name="paste">Pastes files or a picture. False when there are none.</param>
     /// <param name="dropped">Files were dropped on it.</param>
     /// <param name="page">Scrolls the messages a page back or on.</param>
-    public WriteBox(ChatApp app, IDialogs dialogs, Func<Task, Task> run, Func<bool> paste, Action<IReadOnlyList<string>> dropped, Action<int> page)
+    public WriteBox(ChatApp app, IDialogs dialogs, Speaker speaker, Func<Task, Task> run, Func<bool> paste, Action<IReadOnlyList<string>> dropped, Action<int> page)
     {
+        _speaker = speaker;
         (View, Scroll) = Views.TextBox("Message", "", isReadOnly: false, box: new MessageBox(paste, dropped));
         View.GetUndoManager = _ => _undo;
         Writing = new Writing(app, dialogs, this);
@@ -110,6 +116,10 @@ internal sealed class WriteBox : ITextBox
     {
         if (text != Text)
         {
+            // AppKit only tells VoiceOver that the caret moved, and it reads the old text between there and
+            // here, over whatever is being said. This has to come before that. What VoiceOver then asks for
+            // is answered when this is done, so it finds the new text.
+            NSAccessibility.PostNotification(View, NSView.ValueChangedNotification, Unread);
             View.Value = text;
             _length = text.Length;
             Fit();
@@ -120,6 +130,15 @@ internal sealed class WriteBox : ITextBox
 
         View.SetSelectedRange(new NSRange(caret, 0));
         View.ScrollRangeToVisible(new NSRange(caret, 0));
+    }
+
+    /// <summary>VoiceOver says nothing by itself of what <see cref="Put"/> does.</summary>
+    public void Read(string text, bool waits = false)
+    {
+        if (_speaker.IsHeard && View.Window is { IsKeyWindow: true } window && window.FirstResponder == View)
+        {
+            _speaker.Say(text.Length == 0 ? "Blank" : text, interrupts: !waits);
+        }
     }
 
     /// <summary>Marks words that are spelled wrong, or doesn't.</summary>
