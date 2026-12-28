@@ -285,16 +285,108 @@ public sealed class FormTests
         await using var app = new TestApp();
         var window = new TestWindow(app.App) { Keys = KeyChord.Parse("Ctrl+F") };
         var actions = new ChatActions(app.App, window);
-        var pages = SettingsPages.Make(new(app.App, actions.All), window);
+        var pages = SettingsPages.Make(new(app.App, actions.All) { Menus = actions.Menus }, window);
         var list = Find<ListField>(pages, "Keyboard shortcuts");
-        list.Selected = actions.All.ToList().FindIndex(a => a.Id == "join");
+        Assert.DoesNotContain(list.Rows, r => r.StartsWith("Connect", StringComparison.Ordinal));
+        list.Selected = list.Rows.ToList().FindIndex(r => r.StartsWith("Join channel: ", StringComparison.Ordinal));
+
+        // The user presses the keys of the search, doesn't want to take them, and then does.
+        window.Next.Enqueue(asked =>
+        {
+            Assert.Equal("join", Find<TextField>(asked, "Action").Value);
+            Button(asked, "Press it…").Run().Wait();
+            return true;
+        });
+        window.Next.Enqueue(asked => Find<TextField>(asked, "Shortcut").Value == "Ctrl+F");
+        window.Agrees.Enqueue(false);
         window.Agrees.Enqueue(true);
         await list.Chosen!();
+        Assert.StartsWith("Join channel: Ctrl+F", list.Rows[list.Selected], StringComparison.Ordinal);
         pages.Accept();
         app.App.ApplyPreferences();
         Assert.Equal("Ctrl+F", actions.KeysOf(actions.All.First(a => a.Id == "join")).ToString());
         Assert.Null(actions.KeysOf(actions.All.First(a => a.Id == "search")));
     });
+
+    [Fact]
+    public void A_shortcut_is_added_from_the_list_of_everything() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.Preferences.Keys["terminal/status"] = "Alt+X";
+        var window = new TestWindow(app.App);
+        var actions = new ChatActions(app.App, window);
+        var pages = SettingsPages.Make(new(app.App, actions.All) { Menus = actions.Menus }, window);
+        var list = Find<ListField>(pages, "Keyboard shortcuts");
+        window.Next.Enqueue(asked =>
+        {
+            window.Next.Enqueue(all =>
+            {
+                var found = Find<ListField>(all, "Actions and commands");
+                Assert.Contains("Bold, Edit menu, Ctrl+B", found.Rows);
+                var place = Find<ChoiceField>(all, "Show");
+                place.Value = place.Choices.ToList().IndexOf("Commands");
+                Assert.DoesNotContain(found.Rows, r => r.StartsWith("Bold", StringComparison.Ordinal));
+                Find<TextField>(all, "Find").Value = "/slap";
+                Assert.StartsWith("/slap: ", found.Rows[0], StringComparison.Ordinal);
+                return true;
+            });
+            Button(asked, "Choose from a list…").Run().Wait();
+            var does = Find<TextField>(asked, "Action");
+            Assert.StartsWith("/slap", does.Value, StringComparison.Ordinal);
+            does.Value = "/slap ann";
+            Assert.NotNull(asked.Check());
+            var keys = Find<TextField>(asked, "Shortcut");
+            keys.Value = "Ctrl+F, S";
+            Assert.Equal("Ctrl+F is a shortcut, so Ctrl+F, S can't be one", asked.Check()?.Text);
+            keys.Value = "ctrl+d, s";
+            return true;
+        });
+        await FieldsOf(pages).OfType<ButtonsField>().First(b => b.Buttons.Any(o => o.Label == "Reset a_ll…")).Buttons[0].Run();
+        Assert.Equal("/slap ann: Ctrl+D, S", list.Rows[list.Selected]);
+        list.Removed!();
+        Assert.DoesNotContain(list.Rows, r => r.StartsWith("/slap", StringComparison.Ordinal));
+        window.Agrees.Enqueue(true);
+        await Button(pages, "Reset all…").Run();
+        pages.Accept();
+        Assert.Equal("Alt+X", Assert.Single(app.App.Preferences.Keys).Value);
+    });
+
+    [Fact]
+    public void Shortcuts_are_bound_changed_and_reset()
+    {
+        AppAction Of(string id, string keys) => new(id, id.ToUpperInvariant(), keys, () => { });
+        AppAction[] actions = [Of("networks", "Ctrl+N"), Of("search", "Ctrl+F"), Of("lag", "")];
+        var preferences = new Preferences { CommandKeys = { ["F7"] = "/away Lunch" } };
+        var keys = new ShortcutEdits(actions, preferences);
+        string Now() => string.Join("; ", keys.All);
+        Assert.Equal("NETWORKS: Ctrl+N; SEARCH: Ctrl+F; /away Lunch: F7", Now());
+        Assert.Equal(["networks", "/back now", null, null], new[] { "Networks", " /back now ", "back", "" }.Select(keys.Read));
+
+        // What had the keys loses them. More keys for an action are listed by its name too.
+        keys.Bind("lag", "Ctrl+N");
+        keys.Bind("search", "F3");
+        Assert.Equal("SEARCH: Ctrl+F; LAG: Ctrl+N; SEARCH: F3; /away Lunch: F7", Now());
+        Assert.Equal("/search", keys.OfCommands["F3"]);
+
+        // Changing one gives its old keys back.
+        keys.Bind("/back", "F7", keys.All[3]);
+        keys.Bind("search", "F4", keys.All[0]);
+        Assert.Equal("SEARCH: F4; LAG: Ctrl+N; SEARCH: F3; /back: F7", Now());
+        Assert.True(keys.All[0].CanReset);
+        keys.Bind("search", "Ctrl+F", keys.All[0]);
+        Assert.False(keys.OfActions.ContainsKey("search"));
+        keys.Remove(keys.All[0]);
+        Assert.Equal("LAG: Ctrl+N; SEARCH: F3; /back: F7", Now());
+
+        // A command keeps keys that an action usually has, also as the first of two.
+        keys.Bind("/clear", "Ctrl+F");
+        keys.ResetAll();
+        Assert.Equal("NETWORKS: Ctrl+N; /clear: Ctrl+F; SEARCH: F3; /back: F7", Now());
+        keys.Bind("/clear", "Ctrl+N, C");
+        keys.ResetAll();
+        Assert.DoesNotContain("NETWORKS", Now(), StringComparison.Ordinal);
+        Assert.Equal("/away Lunch", preferences.CommandKeys["F7"]);
+    }
 
     [Fact]
     public void How_to_connect_is_set_for_all_networks_and_for_one() => OneThread.Run(async () =>

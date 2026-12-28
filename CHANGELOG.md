@@ -6,6 +6,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- Option+Shift+Up and Option+Shift+Down go through the messages that mention you. Command+Shift+H lists all mentions, Command+Shift+R marks everything as read, Command+Option+K goes to the last viewed conversation, and F2 changes the topic.
+- Text can be struck through, with Command+Shift+X, in letters of equal width, or with reversed colors, and Command+O goes back to plain text. All of it is under Format in the Edit menu.
 - Settings has a Connection page: prefer IPv4 or IPv6, how long to wait and how often to try again, which channels to join then, and one proxy for all networks and the web. Each network can have its own, and `/set` changes all of it.
 - Plugins can put something in the status bar, such as what is playing or how busy the computer is, in a format of your own. Status bar in the Extras menu turns each on, and Say status reads it.
 - `/exec` runs a program and shows what it writes, or sends it to a conversation or a person. The General page of Settings has a tab for it.
@@ -47,6 +49,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- Keyboard shortcuts in Settings lists only what has one. Add takes an action or a command, typed or chosen from a list of everything, and a shortcut, typed or pressed. `/bind` lists only those too, and `/bind -list` every action.
+- Shortcuts of your own can have Command and Option together.
 - What a command answers is a line in the messages too, and no longer only spoken.
 - The time of a new message is spoken before it, unless you turn that off. It was off at first.
 - Removing a network asks about its history only when there is some. For one that never connected it is just yes or no.

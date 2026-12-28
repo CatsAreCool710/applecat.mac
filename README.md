@@ -33,7 +33,7 @@ Passwords are encrypted in a file there, and the key is in your keychain. When t
 Conversations are on the left, messages with the message box below them in the middle, and the nick list on the right. F6 goes from one to the next. F1 lists every command.
 
 - Each message is one item of a list, with one sentence for VoiceOver.
-- Shortcuts are made with Command and Option. Command+Q, Command+H and Command+M do what they do in every program, so Command+Shift+M goes to the messages, Command+Shift+K to the last private chat, and Command+Shift+F to full screen. Control+Tab goes to the next conversation. Every shortcut can be changed.
+- Shortcuts are made with Command and Option. Command+Q, Command+H and Command+M do what they do in every program, so Command+Shift+M goes to the messages, Command+Shift+K to the last private chat, Command+Option+K to the last viewed conversation, and Command+Shift+F to full screen. Control+Tab goes to the next conversation. Every shortcut can be changed.
 - Where Option types a sign such as @ on your keyboard, it still does.
 - Notifications have buttons to reply, to mark as read and to mute. The icon in the Dock shows how many mentions and private messages wait.
 - It follows the dark or light appearance of the system, unless you choose one in the settings.

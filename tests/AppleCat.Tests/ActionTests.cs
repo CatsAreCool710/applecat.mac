@@ -65,6 +65,16 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public ChatLine? MoveMessage(int by) => Selected = Shown?.Lines.LastOrDefault();
 
+    public ChatLine? MoveToMention(bool isBack)
+    {
+        if (Shown is not { } shown || ChatActions.MentionFrom(shown.Lines, Selected is null ? shown.Lines.Count : shown.Lines.IndexOf(Selected), isBack) is not (>= 0 and var at))
+        {
+            return null;
+        }
+
+        return Selected = shown.Lines[at];
+    }
+
     public void GoToLine(ChatLine line) => Selected = line;
 
     public void Insert(string text) => Input += text;
@@ -257,6 +267,36 @@ public sealed class ActionTests
     });
 
     [Fact]
+    public void Mentions_are_gone_through_from_where_the_user_reads() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        var actions = new ChatActions(app.App, window);
+        var chat = app.Network.OpenChat("ann");
+        app.App.Current = chat;
+        Assert.True(actions.Press(Keys("Alt+Shift+Up")));
+        Assert.Equal("No earlier mention here", window.Said[^1]);
+        for (var i = 0; i < 5; i++)
+        {
+            chat.Add(new(app.App.Wording) { Time = DateTimeOffset.UtcNow, Kind = LineKind.Message, Level = Levels.Public, Sender = "ann", Text = $"bird {i}", IsMention = i is 1 or 4 });
+        }
+
+        // The newest one counts too, as long as nothing is selected.
+        string? Press(string keys)
+        {
+            Assert.True(actions.Press(Keys(keys)));
+            return window.Selected?.Text;
+        }
+
+        Assert.Equal(["bird 4", "bird 1", "bird 1"], new[] { "Alt+Shift+Up", "Alt+Shift+Up", "Alt+Shift+Up" }.Select(Press));
+        Assert.Equal("No earlier mention here", window.Said[^1]);
+        Assert.Equal("bird 4", Press("Alt+Shift+Down"));
+        Assert.Contains("bird 4", window.Said[^1], StringComparison.Ordinal);
+        Press("Alt+Shift+Down");
+        Assert.Equal("No later mention here", window.Said[^1]);
+    });
+
+    [Fact]
     public void One_shortcut_can_be_two_keys() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
@@ -380,6 +420,11 @@ public sealed class KeyStyleTests
             Assert.Equal("Command+Option+Up", keys.Shown);
             Assert.Equal("Control+Shift+Tab", KeyChord.Parse("Ctrl+Shift+Tab")!.Value.Shown);
             Assert.Equal("Command+M is reserved", KeyChord.Parse("Cmd+M")!.Value.Problem);
+            Assert.Equal("Ctrl+Shift+Tab", KeyChord.Sequence("Control+Shift+Tab"));
+            Assert.Null(KeyChord.Sequence("Control+B"));
+            Assert.NotNull(KeyChord.WhyNot("Command+Option+B"));
+            KeyStyle.HasAltGr = false;
+            Assert.Null(KeyChord.WhyNot("Command+Option+B"));
             await using var app = new TestApp();
             IClientActions actions = new ChatActions(app.App, new TestWindow(app.App));
             Assert.Equal("Command+Shift+M", actions.Actions.First(a => a.Name == "messages").Keys);
@@ -389,6 +434,7 @@ public sealed class KeyStyleTests
         finally
         {
             (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Usual) = (names, taken, usual);
+            KeyStyle.HasAltGr = true;
         }
     });
 }

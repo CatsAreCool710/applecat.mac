@@ -38,6 +38,7 @@ internal static class Program
             }
 
             (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Usual) = (("Command", "Option"), KeyNames.Taken, KeyNames.Usual);
+            KeyStyle.HasAltGr = false;
             NSApplication.Init();
             AppDomain.CurrentDomain.UnhandledException += static (_, e) =>
             {

@@ -37,6 +37,9 @@ public sealed record SettingsHost(ChatApp App, IReadOnlyList<AppAction> Actions)
 {
     public Action<SoundEvent, IReadOnlyDictionary<SoundEvent, string>, int> Play { get; init; } = static (_, _, _) => { };
 
+    /// <summary>The menu bar, by which the actions are listed.</summary>
+    public IReadOnlyList<(string Title, IReadOnlyList<AppAction?> Actions)> Menus { get; init; } = [];
+
     /// <summary>What is wrong with a sound file, or null.</summary>
     public Func<string, string?> WhyNotSound { get; init; } = static _ => null;
 
@@ -1626,82 +1629,71 @@ public sealed class SettingsPages
         }
     }
 
+    /// <summary>Only what has keys. Everything else that could have some is in the list to choose from when adding.</summary>
     private Form KeysPage()
     {
         var f = new Form("Shortcuts");
-        var keys = new Dictionary<string, string>(_p.Keys);
-        var commands = new Dictionary<string, string>(_p.CommandKeys);
-        var actions = _host.Actions;
+        var edits = new ShortcutEdits(_host.Actions, _p);
+        var all = edits.All;
         var list = f.Add(new ListField("_Keyboard shortcuts"));
-        void Fill(bool focuses)
+        Shortcut? Selected() => all.ElementAtOrDefault(list.Selected);
+        void Fill(string? at, bool focuses = false)
         {
-            var map = new KeyMap(actions, keys);
-            list.Fill(actions.Select(a => $"{a.Name}: {map.KeysOf(a)?.Shown ?? "no shortcut"}"), Math.Max(0, list.Selected), focuses);
+            var before = list.Selected;
+            all = edits.All;
+            var wanted = all.ToList().FindIndex(s => s.Keys == at);
+            list.Fill(all.Select(s => s.ToString()), wanted < 0 ? before : wanted, focuses);
         }
 
-        void Set(string? text, bool isInList)
+        async Task ChangeAsync(Shortcut? old)
         {
-            var id = actions[list.Selected].Id;
-            if (text is null)
+            if (await ShortcutPages.AskAsync(_dialogs, _host, edits, old) is { } keys)
             {
-                keys.Remove(id);
-            }
-            else
-            {
-                keys[id] = text;
-            }
-
-            Fill(isInList);
-            if (!isInList)
-            {
-                _dialogs.Say(list.Rows[list.Selected]);
+                Fill(keys, focuses: true);
             }
         }
 
-        async Task ChangeAsync(bool isInList)
+        Task ChangeSelectedAsync() => Selected() is { } its ? ChangeAsync(its) : Task.CompletedTask;
+        void Remove()
         {
-            var action = actions[list.Selected];
-            if (await _dialogs.AskKeysAsync("Shortcut for " + action.Name) is not { } chosen)
+            if (Selected() is { } its)
             {
-                return;
+                edits.Remove(its);
+                Fill(null, focuses: true);
+                _dialogs.Say($"{its} removed");
             }
-
-            if (new KeyMap(actions, keys).Find(chosen) is { } other && other != action)
-            {
-                if (!await _dialogs.AgreesAsync($"{chosen.Shown} is the shortcut for {other.Name}. Use it for {action.Name} instead?"))
-                {
-                    return;
-                }
-
-                keys[other.Id] = "";
-            }
-
-            if (commands.TryGetValue(chosen.ToString(), out var command))
-            {
-                if (!await _dialogs.AgreesAsync($"{chosen.Shown} is the shortcut for {command}. Use it for {action.Name} instead?"))
-                {
-                    return;
-                }
-
-                commands.Remove(chosen.ToString());
-            }
-
-            // What the user chooses goes before the numbers, which is only right when they know.
-            if (chosen.ByNumber is { } used && !await _dialogs.AgreesAsync($"{chosen.Shown} is the shortcut for {used}. Use it for {action.Name} instead?"))
-            {
-                return;
-            }
-
-            Set(chosen.ToString(), isInList);
         }
 
-        Fill(focuses: false);
-        list.Chosen = () => ChangeAsync(isInList: true);
-        f.Buttons(
-            new ButtonAction("_Change shortcut…", () => ChangeAsync(isInList: false)),
-            new ButtonAction("_Remove shortcut", () => Set("", isInList: false)),
-            new ButtonAction("Reset to _default", () => Set(null, isInList: false)));
-        f.Keep(() => (_p.Keys, _p.CommandKeys) = (keys, commands));
+        async Task ResetAsync()
+        {
+            if (Selected() is { CanReset: true, Usual: { } usual } its && await ShortcutPages.MayTakeAsync(_dialogs, edits, usual, its.Name))
+            {
+                edits.Bind(its.Does, usual, its);
+                Fill(usual, focuses: true);
+            }
+        }
+
+        async Task ResetAllAsync()
+        {
+            if (await _dialogs.AgreesAsync("Give every action its usual shortcut again, or none if it has none? Shortcuts for commands stay as they are.", isRisky: true))
+            {
+                edits.ResetAll();
+                Fill(edits.All is [var first, ..] ? first.Keys : null, focuses: true);
+            }
+        }
+
+        list.Chosen = ChangeSelectedAsync;
+        list.Removed = Remove;
+        var buttons = f.Buttons(
+            new ButtonAction("_Add…", () => ChangeAsync(null)),
+            new ButtonAction("_Change…", ChangeSelectedAsync) { CanRun = () => all.Count > 0 },
+            new ButtonAction("_Remove", Remove) { CanRun = () => all.Count > 0 },
+            new ButtonAction("Reset to _default", ResetAsync) { CanRun = () => Selected()?.CanReset == true },
+            new ButtonAction("Reset a_ll…", ResetAllAsync));
+        list.Filled += _ => buttons.Refresh();
+        list.Changed += buttons.Refresh;
+        Fill(null);
+        f.Keep(() => (_p.Keys, _p.CommandKeys) = (edits.OfActions, edits.OfCommands));
         return f;
     }
 

@@ -52,12 +52,15 @@ public sealed record FoundField(string Name, string Place, Field Field)
     }
 
     /// <summary>Those that have every word that was typed. The ones whose own name has them all come first.</summary>
-    public static IEnumerable<FoundField> Matching(IEnumerable<FoundField> all, string text)
+    public static IEnumerable<FoundField> Matching(IEnumerable<FoundField> all, string text) => Matching(all, text, f => f.Name, f => f.Place);
+
+    /// <inheritdoc cref="Matching(IEnumerable{FoundField}, string)"/>
+    internal static IEnumerable<T> Matching<T>(IEnumerable<T> all, string text, Func<T, string> name, Func<T, string> place)
     {
         ArgumentNullException.ThrowIfNull(text);
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         bool HasAll(string where) => words.All(w => where.Contains(w, StringComparison.CurrentCultureIgnoreCase));
-        return all.Where(f => HasAll($"{f.Name} {f.Place}")).OrderByDescending(f => HasAll(f.Name));
+        return all.Where(f => HasAll($"{name(f)} {place(f)}")).OrderByDescending(f => HasAll(name(f)));
     }
 
     /// <summary>Lets the user find one of the fields of a window by words. Null when it was cancelled.</summary>

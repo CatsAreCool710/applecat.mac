@@ -57,6 +57,9 @@ public interface IChatWindow : IDialogs
     /// <summary>Selects another message, and gives it. It says nothing.</summary>
     ChatLine? MoveMessage(int by);
 
+    /// <summary>The same for the nearest message that mentions the user. Null when there is none that way, and then nothing moves.</summary>
+    ChatLine? MoveToMention(bool isBack);
+
     /// <summary>The user is in the list, where the screen reader reads by itself.</summary>
     bool IsInMessages { get; }
 
@@ -124,6 +127,10 @@ public sealed class ChatActions : IClientActions, IDisposable
     private const string OrderMenu = "_Window order";
 
     private const string MuteMenu = "_Mute";
+
+    /// <summary>How the text in the message box looks.</summary>
+    private const string FormatMenu = "_Format";
+
     private const string ExtrasMenu = "E_xtras";
     private const string NotAKey = "isn't a shortcut. Type it as in Ctrl+Shift+A or F9";
 
@@ -138,7 +145,7 @@ public sealed class ChatActions : IClientActions, IDisposable
     private static readonly (string Title, string[] Ids)[] MenuBar =
     [
         ("Apple_Cat", ["networks", "connect", "reconnect", "disconnect", "log_in", "bouncer", "", "change_nick", "own_profile", "away", "register", "", "settings", "", "exit"]),
-        ("E_dit", ["search", "find_older", "find_newer", "", "view_message", "read_as_text", "show_picture", "bookmark", "", "bold", "italic", "underline", "color", "plain"]),
+        ("E_dit", ["search", "find_older", "find_newer", "", "view_message", "read_as_text", "show_picture", "bookmark", "", "bold", "italic", "underline", "strikethrough", "monospace", "reverse", "color", "plain"]),
         ("_View", ["full_screen", "own_window", "new_window", "", "nick_list", "conversation_list", "topic_bar", "status_bar", "always_on_top", "", "zoom_in", "zoom_out", "default_zoom"]),
         (ConversationMenuTitle, ["join", "ask_for_invite", "chat", "channels", "look_up", "", "topic", "change_topic", "channel_modes", "", "send_file", "send_to_person", "direct_chat", "",
             "mark_read", "mark_all_read", "history", "clear", "", "speech_here", "sounds_here", "notifications_here", "mute_here", "mute_for", "pinned", "move_up", "move_down", "layouts", "encryption", "conversation_settings", "",
@@ -579,11 +586,14 @@ public sealed class ChatActions : IClientActions, IDisposable
         Add("read_as_text", "Read as te_xt", "Ctrl+Shift+T", ReadAsText, HasShown);
         Add("show_picture", "Show pictu_re", "", () => _ = ShowPictureAsync(Message!), () => Message is { } line && PicturePages.Has(line));
         Add("bookmark", "Book_mark message", "", () => AddBookmark(Message!), HasMessage);
-        Add("bold", "_Bold", "Ctrl+B", () => _window.Format('\u0002', "Bold"), HasShown);
-        Add("italic", "_Italic", "Ctrl+Shift+I", () => _window.Format('\u001d', "Italic"), HasShown);
-        Add("underline", "Underli_ne", "Ctrl+U", () => _window.Format('\u001f', "Underline"), HasShown);
-        Add("color", "C_olor…", "Ctrl+K", () => _ = ChooseColorAsync(), HasShown);
-        Add("plain", "P_lain text", "", () => _window.Format('\u000f', "Plain text"), HasShown);
+        Add("bold", "_Bold", "Ctrl+B", () => _window.Format('\u0002', "Bold"), HasShown, group: FormatMenu);
+        Add("italic", "_Italic", "Ctrl+Shift+I", () => _window.Format('\u001d', "Italic"), HasShown, group: FormatMenu);
+        Add("underline", "Underli_ne", "Ctrl+U", () => _window.Format('\u001f', "Underline"), HasShown, group: FormatMenu);
+        Add("strikethrough", "_Strikethrough", "Ctrl+Shift+X", () => _window.Format('\u001e', "Strikethrough"), HasShown, group: FormatMenu);
+        Add("monospace", "_Monospace", "", () => _window.Format('\u0011', "Monospace"), HasShown, group: FormatMenu);
+        Add("reverse", "Re_verse colors", "", () => _window.Format('\u0016', "Reverse colors"), HasShown, group: FormatMenu);
+        Add("color", "C_olor…", "Ctrl+K", () => _ = ChooseColorAsync(), HasShown, group: FormatMenu);
+        Add("plain", "P_lain text", "Ctrl+O", () => _window.Format('\u000f', "Plain text"), HasShown, group: FormatMenu);
 
         Add("full_screen", "_Full screen", "F11", () =>
         {
@@ -614,14 +624,14 @@ public sealed class ChatActions : IClientActions, IDisposable
         Add("look_up", "Look _up someone…", "", () => _ = LookUpAsync(), IsConnected);
         Add("channels", "Channel l_ist", "Ctrl+Shift+L", () => _window.ShowChannels(Shown!.Network, ""), HasShown);
         Add("topic", "Say _topic", "Ctrl+T", () => _window.Say(Irc.Text.FormattedText.Strip(Shown!.Topic) is { Length: > 0 } topic ? topic : "No topic"), IsChannel);
-        Add("change_topic", "Chan_ge topic…", "", () => _ = ChangeTopicAsync(), IsChannel);
+        Add("change_topic", "Chan_ge topic…", "F2", () => _ = ChangeTopicAsync(), IsChannel);
         Add("send_file", "Upload _file…", "Ctrl+Shift+U", () => _ = SendFileAsync(), () => Shown?.Network.CanUpload == true);
         Add("channel_modes", "Ch_annel tools…", "Ctrl+Shift+M", () => ChannelPages.Open(_window, Shown!), () => IsChannel() && Shown!.IsIn);
         Add("send_to_person", "DCC _send…", "", () => _ = FilePages.SendAsync(_window, Shown!.Network, Shown.Nick), () => Shown is { IsPrivate: true, Network.IsConnected: true }, group: DirectMenu);
         Add("direct_chat", "DCC _chat", "", () => Command("/dcc chat " + Shown!.Nick),
             () => Shown is { IsPrivate: true, Network.IsConnected: true } and not { Kind: ConversationKind.Direct, IsIn: true }, group: DirectMenu);
         Add("mark_read", "Mar_k as read", "", () => Command("/markread"), HasShown);
-        Add("mark_all_read", "Mark a_ll as read", "", () => Command("/markread all"), HasShown);
+        Add("mark_all_read", "Mark a_ll as read", "Ctrl+Shift+R", () => Command("/markread all"), HasShown);
         Add("history", "Load _older messages", "Ctrl+Shift+O", () => _ = Commands.LoadOlderAsync(_app, Shown!, says: true), HasShown);
         Add("clear", "Clea_r", "", () => Command("/clear"), HasShown);
         Add("speech_here", "_Speech here", "Shift+F5", () => SwitchSpeech(Shown!), HasShown, () => Shown?.Speaks == true);
@@ -644,12 +654,12 @@ public sealed class ChatActions : IClientActions, IDisposable
         Add("previous", "Pre_vious conversation", "Ctrl+Shift+Tab", () => _window.Go(_app.Neighbor(-1)), HasShown);
         Add("next_network", "Next _server", "Ctrl+Page down", () => GoToNetwork(1), HasShown);
         Add("previous_network", "Previous serve_r", "Ctrl+Page up", () => GoToNetwork(-1), HasShown);
-        Add("last_window", "L_ast viewed conversation", "", () => _window.Go(_app.Previous), () => _app.Previous is not null);
+        Add("last_window", "L_ast viewed conversation", "Ctrl+Shift+Q", () => _window.Go(_app.Previous), () => _app.Previous is not null);
         Add("last_query", "Last private c_hat", "Ctrl+Q", () => GoOrSay(_app.NextQuery(), "No private chats"));
         Add("activity", "Next _unread", "Ctrl+Shift+A", () => GoOrSay(_app.NextWithActivity(), "Nothing unread"), HasShown);
         Add("previous_activity", "Previous unrea_d", "Ctrl+Shift+E", () => GoOrSay(_app.NextWithActivity(isBack: true), "Nothing unread"), HasShown);
         Add("first_unread", "_First unread message", "Ctrl+Shift+N", GoToFirstUnread, HasShown);
-        Add("mentions_window", "Mentions _of you…", "", () => _ = ShowFoundAsync(isLinks: false));
+        Add("mentions_window", "Mentions _of you…", "Ctrl+Shift+H", () => _ = ShowFoundAsync(isLinks: false));
         Add("links_window", "Lin_ks…", "", () => _ = ShowFoundAsync(isLinks: true));
         Add("bookmarks", "_Bookmarks…", "", () => _ = BookmarkPages.ShowAsync(_window, _app, found => _ = GoToFoundAsync(found)));
         Add("messages", "_Messages", "Ctrl+M", _window.FocusMessages);
@@ -696,6 +706,8 @@ public sealed class ChatActions : IClientActions, IDisposable
         Add("message_down", "_Next message", "Alt+Down", () => Read(1), HasShown);
         Add("message_first", "_First message", "Alt+Home", () => Read(-1_000_000), HasShown);
         Add("message_last", "L_ast message", "Alt+End", () => Read(1_000_000), HasShown);
+        Add("mention_up", "Previous mention", "Alt+Shift+Up", () => ReadMention(isBack: true), HasShown);
+        Add("mention_down", "Next mention", "Alt+Shift+Down", () => ReadMention(isBack: false), HasShown);
     }
 
     /// <summary>Does something and says how it is now.</summary>
@@ -1121,6 +1133,34 @@ public sealed class ChatActions : IClientActions, IDisposable
         }
     }
 
+    private void ReadMention(bool isBack)
+    {
+        var line = _window.MoveToMention(isBack);
+        if (line is null || !_window.IsInMessages)
+        {
+            _window.Say(line?.ToString() ?? NoMention(isBack));
+        }
+    }
+
+    public static string NoMention(bool isBack) => isBack ? "No earlier mention here" : "No later mention here";
+
+    /// <summary>Where the nearest message is that mentions the user, before or after a place, or -1.</summary>
+    /// <param name="from">The place of the message that is being read, or how many there are when none is.</param>
+    public static int MentionFrom(IReadOnlyList<ChatLine> lines, int from, bool isBack)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        var step = isBack ? -1 : 1;
+        for (var i = from + step; i >= 0 && i < lines.Count; i += step)
+        {
+            if (lines[i].IsMention)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
     private void Reply(ChatLine line)
     {
         // A line in a window of the user's is answered in the channel or chat it is from.
@@ -1258,13 +1298,7 @@ public sealed class ChatActions : IClientActions, IDisposable
         [
             (_app.Preferences.SendsOnEnter ? "Enter" : KeyStyle.In("Ctrl+Enter"), "Send"), (_app.Preferences.SendsOnEnter ? "Shift+Enter" : "Enter", "New line"), ("Tab", "Complete a nick, channel or command"), ("Up and Down", "What you sent before"), ("Escape", "Cancel a reply"),
         ]));
-        if (_app.Preferences.CommandKeys.Count > 0)
-        {
-            all.Add(("Your commands", _app.Preferences.CommandKeys.Select(k => (KeyStyle.In(k.Key), k.Value))));
-        }
-
-        // Most have no key, and /bind gives them one.
-        all.Add(("Commands for keys", Commands.WorthKeys(_app).Where(c => !_app.Preferences.CommandKeys.ContainsValue(c.Command)).Select(c => (c.Command, c.About))));
+        all.Add(("Your commands", new ShortcutEdits(_all, _app.Preferences).All.Where(s => s.Action is null).Select(s => (KeyStyle.In(s.Keys), s.Name))));
         var pages = new Pages("Keyboard shortcuts") { IsReading = true };
         foreach (var (category, entries) in all.Where(c => c.Entries.Any()))
         {

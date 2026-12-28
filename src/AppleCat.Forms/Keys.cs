@@ -40,6 +40,9 @@ public static class KeyStyle
     /// <summary>Usual keys that are others here, by the id of what they do. Empty for none.</summary>
     public static IReadOnlyDictionary<string, string> Usual { get; set; } = new Dictionary<string, string>();
 
+    /// <summary>Ctrl and Alt together type letters on many keyboards, so nobody can choose them. On a Mac they don't.</summary>
+    public static bool HasAltGr { get; set; } = true;
+
     /// <summary>What is held with a number to go to a conversation, to read a message, and for more of those.</summary>
     public static (NumberKeys Conversations, NumberKeys Messages, NumberKeys Others) Numbers { get; set; } = (NumberKeys.Alt, NumberKeys.Ctrl, NumberKeys.CtrlShift);
 
@@ -108,15 +111,15 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
     public bool IsReserved => (Modifiers == KeyModifiers.Ctrl && Key is "A" or "C" or "V" or "X" or "Z" or "Y")
         || (Modifiers == KeyModifiers.Alt && Key is "F4" or "Tab" or "Space") || KeyStyle.Taken.Contains(ToString());
 
-    /// <summary>Whether the user can choose them. A letter alone is for typing, and Ctrl with Alt types letters on many keyboards.</summary>
-    public bool IsUsable => !IsReserved && !(Modifiers.HasFlag(KeyModifiers.Ctrl) && Modifiers.HasFlag(KeyModifiers.Alt))
+    /// <summary>Whether the user can choose them. A letter alone is for typing.</summary>
+    public bool IsUsable => !IsReserved && !(KeyStyle.HasAltGr && Modifiers.HasFlag(KeyModifiers.Ctrl) && Modifiers.HasFlag(KeyModifiers.Alt))
         && (IsFunctionKey ? Key != "F10" : (Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt)) != 0);
 
     /// <summary>As the user knows the keys. <see cref="ToString"/> is the same on every system.</summary>
     public string Shown => KeyStyle.In(ToString());
 
     /// <summary>What to tell someone who chose keys that can't be a shortcut, or null.</summary>
-    public string? Problem => IsUsable ? null : IsReserved ? $"{Shown} is reserved" : $"{Shown} can't be a shortcut. {KeyStyle.In("Use Ctrl or Alt, but not both, or an F key")}";
+    public string? Problem => IsUsable ? null : IsReserved ? $"{Shown} is reserved" : $"{Shown} can't be a shortcut. {KeyStyle.In(KeyStyle.HasAltGr ? "Use Ctrl or Alt, but not both, or an F key" : "Use Ctrl, Alt or an F key")}";
 
     private bool IsFunctionKey => Key.Length > 1 && Key[0] == 'F' && int.TryParse(Key.AsSpan(1), out _);
 
@@ -129,16 +132,25 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
         return parts.Count is 1 or 2 && parts.TrueForAll(p => p is not null) && parts[0]!.Value.IsUsable ? string.Join(", ", parts) : null;
     }
 
+    /// <summary>Why a text can't be a shortcut, or null when it can.</summary>
+    public static string? WhyNot(string text)
+    {
+        var parts = Shortcuts.Split(text).Select(Parse).ToList();
+        return parts.Count > 2 || parts.Contains(null) ? $"{text} isn't a shortcut. {KeyStyle.In("Type it as in Ctrl+Shift+A, F9 or Ctrl+D, C")}" : parts[0]!.Value.Problem;
+    }
+
     public static KeyChord? Parse(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         var modifiers = KeyModifiers.None;
+        var hasControl = false;
         text = text.Trim();
         while (text.IndexOf('+', StringComparison.Ordinal) is > 0 and var plus)
         {
+            hasControl |= text[..plus].Trim().Equals("Control", StringComparison.OrdinalIgnoreCase);
             var modifier = text[..plus].Trim().ToUpperInvariant() switch
             {
-                "CTRL" or "COMMAND" or "CMD" => KeyModifiers.Ctrl,
+                "CTRL" or "CONTROL" or "COMMAND" or "CMD" => KeyModifiers.Ctrl,
                 "ALT" or "OPTION" => KeyModifiers.Alt,
                 "SHIFT" => KeyModifiers.Shift,
                 _ => KeyModifiers.None,
@@ -152,7 +164,8 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
             text = text[(plus + 1)..].Trim();
         }
 
-        return KeyOf(text) is { } key ? new KeyChord(key, modifiers) : null;
+        // On a Mac, Control isn't Command, except where this one is shown so.
+        return KeyOf(text) is { } key && !(hasControl && KeyStyle.Names.Ctrl == "Command" && key != "Tab") ? new KeyChord(key, modifiers) : null;
     }
 
     public override string ToString() => (Modifiers.HasFlag(KeyModifiers.Ctrl) ? "Ctrl+" : "") + (Modifiers.HasFlag(KeyModifiers.Alt) ? "Alt+" : "")

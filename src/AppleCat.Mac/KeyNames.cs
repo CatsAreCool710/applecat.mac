@@ -43,6 +43,7 @@ internal static partial class KeyNames
     {
         ["messages"] = "Ctrl+Shift+M",
         ["last_query"] = "Ctrl+Shift+K",
+        ["last_window"] = "Ctrl+Alt+K",
         ["full_screen"] = "Ctrl+Shift+F",
         ["channel_modes"] = "Ctrl+Alt+M",
         ["files"] = "Ctrl+Alt+F",

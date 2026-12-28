@@ -256,6 +256,21 @@ internal sealed class MessageList
         return Rows.Items[at];
     }
 
+    /// <summary>Goes to the nearest message that mentions the user, from where they are reading. Null when there is none that way.</summary>
+    public ChatLine? MoveToMention(bool isBack)
+    {
+        var count = Rows.Items.Count;
+        var at = ChatActions.MentionFrom(Rows.Items, _isReading && Rows.Index >= 0 ? Rows.Index : count, isBack);
+        if (at < 0)
+        {
+            return null;
+        }
+
+        GoTo(Rows.Items[at]);
+        _isFollowing = at == count - 1;
+        return Rows.Items[at];
+    }
+
     /// <summary>Scrolls a page or half of one, and leaves the selection and the keyboard where they are.</summary>
     public void Page(int step, bool isHalf)
     {
