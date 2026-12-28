@@ -35,8 +35,13 @@ internal sealed class MacSecrets : SecretFile
     private MacSecrets(string folder, byte[] key)
         : base(folder) => _key = key;
 
-    /// <summary>Opens the passwords of a data folder.</summary>
-    public static ISecretStore Open(string folder)
+    /// <summary>
+    /// Opens the passwords of a data folder. While none is saved, the keychain is left alone: macOS can
+    /// ask the user about it, and AppleCat has no window until that is answered.
+    /// </summary>
+    public static ISecretStore Open(string folder) => File.Exists(Path.Combine(folder, "secrets.json")) ? OpenKey(folder) : new LateSecrets(() => OpenKey(folder));
+
+    private static ISecretStore OpenKey(string folder)
     {
         var account = Path.GetFullPath(folder);
         using var query = new SecRecord(SecKind.GenericPassword) { Service = Service, Account = account };
@@ -82,6 +87,32 @@ internal sealed class MacSecrets : SecretFile
         using var cipher = new AesGcm(_key, TagSize);
         cipher.Decrypt(secret.AsSpan(0, NonceSize), secret.AsSpan(NonceSize + TagSize), secret.AsSpan(NonceSize, TagSize), plain, name);
         return plain;
+    }
+
+    /// <summary>For when nothing is saved yet. The first password opens the real ones.</summary>
+    private sealed class LateSecrets(Func<ISecretStore> open) : ISecretStore
+    {
+        private readonly Lock _lock = new();
+        private volatile ISecretStore? _real;
+
+        public string? Problem => _real?.Problem;
+
+        public IReadOnlyCollection<string> Names => _real?.Names ?? [];
+
+        public string? Find(string name) => _real?.Find(name);
+
+        public void Keep(string name, string? value)
+        {
+            if (_real is null && !string.IsNullOrEmpty(value))
+            {
+                lock (_lock)
+                {
+                    _real ??= open();
+                }
+            }
+
+            _real?.Keep(name, value);
+        }
     }
 
     /// <summary>For when the keychain can't be used. Nothing is written anywhere.</summary>

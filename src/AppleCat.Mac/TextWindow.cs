@@ -44,7 +44,7 @@ internal static class TextWindow
         IDisposable? keys = null;
         keys = Views.OnKey(window, e =>
         {
-            if (KeyNames.From(e) != new KeyChord("Escape", KeyModifiers.None))
+            if (KeyNames.From(e)?.ToString() is not ("Escape" or "Ctrl+W"))
             {
                 return false;
             }

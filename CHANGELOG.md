@@ -29,7 +29,15 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
-- The app can be built on a Mac. A list of packages for other systems was in the way.
+- The app can be built on a Mac. A list of packages for other systems was in the way, and so was a missing name.
+- The sounds are in the app.
+- The app has the version of AppleCat, not 1.0.
+- AppleCat no longer keeps the processor busy while nothing happens.
+- AppleCat opens the keychain only when it has a password to keep or to read, not each time it starts.
+- VoiceOver gets the name of a setting and the text of a message once, not twice.
+- Shortcuts work on keyboards with other letters, such as Cyrillic ones.
+- Command+W closes windows with help and texts.
+- Menus and lists of shortcuts say Control+Tab, which goes to the next conversation. Command+Tab goes to other programs.
 - You are marked away by yourself after the time you chose.
 - Command+V sends files and pictures that were copied.
 - The settings for spelling are there: whether it is checked, in which language, and words of your own.

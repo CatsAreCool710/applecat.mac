@@ -304,6 +304,7 @@ public sealed class KeyStyleTests
             var keys = KeyChord.Parse("Command+Option+Up")!.Value;
             Assert.Equal("Ctrl+Alt+Up", keys.ToString());
             Assert.Equal("Command+Option+Up", keys.Shown);
+            Assert.Equal("Control+Shift+Tab", KeyChord.Parse("Ctrl+Shift+Tab")!.Value.Shown);
             Assert.Equal("Command+M is reserved", KeyChord.Parse("Cmd+M")!.Value.Problem);
             await using var app = new TestApp();
             IClientActions actions = new ChatActions(app.App, new TestWindow(app.App));

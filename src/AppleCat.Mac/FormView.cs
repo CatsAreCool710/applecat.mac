@@ -136,7 +136,7 @@ internal sealed class FormView
         control.Name(field.Name);
 
         // It is said with the control already.
-        label.AccessibilityElement = false;
+        label.HideFromVoiceOver();
         var column = Views.Column(4, label);
         column.AddWide(around ?? control);
         return (column, control);
@@ -158,7 +158,7 @@ internal sealed class FormView
         field.Changed += Show;
         Show();
         var label = Views.Label(field.Name);
-        label.AccessibilityElement = false;
+        label.HideFromVoiceOver();
         return (Views.Column(4, label, box), box);
     }
 

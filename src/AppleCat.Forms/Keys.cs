@@ -59,6 +59,12 @@ public static class KeyStyle
     public static string In(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        if (Names.Ctrl == "Command")
+        {
+            // Command and Tab goes to other programs, so that one is with Control.
+            text = text.Replace("Ctrl+Tab", "Control+Tab", StringComparison.Ordinal).Replace("Ctrl+Shift+Tab", "Control+Shift+Tab", StringComparison.Ordinal);
+        }
+
         return text.Replace("Ctrl", Names.Ctrl, StringComparison.Ordinal).Replace("Alt", Names.Alt, StringComparison.Ordinal);
     }
 }

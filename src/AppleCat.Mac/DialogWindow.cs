@@ -193,8 +193,15 @@ internal sealed class DialogWindow
     {
         "Ctrl+Tab" or "Ctrl+Page down" => MoveTab(1),
         "Ctrl+Shift+Tab" or "Ctrl+Page up" => MoveTab(-1),
+        "Ctrl+W" when _pages.IsReading => Leave(),
         _ => false,
     };
+
+    private bool Leave()
+    {
+        _window.PerformClose(null);
+        return true;
+    }
 
     /// <summary>Goes to the next tab, and from the last to the next category.</summary>
     private bool MoveTab(int by)

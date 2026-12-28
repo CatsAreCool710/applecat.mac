@@ -2,7 +2,7 @@
 
 An IRC client that works as well with VoiceOver as without it. It is written in C#, with the Mac's own controls. Everything but what you see is in [AppleCat.Core](https://github.com/CatsAreCool710/applecat.core), which the [Windows version](https://github.com/CatsAreCool710/applecat.windows) and the [Linux version](https://github.com/CatsAreCool710/applecat.linux) use too, and IRC itself is in [AppleCat.Irc](https://github.com/CatsAreCool710/applecat.irc).
 
-Status: **this app has never been built or run on a Mac.** It was written on another system, where its code is checked against Apple's interfaces, and where the parts that need no window are tested. Expect to fix things when it is first started. What has to be tried is listed [below](#not-tried).
+Status: this app is new. It has been built and started on a Mac, where a program pressed keys in it and read what it gives to VoiceOver. **Nobody has used it with VoiceOver yet.** What still has to be tried is listed [below](#not-tried).
 
 ## Building it
 
@@ -20,11 +20,13 @@ dotnet build src/AppleCat.Mac
 open src/AppleCat.Mac/bin/Debug/net11.0-macos/*/AppleCat.app
 ```
 
+With another Xcode the build stops and says which one it wants. Xcode 26.6 works too, with `-p:ValidateXcodeVersion=false -p:Registrar=dynamic` after `dotnet build`.
+
 Off-the-Record needs libotr, for example from Homebrew: `brew install libotr`.
 
 Settings, history and errors are kept in `~/Library/Application Support/AppleCat`. To keep them elsewhere, start it with `open -a AppleCat --args --data FOLDER`.
 
-Passwords are encrypted in a file there, and the key is in your keychain. When the keychain can't be used, passwords are forgotten when AppleCat closes, and it says so.
+Passwords are encrypted in a file there, and the key is in your keychain. When the keychain can't be used, passwords are forgotten when AppleCat closes, and it says so. A build of your own is another program to the keychain each time, so macOS asks whether it may use the key.
 
 ## Using it
 
@@ -41,22 +43,28 @@ What the Windows version has and this one doesn't: suggestions while you type, p
 
 ## Not tried
 
-Nothing here has been seen or heard on a Mac:
+Tried on macOS 26.6, by a program and with pictures of the windows:
 
-- Building the app, its bundle with sounds and icon, signing, and starting it.
-- VoiceOver: that a message is read once and as a whole, that announcements come in order and none is lost, and that lists, settings and questions read well.
-- Every window: how it looks, light and dark, and in large text.
+- Building the app with its sounds, signing it for that Mac only, starting it and quitting.
+- Setup, connecting, joining, sending and getting messages, private messages, and what is announced for them.
+- The names, texts and order that VoiceOver gets for the main window, the settings, the networks and the commands.
+- Most shortcuts and the menus, F6, reading messages from the message box, a window of its own for a conversation, and questions.
+- The message box: Return, Up and Down, undo, pasting text, and letters with Option.
+- The light and the dark look.
+
+Nobody has tried these on a Mac:
+
+- VoiceOver itself: that a message is read once and as a whole, that announcements come in order and none is lost, and that lists, settings and questions read well.
+- Large text, and every window that isn't named above.
 - Following new messages, and staying in place when older ones are loaded above.
-- Conversations with a window of their own: that the menu bar and the keyboard follow the window in front, and that they are back after a restart.
+- That conversations with a window of their own are back after a restart.
 - Dropping and pasting files and pictures. Being marked away when the screen is locked, or the Mac is not used for a while.
-- Text that is only to read: that the arrows move through it, and nothing can be typed there.
-- The message box: Return, Shift+Return, Tab, Up and Down, undo, spelling, letters with Option, and input methods.
-- Shortcuts, menus, and the menu of an item, by keyboard, mouse and VoiceOver.
-- The keychain, notifications and their buttons, sounds, the system's voice, the Dock.
+- The message box: Shift+Return, Tab, spelling, input methods, and sending with Command+Return.
+- The menu of an item, by keyboard, mouse and VoiceOver.
+- The keychain, notifications and their buttons, hearing the sounds, the system's voice, the Dock.
 - Starting at login, `irc:` links, and opening packages in the Finder.
 - Windows of scripts and plugins that change while they are open, and pictures in a window.
 - Hiding the list of conversations and showing it again, the compact window, and drawings made of letters.
-- Sending with Command+Return, when Return is set to start a new line.
 - Keeping the Mac awake while connected.
 - Sleep and waking up, a second start, logging out while it runs, and starting again after a backup is restored.
 
@@ -80,7 +88,7 @@ What is in AppleCat.Core is listed [there](applecat.core/README.md).
 
 ## How it is made
 
-Much of AppleCat's code and text is written with AI coding tools, mainly Claude, directed by its maintainer, a programmer who uses a screen reader every day and decides what goes in and how it works. Changes are built and tested automatically before they are committed. The app was written without a Mac, and nobody has tried it on one yet. Encryption uses established libraries, and no ciphers of its own.
+Much of AppleCat's code and text is written with AI coding tools, mainly Claude, directed by its maintainer, a programmer who uses a screen reader every day and decides what goes in and how it works. Changes are built and tested automatically before they are committed. The app was written without a Mac, and has only been tried on one by a program. Encryption uses established libraries, and no ciphers of its own.
 
 Even so, AI can get things wrong in ways that aren't obvious. If software made with AI isn't for you, that's completely fine, and no hard feelings.
 

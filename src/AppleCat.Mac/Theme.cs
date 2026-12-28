@@ -28,6 +28,7 @@ internal static class Theme
     private static bool _hasFullContrast;
     private static bool _hasLargeTargets;
     private static bool _isCompact;
+    private static string? _look;
 
     public static bool IsDark { get; private set; }
 
@@ -70,23 +71,30 @@ internal static class Theme
         var app = NSApplication.SharedApplication;
         (HasHighContrast, _hasFullContrast, _hasLargeTargets, _isCompact) = (p.HasHighContrast, p.HasFullContrast, p.HasLargeTargets, p.IsCompact);
         MessageSpace = p.Spacing switch { MessageSpacing.Tight => _isCompact ? 0 : 1, MessageSpacing.Relaxed => 7, _ => 3 };
-        app.Appearance = p.Theme switch
+        var look = p.Theme switch
         {
-            ThemeChoice.Light => Named(isDark: false),
-            ThemeChoice.Dark => Named(isDark: true),
-            _ when p.HasHighContrast => Named(IsSystemDark),
+            ThemeChoice.Light => NameOf(isDark: false),
+            ThemeChoice.Dark => NameOf(isDark: true),
+            _ when p.HasHighContrast => NameOf(IsSystemDark),
             _ => null,
         };
+        if (look?.ToString() != _look)
+        {
+            // Setting even the same one tells everyone who listens that it is new, and they come here again.
+            _look = look?.ToString();
+            app.Appearance = look is null ? null : NSAppearance.GetAppearance(look);
+        }
+
         IsDark = app.EffectiveAppearance.FindBestMatch([NSAppearance.NameAqua, NSAppearance.NameDarkAqua]) == NSAppearance.NameDarkAqua;
 
         // AppKit has its own look with strong contrast, for every control.
-        NSAppearance? Named(bool isDark) => NSAppearance.GetAppearance((isDark, p.HasHighContrast) switch
+        NSString NameOf(bool isDark) => (isDark, p.HasHighContrast) switch
         {
             (true, true) => NSAppearance.NameAccessibilityHighContrastDarkAqua,
             (true, _) => NSAppearance.NameDarkAqua,
             (_, true) => NSAppearance.NameAccessibilityHighContrastAqua,
             _ => NSAppearance.NameAqua,
-        });
+        };
         var size = NSFont.SystemFontSize * (NFloat)p.TextScale;
         Control = NSFont.SystemFontOfSize(size)!;
         var plain = p.Font.Length == 0 ? null : NSFontManager.SharedFontManager.FontWithFamily(p.Font, default, 5, size);

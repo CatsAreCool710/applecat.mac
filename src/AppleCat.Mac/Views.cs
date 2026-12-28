@@ -42,6 +42,14 @@ internal static class Views
     /// <summary>What VoiceOver calls something.</summary>
     public static void Name(this NSView view, string name) => view.AccessibilityLabel = name;
 
+    /// <summary>For a text that VoiceOver already says as part of something else.</summary>
+    public static void HideFromVoiceOver(this NSTextField label)
+    {
+        // What VoiceOver finds is the cell, and the view is only what draws it.
+        label.AccessibilityElement = false;
+        label.Cell.AccessibilityElement = false;
+    }
+
     /// <summary>A title, which VoiceOver knows as one where the system can say so.</summary>
     public static NSTextField Heading(string text)
     {

@@ -21,6 +21,9 @@
     <RuntimeIdentifiers>osx-arm64;osx-x64</RuntimeIdentifiers>
     <ApplicationId>io.github.applecat.AppleCat</ApplicationId>
     <ApplicationTitle>AppleCat</ApplicationTitle>
+    <!-- The system takes only numbers here. -->
+    <ApplicationDisplayVersion>$(Version.Split('-')[0])</ApplicationDisplayVersion>
+    <ApplicationVersion>$(ApplicationDisplayVersion)</ApplicationVersion>
     <CodesignEntitlements>Entitlements.plist</CodesignEntitlements>
     <!--
       The workload's own packages depend on the version of Xcode, so there is no list of them. The one
@@ -39,7 +42,6 @@
     <Using Include="Foundation" />
     <Using Include="AppKit" />
     <Using Include="CoreGraphics" />
-    <Using Include="ObjCRuntime" />
     <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
       <_Parameter1>macos14.0</_Parameter1>
     </AssemblyAttribute>
@@ -48,10 +50,19 @@
     <BundleResource Include="AppleCat.icns" />
   </ItemGroup>
   <ItemGroup>
+    <Using Include="ObjCRuntime" />
     <!-- For NFloat, the numbers of AppKit's sizes. -->
     <Using Include="System.Runtime.InteropServices" />
     <None Include="../../LICENSE" CopyToOutputDirectory="PreserveNewest" Link="Licenses/GPL-3.0.txt" />
     <ProjectReference Include="../AppleCat.Forms/AppleCat.Forms.csproj" />
     <InternalsVisibleTo Include="AppleCat.Tests" />
   </ItemGroup>
+  <!-- Files of other projects, such as the sounds, get into the app only when their place in it is given. -->
+  <Target Name="PlaceFiles" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(IsOnMac)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Condition="'%(ResolvedFileToPublish.PublishFolderType)' == '' And ('%(Extension)' == '.wav' Or '%(Filename)' == 'LICENSE')">
+        <PublishFolderType>Resource</PublishFolderType>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 </Project>

@@ -34,7 +34,7 @@ internal sealed class RowCell : NSTableCellView
     public RowCell()
     {
         _text.Selectable = false;
-        _text.AccessibilityElement = false;
+        _text.HideFromVoiceOver();
         this.Fill(_text, 3);
         _top = Constraints.FirstOrDefault(c => c.FirstAttribute == NSLayoutAttribute.Top);
         _bottom = Constraints.FirstOrDefault(c => c.FirstAttribute == NSLayoutAttribute.Bottom);
@@ -50,6 +50,9 @@ internal sealed class RowCell : NSTableCellView
         _text.Font = scale == 1 ? font : NSFontManager.SharedFontManager.ConvertFont(font, font.PointSize * scale) ?? font;
         _text.StringValue = text;
         ToolTip = text;
+
+        // The system gives the tip to VoiceOver as help, and that would say it all again.
+        AccessibilityHelp = "";
         _text.LineBreakMode = NSLineBreakMode.TruncatingTail;
         _text.MaximumNumberOfLines = 1;
         _left ??= Constraints.FirstOrDefault(c => c.FirstAttribute == NSLayoutAttribute.Leading);

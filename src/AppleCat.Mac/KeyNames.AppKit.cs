@@ -25,17 +25,28 @@ internal static partial class KeyNames
     public static KeyChord? From(NSEvent pressed)
     {
         var flags = pressed.ModifierFlags;
-        return From(pressed.KeyCode, pressed.GetCharacters(0) ?? "", pressed.Characters ?? "",
+        return From(pressed.KeyCode, LetterOf(pressed), pressed.Characters ?? "",
             (flags.HasFlag(NSEventModifierMask.CommandKeyMask) ? KeyModifiers.Ctrl : 0)
             | (flags.HasFlag(NSEventModifierMask.AlternateKeyMask) ? KeyModifiers.Alt : 0)
             | (flags.HasFlag(NSEventModifierMask.ShiftKeyMask) ? KeyModifiers.Shift : 0),
             flags.HasFlag(NSEventModifierMask.ControlKeyMask));
     }
 
+    /// <summary>
+    /// The letter on the key. Some keyboards have other letters while Command is held down: Latin ones
+    /// where the alphabet is another, or those of the usual places.
+    /// </summary>
+    private static string LetterOf(NSEvent pressed)
+    {
+        var letter = pressed.ModifierFlags.HasFlag(NSEventModifierMask.CommandKeyMask) ? "" : pressed.GetCharacters(0) ?? "";
+        return letter is [<= '\u007f' or >= '\uF700'] ? letter : pressed.GetCharacters(NSEventModifierFlags.Command) is { Length: > 0 } held ? held : letter;
+    }
+
     /// <summary>What a menu shows for the keys: a letter, and what is held down.</summary>
     public static (string Letter, NSEventModifierMask Held) ToMenu(KeyChord keys)
     {
-        var held = (keys.Modifiers.HasFlag(KeyModifiers.Ctrl) ? NSEventModifierMask.CommandKeyMask : 0)
+        // Command and Tab goes to other programs, so this one is with Control.
+        var held = (!keys.Modifiers.HasFlag(KeyModifiers.Ctrl) ? 0 : keys.Key == "Tab" ? NSEventModifierMask.ControlKeyMask : NSEventModifierMask.CommandKeyMask)
             | (keys.Modifiers.HasFlag(KeyModifiers.Alt) ? NSEventModifierMask.AlternateKeyMask : 0)
             | (keys.Modifiers.HasFlag(KeyModifiers.Shift) ? NSEventModifierMask.ShiftKeyMask : 0);
         return (Letter(keys.Key), held);
