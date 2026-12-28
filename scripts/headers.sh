@@ -38,7 +38,13 @@ echo "$missing" | while read -r file; do
     new=$(mktemp)
     case $file in
         *.cs | *.js) { sed -n '3,18s/^#/\/\//p' scripts/headers.sh; echo; cat "$file"; } >"$new" ;;
-        *) { printf '#!/bin/sh\n#\n'; sed -n '3,18p' scripts/headers.sh; echo '#'; tail -n +2 "$file"; } >"$new" ;;
+        *)
+            # The first line stays the first when it says what runs the file.
+            first=$(head -n 1 "$file")
+            rest=2
+            case $first in '#!'*) ;; *) first='#!/bin/sh' rest=1 ;; esac
+            { printf '%s\n#\n' "$first"; sed -n '3,18p' scripts/headers.sh; echo '#'; tail -n "+$rest" "$file"; } >"$new"
+            ;;
     esac
     cat "$new" >"$file"
     rm "$new"
