@@ -64,7 +64,7 @@ public sealed class PeoplePages
         _list = f.Add(new ListField("_Entries"));
         _buttons = f.Buttons(
             new ButtonAction("_Add…", AddAsync),
-            new ButtonAction("_Change…", ChangeAsync) { CanRun = () => Kind == Colors && _rows.Count > 0 },
+            new ButtonAction("C_hange…", ChangeAsync) { CanRun = () => Kind == Colors && _rows.Count > 0 },
             new ButtonAction("_Remove", RemoveAsync) { CanRun = () => _rows.Count > 0 });
         _list.Chosen = ChangeAsync;
         _list.Removed = () => _ = RemoveAsync();
@@ -174,6 +174,15 @@ public sealed class PeoplePages
         CheckField isEverywhere = new("On _every network", false);
         if (!await _dialogs.AskFieldsAsync("Ignore", null, mask, levels, time, isEverywhere))
         {
+            return;
+        }
+
+        // There is one entry for each mask, so this one would take the place of what is there. One for
+        // lines with a certain text is another entry.
+        if (_network.IgnoredEntries.FirstOrDefault(i => i.IsEverywhere == isEverywhere.Value && i.Mask.Equals(mask.Trimmed, StringComparison.OrdinalIgnoreCase) && !i.Description.Contains(", lines with ", StringComparison.Ordinal)) is { } known
+            && !await _dialogs.AgreesAsync($"There is an entry for this already:\n\n{known.Description}\n\nReplace it?", isRisky: true))
+        {
+            Refresh(known.Mask);
             return;
         }
 

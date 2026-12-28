@@ -9,6 +9,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - The Colors tab shows a small AppleCat in the colors that you choose, and says the same in words. You can have one color theme for day and one for night, and choose the accent color from a list, with that of your Mac among them.
 - Color themes have a window of their own, with an example and the colors of each in words. The colors of a theme can be changed there. The color manager says how well each color stands out, makes it lighter or darker, and saves the colors as a theme.
 - You can give a nick a color of your own, with Nick color in its menu, and a network one that marks its conversations. Conversations with something new are colored in the list and the tabs, by whether it is a message, a private message or a mention, and `/set activity_colors off` turns that off.
+- `/set alternate_nick`, also on the General page of Settings, has the nicks to take when yours is in use, for networks that have none of their own.
 - Settings has the thicker outline around what has the keyboard, on the page for accessibility. It could only be set with `/set thick_focus`.
 - F1 opens AppleCat help, a guide to all of it, which Command+F searches. The commands are on Shift+F1 now.
 - Settings has the other format for copying, with one of your own, on the Copying tab of Messages. The Events tab of Sounds says which profile its sounds belong to.
@@ -125,6 +126,23 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- In the settings of scripts and plugins, the example under a format has the values of their own variables, instead of the variables as they are written.
+- macOS no longer asks after every update whether AppleCat may use the key for your passwords. It asks one last time. For that, AppleCat gets the key with a program of macOS, and other programs of yours could do so too, as on Windows.
+- Passwords from a backup are there after restoring it. They were encrypted with the wrong key, and couldn't be read.
+- Starting AppleCat by a symbolic link to your data folder finds your passwords, and comes to the AppleCat that is running with that folder.
+- An irc: link opens with the data folder that you chose for links, also while AppleCat runs with another one.
+- Quit in the menu of the Dock asks before AppleCat exits while you are connected, as Command+Q does. Logging out of the Mac doesn't ask.
+- Longer explanations in windows can be reached with Tab, gone through by letter and word, and copied.
+- Text that is only to read, such as the topic, a log or a page of the guide, no longer changes when you type in it.
+- A window of a conversation that was closed no longer uses time and memory.
+- VoiceOver no longer stops at an empty line above the message box, where it says who is typing, or at one in the status bar.
+- The time is shown after the message when you choose that. It always came first.
+- Show sound names in the status bar can be changed on the Hearing tab of Accessibility too. The Sounds page put it back.
+- The raw log keeps to its last 5,000 lines after a burst of them.
+- A network can't have the same server twice, which lost its password. Channels in its list compare as the network does, so #a[ and #a{ are the same, and one that is only kept open keeps its key and commands when you add it. When a name is refused, Cancel goes to the one in the list.
+- Saving a layout, or ignoring someone, asks before it replaces what is there.
+- A network's name keeps its underscores when AppleCat asks whether to remove it and its history.
+- A pasted command is asked about wherever it was pasted, also in front of, inside or after what you typed. It stays a pasted one when you type on, undo, or go to another conversation and back, which could make it run without the question.
 - Copy and Paste in the Edit menu work from the message list too. They did nothing there.
 - Channel tools show the topic with its colors and styles, so that changing a word of it keeps them. The field follows a topic that someone else sets, unless you are typing there, and one that is the same as before isn't sent.
 - An alias, a timer or a channel to join on connecting can't take the name of another one any more, which was replaced without a word. The window says so.

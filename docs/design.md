@@ -57,7 +57,11 @@ What was left out, and why:
 
 ## Passwords
 
-They are in a file, encrypted with AES-GCM. The key is one entry in the keychain, so the system asks about one thing at most, however many passwords there are. When the keychain can't be used, they are kept in memory only, and the user is told. A key beside the file would protect nothing.
+They are in a file, encrypted with AES-GCM. The key is one entry in the keychain, however many passwords there are.
+
+The keychain remembers which program made an entry, and asks before another one gets it. Without a certificate, each version of AppleCat is another program. So `/usr/bin/security` keeps the key and gets it back: it is part of macOS, and stays the same. The price is that any program of the user can ask it too, as is so with the protection that Windows has. With a certificate, AppleCat could do it by itself again. The key never stands on a command line, where all programs can see it, but goes in as a line to read.
+
+An entry goes by the real path of the data folder, whichever way led there, and so does the socket for a second start. While passwords are saved that no key opens, no new key is made: that would hide what may still be read with the right one. When the keychain can't be used, passwords are kept in memory only, and the user is told. A key beside the file would protect nothing.
 
 ## One at a time
 
@@ -73,4 +77,4 @@ A program can't well replace itself while it runs, because .NET reads parts of i
 
 A copy that macOS runs from another place, because it was opened where it was downloaded, can't be replaced, and says to move it to the Applications folder. Neither can one that was built from its source.
 
-While the app isn't signed with a certificate, each version is another program to macOS, which then asks again about the keychain and other permissions.
+While the app isn't signed with a certificate, each version is another program to macOS, which then asks again about permissions, such as controlling other programs.

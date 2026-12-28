@@ -28,7 +28,10 @@ internal static class Registration
     public static bool StartsAtLogin => SMAppService.MainApp.Status == SMAppServiceStatus.Enabled;
 
     /// <summary>The system starts AppleCat for a link without saying where the data is, so that is known from here.</summary>
-    public static string? FolderForLinks => NSUserDefaults.StandardUserDefaults.StringForKey(SavedPlaces.LinksFolder) is { Length: > 0 } folder ? folder : null;
+    public static string? FolderForLinks => NSUserDefaults.StandardUserDefaults.StringForKey(SavedPlaces.LinksFolder) is { Length: > 0 } folder ? DataFolder.Real(folder) : null;
+
+    /// <summary>Where links open instead of here, or null when they do open here.</summary>
+    public static string? PlaceOfLinks(string folder) => DataFolder.ForLinks(folder, FolderForLinks, Start.Folder([]));
 
     /// <param name="folder">The folder with the data, when it isn't the usual one.</param>
     public static bool OpensLinks(string? folder) => FolderForLinks == folder && Schemes.All(s => NSUrl.FromString(s + "://irc.example.org") is { } link

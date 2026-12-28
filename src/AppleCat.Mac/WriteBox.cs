@@ -50,7 +50,11 @@ internal sealed class WriteBox : ITextBox
             var before = _length;
             _length = Text.Length;
             Fit();
-            if (before == 0 && _length > 1)
+            if (_undo.IsUndoing || _undo.IsRedoing)
+            {
+                Writing.WasBroughtBack();
+            }
+            else if (((MessageBox)View).IsPasting)
             {
                 Writing.WasPasted();
             }
@@ -105,6 +109,9 @@ internal sealed class WriteBox : ITextBox
                 case "scrollPageDown:" or "pageDown:" when app.Preferences.PagesFromBox:
                     page(1);
                     return true;
+                case "yank:":
+                    ((MessageBox)View).Yanks();
+                    return false;
                 default:
                     return FormView.LeavesWithTab(box, command);
             }
@@ -155,10 +162,11 @@ internal sealed class WriteBox : ITextBox
             View.Value = text;
             _length = text.Length;
             Fit();
-
-            // Undo would put back pieces of what was there before.
-            _undo.RemoveAllActions();
         }
+
+        // Undo would put back pieces of what was there before, also of what was written to someone else
+        // when both texts are the same now.
+        _undo.RemoveAllActions();
 
         View.SetSelectedRange(new NSRange(caret, 0));
         View.ScrollRangeToVisible(new NSRange(caret, 0));

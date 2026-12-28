@@ -31,6 +31,9 @@ public sealed class NetworkPages
     private readonly IDialogs _dialogs;
     private readonly Pages _pages;
 
+    /// <summary>When two names of channels are the same one here.</summary>
+    private readonly IEqualityComparer<string> _names;
+
     /// <summary>The passwords and commands of servers and channels that are new here, by the names they are kept under.</summary>
     private readonly Dictionary<string, string> _newSecrets = [];
 
@@ -43,9 +46,9 @@ public sealed class NetworkPages
     private TextField? _trusted;
     private readonly string _trustedBefore;
 
-    private NetworkPages(ChatApp app, NetworkConfig config, bool isNew, IDialogs dialogs, string? channelKey)
+    private NetworkPages(ChatApp app, NetworkConfig config, bool isNew, IDialogs dialogs, string? channelKey, IEqualityComparer<string>? names = null)
     {
-        (_app, _config, _dialogs) = (app, config, dialogs);
+        (_app, _config, _dialogs, _names) = (app, config, dialogs, names ?? ServerRules.Default.CaseMapping);
         _trustedBefore = string.Join(' ', config.AcceptedCertificates);
         if (channelKey is not null)
         {
@@ -84,7 +87,7 @@ public sealed class NetworkPages
         ArgumentNullException.ThrowIfNull(network);
         var config = network.Config.Copy();
         NetworkPages? made = null;
-        if (!await dialogs.ShowAsync(own => (made = new(app, config, isNew: false, own, null))._pages))
+        if (!await dialogs.ShowAsync(own => (made = new(app, config, isNew: false, own, null, network.Names))._pages))
         {
             return;
         }
@@ -301,7 +304,7 @@ public sealed class NetworkPages
         var forgets = false;
         return await dialogs.ShowAsync(_ => Pages.Of("Remove " + network.Title, f =>
         {
-            f.Note(question);
+            f.Note(Field.Escape(question));
             f.Check("Also delete its _history on this computer (can't be undone)", false, v => forgets = v);
         }, "_Remove")) ? forgets : null;
     }
@@ -391,10 +394,27 @@ public sealed class NetworkPages
             : new((ServerEntry.Read($"x {firstOptions}") ?? new ServerEntry("x")) with { Host = host.Trimmed, Port = typed.Number, UsesTls = tls.Value }, password.Value);
         List<ServerRow> All() => First() is { } first ? [first, .. others] : [];
 
+        // One password is kept for each address and port, so the same server twice would lose one.
+        bool IsSame(ServerEntry one, ServerEntry other) => one.Host.Equals(other.Host, StringComparison.OrdinalIgnoreCase) && one.PortIn(tls.Value) == other.PortIn(tls.Value);
+
         async Task ChangeAsync(int at)
         {
-            if (await AskServerAsync(at < 0 ? null : others[at], tls.Value) is not { } changed)
+            var twin = -1;
+            string? WhyNot(ServerEntry typed)
             {
+                twin = others.FindIndex(o => IsSame(o.Server, typed));
+                twin = twin == at ? -1 : twin;
+                return twin >= 0 ? $"{typed.Host} is in the list already with that port. Cancel, and edit that one"
+                    : First() is { } first && IsSame(first.Server, typed) ? $"{typed.Host} with that port is the first server already. It is in the fields above the list" : null;
+            }
+
+            if (await AskServerAsync(at < 0 ? null : others[at], tls.Value, WhyNot) is not { } changed)
+            {
+                if (twin >= 0)
+                {
+                    Fill(twin, focuses: true);
+                }
+
                 return;
             }
 
@@ -457,6 +477,8 @@ public sealed class NetworkPages
 
         // Before the fields of the first go into the settings, as the old servers have to be known.
         var before = All();
+        _whyNotServers = () => First() is { } first && !before.Contains(first) && others.FindIndex(o => IsSame(o.Server, first.Server)) is >= 0 and var twin
+            ? new(host, $"{first.Server.Host} is among the other servers already with that port. Choose it there and make it the first, or remove it") : null;
         var hasPlaced = false;
         _toConfig.Insert(0, () =>
         {
@@ -469,16 +491,23 @@ public sealed class NetworkPages
         });
     }
 
-    private async Task<ServerRow?> AskServerAsync(ServerRow? old, bool isFirstEncrypted)
+    /// <summary>What is wrong with the servers together.</summary>
+    private Func<FieldProblem?>? _whyNotServers;
+
+    /// <param name="whyNot">Why it can't be this one.</param>
+    private async Task<ServerRow?> AskServerAsync(ServerRow? old, bool isFirstEncrypted, Func<ServerEntry, string?> whyNot)
     {
         ServerRow? made = null;
         var its = old?.Server;
         return await _dialogs.ShowAsync(_ => Pages.Of(old is null ? "Add server" : "Edit server", f =>
         {
-            var host = f.Text("Server _address", its?.Host ?? "", null, static t => TypedServer.Read(t) is { Server: null, Problem: { } wrong } ? wrong : null);
-            var port = f.Text("_Port", (its?.PortIn(isFirstEncrypted) ?? 6697).ToString(CultureInfo.InvariantCulture), null,
+            TextField? port = null;
+            CheckField? tls = null;
+            var host = f.Text("Server _address", its?.Host ?? "", null, t => TypedServer.Read(t) is { Server: null, Problem: { } wrong } ? wrong
+                : TypedServer.Read(t).Server is { } typed && (typed.Port ?? TypedServer.ReadPort(port!.Trimmed)?.Number) is { } number ? whyNot(new(typed.Host, number)) : null);
+            port = f.Text("_Port", (its?.PortIn(isFirstEncrypted) ?? 6697).ToString(CultureInfo.InvariantCulture), null,
                 static t => TypedServer.ReadPort(t.Trim()) is null ? "The port is a number from 1 to 65535, usually 6697" : null);
-            var tls = f.Check("_Encrypt connection (TLS)", its?.IsEncrypted(isFirstEncrypted) != false);
+            tls = f.Check("_Encrypt connection (TLS)", its?.IsEncrypted(isFirstEncrypted) != false);
             var password = f.Secret("Pass_word (if required)", old?.Password);
             var kind = f.Choice("_IP version", ["As for the network", "IPv4 only", "IPv6 only"], (int)(its?.AddressKind ?? AddressKind.Any));
             var local = f.Text("_Local address (blank for that of the network)", its?.LocalAddress ?? "", null,
@@ -675,6 +704,7 @@ public sealed class NetworkPages
         var list = f.Add(new ListField("C_hannels"));
         void Fill(int selected, bool focuses) => list.Fill(channels.Select(one => one.ToString()), selected, focuses);
         void Forget(ChannelRow gone) => _newSecrets[Secrets.ChannelKey(c.Id, gone.Name)] = _newSecrets[Secrets.ChannelCommand(c.Id, gone.Name)] = "";
+        ChannelConfig? Kept(string name) => c.Channels.Find(channel => channel.IsLeft && _names.Equals(channel.Name, name));
         void Remove()
         {
             if (list.Selected >= 0)
@@ -687,21 +717,47 @@ public sealed class NetworkPages
 
         async Task ChangeAsync(ChannelRow? old)
         {
-            if (await AskChannelAsync(old, channels) is not { } changed)
+            var twin = -1;
+            string? WhyNot(string typed)
             {
+                twin = channels.FindIndex(one => one != old && _names.Equals(one.Name, typed));
+                return twin < 0 ? null : $"{channels[twin].Name} is in the list already. Cancel, and edit that one";
+            }
+
+            if (await AskChannelAsync(old, WhyNot) is not { } changed)
+            {
+                if (twin >= 0)
+                {
+                    Fill(twin, focuses: true);
+                }
+
                 return;
             }
 
-            var at = old is null ? channels.Count : channels.IndexOf(old);
-            if (old is not null && !old.Name.Equals(changed.Row.Name, StringComparison.OrdinalIgnoreCase))
+            var (row, key) = changed;
+            if (old is not null)
             {
                 Forget(old);
             }
 
-            channels.RemoveAll(one => one == old || one.Name.Equals(changed.Row.Name, StringComparison.OrdinalIgnoreCase));
-            channels.Insert(at = Math.Min(at, channels.Count), changed.Row);
-            _newSecrets[Secrets.ChannelKey(c.Id, changed.Row.Name)] = changed.Key;
-            _newSecrets[Secrets.ChannelCommand(c.Id, changed.Row.Name)] = changed.Row.Commands;
+            // One that is only kept open isn't in the list. What it has isn't lost by what was left blank here.
+            if (Kept(row.Name) is { } kept)
+            {
+                key = key.Length > 0 ? key : Secret(Secrets.ChannelKey(c.Id, kept.Name)) ?? "";
+                row = row with
+                {
+                    HasKey = key.Length > 0,
+                    Bots = row.Bots.Length > 0 ? row.Bots : kept.Bots,
+                    Commands = row.Commands.Length > 0 ? row.Commands : Secret(Secrets.ChannelCommand(c.Id, kept.Name)) ?? "",
+                };
+                Forget(new(kept.Name, false, false, "", ""));
+            }
+
+            var at = old is null ? channels.Count : channels.IndexOf(old);
+            channels.Remove(old!);
+            channels.Insert(at, row);
+            _newSecrets[Secrets.ChannelKey(c.Id, row.Name)] = key;
+            _newSecrets[Secrets.ChannelCommand(c.Id, row.Name)] = row.Commands;
             Fill(at, focuses: true);
         }
 
@@ -715,7 +771,7 @@ public sealed class NetworkPages
         f.Keep(() =>
         {
             c.Channels = [.. channels.Select(one => new ChannelConfig { Name = one.Name, HasKey = one.HasKey, Bots = one.Bots }),
-                .. c.Channels.Where(o => o.IsLeft && !channels.Exists(one => one.Name.Equals(o.Name, StringComparison.OrdinalIgnoreCase)))];
+                .. c.Channels.Where(o => o.IsLeft && !channels.Exists(one => _names.Equals(one.Name, o.Name)))];
             channels.ForEach(one => NetworkEdits.SetJoinsOnConnect(c, one.Name, one.Joins));
         });
         f.Lines("_Commands to run on connect, one per line", c.CommandsOnConnect, v => c.CommandsOnConnect = v);
@@ -725,15 +781,14 @@ public sealed class NetworkPages
     }
 
     /// <summary>A channel with all that goes with it.</summary>
-    /// <param name="all">Those that are in the list, which can't be added once more.</param>
-    private async Task<(ChannelRow Row, string Key)?> AskChannelAsync(ChannelRow? old, List<ChannelRow> all)
+    /// <param name="whyNot">Why it can't have this name.</param>
+    private async Task<(ChannelRow Row, string Key)?> AskChannelAsync(ChannelRow? old, Func<string, string?> whyNot)
     {
         (ChannelRow Row, string Key)? made = null;
         var keyName = old is { HasKey: true } ? Secrets.ChannelKey(_config.Id, old.Name) : "";
         return await _dialogs.ShowAsync(_ => Pages.Of(old is null ? "Add channel" : "Edit channel", f =>
         {
-            var name = f.Text("_Channel", old?.Name ?? "#", null, n => ServerRules.Default.ReadChannelName(n.Trim()) is not { } typed ? "Invalid channel name"
-                : all.Exists(one => one != old && one.Name.Equals(typed, StringComparison.OrdinalIgnoreCase)) ? $"{typed} is in the list already. Edit that one" : null);
+            var name = f.Text("_Channel", old?.Name ?? "#", null, n => ServerRules.Default.ReadChannelName(n.Trim()) is not { } typed ? "Invalid channel name" : whyNot(typed));
             var key = f.Secret("_Key (optional)", keyName.Length == 0 ? "" : _newSecrets.GetValueOrDefault(keyName) ?? Secret(keyName));
             var joins = f.Check("_Join when connecting", old?.Joins != false);
             var commands = f.Text("Commands to _run after joining, with ; between them (;; for a ; in one)", old?.Commands ?? "");
@@ -989,6 +1044,11 @@ public sealed class NetworkPages
     /// <summary>The config is a copy, so it can have what is typed before it is known to be right.</summary>
     private FieldProblem? WhyNot()
     {
+        if (_whyNotServers?.Invoke() is { } twice)
+        {
+            return twice;
+        }
+
         _toConfig.ForEach(k => k());
         if (NetworkEdits.WhyNot(_config, _secrets[Secrets.Account(_config.Id)].Value.Length > 0, _app.DataFolder) is { } problem)
         {
