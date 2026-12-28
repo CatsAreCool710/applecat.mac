@@ -170,8 +170,14 @@ public sealed class FormTests
         var answers = new Answers { Files = [file] };
         var played = new List<string>();
         var pages = SettingsPages.Make(new(app.App, []) { Play = (sound, files, _) => played.Add(files.GetValueOrDefault(sound, sound.ToString())) }, answers);
-        await Button(pages, "Import…").Run();
-        var mine = Assert.Single(Find<ListField>(pages, "Your sounds").Rows);
+        var mine = "";
+        answers.Next.Enqueue(manage =>
+        {
+            Button(manage, "Import…").Run().Wait();
+            mine = Assert.Single(Find<ListField>(manage, "Sounds for people").Rows);
+            return false;
+        });
+        await Button(pages, "Manage people sounds…").Run();
 
         // Their form starts with the sounds of the user, and can play them.
         answers.Next.Enqueue(asked =>
@@ -192,15 +198,22 @@ public sealed class FormTests
         Assert.Contains("#cats", Assert.Single(people.Rows), StringComparison.Ordinal);
 
         // It can't go while someone has it, and a new name reaches them.
-        var own = FieldsOf(pages).OfType<ButtonsField>().First(b => b.Buttons.Any(x => x.Label == "_Import…")).Buttons;
-        await own.First(b => Field.Plain(b.Label) == "Remove").Run();
-        Assert.Contains("ann has this sound", answers.Said[^1], StringComparison.Ordinal);
-        answers.Next.Enqueue(asked =>
+        answers.Next.Enqueue(manage =>
         {
-            Find<TextField>(asked, "Name").Value = "tea";
-            return true;
+            var sounds = Find<ListField>(manage, "Sounds for people");
+            Assert.Equal(mine + ", for ann", Assert.Single(sounds.Rows));
+            Button(manage, "Remove").Run().Wait();
+            Assert.Contains("ann has this sound", answers.Said[^1], StringComparison.Ordinal);
+            answers.Next.Enqueue(asked =>
+            {
+                Find<TextField>(asked, "Name").Value = "tea";
+                return true;
+            });
+            Button(manage, "Rename…").Run().Wait();
+            Assert.Equal("tea, for ann", Assert.Single(sounds.Rows));
+            return false;
         });
-        await own.First(b => Field.Plain(b.Label) == "Rename…").Run();
+        await Button(pages, "Manage people sounds…").Run();
         people.Toggled!();
         Assert.Empty(app.App.Preferences.SoundsOfPeople);
         pages.Accept();

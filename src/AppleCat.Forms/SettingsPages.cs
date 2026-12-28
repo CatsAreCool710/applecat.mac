@@ -117,9 +117,6 @@ public sealed class SettingsPages
     private readonly ListField _sounds = new("Sound _events");
     private readonly ListField _people = new("_People with a sound of their own");
 
-    /// <summary>A sound of the user has a new name, which people have to get.</summary>
-    private Action<string, string> _renamed = static (_, _) => { };
-    private Func<string, IReadOnlyList<string>> _peopleWith = static _ => [];
     private ChoiceField? _volume;
     private ChoiceField? _zoom;
     private int[] _volumes = [];
@@ -143,7 +140,7 @@ public sealed class SettingsPages
         _pages.Add("Accessibility", [Vision(), Hearing(), .. _host.Voice is { } voice ? [Voice(voice)] : Array.Empty<Form>()]);
         _pages.Add("Messages", Filters(), Places(), Chats(), Routes(), Reading(), Copies(), LinkGuarding(), Spam());
         _pages.Add("Speech", Speech(), WhenSpoken(), Spoken(), Missed(), ReadLists());
-        _pages.Add("Sounds", SoundsPage(), Floods(), Profiles(), SoundEvents(), SoundsOfPeople(), YourSounds(), Themes());
+        _pages.Add("Sounds", SoundsPage(), Floods(), Profiles(), SoundEvents(), SoundsOfPeople(), Themes());
         _pages.Add("Notifications", Notifications(), Quiet());
         _pages.Add("Default messages", Defaults(), Away(), AwayLimits(), Replies());
         _pages.Add("Privacy and encryption", Private(), Encryption());
@@ -1156,12 +1153,16 @@ public sealed class SettingsPages
         List<PersonSound> people = [.. _p.SoundsOfPeople];
         var list = f.Add(_people);
         void Fill(int at, bool focuses = false) => list.Fill(people.Select(p => p.ToString()), at, focuses);
-        _renamed = (from, to) =>
+        IReadOnlyList<string> WhoHas(string name) =>
+            [.. people.Concat(_p.SoundsOfPeople).Where(p => p.Sound.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(p => p.Who).Distinct(StringComparer.OrdinalIgnoreCase)];
+        void Rename(OwnSound sound, string name)
         {
-            people = [.. people.Select(p => p.Sound.Equals(from, StringComparison.OrdinalIgnoreCase) ? p with { Sound = to } : p)];
+            // The file has its new name even when Settings is cancelled, so what is saved gets it at once.
+            OwnSounds.Rename(_app.DataFolder, _p, sound, name);
+            people = [.. people.Select(p => p.Sound.Equals(sound.Name, StringComparison.OrdinalIgnoreCase) ? p with { Sound = name } : p)];
             Fill(list.Selected);
-        };
-        _peopleWith = name => [.. people.Concat(_p.SoundsOfPeople).Where(p => p.Sound.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(p => p.Who).Distinct(StringComparer.OrdinalIgnoreCase)];
+            _app.SaveSoon();
+        }
 
         async Task ChangeAsync(PersonSound? old)
         {
@@ -1220,7 +1221,8 @@ public sealed class SettingsPages
             new ButtonAction("_Change…", ChangeSelectedAsync) { CanRun = isAny },
             new ButtonAction("_Remove", Remove) { CanRun = isAny },
             new ButtonAction("Turn on or o_ff", () => Turn(isInList: false)) { CanRun = isAny },
-            new ButtonAction("_Hear", () => With(p => HearSound(p.Sound))) { CanRun = isAny });
+            new ButtonAction("_Hear", () => With(p => HearSound(p.Sound))) { CanRun = isAny },
+            new ButtonAction("Mana_ge people sounds…", () => _dialogs.ShowAsync(dialogs => SoundPages.Manage(dialogs, _host, HearSound, WhoHas, Rename))));
         list.Filled += _ => buttons.Refresh();
         Fill(0);
         f.Keep(() => _p.SoundsOfPeople = people);
@@ -1236,92 +1238,6 @@ public sealed class SettingsPages
         {
             _dialogs.Say($"{sound} is gone");
         }
-    }
-
-    /// <summary>What the user imported. All of it is done at once, as it is about files.</summary>
-    private Form YourSounds()
-    {
-        var f = new Form("Your sounds");
-        var folder = _app.DataFolder;
-        var all = OwnSounds.List(folder);
-        var list = f.Add(new ListField("_Your sounds"));
-        void Fill(string? name, bool focuses = false)
-        {
-            var at = list.Selected;
-            all = OwnSounds.List(folder);
-            var same = all.ToList().FindIndex(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-            list.Fill(all.Select(s => s.Name), same < 0 ? at : same, focuses);
-        }
-
-        async Task WithAsync(Func<OwnSound, Task> act)
-        {
-            if (all.ElementAtOrDefault(list.Selected) is not { } sound)
-            {
-                return;
-            }
-
-            try
-            {
-                await act(sound);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                await _dialogs.TellAsync(e.Message);
-            }
-        }
-
-        async Task ImportAsync()
-        {
-            if (await SoundPages.ImportAsync(_dialogs, _host) is { Count: > 0 } added)
-            {
-                Fill(added[0].Name, focuses: true);
-                _dialogs.Say($"{Wording.Count(added.Count, "sound", "sounds")} imported");
-            }
-        }
-
-        Task HearAsync() => WithAsync(s =>
-        {
-            HearSound(s.Name);
-            return Task.CompletedTask;
-        });
-
-        Task RenameAsync() => WithAsync(async sound =>
-        {
-            if (await _dialogs.AskAsync("Rename sound", "_Name", sound.Name, t => OwnSounds.WhyNot(folder, t, sound.Name)) is { } name && name != sound.Name)
-            {
-                // The file has its new name even when Settings is cancelled, so what is saved gets it at once.
-                OwnSounds.Rename(folder, _p, sound, name);
-                _renamed(sound.Name, name);
-                _app.SaveSoon();
-                Fill(name, focuses: true);
-            }
-        });
-
-        Task RemoveAsync() => WithAsync(async sound =>
-        {
-            if (_peopleWith(sound.Name) is { Count: > 0 } people)
-            {
-                await _dialogs.TellAsync($"{Phrases.Join(people)} {(people.Count == 1 ? "has" : "have")} this sound. Give them another one first, and choose OK in Settings");
-            }
-            else if (await _dialogs.AgreesAsync($"Delete AppleCat's copy of {sound.Name}?", isRisky: true))
-            {
-                OwnSounds.Remove(sound);
-                Fill(null, focuses: true);
-            }
-        });
-
-        list.Chosen = HearAsync;
-        list.Removed = () => _ = RemoveAsync();
-        Func<bool> isAny = () => all.Length > 0;
-        var buttons = f.Buttons(
-            new ButtonAction("_Import…", ImportAsync),
-            new ButtonAction("_Hear", HearAsync) { CanRun = isAny },
-            new ButtonAction("Re_name…", RenameAsync) { CanRun = isAny },
-            new ButtonAction("_Remove", RemoveAsync) { CanRun = isAny });
-        list.Filled += _ => buttons.Refresh();
-        Fill(null);
-        f.Note("AppleCat keeps a copy of each, so they still play when the files are gone. A zip file can bring many at once.");
-        return f;
     }
 
     /// <summary>The themes. Adding and removing one is done at once, choosing one with OK.</summary>

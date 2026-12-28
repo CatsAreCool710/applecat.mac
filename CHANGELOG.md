@@ -16,7 +16,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - The settings of a conversation have what is spoken there, whether that is everything, only mentions or nothing, your own messages, and whether many at once are summarized. What Settings hides everywhere can still be shown there.
 - What you missed can be told when you come back from another program, with who wrote and how many messages mention you. `/missed` does it at any time.
 - Someone can have a sound of their own, for all their messages or only for private ones, some channels or a network. The People tab of Sounds in Settings lists them, and Sound in the menu of a nick adds one.
-- Sound files, or a zip file with many, can be imported and used for people. AppleCat keeps copies, and backups have them too.
+- Sound files, or a zip file with many, can be imported and used for people, with Manage people sounds on the same tab. AppleCat keeps copies, and backups have them too.
 - What a server offers and what of it is used is in the Tools menu and with `/cap info`. The settings of a network turn each one on or off.
 - You choose what a double click on a nick and a middle click on a conversation do. Page up and Page down in the message box can scroll the messages, or go half a page, and Command with the mouse wheel changes the zoom.
 - Plugins can ask players and browsers on the Mac what they show, after macOS has asked you for each of them.

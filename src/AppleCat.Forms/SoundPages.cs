@@ -183,4 +183,92 @@ internal static class SoundPages
 
         return true;
     }
+
+    /// <summary>The sounds that the user imported, for people to have. All of it is done at once, as it is about files.</summary>
+    /// <param name="hear">Plays a sound by its name.</param>
+    /// <param name="whoHas">The people that have a sound now.</param>
+    /// <param name="rename">Gives a sound another name, everywhere.</param>
+    internal static Pages Manage(IDialogs dialogs, SettingsHost host, Action<string> hear, Func<string, IReadOnlyList<string>> whoHas, Action<OwnSound, string> rename)
+    {
+        var pages = new Pages("Manage people sounds") { IsReading = true };
+        var f = new Form("Sounds");
+        var folder = host.App.DataFolder;
+        var all = OwnSounds.List(folder);
+        var list = f.Add(new ListField("_Sounds for people"));
+        void Fill(string? name, bool focuses = false)
+        {
+            var at = list.Selected;
+            all = OwnSounds.List(folder);
+            var same = all.ToList().FindIndex(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            list.Fill(all.Select(s => whoHas(s.Name) is { Count: > 0 } people ? $"{s.Name}, for {Phrases.Join(people)}" : s.Name), same < 0 ? at : same, focuses);
+        }
+
+        async Task WithAsync(Func<OwnSound, Task> act)
+        {
+            if (all.ElementAtOrDefault(list.Selected) is not { } sound)
+            {
+                return;
+            }
+
+            try
+            {
+                await act(sound);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                await dialogs.TellAsync(e.Message);
+            }
+        }
+
+        async Task ImportAsync()
+        {
+            if (await SoundPages.ImportAsync(dialogs, host) is { Count: > 0 } added)
+            {
+                Fill(added[0].Name, focuses: true);
+                dialogs.Say($"{Wording.Count(added.Count, "sound", "sounds")} imported");
+            }
+        }
+
+        Task HearAsync() => WithAsync(s =>
+        {
+            hear(s.Name);
+            return Task.CompletedTask;
+        });
+
+        Task RenameAsync() => WithAsync(async sound =>
+        {
+            if (await dialogs.AskAsync("Rename sound", "_Name", sound.Name, t => OwnSounds.WhyNot(folder, t, sound.Name)) is { } name && name != sound.Name)
+            {
+                rename(sound, name);
+                Fill(name, focuses: true);
+            }
+        });
+
+        Task RemoveAsync() => WithAsync(async sound =>
+        {
+            if (whoHas(sound.Name) is { Count: > 0 } people)
+            {
+                await dialogs.TellAsync($"{Phrases.Join(people)} {(people.Count == 1 ? "has" : "have")} this sound. Give them another one first, and choose OK in Settings");
+            }
+            else if (await dialogs.AgreesAsync($"Delete AppleCat's copy of {sound.Name}?", isRisky: true))
+            {
+                OwnSounds.Remove(sound);
+                Fill(null, focuses: true);
+            }
+        });
+
+        list.Chosen = HearAsync;
+        list.Removed = () => _ = RemoveAsync();
+        Func<bool> isAny = () => all.Length > 0;
+        var buttons = f.Buttons(
+            new ButtonAction("_Import…", ImportAsync),
+            new ButtonAction("_Hear", HearAsync) { CanRun = isAny },
+            new ButtonAction("Re_name…", RenameAsync) { CanRun = isAny },
+            new ButtonAction("_Remove", RemoveAsync) { CanRun = isAny });
+        list.Filled += _ => buttons.Refresh();
+        Fill(null);
+        f.Note("AppleCat keeps a copy of each, so they still play when the files are gone. A zip file can bring many at once.");
+        pages.Add(pages.Title, f);
+        return pages;
+    }
 }
