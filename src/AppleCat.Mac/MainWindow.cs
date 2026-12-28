@@ -1030,6 +1030,12 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
     private void FillConversations()
     {
+        if (_main is not null)
+        {
+            // A window of its own has no such list. Rows listen to their conversations, and would go on after it closed.
+            return;
+        }
+
         _conversations.Fill(_app.Conversations);
 
         // Whoever moves through the list keeps their place in it.
@@ -1038,11 +1044,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             SelectShown();
         }
 
-        if (_main is null)
-        {
-            _tabs.Fill([.. _app.Conversations]);
-            _tabs.Open(_shown);
-        }
+        _tabs.Fill([.. _app.Conversations]);
+        _tabs.Open(_shown);
     }
 
     private void SelectShown() => _conversations.Select(_shown is null ? null : _tree.RowOf(_shown));
