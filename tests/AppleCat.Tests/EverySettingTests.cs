@@ -43,6 +43,7 @@ public sealed partial class EverySettingTests
         ["SpeaksSuggestions"] = "as ShowsSuggestions",
         ["TellsSuggestionKeys"] = "as ShowsSuggestions",
         ["EnterTakesSuggestion"] = "as ShowsSuggestions",
+        ["ExecShell"] = "only Windows has more than one",
     };
 
     /// <summary>Where all of AppleCat is, which the tests run somewhere below.</summary>

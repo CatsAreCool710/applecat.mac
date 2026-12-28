@@ -24,6 +24,12 @@ public static class Parts
 {
     public static readonly string[] BanKinds = ["Host", "Nick", "User and host", "Domain", "Account"];
 
+    /// <summary>In the order of <see cref="AppleCat.Irc.Net.AddressKind"/>.</summary>
+    internal static readonly string[] AddressKinds = ["Automatic, whichever answers first", "IPv4 only", "IPv6 only", "Prefer IPv4", "Prefer IPv6"];
+
+    /// <summary>In the order of <see cref="AppleCat.Irc.Net.RejoinKind"/>.</summary>
+    internal static readonly string[] RejoinKinds = ["All that you were in", "Only those that are joined on connecting", "None"];
+
     internal static readonly string[] Routes = ["Server window", "Server window and current conversation", "All conversations"];
     internal static readonly string[] ErrorRoutes = ["None", "Current conversation", "All conversations"];
 

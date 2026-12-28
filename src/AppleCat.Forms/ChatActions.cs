@@ -661,7 +661,8 @@ public sealed class ChatActions : IClientActions, IDisposable
             isOn: () => _app.Preferences.SpeaksInBackground);
         Add("do_not_disturb", "D_o not disturb", "Ctrl+Shift+D", () => Told(_app.Quiet.Toggle, () => _app.Quiet.Text), isOn: () => _app.Quiet.IsOn);
         Add("repeat", "_Repeat last speech", "F12", _app.Announcer.Repeat);
-        Add("status", "Say s_tatus", "Ctrl+I", () => _window.Say(Shown is null ? "Not connected" : $"{Shown.Spoken}. {Wording.StateOf(Shown.Network)}"));
+        Add("status", "Say s_tatus", "Ctrl+I", () => _window.Say(string.Join(". ",
+            [Shown is null ? "Not connected" : $"{Shown.Spoken}. {Wording.StateOf(Shown.Network)}", .. _app.Extensions.StatusTexts])));
         Add("lag", "Say _lag", "Ctrl+Shift+G", () => Command("/lag"), HasShown);
 
         Add("files", "File trans_fers and direct chats…", "Ctrl+Shift+F", () => FilePages.Open(_window, _app));

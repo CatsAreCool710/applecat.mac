@@ -6,6 +6,11 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- Settings has a Connection page: prefer IPv4 or IPv6, how long to wait and how often to try again, which channels to join then, and one proxy for all networks and the web. Each network can have its own, and `/set` changes all of it.
+- Plugins can put something in the status bar, such as what is playing or how busy the computer is, in a format of your own. Status bar in the Extras menu turns each on, and Say status reads it.
+- `/exec` runs a program and shows what it writes, or sends it to a conversation or a person. The General page of Settings has a tab for it.
+- You choose whether the time of a new message is spoken always, only while AppleCat is in the foreground, or only in the background.
+- Whoever makes scripts, plugins or sound themes can have them checked for mistakes, and loaded again each time they are saved. `/debug` shows what goes on inside AppleCat, and `/rawlog` writes what the servers send to a file.
 - Bookmarks keep a message for later, with a note. They are in the Go menu, and `/bookmark` adds one.
 - Conversations move up and down with Command+Shift+Page up and Page down, and a layout saves the whole order, with pins and windows, to go back to it.
 - The settings of a conversation have what is spoken there, whether that is everything, only mentions or nothing, your own messages, and whether many at once are summarized. What Settings hides everywhere can still be shown there.
@@ -42,6 +47,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- What a command answers is a line in the messages too, and no longer only spoken.
+- The time of a new message is spoken before it, unless you turn that off. It was off at first.
 - Removing a network asks about its history only when there is some. For one that never connected it is just yes or no.
 - AppleCat also asks about one very long line that makes many messages, and about commands such as `/me` with many lines. It says how long sending takes and where an upload goes, and doesn't offer to upload what you write in an encrypted chat.
 - A connection that breaks every few minutes is retried more slowly each time. Connect works while AppleCat waits, and connects at once.
@@ -52,6 +59,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- On networks that take IPv6 addresses away every few minutes, AppleCat no longer loses its connections again and again. After it happened once, it connects over IPv4. You can turn that off.
 - After Return, VoiceOver no longer reads the text that left the message box over the message that was sent. With Up, Down and Tab, and when a conversation with a draft opens, it reads the new text and not the old one.
 - Closed private chats stay closed until someone writes something new there. They could come back after connecting.
 - A ban on the network behind your bouncer no longer cuts AppleCat off from the bouncer.

@@ -17,14 +17,20 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Net;
 using AppleCat.Core;
 using AppleCat.Core.Extensions;
+using AppleCat.Irc.Net;
 
 namespace AppleCat.Forms;
 
 /// <summary>Something that the system remembers, and not our settings, such as starting when the user logs in.</summary>
 /// <param name="Write">Gives what went wrong, or null.</param>
 public sealed record SystemSwitch(string Label, Func<bool> Read, Func<bool, string?> Write);
+
+/// <summary>A setting that only this system has.</summary>
+/// <param name="Choices">What its choices are called here, in their order. Empty when it is a text.</param>
+public sealed record SystemField(string Label, NamedSetting<Preferences> Setting, params IReadOnlyList<string> Choices);
 
 /// <summary>What the settings need of the program that shows them.</summary>
 public sealed record SettingsHost(ChatApp App, IReadOnlyList<AppAction> Actions)
@@ -55,6 +61,12 @@ public sealed record SettingsHost(ChatApp App, IReadOnlyList<AppAction> Actions)
 
     /// <summary>What can play sounds, by name. Null when only the system decides that.</summary>
     public IReadOnlyList<string>? Devices { get; init; }
+
+    /// <summary>What only this system has for speech.</summary>
+    public IReadOnlyList<SystemField> SpeechFields { get; init; } = [];
+
+    /// <summary>What only this system has for sounds.</summary>
+    public IReadOnlyList<SystemField> SoundFields { get; init; } = [];
 
     /// <summary>The spelling can be checked.</summary>
     public bool HasSpelling { get; init; }
@@ -125,7 +137,8 @@ public sealed class SettingsPages
         });
         _pages = new("Settings") { Start = start };
         Form[] typing = _host.HasSpelling ? [Typing(), Spelling(), Scrolling()] : [Typing(), Scrolling()];
-        _pages.Add("General", [Program(), .. typing, .. _app.MayCheckForUpdates ? [Updates()] : Array.Empty<Form>()]);
+        _pages.Add("General", [Program(), .. typing, .. _app.MayCheckForUpdates ? [Updates()] : Array.Empty<Form>(), Programs()]);
+        _pages.Add("Connection", Connecting(), Reconnecting(), Proxy());
         _pages.Add("Appearance", Look(), List(), Times(), NickList());
         _pages.Add("Accessibility", [Vision(), Hearing(), .. _host.Voice is { } voice ? [Voice(voice)] : Array.Empty<Form>()]);
         _pages.Add("Messages", Filters(), Places(), Chats(), Routes(), Reading(), Copies(), LinkGuarding(), Spam());
@@ -340,10 +353,64 @@ public sealed class SettingsPages
         f.Check("Show _what's new after an update", _p.ShowsWhatIsNew, v => _p.ShowsWhatIsNew = v);
         f.Text("Your _usual nick, for new networks", _p.UsualNick, v => _p.UsualNick = v, static t => t.Any(char.IsWhiteSpace) ? "Type one word, without spaces" : null);
         f.Check("_Ask before exiting while connected", _p.AsksBeforeExit, v => _p.AsksBeforeExit = v);
-        f.Check("_Connect when AppleCat starts, to the networks that are set to", _p.ConnectsAtStart, v => _p.ConnectsAtStart = v);
-        f.Number("Seconds before connecting a_gain after losing the connection (each try after waits twice as long)", _p.ReconnectSeconds, 5, 600, v => _p.ReconnectSeconds = v);
         f.Check("Keep the co_mputer awake while connected", _p.KeepsAwake, v => _p.KeepsAwake = v);
         System(f, _host, _dialogs);
+        return f;
+    }
+
+    // ---- Connection.
+
+    private Form Connecting()
+    {
+        var f = new Form("Connecting");
+        f.Note("These are for all networks. A network can have its own, under Connection in its settings.");
+        f.Check("_Connect when AppleCat starts, to the networks that are set to", _p.ConnectsAtStart, v => _p.ConnectsAtStart = v);
+        f.Choice("_IP version", Parts.AddressKinds, (int)_p.AddressKind, v => _p.AddressKind = (AddressKind)v);
+        f.Check("_Go over to IPv4 when a connection over IPv6 broke, until AppleCat is closed", _p.FallsBackToIPv4, v => _p.FallsBackToIPv4 = v);
+        f.Note("Some routers make a computer lose its IPv6 address every few minutes, and the connection with it. AppleCat then connects over IPv4 where the server has that.");
+        f.Text("_Local address to connect from (blank for any)", _p.LocalAddress, v => _p.LocalAddress = v,
+            static t => t.Trim().Length > 0 && !IPAddress.TryParse(t.Trim(), out _) ? "Type one of this computer's IP addresses, or nothing for any" : null);
+        f.Number("_Seconds that a server has to take the connection", _p.ConnectTimeout, 5, 300, v => _p.ConnectTimeout = v);
+        return f;
+    }
+
+    private Form Reconnecting()
+    {
+        var f = new Form("Reconnecting");
+        f.Number("_Seconds before connecting again (each try after waits twice as long)", _p.ReconnectSeconds, 5, 600, v => _p.ReconnectSeconds = v);
+        f.Number("_Most seconds between two tries", _p.LongestReconnectSeconds, 5, 3600, v => _p.LongestReconnectSeconds = v);
+        f.Number("_Give up after this many tries that failed (0 to go on for ever)", _p.ReconnectTries, 0, 1000, v => _p.ReconnectTries = v);
+        f.Choice("_Channels to join again", Parts.RejoinKinds, (int)_p.Rejoins, v => _p.Rejoins = (RejoinKind)v);
+        f.Number("Seconds _between two checks that the server is still there", _p.PingSeconds, 10, 600, v => _p.PingSeconds = v);
+        f.Number("Seconds that the server has to _answer such a check", _p.PingTimeout, 5, 600, v => _p.PingTimeout = v);
+        return f;
+    }
+
+    private Form Proxy()
+    {
+        var f = new Form("Proxy");
+        f.Note("For all networks that have none of their own, and for what AppleCat gets from the web.");
+        var uses = f.Check("_Use a proxy", _p.UsesProxy, v => _p.UsesProxy = v);
+        var before = _app.Secrets.Find(Secrets.UsualProxy) ?? "";
+        var password = new TextField("Proxy pa_ssword", before) { IsSecret = true };
+        Field[] fields =
+        [
+            f.Choice("Proxy _type", ["SOCKS5", "HTTP"], (int)_p.ProxyKind, v => _p.ProxyKind = (ProxyKind)v),
+            f.Text("Proxy a_ddress", _p.ProxyHost, v => _p.ProxyHost = v, t => uses.Value && (t.Trim().Length == 0 || t.Trim().Any(char.IsWhiteSpace)) ? "Type the proxy's address" : null),
+            f.Number("Proxy po_rt", _p.ProxyPort, 1, 65535, v => _p.ProxyPort = v),
+            f.Text("Proxy user_name", _p.ProxyUser, v => _p.ProxyUser = v),
+            f.Add(password),
+        ];
+        f.Keep(() =>
+        {
+            if (password.Value != before)
+            {
+                _app.KeepProxyPassword(password.Value);
+            }
+        });
+        void Show() => Array.ForEach(fields, field => field.IsShown = uses.Value);
+        uses.Changed += Show;
+        Show();
         return f;
     }
 
@@ -353,6 +420,17 @@ public sealed class SettingsPages
         var f = new Form("Updates");
         f.Choice("Check for script and _plugin updates", ["Never", "When AppleCat starts", "Every day", "Every week"], (int)_p.ExtensionCheck, v => _p.ExtensionCheck = (UpdateCheck)v);
         f.Note("Nothing is downloaded or installed before you say so. AppleCat itself is updated the way you installed it.");
+        return f;
+    }
+
+    private Form Programs()
+    {
+        var f = new Form("Running programs");
+        f.Folder(_dialogs, "_Folder to run them in (blank for your own)", _p.ExecFolder, v => _p.ExecFolder = v);
+        f.Choice("_Say that a program ended", ["Always", "Only when its code isn't 0", "Never"], (int)_p.ExecEnding, v => _p.ExecEnding = (ExecEnding)v);
+        f.Number("_Lines to show of one program at most (0 for all)", _p.ExecShown, 0, 100_000, v => _p.ExecShown = v);
+        f.Number("Lines to s_end of one program at most (0 for all)", _p.ExecSent, 0, 100_000, v => _p.ExecSent = v);
+        f.Note("Type /exec and a command in the message box to run it, such as /exec uptime. It runs without a question.");
         return f;
     }
 
@@ -816,13 +894,30 @@ public sealed class SettingsPages
         return f;
     }
 
+    private void AddOfSystem(Form f, IReadOnlyList<SystemField> fields)
+    {
+        foreach (var (label, setting, choices) in fields)
+        {
+            if (choices.Count == 0)
+            {
+                f.Text(label, setting.Read(_p), v => setting.Write(_p, v));
+            }
+            else
+            {
+                f.Choice(label, choices, Math.Max(0, setting.Choices.IndexOf(setting.Read(_p))), v => setting.Write(_p, setting.Choices[v]));
+            }
+        }
+    }
+
     private Form Spoken()
     {
         var f = new Form("How it is spoken");
         var formats = _p.SpeechFormats;
         f.Formats(_dialogs, "Speech _formats…", SpeechFormats.Speech, () => formats, v => formats = v);
         f.Keep(() => _p.SpeechFormats = formats);
+        AddOfSystem(f, _host.SpeechFields);
         f.Choice("_Timestamps", TimePlaces, (int)_p.SpokenTime, v => _p.SpokenTime = (TimePlace)v);
+        f.Choice("Speak ti_mestamps", ["Always", "Only in the foreground", "Only in the background"], (int)_p.SpokenTimeWhen, v => _p.SpokenTimeWhen = (TimeWhen)v);
         f.Check("Skip timestamps when reading command o_utput", _p.SkipsAnswerTimes, v => _p.SkipsAnswerTimes = v);
         f.Choice("_Emoji", ["Read all", "Count repeats", "Skip"], (int)_p.SpokenEmoji, v => _p.SpokenEmoji = (SpokenEmoji)v);
         f.Choice("Lin_ks", ["Whole address", "Site only", "Only \"link\""], (int)_p.SpokenLinks, v => _p.SpokenLinks = (SpokenLinks)v);
@@ -865,6 +960,7 @@ public sealed class SettingsPages
             f.Choice("Play sounds _on", all, Math.Max(0, Array.FindIndex(all, 1, d => d.Equals(_p.SoundDevice, StringComparison.OrdinalIgnoreCase))), v => _p.SoundDevice = v == 0 ? "" : all[v]);
         }
 
+        AddOfSystem(f, _host.SoundFields);
         var missed = _p.PlaysEveryMissed ? 2 : _p.PlaysMissedSound ? 1 : 0;
         f.Choice("_For missed mentions and private messages, play", ["No sound", "One sound", "Every sound"], missed, v =>
         {
@@ -1287,7 +1383,18 @@ public sealed class SettingsPages
                     Fill(focuses: true);
                 }
             }),
-            new ButtonAction("_Save your sounds as a theme…", SaveThemeAsync));
+            new ButtonAction("_Save your sounds as a theme…", SaveThemeAsync),
+            new ButtonAction("Chec_k…", async () =>
+            {
+                // For whoever makes one: what is missing, misnamed or too loud.
+                if (list.Selected < 0 || all[list.Selected] is not { } theme)
+                {
+                    await _dialogs.TellAsync("These are AppleCat's own sounds. Choose a theme that you added.");
+                    return;
+                }
+
+                await TryAsync(() => _dialogs.ShowText($"Check of {theme.Title}", string.Join('\n', SoundThemeCheck.Of(SoundThemes.FolderOf(_app.DataFolder, theme)).Select(l => l + "."))));
+            }));
         f.Keep(() => _p.SoundTheme = _theme);
         return f;
 
@@ -1533,7 +1640,7 @@ public sealed class SettingsPages
         f.Text("DCC _ports, such as 5000-5010 (blank for any)", _p.FilePorts, v => _p.FilePorts = v,
             static t => t.Length > 0 && FileTransfers.Ports(t) is null ? "Type ports from 1024 to 65535, such as 5000-5010" : null);
         f.Text("DCC IP _address (blank for automatic)", _p.FileAddress, v => _p.FileAddress = v,
-            static t => t.Length > 0 && !global::System.Net.IPAddress.TryParse(t, out _) ? "Type an address in numbers, such as 203.0.113.5" : null);
+            static t => t.Length > 0 && !IPAddress.TryParse(t, out _) ? "Type an address in numbers, such as 203.0.113.5" : null);
         f.Text("_Upload site for networks that take no files (blank for none)", _p.UploadSite, v => _p.UploadSite = v,
             static t => t.Length > 0 && !(Uri.TryCreate(t, UriKind.Absolute, out var site) && site.Scheme == "https") ? "Type an address that starts with https://" : null);
         f.Text("_Name of its form field", _p.UploadField, v => _p.UploadField = v);

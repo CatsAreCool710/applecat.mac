@@ -51,7 +51,7 @@ public sealed class NetworkPages
         }
 
         _pages = new(isNew ? "Add network" : $"Edit {config}");
-        _pages.Add("Connection", Server(), Proxy(), Advanced(), Capabilities());
+        _pages.Add("Connection", Server(), Reconnecting(), Proxy(), Advanced(), Capabilities());
         AddLogin();
         _pages.Add("On connect", OnConnect());
         _pages.Add("Messages", Filters(), Places(), Chats(), Routes());
@@ -354,18 +354,29 @@ public sealed class NetworkPages
         Secret(f, "Server pass_word (if required)", Secrets.Server(c.Id));
         _trusted = f.Text("_Trust the certificate with this fingerprint (blank to need a valid one)", _trustedBefore);
         f.Check("Auto-_connect at startup", c.ConnectAtStart, v => c.ConnectAtStart = v);
-        f.Check("_Reconnect after losing the connection", c.Reconnects, v => c.Reconnects = v);
-        Own(f, "Seconds before connecting a_gain (each try after waits twice as long)", "reconnect_seconds");
         var others = f.Lines("_Other servers, one per line, such as irc2.example.org 6697", c.OtherServers);
         _checked[nameof(c.OtherServers)] = others;
         _toConfig.Add(() => c.OtherServers = others.Lines);
         return f;
     }
 
+    private Form Reconnecting()
+    {
+        var f = new Form("Reconnecting");
+        f.Check("_Reconnect after losing the connection", _config.Reconnects, v => _config.Reconnects = v);
+        Own(f, "_Seconds before connecting again (each try after waits twice as long)", "reconnect_seconds");
+        Own(f, "_Most seconds between two tries", "reconnect_longest");
+        Own(f, "_Give up after this many tries that failed (0 to go on for ever)", "reconnect_tries");
+        Own(f, "_Channels to join again", "rejoin_channels", Parts.RejoinKinds);
+        Own(f, "Seconds _between two checks that the server is still there", "ping_seconds");
+        Own(f, "Seconds that the server has to _answer such a check", "ping_timeout");
+        return f;
+    }
+
     private Form Proxy()
     {
         var (f, c) = (new Form("Proxy"), _config);
-        var uses = f.Check("Use pro_xy", c.UseProxy);
+        var uses = f.Choice("Pro_xy", ["As in Settings", "One of its own", "None"], (int)c.ProxyUse);
         var kind = f.Choice("Proxy _type", ["SOCKS5", "HTTP"], (int)c.ProxyKind);
         var port = 0;
         TextField[] fields =
@@ -377,11 +388,11 @@ public sealed class NetworkPages
         ];
         _toConfig.Add(() =>
         {
-            c.UseProxy = uses.Value;
+            c.ProxyUse = (ProxyUse)uses.Value;
             c.ProxyKind = (ProxyKind)kind.Value;
-            c.ProxyPort = c.UseProxy || port > 0 ? port : c.ProxyPort;
+            c.ProxyPort = c.ProxyUse == ProxyUse.On || port > 0 ? port : c.ProxyPort;
         });
-        void Show() => Array.ForEach([kind, .. fields], (Field field) => field.IsShown = uses.Value);
+        void Show() => Array.ForEach([kind, .. fields], (Field field) => field.IsShown = uses.Value == (int)ProxyUse.On);
         uses.Changed += Show;
         Show();
         return f;
@@ -390,8 +401,10 @@ public sealed class NetworkPages
     private Form Advanced()
     {
         var (f, c) = (new Form("Advanced"), _config);
-        f.Choice("_IP version", ["Automatic", "IPv4 only", "IPv6 only"], (int)c.AddressKind, v => c.AddressKind = (AddressKind)v);
-        Text(f, "_Local address (blank for any)", c.LocalAddress, nameof(c.LocalAddress), v => c.LocalAddress = v);
+        Own(f, "_IP version", "ip_version", Parts.AddressKinds);
+        Own(f, "Go over to IP_v4 when a connection over IPv6 broke, until AppleCat is closed", "ipv4_fallback");
+        Own(f, "_Local address (blank for any)", "local_address");
+        Own(f, "Seconds that a server has to _take the connection", "connect_timeout");
         f.Choice("_Sending speed", ["Normal", "Slow", "Fast", "Unlimited (your own server)"], (int)c.Pace, v => c.Pace = (NetworkPace)v);
         Text(f, "Fallback encodin_g, such as windows-1251", c.OldEncoding, nameof(c.OldEncoding), v => c.OldEncoding = v);
         f.Check("_Write in that encoding too", c.SendsOldEncoding, v => c.SendsOldEncoding = v);

@@ -146,6 +146,27 @@ public sealed class PagesTests
     });
 
     [Fact]
+    public void Status_tells_what_a_plugin_has_in_the_status_bar() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        var actions = new ChatActions(app.App, window);
+        app.App.Current = app.Network.OpenChat("ann");
+        Assert.Null(app.App.Extensions.Save("standin", "") ?? app.App.Extensions.Load("standin", isPlugin: false));
+        var changes = 0;
+        app.App.Extensions.StatusChanged += () => changes++;
+        app.App.Extensions.Find("standin")!.OfferStatus("What is playing", "Cats", TimeSpan.FromMinutes(1), static fill => Task.FromResult<string?>(fill()));
+        var status = actions.All.First(a => a.Id == "status");
+        status.Run();
+        Assert.DoesNotContain("Cats", window.Said[^1], StringComparison.Ordinal);
+        Assert.True(await Commands.TypedAsync(app.App, app.App.Current, "/set standin.statusbar on"));
+        await WaitAsync(() => changes > 0);
+        status.Run();
+        Assert.EndsWith(". Cats", window.Said[^1], StringComparison.Ordinal);
+        Assert.EndsWith(". Cats", MorePages.StatusOf(app.App, app.App.Current), StringComparison.Ordinal);
+    });
+
+    [Fact]
     public void A_setting_is_found_by_any_of_its_words() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

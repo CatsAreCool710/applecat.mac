@@ -184,6 +184,11 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
             Say(line.OnlyFor.Length > 0 ? $"to {line.OnlyFor} only" : "to you only");
         }
 
+        if (line.Note.Length > 0)
+        {
+            Say(line.Note);
+        }
+
         if (line.IsNotEncrypted)
         {
             Say("not encrypted");

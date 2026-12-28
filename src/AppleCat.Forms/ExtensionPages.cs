@@ -299,8 +299,37 @@ public sealed class ExtensionPages
                 menu.Add(new("Open _web page", () => Dialogs.Browse(Catalog.PageOf(item.Info).ToString())));
             }
 
+            menu.Add(new("Chec_k for mistakes…", () => Check(row)));
+            var isWatched = App.Extensions.Watched(_isPlugin).Contains(row.Name);
+            menu.Add(new("Reload when sa_ved", () => _ = WatchAsync(row, !isWatched), isWatched));
             menu.Add(new("Re_move…", () => _ = RemoveAsync()));
             return menu;
+        }
+
+        /// <summary>For whoever makes it: what to mend before others get it.</summary>
+        private void Check(Row row)
+        {
+            var found = App.Extensions.Check(row.Name, _isPlugin);
+            Dialogs.ShowText($"Check of {row.Name}", found.Count == 0 ? "Nothing to mend." : string.Join('\n', found.Select(f => f + ".")));
+        }
+
+        private async Task WatchAsync(Row row, bool isOn)
+        {
+            if (!isOn)
+            {
+                App.Extensions.Unwatch(row.Name, _isPlugin);
+            }
+            else if (App.Current is not { } where)
+            {
+                return;
+            }
+            else if (App.Extensions.Watch(row.Name, _isPlugin, where) is { } problem)
+            {
+                await Dialogs.TellAsync(problem);
+                return;
+            }
+
+            Dialogs.Say(isOn ? $"{row.Name} is loaded again each time that its file changes, until AppleCat closes" : $"{row.Name} isn't watched any more");
         }
 
         private async Task ToggleAsync()

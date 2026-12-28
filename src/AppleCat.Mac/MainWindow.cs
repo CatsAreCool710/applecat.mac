@@ -377,6 +377,13 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
                 FollowCurrent();
             }
         };
+        _app.Extensions.StatusChanged += () =>
+        {
+            foreach (var window in All)
+            {
+                window.ShowState();
+            }
+        };
         _app.Announcer.Answered += text => Views.Later(() => Front.ShowCaption(text, seconds: 10));
         _app.WhoisArrived += (network, whois) => ShowText(whois.User.Nick, string.Join('\n', network.DescribeWhois(whois)));
         _app.WindowAsked += OnWindowAsked;

@@ -467,6 +467,13 @@ public interface IDialogs
 /// <summary>Short questions.</summary>
 public static class Dialogs
 {
+    /// <summary>A window with a text to read.</summary>
+    public static void ShowText(this IDialogs dialogs, string title, string text)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        dialogs.Open(_ => Pages.Reading(title, f => f.Reading("_Text", text, fills: true)));
+    }
+
     /// <summary>Asks for a text. Null when it was cancelled.</summary>
     public static async Task<string?> AskAsync(this IDialogs dialogs, string title, string label, string value = "", Func<string, string?>? whyNot = null)
     {

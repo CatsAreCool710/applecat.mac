@@ -284,6 +284,50 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void How_to_connect_is_set_for_all_networks_and_for_one() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var p = app.App.Preferences;
+        var pages = SettingsPages.Make(new(app.App, []), new Answers());
+        var address = Find<TextField>(pages, "Proxy address");
+        Assert.False(address.IsShown);
+        Assert.Null(pages.Check());
+        Find<CheckField>(pages, "Use a proxy").Value = true;
+        Assert.True(address.IsShown);
+        Assert.Same(address, pages.Check()?.Field);
+        address.Value = "proxy.example.org";
+        Find<TextField>(pages, "Proxy password").Value = " not trimmed ";
+        Find<ChoiceField>(pages, "IP version").Value = 3;
+        Find<ChoiceField>(pages, "Channels to join again").Value = 1;
+        var local = Find<TextField>(pages, "Local address");
+        local.Value = "home";
+        Assert.Same(local, pages.Check()?.Field);
+        local.Value = " 192.0.2.7 ";
+        Assert.Null(pages.Check());
+        pages.Accept();
+        Assert.Equal((true, "proxy.example.org", AddressKind.PreferIPv4, RejoinKind.Saved, "192.0.2.7"), (p.UsesProxy, p.ProxyHost, p.AddressKind, p.Rejoins, p.LocalAddress));
+        Assert.Equal(" not trimmed ", app.Secrets.Find(Secrets.UsualProxy));
+        Assert.DoesNotContain("trimmed", Text(app.App.Settings), StringComparison.Ordinal);
+
+        // The network starts with what is so everywhere, and only keeps what differs there.
+        var answers = new Answers();
+        answers.Next.Enqueue(network =>
+        {
+            Assert.Equal((3, 1, "192.0.2.7"), (Find<ChoiceField>(network, "IP version").Value, Find<ChoiceField>(network, "Channels to join again").Value, Find<TextField>(network, "Local address").Value));
+            Find<ChoiceField>(network, "IP version").Value = 2;
+            var way = Find<ChoiceField>(network, "Proxy");
+            Assert.False(Find<TextField>(network, "Proxy address").IsShown);
+            way.Value = (int)ProxyUse.On;
+            Assert.True(Find<TextField>(network, "Proxy address").IsShown);
+            way.Value = (int)ProxyUse.Off;
+            return true;
+        });
+        await NetworkPages.EditAsync(answers, app.App, app.Network);
+        Assert.Equal("ip_version", Assert.Single(app.Network.Config.Own).Key);
+        Assert.Equal((ProxyUse.Off, AddressKind.IPv6), (app.Network.Config.ProxyUse, app.Network.Preferences.AddressKind));
+    });
+
+    [Fact]
     public void A_network_that_is_only_looked_at_stays_the_same() => OneThread.Run(async () =>
     {
         await using var app = new TestApp(new NetworkConfig
