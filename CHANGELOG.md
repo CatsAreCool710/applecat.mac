@@ -6,6 +6,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- More sounds for what you do yourself: opening and closing a buffer, joining and leaving a channel, a command that didn't work, and an upload that is done. Off at first, and in Settings under Sounds: going to another buffer, copying, the first or last message, and a reminder that isn't the sound of a mention.
+- Who goes away in channels, and why, can be shown and spoken. `/set show_away on` turns it on, and `/chanset show_away on` for one channel. `speech_away` and `speech_away_background` say whether it is spoken. There was only a sound before. Your own `/away lunch` repeats your message too.
 - Hide picture, in the menu of a message, puts a picture away again.
 - A pasted command can be sent as a message instead of being run.
 - Several nicks can be selected in the nick list, and the menu is then for all of them.
@@ -125,7 +127,6 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - Menus show shortcuts of several keys, such as Command+D, C.
 - What a sound was is shown beside an answer in the status bar, and not in its place.
 - AppleCat needs about half as much memory.
-- You are told who goes away in the open channel, and why, and who is back. There was only a sound before. `show_away` and `show_away_message` choose what is told. Your own `/away lunch` repeats your message too.
 - The mouse can't make a split too small to read in.
 - Buffer is the word for everything in the list now: servers, channels, private chats and what you make yourself. The command is `/buffer`. `/window`, `/w` and `/wc` still work.
 - The Buffer menu fits what is open: a server has its connection, features and settings there, a channel its topic and channel tools, a private chat Whois and direct connections, and a buffer of your own Change buffer and Type to. New buffer is in it now, and no longer in the View menu.
@@ -156,6 +157,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- The sound of disconnecting is heard to its end when you close AppleCat.
 - Go to buffer and the channel list stay open when nothing is selected, and say so.
 - Jump to latest goes to the newest message when it is pressed with the keyboard.
 - Buffers in windows of their own are in full screen again after a restart, if they were.

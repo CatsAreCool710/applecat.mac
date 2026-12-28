@@ -137,6 +137,9 @@ internal sealed class MessageList
     /// <summary>The user is at the first line, and wants to go on from there.</summary>
     public bool IsAtTop => Rows.Index == 0;
 
+    /// <summary>The user is at the newest message.</summary>
+    public bool IsAtNewest => Rows.Items.Count > 0 && Rows.Index == Rows.Items.Count - 1;
+
     public event Action<ChatLine>? Chosen;
 
     /// <summary>A link was clicked, in a message.</summary>

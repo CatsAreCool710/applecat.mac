@@ -696,6 +696,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
                 Front.ShowSound("♪ " + Sounds.Of(sound).Name);
             }
         };
+        Copied += () => _app.OwnSound(SoundEvent.Copied);
         _app.FileSounded += (_, about) =>
         {
             if (_app.Preferences.ShowsSounds)

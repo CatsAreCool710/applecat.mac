@@ -990,12 +990,14 @@ public sealed class NetworkPages
         Own(f, "_Friends going online and offline", "speech_friends");
         Own(f, "Topic when you _join a channel", "speech_topic_on_join");
         Own(f, "T_yping notifications", "speech_typing");
+        Own(f, "Who goes _away and comes back, where that is shown", "speech_away");
+        Own(f, "Who goes away and comes back, in the back_ground", "speech_away_background");
         f.Lines("_Don't speak messages containing (one per line, * is a wildcard)", c.SpeechFilters, v => c.SpeechFilters = v);
         f.Presets(_dialogs, "M_essages are read as", "Speech fo_rmats…", SpeechFormats.Speech, () => formats, v => formats = v, _app.Preferences.SpeechFormats);
         f.Text("Spoken _name (blank for network name)", c.SpokenName, v => c.SpokenName = v);
         f.Check("Don't speak in the _background", c.Spoken.InBackground == false, v => c.Spoken.InBackground = v ? false : null);
         Own(f, "S_ummarize busy channels", "speech_summary");
-        Own(f, "Read this m_any messages of a busy channel before summarizing", "speech_busy_count");
+        Own(f, "Read th_is many messages of a busy channel before summarizing", "speech_busy_count");
         Own(f, "Counted in t_his many seconds", "speech_busy_seconds");
         f.Keep(() => c.SpeechFormats = formats);
         return f;

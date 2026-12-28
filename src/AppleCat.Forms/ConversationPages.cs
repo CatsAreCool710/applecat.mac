@@ -41,7 +41,7 @@ public static class ConversationPages
         pages.Add(conversation.Kind == ConversationKind.Channel ? "Channel and messages" : "Messages", Messages(dialogs, conversation));
         if (conversation.Kind == ConversationKind.Channel)
         {
-            pages.Add("Joins, parts and quits", Traffic(conversation));
+            pages.Add("Joins, quits and away", Traffic(conversation));
         }
 
         if (conversation.IsTalk)
@@ -149,6 +149,10 @@ public static class ConversationPages
         {
             Check(f, speak, (c.SpokenLevels & level) != Core.Levels.None, v => c.SpokenLevels = v ? c.SpokenLevels | level : c.SpokenLevels & ~level);
         }
+
+        Check(f, "Sho_w who goes away and comes back", c.ShowsAway, v => c.ShowsAway = v);
+        Check(f, "_Speak who goes away and comes back", c.SpeaksAway, v => c.SpeaksAway = v);
+        Check(f, "Speak it when AppleCat is in the _background", c.SpeaksAwayInBackground, v => c.SpeaksAwayInBackground = v);
 
         Check(f, "Hide all of these from _inactive nicks", c.HidesIdleTraffic, v => c.HidesIdleTraffic = v);
         f.Note("What isn't shown isn't spoken either. What you don't change here goes on following Settings and the network.");

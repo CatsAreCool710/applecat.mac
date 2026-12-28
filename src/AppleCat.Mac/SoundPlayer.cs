@@ -15,6 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Diagnostics;
 using AppleCat.Core;
 
 namespace AppleCat.Mac;
@@ -27,6 +28,9 @@ internal sealed class SoundPlayer : IDisposable
 
     /// <summary>The user's own file can be a whole song. This much of it is enough.</summary>
     private const double Longest = 15;
+
+    /// <summary>How long the last sounds may go on when AppleCat closes.</summary>
+    private static readonly TimeSpan Ending = TimeSpan.FromSeconds(2);
 
     private readonly List<NSSound> _playing = [];
 
@@ -95,6 +99,15 @@ internal sealed class SoundPlayer : IDisposable
         _playing.Add(one);
         NSTimer.CreateScheduledTimer(Longest, _ => one.Stop());
         return true;
+    }
+
+    /// <summary>Waits until what was asked for last, such as the sound of disconnecting, is heard to its end, but not for long.</summary>
+    public async Task FinishAsync()
+    {
+        for (var since = Stopwatch.GetTimestamp(); _playing.Count > 0 && Stopwatch.GetElapsedTime(since) < Ending;)
+        {
+            await Task.Delay(20);
+        }
     }
 
     public void Dispose() => _playing.ToList().ForEach(s => s.Stop());

@@ -1323,6 +1323,7 @@ public sealed class SettingsPages
         f.Check("_Friends going online and offline", _p.SpeaksFriends, v => _p.SpeaksFriends = v);
         f.Check("Topic when you _join a channel", _p.SpeaksTopicOnJoin, v => _p.SpeaksTopicOnJoin = v);
         f.Check("T_yping notifications", _p.SpeaksTyping, v => _p.SpeaksTyping = v);
+        f.Check("Who goes _away and comes back, where that is shown", _p.SpeaksAway, v => _p.SpeaksAway = v);
         f.Check("The first suggestion _when you pause while typing", _p.SpeaksSuggestions, v => _p.SpeaksSuggestions = v);
         f.Check("Scripts and plu_gins", _p.SpeaksScripts, v => _p.SpeaksScripts = v);
         f.Number("At most this many things from t_hem in 10 seconds (0 for no limit)", _p.ScriptSpeechLimit, 0, 1000, v => _p.ScriptSpeechLimit = v);
@@ -1338,8 +1339,9 @@ public sealed class SettingsPages
         f.Check("Speak incoming messages when AppleCat is in the _background", _p.SpeaksInBackground, v => _p.SpeaksInBackground = v);
         f.Check("_Only mentions, private messages and notices to me", _p.SpeaksOnlyPersonalInBackground, v => _p.SpeaksOnlyPersonalInBackground = v);
         f.Check("Who is _typing in the current buffer", _p.SpeaksTypingInBackground, v => _p.SpeaksTypingInBackground = v);
+        f.Check("Who goes _away and comes back, where that is shown", _p.SpeaksAwayInBackground, v => _p.SpeaksAwayInBackground = v);
         f.Check("Speak while the computer is _locked", _p.SpeaksWhenLocked, v => _p.SpeaksWhenLocked = v);
-        f.Note("Otherwise it is the same as under What is spoken, also for the buffers that are read.");
+        f.Note("Typing and going away have their own choice here. Otherwise it is the same as under What is spoken, also for the buffers that are read.");
         return f;
     }
 

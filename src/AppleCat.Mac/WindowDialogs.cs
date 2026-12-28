@@ -33,6 +33,9 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
     /// <summary>What isn't a question has a window of its own.</summary>
     public void Open(Func<IDialogs, Pages> make) => _ = ShowApartAsync(make);
 
+    /// <summary>Something was copied from one of our windows.</summary>
+    public static event Action? Copied;
+
     private NSWindow Front => Views.FrontOf(owner());
 
     public async Task<bool> AgreesAsync(string question, bool isRisky = false)
@@ -210,6 +213,7 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
         board.ClearContents();
         board.SetStringForType(text, NSPasteboardType.String.GetConstant()!);
         say(said);
+        Copied?.Invoke();
     }
 
     public bool CopyPicture(ReadOnlyMemory<byte> picture, string said)
@@ -227,6 +231,7 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
         }
 
         say(said);
+        Copied?.Invoke();
         return true;
     }
 
