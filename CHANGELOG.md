@@ -138,6 +138,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- Plugins load. None could, since AppleCat asked .NET for something that it can't tell in an app for the Mac.
+- A command leaves the message box also when you have no network at all. Up brings it back.
 - New messages keep scrolling in after you read a few lines back, and when you leave a conversation and come back. A message that has focus is never moved out of sight, and pictures that load later no longer push the newest message away.
 - In the settings of scripts and plugins, the example under a format has the values of their own variables, instead of the variables as they are written.
 - macOS no longer asks after every update whether AppleCat may use the key for your passwords. It asks one last time. For that, AppleCat gets the key with a program of macOS, and other programs of yours could do so too, as on Windows.

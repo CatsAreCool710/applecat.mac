@@ -60,7 +60,7 @@ public sealed record SettingsHost(ChatApp App, IReadOnlyList<AppAction> Actions)
     /// <summary>What this system's windows can do besides.</summary>
     public WindowTraits Traits { get; init; }
 
-    /// <summary>The system's own voice, or null when there is none.</summary>
+    /// <summary>The system's own voice, for when no screen reader runs, or null when there is none.</summary>
     public VoiceChoice? Voice { get; init; }
 
     /// <summary>What can play sounds, by name. Null when only the system decides that.</summary>
@@ -737,8 +737,8 @@ public sealed class SettingsPages
 
     private Form Voice(VoiceChoice voice)
     {
-        var f = new Form("System voice");
-        f.Check("_Use the system's voice when no screen reader is running", _p.UsesWindowsVoice, v => _p.UsesWindowsVoice = v);
+        var f = new Form("Fallback voice");
+        f.Check("_Use the fallback voice when no screen reader is running", _p.UsesWindowsVoice, v => _p.UsesWindowsVoice = v);
 
         // One that isn't here stays as it is: the settings can come from another computer.
         string[] names = ["Default", .. voice.Names.Append(_p.Voice).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];

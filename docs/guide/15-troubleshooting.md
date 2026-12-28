@@ -45,7 +45,7 @@
 3. Is AppleCat in the background? Option+F5 is for that.
 4. Is Do not disturb on? Command+Shift+D turns it on or off, and it can turn itself on at the hours you chose.
 
-While VoiceOver is off, nothing is spoken unless the Mac's own voice is on, under Accessibility, System voice in Settings.
+While VoiceOver is off, nothing is spoken unless the Mac's own voice is on, under Accessibility, Fallback voice in Settings.
 
 **Too much is spoken.** See [With a screen reader](screen-readers).
 
