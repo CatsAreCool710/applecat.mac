@@ -159,18 +159,22 @@ public sealed class WritingTests
         Assert.Contains("three", ann.Lines[^1].PlainText, StringComparison.Ordinal);
     });
 
-    [Fact]
-    public void A_command_leaves_the_box_even_when_nobody_knows_it() => OneThread.Run(async () =>
+    [Theory]
+    [InlineData("/nosuchcommandatall")]
+    [InlineData("/lastlog -nosuchoption")]
+    [InlineData("/whois bob")]
+    public void A_command_leaves_the_box_also_when_it_fails(string command) => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
         var box = new TestBox();
         var writing = new Writing(app.App, new Answers(), box);
         writing.Show(app.Network.OpenChat("ann"));
-        writing.Put("/nosuchcommandatall");
+        writing.Put(command);
         await writing.SendAsync();
         Assert.Equal("", box.Text);
         Assert.True(writing.GoBack(1));
-        Assert.Equal("/nosuchcommandatall", box.Text);
+        Assert.Equal(command, box.Text);
+        Assert.False(await Commands.TypedAsync(app.App, app.App.Current ?? app.Network.Server, command));
     });
 
     [Fact]

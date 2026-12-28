@@ -33,9 +33,9 @@ jobs:
 
   app:
     name: The app
-    # GitHub often has no Mac with Apple silicon free, but these. They have the same Xcode, and the app is
-    # built for both kinds of processor on either. Nothing here starts it.
-    runs-on: macos-26-intel
+    # A Mac with Apple silicon, since the build never ended on one with Intel. GitHub often has none free,
+    # and again.yml tries again then.
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -878,7 +878,7 @@ public sealed class ChatActions : IClientActions, IDisposable
             Add("update", "Check for _updates…", "", () => _ = UpdatePages.CheckAsync(_window, updates));
         }
 
-        Add("whats_new", "What's _new", "", () => _window.ShowPages(MarkdownPages.Of("What's new in AppleCat", MorePages.WhatIsNew, OpenFromPage)));
+        Add("whats_new", "What's _new", "", () => _window.ShowPages(MarkdownPages.Of("What's new in AppleCat", MorePages.WhatIsNew(_app), OpenFromPage)));
         Add("about", "_About AppleCat", "", _window.ShowAbout);
 
         // Those of a message are in its own menu.

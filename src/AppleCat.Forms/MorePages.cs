@@ -113,18 +113,33 @@ public static partial class MorePages
         }
 
         app.Inform($"This is AppleCat {now}. You had {before} before");
-        return app.Preferences.ShowsWhatIsNew && Changelog.Since(Changelog.Read(ReadChanges()), before) is { Length: > 0 } news ? news : null;
+        return app.Preferences.ShowsWhatIsNew && Changelog.Since(Changelog.Read(WhatIsNew(app)), before) is { Length: > 0 } news ? news : null;
     }
 
-    private static string ReadChanges()
+    /// <summary>What changed in this program in each version, newest first, as Markdown.</summary>
+    public static string WhatIsNew(ChatApp app)
     {
+        ArgumentNullException.ThrowIfNull(app);
         using var stream = typeof(MorePages).Assembly.GetManifestResourceStream("CHANGELOG.md")!;
         using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
+        return ChangesFor(app.Kind, reader.ReadToEnd());
     }
 
-    /// <summary>What changed in each version, newest first, as Markdown.</summary>
-    public static string WhatIsNew => ReadChanges();
+    /// <summary>
+    /// The changelog without what is only about the other program, and without the headings that nothing is
+    /// left under. Such a line begins with "Desktop: " or "Terminal: ", which isn't shown.
+    /// </summary>
+    public static string ChangesFor(ClientKind kind, string changelog)
+    {
+        ArgumentNullException.ThrowIfNull(changelog);
+        var (mine, other) = kind == ClientKind.Cli ? ("- Terminal: ", "- Desktop: ") : ("- Desktop: ", "- Terminal: ");
+        var lines = changelog.ReplaceLineEndings("\n").Split('\n').Where(l => !l.StartsWith(other, StringComparison.Ordinal))
+            .Select(l => l.StartsWith(mine, StringComparison.Ordinal) ? "- " + l[mine.Length..] : l);
+        return EmptyKinds().Replace(string.Join('\n', lines), "");
+    }
+
+    [GeneratedRegex(@"^### [^\n]*\n+(?=##|\z)", RegexOptions.Multiline)]
+    private static partial Regex EmptyKinds();
 
     [GeneratedRegex("^#{1,6} +", RegexOptions.Multiline)]
     private static partial Regex HeadingMarks();
