@@ -51,7 +51,6 @@ A change that people would notice also gets a line in `CHANGELOG.md`, in the sam
 - New messages never move the keyboard. Only the user does.
 - Control, and Control with Option, belong to the system and to VoiceOver.
 - What can be tested without AppKit belongs in `AppleCat.Forms`, or in a file of its own that the tests include.
-- What wasn't tried on a Mac is in the list in the [README](README.md#not-tried). Take it out once it was.
 - No code from other IRC programs. Specifications and observed behavior are fine.
 - Names in examples and tests are reserved ones, such as `irc.example.org`. No real people, servers or passwords.
 

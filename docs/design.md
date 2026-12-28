@@ -2,7 +2,7 @@
 
 Why AppleCat for the Mac is built the way it is. The [README](../README.md) says what it does, and [CONTRIBUTING](../CONTRIBUTING.md) how to work on it. What all versions share is described in the core.
 
-Bugs and versions named here were looked up on 26 December 2026. Nothing was tried on a Mac yet, so all of this comes from reading.
+Bugs and versions named here were looked up on 26 December 2026.
 
 ## Aims
 
