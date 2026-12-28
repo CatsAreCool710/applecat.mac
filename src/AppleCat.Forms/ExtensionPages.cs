@@ -169,17 +169,22 @@ public sealed class ExtensionPages
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(changes);
-        var text = $"{about}\n\n{(changes.Count > 0 ? ExtensionChange.TextOf(changes) : "Its author hasn't written what is new.")}";
-        return await dialogs.ShowAsync(_ => Text($"What's new in {name}", text, canUpdate));
-
-        static Pages Text(string title, string text, bool canUpdate)
+        return await dialogs.ShowAsync(_ =>
         {
-            var form = new Form();
-            form.Reading("_Changes", text, fills: true);
+            var (title, form) = ($"What's new in {name}", new Form());
+            if (dialogs.HasWebPages)
+            {
+                form.Add(new WebField(title, WebPages.NewsOf(name, about, changes), static _ => { }));
+            }
+            else
+            {
+                form.Reading("_Changes", $"{about}\n\n{(changes.Count > 0 ? ExtensionChange.TextOf(changes) : "Its author hasn't written what is new.")}", fills: true);
+            }
+
             var pages = new Pages(title) { IsReading = !canUpdate, Ok = "_Update" };
             pages.Add("", form);
             return pages;
-        }
+        });
     }
 
     /// <summary>One tab: the plugins or the scripts.</summary>

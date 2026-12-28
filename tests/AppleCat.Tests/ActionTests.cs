@@ -172,7 +172,7 @@ public sealed class ActionTests
         Assert.Contains("format Bold", window.Did);
         Assert.False(actions.Press(Keys("Ctrl+Shift+F12")));
         Assert.True(actions.Press(Keys("Ctrl+Slash")));
-        Assert.Contains("Ctrl+Shift+Tab", window.Did[^1], StringComparison.Ordinal);
+        Assert.Contains(window.Opened[^1].All.SelectMany(p => p.Tabs[0].Fields).OfType<ListField>().SelectMany(l => l.Rows), r => r.Contains("Ctrl+Shift+Tab", StringComparison.Ordinal));
     });
 
     [Fact]

@@ -33,6 +33,7 @@ How it is used here:
 - **What is in a window is written once,** in `AppleCat.Forms`, which knows no toolkit: fields, pages, menus and shortcuts. AppKit only shows it, as GTK does on Linux.
 - **Lists are table views** with one column, which only have the rows that are in sight, so thousands of messages stay quick.
 - **Settings and questions are sheets** on the main window. What is only to read has a window of its own, which can stay open.
+- **What is only to read is a web page,** where it has headings and links: the guide, the commands, what is new, pages of scripts. VoiceOver is good at those. The system's WebKit shows them without page scripts and without the network, and a link goes to AppleCat, which opens it as any other.
 - **Tabs are AppKit's,** and Control+Tab says the name of the tab it goes to.
 - **Command stands for Ctrl and Option for Alt.** Settings keep the names of Windows, so a backup works on every system. The window looks at the keys before the menus do, because the user can change them.
 - **A conversation can have a window of its own.** The window in front decides which conversation is the open one, and the menu bar belongs to that window.
@@ -53,7 +54,7 @@ What was left out, and why:
 
 - **Avalonia** would have done Linux and the Mac at once. In version 12.2.2 it has open bugs with VoiceOver ([22787](https://github.com/AvaloniaUI/Avalonia/issues/22787), [20685](https://github.com/AvaloniaUI/Avalonia/issues/20685), [22390](https://github.com/AvaloniaUI/Avalonia/issues/22390), [22902](https://github.com/AvaloniaUI/Avalonia/issues/22902)), and more with Orca.
 - **SwiftUI** can't be used from C#, and the core would have to be reached from another language.
-- **A web view** is heavy, and has VoiceOver read a page instead of a program.
+- **A web view** for the whole program is heavy, and has VoiceOver read a page instead of a program.
 
 ## Passwords
 

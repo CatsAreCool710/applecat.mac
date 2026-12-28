@@ -6,6 +6,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- The guide, the commands, the keyboard shortcuts, what is new and pages of scripts are web pages in windows of their own, in your colors and size. VoiceOver goes through them by heading and by link.
 - Emoji are in color or in the color of the text, and larger in messages that are nothing but a few. The settings are `color_emoji` and `large_emoji`.
 - Words you search for are marked in the messages, until Escape, another conversation or `/find -clear`. `/set mark_found off` turns it off.
 - Marks beside the scroll bar show mentions, bookmarks, found messages and the first unread one. Point at one to read what it is, and click to go there. `/set scroll_marks off` turns them off.
@@ -37,7 +38,6 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - Typing the first letters goes to a nick or a conversation in its list. The back button of the mouse goes to the last viewed conversation.
 - A long message that shows only its start ends with Show more, which a click opens. Copy link is in the Edit menu.
 - A shortcut can have any number of keys, such as Command+K, C, X, also for what is in the menus. Each step is spoken, and Escape cancels it.
-- Pages of scripts and what is new have their headings in a list beside the text, and their links below it.
 - Network settings is in the AppleCat menu. Starting at login and opening irc: links can have shortcuts too.
 - Several files can be chosen to upload at once.
 - Go to conversation says the first match while you type, and adds the network when there are several.

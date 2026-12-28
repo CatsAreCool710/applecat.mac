@@ -375,7 +375,7 @@ internal sealed partial class MainWindow
                 MorePages.ShowDebugReport(this, _app);
                 break;
             case WindowRequest.Help:
-                ShowPages(MorePages.CommandHelp(_app));
+                _actions.ShowCommands();
                 break;
             case WindowRequest.Search:
                 ShowSearch(where, text);

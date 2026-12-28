@@ -118,6 +118,10 @@ public static partial class MorePages
         return app.Preferences.ShowsWhatIsNew && Changelog.Since(Changelog.Read(WhatIsNew(app)), before) is { Length: > 0 } news ? news : null;
     }
 
+    /// <summary>The same as <see cref="WhatIsNew"/> to show in a window, where the title already says what it is.</summary>
+    public static string AllNews(ChatApp app) =>
+        string.Join("\n\n", Changelog.Read(WhatIsNew(app)).Select(s => $"## {s.Version}{(s.Date.Length > 0 ? ", " + s.Date.ToLowerInvariant() : "")}\n\n{s.Text}"));
+
     /// <summary>What changed in this program in each version, newest first, as Markdown.</summary>
     public static string WhatIsNew(ChatApp app)
     {

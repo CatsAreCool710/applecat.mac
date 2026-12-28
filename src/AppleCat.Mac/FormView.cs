@@ -37,7 +37,8 @@ internal sealed class FormView
     public FormView(Form form, Action accept, Func<Task, Task> run)
     {
         (_form, _accept, _run) = (form, accept, run);
-        _stack.EdgeInsets = new NSEdgeInsets(16, 16, 16, 16);
+        NFloat edge = form.Fields.All(f => f is WebField) ? 0 : 16;
+        _stack.EdgeInsets = new NSEdgeInsets(edge, edge, edge, edge);
         if (form.Fields.Any(Fills))
         {
             // That one gets the room that is left.
@@ -80,7 +81,7 @@ internal sealed class FormView
     }
 
     /// <summary>It is what the window is for, and gets all the room there is.</summary>
-    private static bool Fills(Field field) => field is CodeField or PictureField or TextField { Fills: true };
+    private static bool Fills(Field field) => field is CodeField or PictureField or WebField or TextField { Fills: true };
 
     /// <summary>With room to scroll. A form inside another has only its fields.</summary>
     public NSScrollView View
@@ -151,6 +152,7 @@ internal sealed class FormView
         CodeField code => Make(code),
         PreviewField preview => (Preview(preview), null),
         PictureField picture => Picture(picture),
+        WebField web => Make(web),
         LiveField live => (Live(live), null),
         SampleField sample => (Sample(sample), null),
         ThemeField theme => (new ThemeExampleView(theme), null),
@@ -340,6 +342,15 @@ internal sealed class FormView
     {
         around.HeightAnchor.ConstraintEqualTo(height).Active = true;
         return Labeled(field, control, around);
+    }
+
+    /// <summary>A page has its title at its top, and grows with the window.</summary>
+    private static (NSView View, NSView? Control) Make(WebField field)
+    {
+        var page = new WebPage(field);
+        page.HeightAnchor.ConstraintGreaterThanOrEqualTo(330).Active = true;
+        page.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Vertical);
+        return (page, page);
     }
 
     /// <summary>One that grows with the window.</summary>

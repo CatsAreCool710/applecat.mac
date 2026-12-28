@@ -140,8 +140,10 @@ internal sealed class DialogWindow
         }
 
         // A sheet shows no title of its own, so it goes on top. VoiceOver says it when the window opens.
+        // A web page has it already.
         var heading = Views.Heading(_pages.Title);
-        heading.Hidden = _isApart;
+        var hasTitle = _isApart || _pages.All[0].Tabs[0].Fields.FirstOrDefault() is WebField;
+        heading.Hidden = hasTitle;
         var content = _window.ContentView!;
         foreach (var view in new NSView[] { heading, middle, buttons })
         {
@@ -153,7 +155,7 @@ internal sealed class DialogWindow
             heading.TopAnchor.ConstraintEqualTo(content.TopAnchor, 12),
             heading.LeadingAnchor.ConstraintEqualTo(content.LeadingAnchor, 16),
             heading.TrailingAnchor.ConstraintLessThanOrEqualTo(content.TrailingAnchor, -16),
-            middle.TopAnchor.ConstraintEqualTo(_isApart ? content.TopAnchor : heading.BottomAnchor, _isApart ? 0 : 8),
+            middle.TopAnchor.ConstraintEqualTo(hasTitle ? content.TopAnchor : heading.BottomAnchor, hasTitle ? 0 : 8),
             middle.LeadingAnchor.ConstraintEqualTo(content.LeadingAnchor),
             middle.TrailingAnchor.ConstraintEqualTo(content.TrailingAnchor),
             buttons.TopAnchor.ConstraintEqualTo(middle.BottomAnchor, 12),
@@ -168,7 +170,7 @@ internal sealed class DialogWindow
         }
 
         bool Has(Func<Field, bool> what) => _pages.All.Any(p => p.Tabs.Any(t => t.Fields.Any(what)));
-        _window.SetContentSize(isLarge || Has(f => f is CodeField or PictureField) ? new CGSize(780, 600)
+        _window.SetContentSize(isLarge || Has(f => f is CodeField or PictureField or WebField) ? new CGSize(780, 600)
             : new CGSize(Has(f => f is TextField { Fills: true }) ? 640 : 540, NFloat.Clamp(_views[0].Forms[0].Height + 90, 160, 640)));
         _keys = Views.OnKey(_window, e => KeyNames.From(e) is { } keys && OnKey(keys));
         Theme.Changed += Paint;
@@ -299,8 +301,17 @@ internal sealed class DialogWindow
         "Ctrl+Page down" => _categories is null ? MoveTab(1) : MovePage(1),
         "Ctrl+Page up" => _categories is null ? MoveTab(-1) : MovePage(-1),
         "Ctrl+W" when _isApart => Leave(),
+
+        // A page takes this key before the button that has it.
+        "Escape" when FindFocus() is WebField => Cancel(),
         _ => false,
     };
+
+    private bool Cancel()
+    {
+        _ = CloseAsync();
+        return true;
+    }
 
     private bool Leave()
     {

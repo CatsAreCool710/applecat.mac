@@ -23,10 +23,16 @@ using Markdig.Syntax.Inlines;
 
 namespace AppleCat.Forms;
 
-/// <summary>The guide that comes with AppleCat. Each chapter is one text to read, with its links below it.</summary>
+/// <summary>
+/// The guide that comes with AppleCat. Each chapter is a web page, or where there are none, one text to read
+/// with its links below it.
+/// </summary>
 public static class GuidePages
 {
     private const string Folder = "Guide/";
+
+    /// <summary>What a link to another chapter begins with in a page.</summary>
+    private const string Scheme = "guide:";
 
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().UseAutoLinks().Build();
 
@@ -39,13 +45,13 @@ public static class GuidePages
     public static Pages Of(IDialogs dialogs, IReadOnlyList<GuideChapter> chapters, Action<string> open)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
-        List<(Form Form, TextField Text)> all = [];
+        List<(Form Form, Field Field, Action<GuidePlace> GoTo)> all = [];
         Pages pages = null!;
         async Task FindAsync()
         {
             if (await AskAsync(dialogs, chapters) is { } found)
             {
-                Go(found.Chapter, found.Place.At);
+                Go(found.Chapter, found.Place);
             }
         }
 
@@ -66,6 +72,14 @@ public static class GuidePages
         foreach (var chapter in chapters)
         {
             var form = new Form();
+            if (dialogs.HasWebPages)
+            {
+                var page = form.Add(new WebField(chapter.Title, chapter.Body, Follow));
+                all.Add((form, page, place => page.GoTo(place.Anchor)));
+                pages.Add(chapter.Title, form);
+                continue;
+            }
+
             var text = form.Reading("_Text", chapter.Text, fills: true);
             if (chapter.Links.Count > 0)
             {
@@ -74,14 +88,7 @@ public static class GuidePages
                 {
                     if (chapter.Links.ElementAtOrDefault(list.Selected) is { Target: { } target })
                     {
-                        if (chapters.FirstOrDefault(c => c.Name == target) is { } other)
-                        {
-                            Go(other, 0);
-                        }
-                        else
-                        {
-                            open(target);
-                        }
+                        Follow(chapters.Any(c => c.Name == target) ? Scheme + target : target);
                     }
 
                     return Task.CompletedTask;
@@ -89,19 +96,31 @@ public static class GuidePages
                 list.Fill(chapter.Links.Select(l => chapters.Any(c => c.Name == l.Target) || l.Text == l.Target ? l.Text : $"{l.Text}, {l.Target}"), 0);
             }
 
-            all.Add((form, text));
+            all.Add((form, text, place => text.GoTo(place.At)));
             pages.Add(chapter.Title, form);
         }
 
         pages.Extras.Add(new ButtonAction("Find in the guide…", FindAsync));
         return pages;
 
-        void Go(GuideChapter chapter, int at)
+        void Follow(string target)
         {
-            var (form, text) = all[chapters.ToList().IndexOf(chapter)];
+            if (!target.StartsWith(Scheme, StringComparison.Ordinal))
+            {
+                open(target);
+            }
+            else if (chapters.FirstOrDefault(c => c.Name == target[Scheme.Length..]) is { } other)
+            {
+                Go(other, new("", 0));
+            }
+        }
+
+        void Go(GuideChapter chapter, GuidePlace place)
+        {
+            var (form, field, goTo) = all[chapters.ToList().IndexOf(chapter)];
             pages.Open(form);
-            pages.GoTo(text);
-            text.GoTo(at);
+            pages.GoTo(field);
+            goTo(place);
         }
     }
 
@@ -156,6 +175,7 @@ public static class GuidePages
         var document = Markdown.Parse(markdown, Pipeline);
         var title = document.FirstOrDefault() is HeadingBlock { Level: 1 } first ? MarkdownPages.TextOf(first.Inline) : name;
         List<GuidePlace> places = [new("", 0)];
+        var anchors = new Queue<string>(WebPages.HeadingsOf(markdown).Where(h => h.Level > 1).Select(h => h.Id));
         var text = new StringBuilder();
         foreach (var block in document)
         {
@@ -177,14 +197,17 @@ public static class GuidePages
 
             if (block is HeadingBlock heading)
             {
-                places.Add(new(MarkdownPages.TextOf(heading.Inline), text.Length));
+                places.Add(new(MarkdownPages.TextOf(heading.Inline), text.Length, anchors.Dequeue()));
             }
 
             Write(text, block, "");
         }
 
         return new(name, title, text.ToString(), places.Count > 1 && places[1].At == 0 ? places[1..] : places,
-            [.. document.Descendants<LinkInline>().Where(l => !l.IsImage && l.Url is { Length: > 0 }).Select(l => (MarkdownPages.TextOf(l), l.Url!)).Distinct()]);
+            [.. document.Descendants<LinkInline>().Where(l => !l.IsImage && l.Url is { Length: > 0 }).Select(l => (MarkdownPages.TextOf(l), l.Url!)).Distinct()])
+        {
+            Body = WebPages.HtmlOf(markdown, link => link.Length > 0 && link.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') ? Scheme + link : null, hasTitle: true),
+        };
     }
 
     private static void Write(StringBuilder text, Block block, string indent)
@@ -231,7 +254,13 @@ public static class GuidePages
 /// <param name="Name">What links in other chapters call it.</param>
 /// <param name="Text">All of it, without the title.</param>
 /// <param name="Links">What the links say, and the name of a chapter or an address.</param>
-public sealed record GuideChapter(string Name, string Title, string Text, IReadOnlyList<GuidePlace> Places, IReadOnlyList<(string Text, string Target)> Links);
+public sealed record GuideChapter(string Name, string Title, string Text, IReadOnlyList<GuidePlace> Places, IReadOnlyList<(string Text, string Target)> Links)
+{
+    /// <summary>The same as HTML, for a page.</summary>
+    public string Body { get; init; } = "";
+}
 
 /// <summary>Where a part of a chapter begins. What is before the first heading has no title.</summary>
-public sealed record GuidePlace(string Title, int At);
+/// <param name="At">In the text.</param>
+/// <param name="Anchor">In the page.</param>
+public sealed record GuidePlace(string Title, int At, string Anchor = "");

@@ -79,10 +79,10 @@ public static class UpdatePages
         dialogs.Open(own => Make(own, updates, release));
     }
 
-    /// <summary>What is known of a version before it is installed.</summary>
+    /// <summary>What is known of a version before it is installed, as Markdown.</summary>
     private static string About(IProgramUpdates updates, ProgramRelease release) =>
         $"You have {updates.Version}." + (release.IsDev ? " This is a development build, which may have bugs." : "")
-        + (updates.WhyNot is { } reason ? $" {reason}." : "") + $"\n\n{(release.Notes.Length > 0 ? MorePages.TextOf(release.Notes) : "Nobody has written what is new.")}";
+        + (updates.WhyNot is { } reason ? $" {reason}." : "") + $"\n\n{(release.Notes.Length > 0 ? release.Notes : "Nobody has written what is new.")}";
 
     private static Pages Make(IDialogs own, IProgramUpdates updates, ProgramRelease release)
     {
@@ -94,9 +94,18 @@ public static class UpdatePages
         NoteField? progress = null;
         ButtonsField? buttons = null;
         Pages? pages = null;
-        pages = Pages.Reading($"AppleCat {release.Version} is available", f =>
+        var title = $"AppleCat {release.Version} is available";
+        pages = Pages.Reading(title, f =>
         {
-            f.Reading("_What's new", About(updates, release), fills: true);
+            if (own.HasWebPages)
+            {
+                f.Add(new WebField(title, WebPages.HtmlOf(About(updates, release)), own.Browse));
+            }
+            else
+            {
+                f.Reading("_What's new", MorePages.TextOf(About(updates, release)), fills: true);
+            }
+
             progress = f.Note("");
             progress.IsShown = false;
             buttons = f.Buttons(

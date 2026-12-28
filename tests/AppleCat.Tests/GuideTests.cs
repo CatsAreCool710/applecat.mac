@@ -71,6 +71,55 @@ public sealed partial class GuideTests
         Assert.Equal(Cats.Places[1].At, at);
     });
 
+    [Fact]
+    public void Each_chapter_is_a_web_page_where_there_are_any() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        List<string> opened = [];
+        var window = new TestWindow(app.App) { HasWebPages = true };
+        var pages = GuidePages.Of(window, [Cats, Dogs], opened.Add);
+        List<Form> shown = [];
+        pages.Opening += shown.Add;
+        var (cats, dogs) = (PageOf(0), PageOf(1));
+        Assert.Equal("All about cats", cats.Name);
+        Assert.DoesNotContain("<h1", cats.Body, StringComparison.Ordinal);
+        Assert.Contains("<h2 id=\"food\">Food</h2>", cats.Body, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"guide:dogs\">Dogs</a>", cats.Body, StringComparison.Ordinal);
+        cats.Follow("guide:dogs");
+        Assert.Same(pages.All[1].Tabs[0], shown.Single());
+        cats.Follow("https://example.org/sleep");
+        Assert.Equal(["https://example.org/sleep"], opened);
+
+        // What was found is where the reading goes on.
+        window.Next.Enqueue(p =>
+        {
+            p.All[0].Tabs[0].Fields.OfType<TextField>().Single().Value = "food fish";
+            return true;
+        });
+        Assert.True(pages.Pressed!(KeyChord.Parse("Ctrl+F")!.Value));
+        await Task.Yield();
+        Assert.Equal("food", cats.Place);
+        Assert.Equal("", dogs.Place);
+
+        WebField PageOf(int chapter) => (WebField)pages.All[chapter].Tabs[0].Fields.Single();
+    });
+
+    [Fact]
+    public void Every_heading_of_the_guide_is_in_its_page()
+    {
+        var names = GuidePages.Chapters.Select(c => "guide:" + c.Name).ToHashSet();
+        foreach (var chapter in GuidePages.Chapters)
+        {
+            Assert.All(chapter.Places.Where(p => p.Title.Length > 0), p => Assert.Contains($" id=\"{p.Anchor}\">", chapter.Body, StringComparison.Ordinal));
+            Assert.Distinct(chapter.Places.Select(p => p.Anchor));
+            Assert.All(Links().Matches(chapter.Body).Select(m => m.Groups[1].Value), l => Assert.True(l.StartsWith("https://", StringComparison.Ordinal) || names.Contains(l), l));
+            Assert.Equal(chapter.Links.Count, Links().Matches(chapter.Body).Select(m => m.Groups[1].Value).Distinct().Count());
+        }
+    }
+
+    [GeneratedRegex("<a href=\"([^\"]*)\"")]
+    private static partial Regex Links();
+
     /// <summary>The guide of this version, against what is there. Two words are ones that only follow the command. A name that goes away or changes has to go from it too.</summary>
     [Fact]
     public void What_the_guide_names_is_there() => OneThread.Run(async () =>

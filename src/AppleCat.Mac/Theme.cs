@@ -84,6 +84,9 @@ internal static partial class Theme
     /// <summary>What a title bar has in the colors of the theme, or null when it is left to the system.</summary>
     public static TitleBarColors? TitleBar { get; private set; }
 
+    /// <summary>What web pages go by.</summary>
+    public static PageLook Page { get; private set; } = new(WindowColors.Light, "", 1);
+
     /// <summary>The font of labels and lists.</summary>
     public static NSFont Control { get; private set; } = NSFont.SystemFontOfSize(NSFont.SystemFontSize)!;
 
@@ -97,7 +100,7 @@ internal static partial class Theme
     {
         var app = NSApplication.SharedApplication;
         Accents.System = SystemAccent;
-        var before = (Colors, IsPainted, TitleBar);
+        var before = (Colors, IsPainted, TitleBar, Page);
         (_hasLargeTargets, _isCompact) = (p.HasLargeTargets, p.IsCompact);
         MessageSpace = p.Spacing switch { MessageSpacing.Tight => _isCompact ? 0 : 1, MessageSpacing.Relaxed => 7, _ => 3 };
         OutlineWidth = (p.HasHighContrast ? 3 : 2) * (p.HasThickFocus ? 2 : 1);
@@ -125,7 +128,8 @@ internal static partial class Theme
         Control = FontOf(p.WindowFont, size);
         Box = FontOf(p.WindowFont, size * p.BoxSize / 100);
         Messages = FontsOf(p);
-        if (before != (Colors, IsPainted, TitleBar))
+        Page = new(Colors, p.WindowFont, p.TextScale);
+        if (before != (Colors, IsPainted, TitleBar, Page))
         {
             Changed?.Invoke();
         }

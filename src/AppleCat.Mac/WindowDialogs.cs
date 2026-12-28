@@ -24,6 +24,8 @@ namespace AppleCat.Mac;
 /// <summary>Questions that belong to a window. They come down from its top, as sheets.</summary>
 internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialogs
 {
+    public bool HasWebPages => true;
+
     public Task<bool> ShowAsync(Func<IDialogs, Pages> make) => new DialogWindow(Front, say, make, isApart: false).ShowAsync();
 
     public Task<bool> ShowApartAsync(Func<IDialogs, Pages> make) => new DialogWindow(Front, say, make, isApart: true).ShowAsync();
