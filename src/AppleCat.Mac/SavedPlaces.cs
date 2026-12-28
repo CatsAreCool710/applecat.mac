@@ -21,6 +21,9 @@ namespace AppleCat.Mac;
 internal static class SavedPlaces
 {
     /// <summary>The key for the passwords, in the keychain.</summary>
+    public const string KeychainKey = "AppleCat passwords";
+
+    /// <summary>The same key, where it was at first.</summary>
     public const string Keychain = "AppleCat";
 
     /// <summary>The folder with the data that links open with, among the defaults of the app.</summary>

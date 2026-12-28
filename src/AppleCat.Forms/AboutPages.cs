@@ -62,7 +62,7 @@ public static class AboutPages
         MadeWith[] parts = [new("AppleCat", "Copyright © 2026 Jeremiah Ticket", "GPL-3.0"), .. Everywhere.Concat(more).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)];
         var form = new Form();
         form.Reading("_Version", Version);
-        form.Note($"An IRC client for {system}. AppleCat is free software under the GNU General Public License, version 3 or later. It comes without any warranty.");
+        form.Note($"An IRC client for {Field.Escape(system)}. AppleCat is free software under the GNU General Public License, version 3 or later. It comes without any warranty.");
         form.Note(Field.Escape($"Settings and history: {folder}"));
         var list = form.Add(new ListField("_Made with"));
         list.Fill(parts.Select(p => p.ToString()), 0);

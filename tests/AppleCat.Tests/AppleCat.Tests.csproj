@@ -7,6 +7,8 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
     <IsPackable>false</IsPackable>
+    <!-- Some of the app's files only run on a Mac. Their tests are left out elsewhere. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
@@ -15,9 +17,13 @@
     <ProjectReference Include="../../src/AppleCat.Forms/AppleCat.Forms.csproj" />
     <Compile Include="../../applecat.core/tests/AppleCat.Core.Tests/Helpers.cs" Link="Helpers.cs" />
     <Compile Include="../../src/AppleCat.Mac/About.cs" Link="About.cs" />
+    <Compile Include="../../src/AppleCat.Mac/DataFolder.cs" Link="DataFolder.cs" />
     <Compile Include="../../src/AppleCat.Mac/EmojiInk.cs" Link="EmojiInk.cs" />
+    <Compile Include="../../src/AppleCat.Mac/Keychain.cs" Link="Keychain.cs" />
     <Compile Include="../../src/AppleCat.Mac/KeyNames.cs" Link="KeyNames.cs" />
+    <Compile Include="../../src/AppleCat.Mac/MacSecrets.cs" Link="MacSecrets.cs" />
     <Compile Include="../../src/AppleCat.Mac/SavedPlaces.cs" Link="SavedPlaces.cs" />
+    <Compile Include="../../src/AppleCat.Mac/SingleInstance.cs" Link="SingleInstance.cs" />
     <Compile Include="../../src/AppleCat.Mac/Theme.Colors.cs" Link="Theme.Colors.cs" />
     <Compile Include="../../src/AppleCat.Mac/Updater.cs" Link="Updater.cs" />
     <None Include="../../LICENSE" CopyToOutputDirectory="PreserveNewest" Link="Licenses/GPL-3.0.txt" />

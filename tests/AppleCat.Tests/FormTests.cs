@@ -619,23 +619,79 @@ public sealed class FormTests
         const string Commands = "/me waves ;;), /msg ann hi; /topic";
         await using var app = new TestApp(new NetworkConfig { Name = "Net", Host = "irc.example.org", Nick = "me", Channels = [new() { Name = "#cats" }] });
         string Kept() => app.Secrets.Find(Secrets.ChannelCommand(app.Network.Config.Id, "#cats")) ?? "";
-        app.Secrets.Keep(Secrets.ChannelCommand(app.Network.Config.Id, "#cats"), Commands);
-        for (var i = 0; i < 2; i++)
+
+        // Typed once, and then only looked at.
+        foreach (var before in new[] { "", Commands, Commands })
         {
             var answers = new Answers();
+            var opening = Task.CompletedTask;
             answers.Next.Enqueue(network =>
             {
                 answers.Next.Enqueue(channel =>
                 {
-                    Assert.Equal(Commands, Find<TextField>(channel, "Commands to run after joining").Value);
+                    var field = Find<TextField>(channel, "Commands to run after joining");
+                    Assert.Equal(before, field.Value);
+                    field.Value = Commands;
                     return true;
                 });
-                _ = Find<ListField>(network, "Channels").Chosen!();
+                opening = Find<ListField>(network, "Channels").Chosen!();
                 return true;
             });
             await NetworkPages.EditAsync(answers, app.App, app.Network);
+
+            // What goes wrong in there is only told by it.
+            await opening;
+            Assert.Equal(["Edit Net", "Edit channel"], answers.Asked);
             Assert.Equal((Commands, 2), (Kept(), NetworkDraft.ReadCommands(Kept()).Count));
         }
+    });
+
+    /// <summary>A setting on two pages went back when only one of them was changed.</summary>
+    [Fact]
+    public void Every_check_box_and_choice_of_the_settings_counts_wherever_it_is() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        Pages Open() => SettingsPages.Make(new SettingsHost(app.App, []) { Traits = WindowTraits.ThickFocus | WindowTraits.LargeTargets | WindowTraits.Frame | WindowTraits.OnTop }, new Answers());
+        static string Of(Field field) => field switch { CheckField check => check.Value.ToString(), ChoiceField choice => $"{choice.Value} of {choice.Choices.Count}", _ => "" };
+        var count = FieldsOf(Open()).Count();
+        var lost = new List<string>();
+        for (var i = 0; i < count; i++)
+        {
+            var pages = Open();
+            var field = FieldsOf(pages).ElementAt(i);
+            if (field is not (CheckField or ChoiceField { Choices.Count: > 1 }) || !field.IsEnabled || !field.IsShown)
+            {
+                continue;
+            }
+
+            void Turn(Field one)
+            {
+                if (one is CheckField check)
+                {
+                    check.Value = !check.Value;
+                }
+                else if (one is ChoiceField choice)
+                {
+                    choice.Value = (choice.Value + 1) % choice.Choices.Count;
+                }
+            }
+
+            Turn(field);
+            var wanted = Of(field);
+            if (pages.Check() is not null)
+            {
+                continue;
+            }
+
+            pages.Accept();
+            if (Of(FieldsOf(Open()).ElementAt(i)) != wanted)
+            {
+                lost.Add(field.Name);
+            }
+        }
+
+        // This one is only for looking at one folder after the other.
+        Assert.Equal(["Folders"], lost);
     });
 
     /// <summary>Such as a device that isn't there.</summary>
@@ -695,6 +751,142 @@ public sealed class FormTests
         Assert.Null(app.Secrets.Find(Secrets.OtherServer(id, "irc2.example.org", 6697)));
     });
 
+    /// <summary>Its password is kept by address and port, so the second one took it away.</summary>
+    [Fact]
+    public void The_same_server_twice_is_refused_and_the_one_there_is_chosen() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp(new NetworkConfig { Name = "Net", Host = "irc.example.org", Nick = "me", OtherServers = ["irc2.example.org 6697", "irc3.example.org"] });
+        var (network, answers) = (app.Network, new Answers());
+        var password = NetworkEdits.PasswordName(network.Config, network.Config.Servers[2]);
+        app.Secrets.Keep(password, "three");
+        answers.Next.Enqueue(pages =>
+        {
+            var list = Find<ListField>(pages, "Other servers, tried in turn when that one can't be reached");
+            foreach (var (typed, port, wrong) in new[]
+            {
+                ("IRC3.example.org", "6697", "IRC3.example.org is in the list already with that port. Cancel, and edit that one"),
+                ("irc3.example.org:+6697", "7000", "irc3.example.org is in the list already with that port. Cancel, and edit that one"),
+                ("irc.example.org", "6697", "irc.example.org with that port is the first server already. It is in the fields above the list"),
+                ("irc3.example.org", "7000", null),
+            })
+            {
+                answers.Next.Enqueue(asked =>
+                {
+                    (Find<TextField>(asked, "Server address").Value, Find<TextField>(asked, "Port").Value) = (typed, port);
+                    Assert.Equal(wrong, asked.Check()?.Text);
+                    return false;
+                });
+                list.Selected = 0;
+                Press(pages, "Add server…");
+                Assert.Equal(2, list.Rows.Count);
+                Assert.Equal(wrong?.Contains("list already", StringComparison.Ordinal) == true ? 1 : 0, list.Selected);
+            }
+
+            // One that is only edited is itself.
+            answers.Next.Enqueue(_ => true);
+            list.Selected = 1;
+            Press(pages, "Edit server…");
+
+            // The first one, in the fields above.
+            Find<TextField>(pages, "Server address").Value = "irc3.example.org";
+            Assert.StartsWith("irc3.example.org is among the other servers", pages.Check()?.Text, StringComparison.Ordinal);
+            Find<TextField>(pages, "Server address").Value = "irc.example.org";
+            return true;
+        });
+        await NetworkPages.EditAsync(answers, app.App, network);
+        Assert.Equal("three", app.Secrets.Find(password));
+        Assert.Equal(3, network.Config.Servers.Length);
+    });
+
+    /// <summary>Adding one that was there took its key and commands away.</summary>
+    [Theory]
+    [InlineData("#CATS[")]
+    [InlineData("#cats{")]
+    public void A_channel_that_is_in_the_list_is_refused_and_chosen(string typed) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp(new NetworkConfig { Name = "Net", Host = "irc.example.org", Nick = "me", Channels = [new() { Name = "#dogs" }, new() { Name = "#cats[", HasKey = true }] });
+        var (id, answers) = (app.Network.Config.Id, new Answers());
+        app.Secrets.Keep(Secrets.ChannelKey(id, "#cats["), "secret");
+        app.Secrets.Keep(Secrets.ChannelCommand(id, "#cats["), "/topic");
+        answers.Next.Enqueue(pages =>
+        {
+            var list = Find<ListField>(pages, "Channels");
+            foreach (var button in new[] { "Add…", "Edit…" })
+            {
+                answers.Next.Enqueue(asked =>
+                {
+                    Find<TextField>(asked, "Channel").Value = typed;
+                    Assert.Equal("#cats[ is in the list already. Cancel, and edit that one", asked.Check()?.Text);
+                    return false;
+                });
+                list.Selected = 0;
+                Press(pages, button);
+                Assert.Equal(1, list.Selected);
+            }
+
+            // The same one can be written another way, which keeps what it has.
+            answers.Next.Enqueue(asked =>
+            {
+                Find<TextField>(asked, "Channel").Value = typed;
+                return true;
+            });
+            Press(pages, "Edit…");
+            Assert.Equal(["#dogs", typed + ", with a key, with commands"], list.Rows);
+            return true;
+        });
+        await NetworkPages.EditAsync(answers, app.App, app.Network);
+        Assert.Equal(["#dogs", typed], app.Network.Config.Channels.Select(c => c.Name));
+        Assert.Equal(("secret", "/topic"), (app.Secrets.Find(Secrets.ChannelKey(id, typed)), app.Secrets.Find(Secrets.ChannelCommand(id, typed))));
+    });
+
+    [Fact]
+    public void A_channel_that_is_only_kept_open_keeps_its_key_when_it_is_added() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp(new NetworkConfig { Name = "Net", Host = "irc.example.org", Nick = "me", Channels = [new() { Name = "#cats", HasKey = true, IsLeft = true, Bots = "bot" }] });
+        var (id, answers) = (app.Network.Config.Id, new Answers());
+        app.Secrets.Keep(Secrets.ChannelKey(id, "#cats"), "secret");
+        app.Secrets.Keep(Secrets.ChannelCommand(id, "#cats"), "/topic");
+        answers.Next.Enqueue(pages =>
+        {
+            var list = Find<ListField>(pages, "Channels");
+            Assert.Empty(list.Rows);
+            answers.Next.Enqueue(asked =>
+            {
+                Find<TextField>(asked, "Channel").Value = "#cats";
+                return true;
+            });
+            Press(pages, "Add…");
+            Assert.Equal(["#cats, with a key, with commands"], list.Rows);
+            return true;
+        });
+        await NetworkPages.EditAsync(answers, app.App, app.Network);
+        var its = Assert.Single(app.Network.Config.Channels);
+        Assert.Equal((false, true, "bot"), (its.IsLeft, its.HasKey, its.Bots));
+        Assert.Equal(("secret", "/topic"), (app.Secrets.Find(Secrets.ChannelKey(id, "#cats")), app.Secrets.Find(Secrets.ChannelCommand(id, "#cats"))));
+    });
+
+    [Fact]
+    public void Ignoring_someone_once_more_asks_before_the_entry_there_is_replaced() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var answers = new Answers();
+        app.Network.SetIgnored("ann", isIgnored: true, "JOINS");
+        PeoplePages.Open(answers, app.Network);
+        var pages = answers.Opened[^1];
+        foreach (var isAgreed in new[] { false, true })
+        {
+            answers.Next.Enqueue(asked =>
+            {
+                Find<TextField>(asked, "Nick or mask").Value = "Ann";
+                return true;
+            });
+            answers.Agrees.Enqueue(isAgreed);
+            Press(pages, "Add…");
+            Assert.StartsWith("There is an entry for this already:\n\nann, JOINS", answers.Asked[^1], StringComparison.Ordinal);
+            Assert.Equal(isAgreed ? "Ann" : "ann", Assert.Single(app.Network.IgnoredEntries).Mask);
+        }
+    });
+
     [Fact]
     public void A_channel_can_be_kept_without_joining_it_and_has_commands_for_a_bot() => OneThread.Run(async () =>
     {
@@ -751,7 +943,7 @@ public sealed class FormTests
     [Fact]
     public void Removing_a_network_asks_only_about_what_it_has() => OneThread.Run(async () =>
     {
-        await using var app = new TestApp();
+        await using var app = new TestApp(new NetworkConfig { Name = "work_chat", Host = "irc.example.org", Nick = "me" });
         var answers = new Answers();
         var title = app.Network.Title;
 
@@ -765,6 +957,8 @@ public sealed class FormTests
         app.App.History.Add(app.Network.Config.Id, "bob", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "bob", "hi"));
         answers.Next.Enqueue(pages =>
         {
+            // An underscore is a letter of the name, and not the one to press.
+            Assert.Contains(FieldsOf(pages), f => Field.Plain(f.Label).StartsWith($"Remove {title}?", StringComparison.Ordinal));
             Assert.Contains(FieldsOf(pages), f => f.Label.Contains("history", StringComparison.Ordinal));
             return true;
         });

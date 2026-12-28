@@ -57,7 +57,7 @@ public static class ConversationPages
                 var letters = SettingsPages.LettersFor(settings);
                 foreach (var setting in settings)
                 {
-                    SettingsPages.AddSetting(form, extension.App, setting, letters, extension.Read(setting, conversation), t => extension.WhyNot(setting, t), v => extension.Change(setting, conversation, v));
+                    SettingsPages.AddSetting(form, extension.App, setting, letters, extension.Read(setting, conversation), t => extension.WhyNot(setting, t), v => extension.Change(setting, conversation, v), extension.VariableSpace);
                 }
 
                 SettingsPages.AddVariables(form, dialogs, extension, settings);

@@ -51,6 +51,37 @@ public sealed class PagesTests
     });
 
     [Fact]
+    public void The_raw_log_keeps_to_its_limit_after_a_burst() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        RawPages.Open(window, app.App);
+        var pages = Assert.Single(window.Opened);
+        var list = FieldsOf(pages).OfType<ListField>().Single();
+        void Come(int from, int count)
+        {
+            foreach (var i in Enumerable.Range(from, count))
+            {
+                app.App.TellRaw(app.Network, new($"PING {i}", IsFromServer: true));
+            }
+        }
+
+        // Nothing comes after it that could make it shorter.
+        Come(0, 7000);
+        await WaitAsync(() => list.Rows.Count > 0);
+        Assert.Equal((5000, 4999), (list.Rows.Count, list.Selected));
+        Assert.EndsWith("PING 6999", list.Rows[^1], StringComparison.Ordinal);
+
+        // Someone who reads a line stays at it.
+        list.Selected = 3000;
+        var read = list.Rows[3000];
+        Come(7000, 1200);
+        await WaitAsync(() => list.Rows[^1].EndsWith("PING 8199", StringComparison.Ordinal));
+        Assert.Equal((5000, read), (list.Rows.Count, list.Rows[list.Selected]));
+        pages.OnClosed();
+    });
+
+    [Fact]
     public void Bookmarks_are_found_noted_and_removed() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
@@ -100,6 +131,22 @@ public sealed class PagesTests
         });
         await buttons["Save as…"].Run();
         Assert.Equal(["evening"], list.Rows);
+
+        // One that is there isn't replaced without a yes.
+        app.App.Settings.Layouts["evening"].Places.Clear();
+        foreach (var isAgreed in new[] { false, true })
+        {
+            window.Next.Enqueue(asked =>
+            {
+                FieldsOf(asked).OfType<TextField>().Single().Value = "Evening";
+                return true;
+            });
+            window.Agrees.Enqueue(isAgreed);
+            await buttons["Save as…"].Run();
+            Assert.Equal("There is a layout evening already. Replace it?", window.Asked[^1]);
+            Assert.Equal(isAgreed, app.App.Settings.Layouts.Single().Value.Places.Count > 0);
+        }
+
         app.App.Layouts.Step(ann, 1);
         Assert.True(app.App.Numbered.ToList().IndexOf(ann) > app.App.Numbered.ToList().IndexOf(bob));
         await list.Chosen!();

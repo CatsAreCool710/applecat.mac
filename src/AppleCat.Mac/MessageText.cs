@@ -161,43 +161,58 @@ internal static class MessageText
             all.AddAttribute(Tip, whole, new NSRange(start, all.Length - start));
         }
 
+        // It goes before all of it, or after what is said. When the nick is above that, it goes after the nick.
+        var isAfter = p.ShownTime == TimePlace.After && time.Length > 0;
+        var before = isAfter ? "" : time;
         using var paragraph = new NSMutableParagraphStyle { LineHeightMultiple = p.LineHeight / (NFloat)100 };
         if (p.Layout == MessageLayout.Columns && line.IsChat)
         {
             // The nick ends where its column ends, and the text goes on below itself. With pictures, there is room for those.
-            var nicks = (time.Length == 0 ? 0 : ink.WidthOf(time) + 8) + (NFloat)(p.NickColumnWidth * p.TextScale * p.MessageSize / 100) + (p.ShowsAvatars ? side + 4 : 0);
+            var nicks = (before.Length == 0 ? 0 : ink.WidthOf(before) + 8) + (NFloat)(p.NickColumnWidth * p.TextScale * p.MessageSize / 100) + (p.ShowsAvatars ? side + 4 : 0);
             paragraph.TabStops = [new(NSTextTabType.Right, nicks), new(NSTextTabType.Left, nicks + 8)];
             paragraph.HeadIndent = nicks + 8;
-            AddTime(time + "\t");
+            AddTime(before + "\t");
             AddPicture();
             AddAll(head);
             Add("\t");
         }
         else
         {
-            if (time.Length > 0)
+            if (before.Length > 0)
             {
-                AddTime(time + " ");
+                AddTime(before + " ");
             }
 
             AddPicture();
             if (head.Count > 0)
             {
                 AddAll(head);
+                if (isAfter)
+                {
+                    AddTime(" " + time);
+                    isAfter = false;
+                }
+
                 Add(LineSeparator.ToString());
             }
         }
 
         if (p.FitsArt && line is { IsChat: true, IsDeleted: false } && TextArt.Is(line.ShownPlainText))
         {
-            var before = paragraph.HeadIndent > 0 ? paragraph.HeadIndent : (time.Length > 0 ? ink.WidthOf(time + " ") : 0) + (picture is null || head.Count > 0 ? 0 : side + 4);
+            var beside = paragraph.HeadIndent > 0 ? paragraph.HeadIndent + (isAfter ? ink.WidthOf(" " + time) : 0)
+                : (before.Length > 0 || isAfter ? ink.WidthOf(time + " ") : 0) + (picture is null || head.Count > 0 ? 0 : side + 4);
             var start = all.Length;
             AddAll(body);
-            Fit(all, new NSRange(start, all.Length - start), ink.Fonts.Plain.PointSize, look.Width() - 16 - before);
+            Fit(all, new NSRange(start, all.Length - start), ink.Fonts.Plain.PointSize, look.Width() - 16 - beside);
         }
         else
         {
             AddAll(body);
+        }
+
+        if (isAfter)
+        {
+            AddTime(" " + time);
         }
 
         if (look.ComposerFor(line).TitleBelow(line) is { Count: > 0 } title)

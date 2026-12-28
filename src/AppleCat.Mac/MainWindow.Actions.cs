@@ -322,7 +322,7 @@ internal sealed partial class MainWindow
 
     public async Task RestoreAsync()
     {
-        if (await MorePages.RestoreAsync(this, _folder, MacSecrets.Open))
+        if (await MorePages.RestoreAsync(this, _folder, ready => Start.Secrets(_folder, ready)))
         {
             Main.StartsAgain = true;
             await LeaveAsync();
@@ -331,7 +331,7 @@ internal sealed partial class MainWindow
 
     public async Task RestoreAsync(string path, string password)
     {
-        await Backup.PrepareAsync(path, _folder, password, MacSecrets.Open);
+        await Backup.PrepareAsync(path, _folder, password, ready => Start.Secrets(_folder, ready));
         Main.StartsAgain = true;
 
         // The command that asked for it tells first that it is ready.
@@ -465,13 +465,13 @@ internal sealed partial class MainWindow
             _isExiting = true;
             try
             {
-                if (IsAway && _app.Preferences.AsksBeforeExit)
+                if (IsAway && HasToAsk)
                 {
                     // A question needs a window that it belongs to.
                     Present();
                 }
 
-                if (!_app.Preferences.AsksBeforeExit || !_app.Networks.Any(n => n.IsConnected) || await AgreesAsync("Exit AppleCat?"))
+                if (!HasToAsk || await AgreesAsync("Exit AppleCat?"))
                 {
                     await LeaveAsync();
                 }
@@ -485,6 +485,16 @@ internal sealed partial class MainWindow
 
     /// <summary>The user is being asked whether to exit. Command+Q once more doesn't ask again.</summary>
     private bool _isExiting;
+
+    /// <summary>The user wants to be asked before AppleCat ends, and it is connected.</summary>
+    public bool HasToAsk => _leaving is null && _app.Preferences.AsksBeforeExit && _app.Networks.Any(n => n.IsConnected);
+
+    /// <summary>For Quit in the menu of the Dock, where another program can be in front.</summary>
+    public void AskToExit()
+    {
+        Present();
+        _ = RunAsync(ExitAsync());
+    }
 
     public bool IsLeaving => _leaving is not null;
 

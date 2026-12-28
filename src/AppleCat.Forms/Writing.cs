@@ -16,6 +16,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using AppleCat.Core;
 using AppleCat.Irc.Session;
 using AppleCat.Irc.Text;
@@ -49,16 +50,17 @@ public interface ITextBox
 /// </summary>
 public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
 {
-    private readonly Dictionary<int, string> _changed = [];
+    /// <summary>What was pasted of the text that each conversation has waiting, in whichever window it was written.</summary>
+    private static readonly ConditionalWeakTable<Conversation, PastedText.Kept> _drafts = [];
+
+    private readonly PastedText _pasted = new();
+    private readonly Dictionary<int, PastedText.Kept> _changed = [];
     private Conversation? _conversation;
     private Completion? _completion;
     private (string Text, int Caret)? _noMatchAt;
     private int _back;
     private TypingState _told = TypingState.Done;
     private long _typedAt;
-
-    /// <summary>The start of a command that was pasted into the empty box, which nobody typed.</summary>
-    private string? _pasted;
 
     /// <summary>Something was sent, in the conversation that is still shown.</summary>
     public event Action? Sent;
@@ -81,7 +83,8 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         _conversation = conversation;
         _back = 0;
         _changed.Clear();
-        Put(conversation?.Draft ?? "");
+        PutBack(conversation?.Draft ?? "", conversation is null ? PastedText.Kept.Nothing
+            : _drafts.TryGetValue(conversation, out var kept) ? kept : PastedText.Kept.Unknown(conversation.Draft));
         if (box.Text.Length > 0)
         {
             box.Read(box.Text, waits: true);
@@ -94,6 +97,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         if (_conversation is { } old)
         {
             old.Draft = box.Text;
+            _drafts.AddOrUpdate(old, Kept());
             Tell(TypingState.Done);
         }
     }
@@ -103,6 +107,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
     public void Changed(bool isTyped)
     {
         _completion = null;
+        Follow();
         if (isTyped && app.Preferences.WritesEmoji && _conversation is { } here && !Commands.HasSecret(app, here, box.Text)
             && Emoji.Finish(box.Text, box.Caret, app.Preferences.SkinTone) is { } finished)
         {
@@ -133,7 +138,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         }
 
         shown.Choose(index ?? Math.Max(0, Suggestions.Chosen));
-        Put(shown.Text, shown.Caret);
+        Put(shown.Text, shown.Caret, isFinished: true);
         _completion = shown;
         app.Announcer.Answer(shown.Chosen);
         return true;
@@ -167,8 +172,32 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         return TakeSuggestion();
     }
 
-    /// <summary>To be called when something came into the box at once, and it has nothing else.</summary>
-    public void WasPasted() => _pasted = box.Text.TrimStart() is { Length: > 1 } command && IsCommand(command) ? command[..Math.Min(command.Length, 40)].TrimEnd() : null;
+    /// <summary>To be called when something came from the clipboard or was dropped here, and it is in the text from one place to another.</summary>
+    public void WasPasted(int start, int end)
+    {
+        Follow();
+        _pasted.Add(start, end);
+    }
+
+    /// <summary>The same where nobody says from where to where: all that is new was pasted. To be called before <see cref="Changed"/>.</summary>
+    public void WasPasted()
+    {
+        var (start, end) = _pasted.Follow(box.Text, box.Caret);
+        _pasted.Add(start, end);
+    }
+
+    /// <summary>To be called when something was undone or done again, before <see cref="Changed"/>.</summary>
+    public void WasBroughtBack() => _pasted.BringBack(box.Text, box.Caret);
+
+    /// <summary>Whatever is new in the box and wasn't pasted, was typed.</summary>
+    private void Follow() => _pasted.Follow(box.Text, box.Caret);
+
+    /// <summary>What is in the box now, with what was pasted of it.</summary>
+    private PastedText.Kept Kept()
+    {
+        Follow();
+        return _pasted.Now;
+    }
 
     /// <summary>To be called every second or so.</summary>
     public void Tick()
@@ -188,10 +217,27 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
     }
 
     /// <summary>What the user didn't type needs no suggestions.</summary>
-    private void Put(string text, int caret)
+    /// <param name="isFinished">It is the rest of what was there, as with Tab.</param>
+    private void Put(string text, int caret, bool isFinished = false)
     {
         Suggestions.Hide();
+        Follow();
         box.Put(text, caret);
+        _pasted.Follow(text, caret, isFinished);
+
+        // The box can't undo past this.
+        _pasted.Forget();
+    }
+
+    /// <summary>Puts a text in the box that was kept, or one that was made from it.</summary>
+    private void PutBack(string text, PastedText.Kept kept)
+    {
+        Suggestions.Hide();
+        _completion = null;
+        box.Put(text, text.Length);
+        _pasted.Start(kept);
+        _pasted.Follow(text, text.Length);
+        _pasted.Forget();
     }
 
     /// <summary>Sends what is in the box.</summary>
@@ -210,13 +256,11 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
             return;
         }
 
-        var pasted = _pasted;
-        _pasted = null;
-        if (IsCommand(text) && pasted is not null && app.Preferences.AsksAboutPastedCommands && text.TrimStart().StartsWith(pasted, StringComparison.Ordinal)
-            && !await dialogs.AgreesAsync($"You pasted this command:\n\n{Wording.Shorten(text, 300)}\n\nRun it?", isRisky: true))
+        // It stays in the box until all is answered.
+        var kept = Kept();
+        if (IsCommand(text) && _pasted.HasFirstWord && app.Preferences.AsksAboutPastedCommands
+            && !await dialogs.AgreesAsync($"{(_pasted.IsOld ? "This command was left here before, and may be pasted" : "You pasted this command")}:\n\n{Wording.Shorten(text, 300)}\n\nRun it?", isRisky: true))
         {
-            // It is still in the box, and still pasted.
-            _pasted = pasted;
             return;
         }
 
@@ -227,7 +271,6 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
                 var choices = PasteGuard.Choices(here, text);
                 if (await dialogs.PickAsync(PasteGuard.Question(here, text, count), "_How", [.. choices.Select(c => c.Text)]) is not { } picked)
                 {
-                    _pasted = pasted;
                     return;
                 }
 
@@ -237,7 +280,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
             switch (choice)
             {
                 case PasteChoice.Upload or PasteChoice.Site:
-                    await UploadAsync(here, text, choice);
+                    await UploadAsync(here, text, choice, kept);
                     return;
                 case PasteChoice.InOneLine:
                     text = Uploads.JoinLines(text);
@@ -256,7 +299,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         }
         else
         {
-            here.Draft = "";
+            Leave(here, "", PastedText.Kept.Nothing);
         }
 
         _commandedAt = IsCommand(text) ? Stopwatch.GetTimestamp() : null;
@@ -274,11 +317,11 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
             isDone |= IsCommand(text);
             if (!isDone && IsAt(here) && box.Text.Length == 0)
             {
-                Put(text);
+                PutBack(text, kept);
             }
             else if (!isDone && !IsAt(here) && here.Draft.Length == 0)
             {
-                here.Draft = text;
+                Leave(here, text, kept);
             }
         }
 
@@ -330,14 +373,21 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         }
 
         known.Move(by);
-        Put(known.Text, known.Caret);
+        Put(known.Text, known.Caret, isFinished: true);
         _completion = known;
         app.Announcer.Answer(known.Chosen);
         return true;
     }
 
+    /// <summary>Another conversation is open by now, so this one gets its text when it is opened again.</summary>
+    private static void Leave(Conversation where, string text, PastedText.Kept kept)
+    {
+        where.Draft = text;
+        _drafts.AddOrUpdate(where, kept);
+    }
+
     /// <summary>Sends a long text as a file. It comes back when that didn't work.</summary>
-    private async Task UploadAsync(Conversation here, string text, PasteChoice where)
+    private async Task UploadAsync(Conversation here, string text, PasteChoice where, PastedText.Kept kept)
     {
         if (IsAt(here))
         {
@@ -345,7 +395,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         }
         else
         {
-            here.Draft = "";
+            Leave(here, "", PastedText.Kept.Nothing);
         }
 
         if (await (where == PasteChoice.Site ? app.Uploads.PasteAsync(here, text) : app.Uploads.SendTextAsync(here, text)))
@@ -355,11 +405,11 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
 
         if (IsAt(here) && box.Text.Length == 0)
         {
-            Put(text);
+            PutBack(text, kept);
         }
         else if (!IsAt(here) && here.Draft.Length == 0)
         {
-            here.Draft = text;
+            Leave(here, text, kept);
         }
     }
 
@@ -372,9 +422,10 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         }
 
         // What was changed on the way is still there on the way back.
-        _changed[_back] = box.Text;
+        _changed[_back] = Kept();
         _back += by;
-        Put(_changed.GetValueOrDefault(_back) ?? (_back == 0 ? "" : sent[^_back]));
+        var there = _changed.GetValueOrDefault(_back) ?? new(_back == 0 ? "" : sent[^_back], []);
+        PutBack(there.Text, there);
         box.Read(box.Text);
         return true;
     }

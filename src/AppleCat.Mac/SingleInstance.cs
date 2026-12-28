@@ -155,5 +155,5 @@ internal sealed class SingleInstance : IDisposable
 
     /// <summary>In the user's own temporary folder. Paths of sockets have to be short, so the data folder is only in it as a number.</summary>
     private static string SocketFor(string folder) =>
-        Path.Combine(Path.GetTempPath(), "applecat-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(folder))), 0, 8));
+        Path.Combine(Path.GetTempPath(), "applecat-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(DataFolder.Real(folder))), 0, 8));
 }
