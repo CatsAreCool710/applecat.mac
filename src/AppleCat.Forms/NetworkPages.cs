@@ -51,7 +51,7 @@ public sealed class NetworkPages
         }
 
         _pages = new(isNew ? "Add network" : $"Edit {config}");
-        _pages.Add("Connection", Server(), Proxy(), Advanced());
+        _pages.Add("Connection", Server(), Proxy(), Advanced(), Capabilities());
         AddLogin();
         _pages.Add("On connect", OnConnect());
         _pages.Add("Messages", Filters(), Places(), Chats(), Routes());
@@ -386,7 +386,6 @@ public sealed class NetworkPages
         f.Choice("_Sending speed", ["Normal", "Slow", "Fast", "Unlimited (your own server)"], (int)c.Pace, v => c.Pace = (NetworkPace)v);
         Text(f, "Fallback encodin_g, such as windows-1251", c.OldEncoding, nameof(c.OldEncoding), v => c.OldEncoding = v);
         f.Check("_Write in that encoding too", c.SendsOldEncoding, v => c.SendsOldEncoding = v);
-        f.Text("IRCv3 e_xtensions not to use, separated by spaces", string.Join(' ', c.UnwantedCapabilities), v => c.UnwantedCapabilities = [.. Words(v)]);
         return f;
     }
 
@@ -596,6 +595,26 @@ public sealed class NetworkPages
         }
     }
 
+    /// <summary>What servers offer besides plain IRC. All of it is used unless it is turned off here.</summary>
+    private Form Capabilities()
+    {
+        var f = new Form("Server features");
+        f.Note("What AppleCat uses when the server offers it (IRCv3 capabilities). Turn one off when it makes trouble there. It counts from the next connection, and /cap tells what is used now.");
+        foreach (var its in ServerCapabilities.All)
+        {
+            var isOn = !ServerCapabilities.IsOff(_config, its);
+            f.Check(its.IsForBouncers ? $"Bouncers: {Parts.Lower(its.Title)}" : its.Title, isOn, v =>
+            {
+                if (v != isOn)
+                {
+                    ServerCapabilities.Turn(_config, its, v);
+                }
+            });
+        }
+
+        return f;
+    }
+
     private Form Filters()
     {
         var (f, c) = (new Form("Highlights and filters"), _config);
@@ -603,6 +622,7 @@ public sealed class NetworkPages
         f.Lines("Message _filters, one per line (* is a wildcard)", c.Filters, v => c.Filters = v);
         Own(f, "My _nick is a highlight word", "highlight_nick");
         f.Levels(_dialogs, "Hidden _levels", c.Hidden, v => c.Hidden = v);
+        f.Levels(_dialogs, "Levels to _show here that Settings hides", c.Shown, v => c.Shown = v);
         Own(f, "Hide _joins, parts, quits and nick changes from inactive nicks", "smart_filter");
         Own(f, "Look up the _titles of links in new messages", "link_titles");
         return f;
@@ -650,6 +670,9 @@ public sealed class NetworkPages
         Own(f, "Show _invites in", "route_invites", Parts.Routes);
         Own(f, "Show _wallops in", "route_wallops", Parts.Routes);
         Own(f, "Show message of the _day (MOTD)", "show_motd");
+        Own(f, "Show the server's _greeting, such as its version and how many people are there", "show_greeting");
+        Own(f, "Show what the server s_upports when connecting (005)", "show_server_support");
+        Own(f, "Show what the server _offers and what is used of it (IRCv3 capabilities)", "show_capabilities");
         return f;
     }
 
@@ -668,7 +691,10 @@ public sealed class NetworkPages
         Own(f, "_Friends going online and offline", "speech_friends");
         Own(f, "Topic when you _join a channel", "speech_topic_on_join");
         Own(f, "T_yping notifications", "speech_typing");
+        Own(f, "What ser_vers say while another conversation is open", "speech_servers");
         Own(f, "S_ummarize busy channels", "speech_summary");
+        Own(f, "Read this m_any messages of a busy channel before summarizing", "speech_busy_count");
+        Own(f, "Counted in t_his many seconds", "speech_busy_seconds");
         f.Lines("_Don't speak messages containing (one per line, * is a wildcard)", c.SpeechFilters, v => c.SpeechFilters = v);
         f.Text("Spoken _name (blank for network name)", c.SpokenName, v => c.SpokenName = v);
         f.Formats(_dialogs, "Speech fo_rmats…", SpeechFormats.Speech, () => formats, v => formats = v, _app.Preferences.SpeechFormats);

@@ -103,6 +103,11 @@ public sealed class SettingsPages
     private readonly SoundChoice _choice;
     private readonly Dictionary<SoundEvent, string> _files;
     private readonly ListField _sounds = new("Sound _events");
+    private readonly ListField _people = new("_People with a sound of their own");
+
+    /// <summary>A sound of the user has a new name, which people have to get.</summary>
+    private Action<string, string> _renamed = static (_, _) => { };
+    private Func<string, IReadOnlyList<string>> _peopleWith = static _ => [];
     private ChoiceField? _volume;
     private ChoiceField? _zoom;
     private int[] _volumes = [];
@@ -119,13 +124,13 @@ public sealed class SettingsPages
             return preferences;
         });
         _pages = new("Settings") { Start = start };
-        Form[] typing = _host.HasSpelling ? [Typing(), Spelling()] : [Typing()];
+        Form[] typing = _host.HasSpelling ? [Typing(), Spelling(), Scrolling()] : [Typing(), Scrolling()];
         _pages.Add("General", [Program(), .. typing, .. _app.MayCheckForUpdates ? [Updates()] : Array.Empty<Form>()]);
         _pages.Add("Appearance", Look(), List(), Times(), NickList());
         _pages.Add("Accessibility", [Vision(), Hearing(), .. _host.Voice is { } voice ? [Voice(voice)] : Array.Empty<Form>()]);
         _pages.Add("Messages", Filters(), Places(), Chats(), Routes(), Reading(), Copies(), LinkGuarding(), Spam());
-        _pages.Add("Speech", Speech(), WhenSpoken(), Spoken(), ReadLists());
-        _pages.Add("Sounds", SoundsPage(), Floods(), Profiles(), SoundEvents(), Themes());
+        _pages.Add("Speech", Speech(), WhenSpoken(), Spoken(), Missed(), ReadLists());
+        _pages.Add("Sounds", SoundsPage(), Floods(), Profiles(), SoundEvents(), SoundsOfPeople(), YourSounds(), Themes());
         _pages.Add("Notifications", Notifications(), Quiet());
         _pages.Add("Default messages", Defaults(), Away(), AwayLimits(), Replies());
         _pages.Add("Privacy and encryption", Private(), Encryption());
@@ -179,6 +184,12 @@ public sealed class SettingsPages
         }
 
         AddVariables(f, _dialogs, extension, tab);
+        if (extension.Keys.Where(k => tab.Contains(k.Setting)).ToList() is { Count: > 0 } keys)
+        {
+            // What it asks for is kept at once, whatever happens to the rest of the window.
+            f.Buttons([.. keys.Select(k => new ButtonAction(Field.Escape($"Sign in to {k.About.Service}…"), () => k.SignInAsync()))]);
+        }
+
         return f;
     })]);
 
@@ -327,6 +338,7 @@ public sealed class SettingsPages
         }
 
         f.Check("Show _what's new after an update", _p.ShowsWhatIsNew, v => _p.ShowsWhatIsNew = v);
+        f.Text("Your _usual nick, for new networks", _p.UsualNick, v => _p.UsualNick = v, static t => t.Any(char.IsWhiteSpace) ? "Type one word, without spaces" : null);
         f.Check("_Ask before exiting while connected", _p.AsksBeforeExit, v => _p.AsksBeforeExit = v);
         f.Check("_Connect when AppleCat starts, to the networks that are set to", _p.ConnectsAtStart, v => _p.ConnectsAtStart = v);
         f.Number("Seconds before connecting a_gain after losing the connection (each try after waits twice as long)", _p.ReconnectSeconds, 5, 600, v => _p.ReconnectSeconds = v);
@@ -378,6 +390,18 @@ public sealed class SettingsPages
         return f;
     }
 
+    /// <summary>How the messages move, by keys and with the mouse.</summary>
+    private Form Scrolling()
+    {
+        var f = new Form("Scrolling and mouse");
+        f.Check("_Page up and Page down in the message box scroll the messages", _p.PagesFromBox, v => _p.PagesFromBox = v);
+        f.Check("They go _half a page, so that some lines stay in sight", _p.ScrollsHalfPages, v => _p.ScrollsHalfPages = v);
+        f.Check(KeyStyle.In("Ctrl with the mouse _wheel changes the zoom"), _p.ZoomsWithWheel, v => _p.ZoomsWithWheel = v);
+        f.Choice("A _double click or Enter on a nick", ["Opens a private chat", "Looks them up (WHOIS)", "Writes the nick in the message box"], (int)_p.NickClick, v => _p.NickClick = (NickAction)v);
+        f.Choice("The _middle button on a conversation", ["Does nothing", "Closes it", "Opens it in a window of its own, or puts it back"], (int)_p.MiddleClick, v => _p.MiddleClick = (MiddleClick)v);
+        return f;
+    }
+
     private Form Spelling()
     {
         var f = new Form("Spelling");
@@ -394,6 +418,9 @@ public sealed class SettingsPages
         var f = new Form("Window");
         f.Choice("_Theme", ["Same as the system", "Light", "Dark"], (int)_p.Theme, v => _p.Theme = (ThemeChoice)v);
         _zoom = Amount(f, "_Zoom", [80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400], Percentage, (int)Math.Round(_p.TextScale * 100), v => _p.TextScale = v / 100d, out _);
+        Percent(f, "Text size of _messages", _partSizes, _p.MessageSize, (p, v) => p.MessageSize = v);
+        Percent(f, "Text size of the message _box", _partSizes, _p.BoxSize, (p, v) => p.BoxSize = v);
+        Percent(f, "Text size of the conversation l_ist", _partSizes, _p.TreeSize, (p, v) => p.TreeSize = v);
         AddDensity(f);
         f.Check("Sho_w topic bar", _p.ShowsTopic, v => _p.ShowsTopic = v);
         f.Check("Show _conversation list", _p.ShowsConversations, v => _p.ShowsConversations = v);
@@ -611,11 +638,14 @@ public sealed class SettingsPages
         return f;
     }
 
+    /// <summary>In percent of the zoom.</summary>
+    private static readonly int[] _partSizes = [50, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300];
+
     private Form NickList()
     {
         var f = new Form("Nick list");
         f.Check("Show _nick list", _p.ShowsPeople, v => _p.ShowsPeople = v);
-        Percent(f, "Text _size", [50, 75, 90, 100, 110, 125, 150, 175, 200], _p.NickListSize, (p, v) => p.NickListSize = v);
+        Percent(f, "Text _size", _partSizes, _p.NickListSize, (p, v) => p.NickListSize = v);
         f.Choice("Ro_les (op, bot and so on)", ["None", "Signs, @ann", "Words, ann (op)", "Icons"], (int)_p.NickListRoles, v => _p.NickListRoles = (RoleStyle)v);
         return f;
     }
@@ -654,6 +684,7 @@ public sealed class SettingsPages
         f.Check("_Rejoin a channel after being kicked", _p.RejoinsAfterKick, v => _p.RejoinsAfterKick = v);
         f.Check("Show hosts in joins, parts and _quits", _p.ShowsHosts, v => _p.ShowsHosts = v);
         f.Check("Show in channels when people go away and come bac_k", _p.ShowsAway, v => _p.ShowsAway = v);
+        f.Check("Say when I write to someone who has le_ft the channel", _p.WarnsOfAbsent, v => _p.WarnsOfAbsent = v);
         f.Check("Show m_odes in the channel list, where the server tells them", _p.ListsChannelModes, v => _p.ListsChannelModes = v);
         f.Choice("_Ban by default", Parts.BanKinds, (int)_p.BanType, v => _p.BanType = (Irc.Protocol.BanKind)v);
         return f;
@@ -679,7 +710,9 @@ public sealed class SettingsPages
         f.Choice("Show _invites in", Parts.Routes, (int)_p.InvitesGo, v => _p.InvitesGo = (RoutePlace)v);
         f.Choice("Show _wallops in", Parts.Routes, (int)_p.WallopsGo, v => _p.WallopsGo = (RoutePlace)v);
         f.Check("Show message of the _day (MOTD)", _p.ShowsMessageOfTheDay, v => _p.ShowsMessageOfTheDay = v);
+        f.Check("Show the server's _greeting, such as its version and how many people are there", _p.ShowsGreeting, v => _p.ShowsGreeting = v);
         f.Check("Show what the server s_upports when connecting (005)", _p.ShowsServerSupport, v => _p.ShowsServerSupport = v);
+        f.Check("Show what the server _offers and what is used of it (IRCv3 capabilities)", _p.ShowsCapabilities, v => _p.ShowsCapabilities = v);
         f.Check("Put messages in a window that collects their _level, not in their own channel or chat", _p.ChecksLevelFirst, v => _p.ChecksLevelFirst = v);
         f.Levels(_dialogs, "Default window level_s", _p.DefaultLevels, v => _p.DefaultLevels = v);
         return f;
@@ -769,6 +802,20 @@ public sealed class SettingsPages
         return f;
     }
 
+    /// <summary>What is said about messages that came while another program was in front.</summary>
+    private Form Missed()
+    {
+        var f = new Form("What you missed");
+        f.Number("Say what I _missed after this many minutes in other programs (0 for never)", _p.CatchUpMinutes, 0, 1440, v => _p.CatchUpMinutes = v);
+        f.Check("_Who wrote", _p.MissedPeople, v => _p.MissedPeople = v);
+        f.Check("Who wrote m_ost", _p.MissedMost, v => _p.MissedMost = v);
+        f.Check("_How many messages mention me", _p.MissedMentions, v => _p.MissedMentions = v);
+        f.Check("How many _links there are", _p.MissedLinks, v => _p.MissedLinks = v);
+        f.Check("_From when until when", _p.MissedTimes, v => _p.MissedTimes = v);
+        f.Note("/missed tells the same at any time.");
+        return f;
+    }
+
     private Form Spoken()
     {
         var f = new Form("How it is spoken");
@@ -782,6 +829,7 @@ public sealed class SettingsPages
         f.Check("_Quoted message in replies", _p.SpeaksReplies, v => _p.SpeaksReplies = v);
         f.Check("Roles _before nicks, such as op or bot", _p.SpeaksRoles, v => _p.SpeaksRoles = v);
         f.Choice("_Include network name", ["Always", "Never", "Only with multiple networks"], (int)_p.SpokenNetwork, v => _p.SpokenNetwork = (SpokenNetwork)v);
+        f.Check("Say a nick only _once when the same person writes several in a row", _p.SpeaksNickOnce, v => _p.SpeaksNickOnce = v);
         f.Check("Say when a message is encr_ypted", _p.SpeaksEncrypted, v => _p.SpeaksEncrypted = v);
         f.Check("Leave out symbols in channel n_ames", _p.SpeaksPlainNames, v => _p.SpeaksPlainNames = v);
         return f;
@@ -801,7 +849,7 @@ public sealed class SettingsPages
 
     private Form SoundsPage()
     {
-        var f = new Form("When sounds play");
+        var f = new Form("When playing");
         f.Check("_Sounds", _p.PlaysSounds, v => _p.PlaysSounds = v);
         _volume = Amount(f, "_Volume", [10, 20, 30, 40, 50, 60, 70, 80, 90, 100], Percentage, _p.SoundVolume, v => _p.SoundVolume = v, out _volumes);
         f.Choice("_Play message and event sounds for", ["Current conversation", "All conversations"], (int)_p.SoundPlace, v => _p.SoundPlace = (SoundPlace)v);
@@ -989,7 +1037,7 @@ public sealed class SettingsPages
         }
 
         var info = Sounds.All[_sounds.Selected];
-        if (await _dialogs.OpenFileAsync("Sound for " + info.Name, "wav", "mp3", "m4a", "flac", "ogg", "opus") is not { } file)
+        if (await _dialogs.OpenFileAsync("Sound for " + info.Name, [.. OwnSounds.Kinds]) is not { } file)
         {
             return;
         }
@@ -1003,6 +1051,181 @@ public sealed class SettingsPages
         _files[info.Event] = file;
         FillSounds();
         _dialogs.Say($"{Path.GetFileName(file)} for {info.Name}");
+    }
+
+    /// <summary>The people with a sound of their own.</summary>
+    private Form SoundsOfPeople()
+    {
+        var f = new Form("People");
+        List<PersonSound> people = [.. _p.SoundsOfPeople];
+        var list = f.Add(_people);
+        void Fill(int at, bool focuses = false) => list.Fill(people.Select(p => p.ToString()), at, focuses);
+        _renamed = (from, to) =>
+        {
+            people = [.. people.Select(p => p.Sound.Equals(from, StringComparison.OrdinalIgnoreCase) ? p with { Sound = to } : p)];
+            Fill(list.Selected);
+        };
+        _peopleWith = name => [.. people.Concat(_p.SoundsOfPeople).Where(p => p.Sound.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(p => p.Who).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+        async Task ChangeAsync(PersonSound? old)
+        {
+            var now = await SoundPages.AskAsync(_dialogs, _host, old, "", HearSound,
+                its => people.Exists(p => p != old && p.IsAbout(its)) ? $"{its.Who} has a sound for that already. Change that one, or choose other places" : null);
+            if (now is null)
+            {
+                return;
+            }
+
+            if (old is null)
+            {
+                people.Add(now);
+            }
+            else
+            {
+                people[people.IndexOf(old)] = now;
+            }
+
+            Fill(people.IndexOf(now), focuses: true);
+        }
+
+        Task ChangeSelectedAsync() => people.ElementAtOrDefault(list.Selected) is { } its ? ChangeAsync(its) : Task.CompletedTask;
+        void With(Action<PersonSound> act)
+        {
+            if (people.ElementAtOrDefault(list.Selected) is { } its)
+            {
+                act(its);
+            }
+        }
+
+        void Remove() => With(gone =>
+        {
+            people.RemoveAt(list.Selected);
+            Fill(list.Selected, focuses: true);
+            _dialogs.Say($"{gone.Who} removed");
+        });
+
+        // From the list its new row is read. A button needs words.
+        void Turn(bool isInList) => With(its =>
+        {
+            people[list.Selected] = its with { IsPaused = !its.IsPaused };
+            Fill(list.Selected, isInList);
+            if (!isInList)
+            {
+                _dialogs.Say(people[list.Selected].ToString());
+            }
+        });
+
+        list.Chosen = ChangeSelectedAsync;
+        list.Toggled = () => Turn(isInList: true);
+        list.Removed = Remove;
+        Func<bool> isAny = () => people.Count > 0;
+        var buttons = f.Buttons(
+            new ButtonAction("A_dd…", () => ChangeAsync(null)),
+            new ButtonAction("_Change…", ChangeSelectedAsync) { CanRun = isAny },
+            new ButtonAction("_Remove", Remove) { CanRun = isAny },
+            new ButtonAction("Turn on or o_ff", () => Turn(isInList: false)) { CanRun = isAny },
+            new ButtonAction("_Hear", () => With(p => HearSound(p.Sound))) { CanRun = isAny });
+        list.Filled += _ => buttons.Refresh();
+        Fill(0);
+        f.Keep(() => _p.SoundsOfPeople = people);
+        f.Check("Hear them from _every conversation, also when other sounds only play for the current one", _p.PersonSoundsEverywhere, v => _p.PersonSoundsEverywhere = v);
+        f.Check("Hear them where I _turned sounds off too", _p.PersonSoundsWhereMuted, v => _p.PersonSoundsWhereMuted = v);
+        f.Choice("When one of them _mentions me, play", ["The mention sound", "Their sound", "Both"], (int)_p.PersonSoundsOnMention, v => _p.PersonSoundsOnMention = (MentionSound)v);
+        return f;
+    }
+
+    private void HearSound(string sound)
+    {
+        if (!SoundPages.Hear(_host, sound, SoundThemes.FilesOf(_app.DataFolder, _theme, _files), Volume))
+        {
+            _dialogs.Say($"{sound} is gone");
+        }
+    }
+
+    /// <summary>What the user imported. All of it is done at once, as it is about files.</summary>
+    private Form YourSounds()
+    {
+        var f = new Form("Your sounds");
+        var folder = _app.DataFolder;
+        var all = OwnSounds.List(folder);
+        var list = f.Add(new ListField("_Your sounds"));
+        void Fill(string? name, bool focuses = false)
+        {
+            var at = list.Selected;
+            all = OwnSounds.List(folder);
+            var same = all.ToList().FindIndex(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            list.Fill(all.Select(s => s.Name), same < 0 ? at : same, focuses);
+        }
+
+        async Task WithAsync(Func<OwnSound, Task> act)
+        {
+            if (all.ElementAtOrDefault(list.Selected) is not { } sound)
+            {
+                return;
+            }
+
+            try
+            {
+                await act(sound);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                await _dialogs.TellAsync(e.Message);
+            }
+        }
+
+        async Task ImportAsync()
+        {
+            if (await SoundPages.ImportAsync(_dialogs, _host) is { Count: > 0 } added)
+            {
+                Fill(added[0].Name, focuses: true);
+                _dialogs.Say($"{Wording.Count(added.Count, "sound", "sounds")} imported");
+            }
+        }
+
+        Task HearAsync() => WithAsync(s =>
+        {
+            HearSound(s.Name);
+            return Task.CompletedTask;
+        });
+
+        Task RenameAsync() => WithAsync(async sound =>
+        {
+            if (await _dialogs.AskAsync("Rename sound", "_Name", sound.Name, t => OwnSounds.WhyNot(folder, t, sound.Name)) is { } name && name != sound.Name)
+            {
+                // The file has its new name even when Settings is cancelled, so what is saved gets it at once.
+                OwnSounds.Rename(folder, _p, sound, name);
+                _renamed(sound.Name, name);
+                _app.SaveSoon();
+                Fill(name, focuses: true);
+            }
+        });
+
+        Task RemoveAsync() => WithAsync(async sound =>
+        {
+            if (_peopleWith(sound.Name) is { Count: > 0 } people)
+            {
+                await _dialogs.TellAsync($"{Phrases.Join(people)} {(people.Count == 1 ? "has" : "have")} this sound. Give them another one first, and choose OK in Settings");
+            }
+            else if (await _dialogs.AgreesAsync($"Delete AppleCat's copy of {sound.Name}?", isRisky: true))
+            {
+                OwnSounds.Remove(sound);
+                Fill(null, focuses: true);
+            }
+        });
+
+        list.Chosen = HearAsync;
+        list.Removed = () => _ = RemoveAsync();
+        Func<bool> isAny = () => all.Length > 0;
+        var buttons = f.Buttons(
+            new ButtonAction("_Import…", ImportAsync),
+            new ButtonAction("_Hear", HearAsync) { CanRun = isAny },
+            new ButtonAction("Re_name…", RenameAsync) { CanRun = isAny },
+            new ButtonAction("_Remove", RemoveAsync) { CanRun = isAny });
+        list.Filled += _ => buttons.Refresh();
+        Fill(null);
+        f.Note("AppleCat keeps a copy of each, so they still play when the files are gone. A zip file can bring many at once.");
+        return f;
     }
 
     /// <summary>The themes. Adding and removing one is done at once, choosing one with OK.</summary>
@@ -1129,6 +1352,7 @@ public sealed class SettingsPages
         f.Check("_Block system notifications", _p.QuietStopsNotifications, v => _p.QuietStopsNotifications = v);
         f.Check("Allow _private messages", _p.QuietAllowsPrivate, v => _p.QuietAllowsPrivate = v);
         f.Lines("Allowed _nicks, one per line", _p.QuietAllowed, v => _p.QuietAllowed = v);
+        f.Text("Turn it on every day in these hou_rs, such as 22:00-07:00 (blank for never)", _p.QuietHours, v => _p.QuietHours = v, static t => t.Length > 0 ? DoNotDisturb.WhyNotHours(t) : null);
         return f;
     }
 
@@ -1336,17 +1560,47 @@ public sealed class SettingsPages
                 keep((MessageAction)v);
             }
         });
-        f.Choice("_Go to conversations with a number and", held, (int)_p.ConversationKeys, v => _p.ConversationKeys = (NumberKeys)v);
-        f.Choice("The newest _messages with a number and", held, (int)_p.MessageKeys, v => _p.MessageKeys = (NumberKeys)v);
+        var conversations = f.Choice("_Go to conversations with a number and", held, (int)_p.ConversationKeys, v => _p.ConversationKeys = (NumberKeys)v);
+        var messages = f.Choice("The newest _messages with a number and", held, (int)_p.MessageKeys, v => _p.MessageKeys = (NumberKeys)v);
         Does("Pressed _once", _p.MessageOnce, v => _p.MessageOnce = v);
         Does("Pressed _twice", _p.MessageTwice, v => _p.MessageTwice = v);
         Does("Pressed t_hree times", _p.MessageThrice, v => _p.MessageThrice = v);
-        f.Choice("More with the s_ame messages, a number and", held, (int)_p.OtherMessageKeys, v => _p.OtherMessageKeys = (NumberKeys)v);
+        var more = f.Choice("More with the s_ame messages, a number and", held, (int)_p.OtherMessageKeys, v => _p.OtherMessageKeys = (NumberKeys)v);
         Does("Those p_ressed once", _p.OtherMessageOnce, v => _p.OtherMessageOnce = v);
         Does("Those pr_essed twice", _p.OtherMessageTwice, v => _p.OtherMessageTwice = v);
         Does("Tho_se pressed three times", _p.OtherMessageThrice, v => _p.OtherMessageThrice = v);
-        f.Note("Each press does its own thing at once, so pressing three times does all three.");
+        KeepApart((conversations, "Conversations"), (messages, "The newest messages"), (more, "More with the same messages"));
+        f.Note("Two of them can't have the same keys. When you choose what another one has, they change places. Each press does its own thing at once, so pressing three times does all three.");
         return f;
+    }
+
+    /// <summary>Choosing the keys that another one has makes the two change places, so that no two are ever the same.</summary>
+    private void KeepApart(params (ChoiceField Field, string Name)[] all)
+    {
+        var before = all.ToDictionary(a => a.Field, a => a.Field.Value);
+        var isSwapping = false;
+        foreach (var (field, _) in all)
+        {
+            field.Changed += () =>
+            {
+                if (isSwapping)
+                {
+                    return;
+                }
+
+                var had = before[field];
+                if (field.Value != (int)NumberKeys.None && all.FirstOrDefault(a => a.Field != field && a.Field.Value == field.Value) is { Field: { } other } its)
+                {
+                    isSwapping = true;
+                    other.Value = had;
+                    isSwapping = false;
+                    before[other] = had;
+                    _dialogs.Say($"{field.Choices[field.Value]}. {its.Name}: {other.Choices[other.Value]} now");
+                }
+
+                before[field] = field.Value;
+            };
+        }
     }
 
     private Form KeysPage()
@@ -1407,6 +1661,12 @@ public sealed class SettingsPages
                 }
 
                 commands.Remove(chosen.ToString());
+            }
+
+            // What the user chooses goes before the numbers, which is only right when they know.
+            if (chosen.ByNumber is { } used && !await _dialogs.AgreesAsync($"{chosen.Shown} is the shortcut for {used}. Use it for {action.Name} instead?"))
+            {
+                return;
             }
 
             Set(chosen.ToString(), isInList);

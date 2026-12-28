@@ -37,7 +37,7 @@ internal static class Menus
             var own = entries.Where(e => e?.Id is not ("exit" or "about")).ToList();
             if (isFirst)
             {
-                AddProgram(menu, actions, own.Select(e => e is null ? null : Item(e, actions, isUsable)));
+                AddProgram(menu, actions, Items(own, actions, isUsable));
             }
             else
             {
@@ -46,7 +46,7 @@ internal static class Menus
                     AddEditing(menu);
                 }
 
-                AddAll(menu, own.Select(e => e is null ? null : Item(e, actions, isUsable)));
+                AddAll(menu, Items(own, actions, isUsable));
             }
 
             isFirst = false;
@@ -110,6 +110,32 @@ internal static class Menus
         System("Undo", "undo:", "z"), System("Redo", "redo:", "z", NSEventModifierMask.CommandKeyMask | NSEventModifierMask.ShiftKeyMask), null,
         System("Cut", "cut:", "x"), System("Copy", "copy:", "c"), System("Paste", "pasteAsPlainText:", "v"), System("Select All", "selectAll:", "a"), null,
     ]);
+
+    /// <summary>The entries of a menu. Those of a group are together in one of its own.</summary>
+    private static List<NSMenuItem?> Items(IReadOnlyList<AppAction?> own, ChatActions actions, Func<bool> isUsable)
+    {
+        List<NSMenuItem?> items = [];
+        var (group, inner) = ("", (NSMenu?)null);
+        foreach (var action in own)
+        {
+            if (action is null || action.Group.Length == 0)
+            {
+                (group, inner) = ("", null);
+                items.Add(action is null ? null : Item(action, actions, isUsable));
+                continue;
+            }
+
+            if (inner is null || action.Group != group)
+            {
+                (group, inner) = (action.Group, new NSMenu(Field.Plain(action.Group)));
+                items.Add(new NSMenuItem(inner.Title) { Submenu = inner });
+            }
+
+            inner.AddItem(Item(action, actions, isUsable));
+        }
+
+        return items;
+    }
 
     private static NSMenuItem Item(AppAction action, ChatActions actions, Func<bool> isUsable)
     {

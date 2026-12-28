@@ -90,7 +90,16 @@ public static class ConversationPages
     private static Form Alerts(Conversation c)
     {
         var f = new Form();
-        Check(f, "_Speech", c.Speaks, v => c.Speaks = v);
+        var speech = (int)c.Speech;
+        f.Choice("_Speech", ["As in Settings and for its network", "All messages", "Only mentions", "Nothing"], speech, v =>
+        {
+            if (v != speech)
+            {
+                c.Speech = (SpokenHere)v;
+            }
+        });
+        Check(f, "Speak my o_wn messages", c.SpeaksOwn, v => c.SpeaksOwn = v);
+        Check(f, "S_ummarize when many messages come at once", c.SumsUp, v => c.SumsUp = v);
         Check(f, "Don't speak in the _background", !c.SpeaksInBackground, v => c.SpeaksInBackground = !v);
         Check(f, "Speak while _another conversation is open", c.SpeaksWhenNotOpen, v => c.SpeaksWhenNotOpen = v);
         Muted(f, "S_ounds", c.SoundsMutedUntil, v => c.SoundsMutedUntil = v);
@@ -123,27 +132,23 @@ public static class ConversationPages
     private static Form Traffic(Conversation c)
     {
         var f = new Form();
-        (string Show, string Speak, string Name, Levels Level)[] all =
+        (string Show, string Speak, Levels Level)[] all =
         [
-            ("Show _joins", "Speak j_oins", "Joins", Core.Levels.Joins), ("Show _parts", "Speak p_arts", "Parts", Core.Levels.Parts),
-            ("Show _quits", "Speak q_uits", "Quits", Core.Levels.Quits), ("Show _nick changes", "Speak nick _changes", "Nick changes", Core.Levels.Nicks),
+            ("Show _joins", "Speak j_oins", Core.Levels.Joins), ("Show _parts", "Speak p_arts", Core.Levels.Parts),
+            ("Show _quits", "Speak q_uits", Core.Levels.Quits), ("Show _nick changes", "Speak nick _changes", Core.Levels.Nicks),
         ];
 
-        // What Settings or the network hide can't be shown from here.
-        var elsewhere = c.Network.App.Preferences.HiddenLevels | c.Network.Config.Hidden;
-        var hidden = all.Where(t => (elsewhere & t.Level) != Core.Levels.None).ToList();
-        foreach (var (show, _, _, level) in all.Except(hidden))
+        foreach (var (show, _, level) in all)
         {
-            Check(f, show, (c.Hidden & level) == Core.Levels.None, v => c.Hidden = v ? c.Hidden & ~level : c.Hidden | level);
+            Check(f, show, (c.AllHidden & level) == Core.Levels.None, v => c.AllHidden = v ? c.AllHidden & ~level : c.AllHidden | level);
         }
 
-        foreach (var (_, speak, _, level) in all.Except(hidden))
+        foreach (var (_, speak, level) in all)
         {
             Check(f, speak, (c.SpokenLevels & level) != Core.Levels.None, v => c.SpokenLevels = v ? c.SpokenLevels | level : c.SpokenLevels & ~level);
         }
 
-        f.Note("What isn't shown isn't spoken either." + (hidden.Count == 0 ? ""
-            : $" Hidden levels, in Settings or this network's settings, already hide these everywhere: {string.Join(", ", hidden.Select(t => Parts.Lower(t.Name)))}."));
+        f.Note("What isn't shown isn't spoken either. What you don't change here goes on following Settings and the network.");
         return f;
     }
 
@@ -157,7 +162,8 @@ public static class ConversationPages
             f.Lines("Message _filters, one per line (* is a wildcard, mentions still show)", c.Filters, v => c.Filters = v);
         }
 
-        Levels(f, dialogs, "Hidden _levels", c.Hidden, v => c.Hidden = v);
+        Levels(f, dialogs, "Hidden _levels", c.AllHidden, v => c.AllHidden = v);
+        Levels(f, dialogs, "_Spoken levels", c.SpokenLevels, v => c.SpokenLevels = v);
         Levels(f, dialogs, "_Window levels (lines from elsewhere shown here)", c.Levels, v => c.Levels = v);
         return f;
     }

@@ -46,6 +46,8 @@ internal sealed class MessageList
     private bool _isCheckWaiting;
     private ChatLine? _visited;
     private NFloat _height;
+    private NFloat _room;
+    private bool _isScrolling;
 
     public MessageList(Func<MessageLook> look)
     {
@@ -72,16 +74,20 @@ internal sealed class MessageList
         [
             NSView.Notifications.ObserveBoundsChanged(view, (_, _) =>
             {
-                // Rows being added isn't the user moving.
-                var height = Rows.Table.Frame.Height;
-                if (NFloat.Abs(height - _height) < 1)
+                // Rows being added isn't the user moving, and neither is the list getting more or less room.
+                var (height, room) = (Rows.Table.Frame.Height, view.Bounds.Height);
+                var isSame = NFloat.Abs(height - _height) < 1 && NFloat.Abs(room - _room) < 1;
+                (_height, _room) = (height, room);
+                if (isSame && !_isScrolling)
                 {
                     _isFollowing = view.Bounds.GetMaxY() >= height - 4;
                 }
+                else if (_isFollowing && !_isScrolling)
+                {
+                    ScrollToEnd();
+                }
 
                 CheckSoon();
-
-                _height = height;
             }),
             NSView.Notifications.ObserveFrameChanged(Rows.Table, (_, _) =>
             {
@@ -250,6 +256,38 @@ internal sealed class MessageList
         return Rows.Items[at];
     }
 
+    /// <summary>Scrolls a page or half of one, and leaves the selection and the keyboard where they are.</summary>
+    public void Page(int step, bool isHalf)
+    {
+        var view = Rows.Scroll.ContentView;
+        var most = NFloat.Max(0, Rows.Table.Frame.Height - view.Bounds.Height);
+        var before = view.Bounds.Y;
+        if (step < 0 && before <= 0)
+        {
+            OlderWanted?.Invoke(true);
+            return;
+        }
+
+        var wanted = before + (step * view.Bounds.Height * (isHalf ? 0.5f : 1));
+        if (step > 0 && wanted >= most - (2 * Theme.RowHeight))
+        {
+            // The button to the latest message takes a little room, so a page back and one on aren't quite the same.
+            _isFollowing = true;
+            ToLast();
+            return;
+        }
+
+        view.ScrollToPoint(new CGPoint(view.Bounds.X, NFloat.Max(0, wanted)));
+        Rows.Scroll.ReflectScrolledClipView(view);
+    }
+
+    /// <summary>Goes as many lines on as are in sight, or half of them. The table itself only scrolls, which nobody hears.</summary>
+    public void MovePage(int step, bool isHalf)
+    {
+        var seen = (int)Rows.Table.RowsInRect(Rows.Table.VisibleRect()).Length;
+        Move(step * Math.Max(1, isHalf ? seen / 2 : seen - 1));
+    }
+
     /// <summary>Goes into the list, to the last place there or the newest message.</summary>
     public void Focus()
     {
@@ -308,8 +346,19 @@ internal sealed class MessageList
             _isScrollWaiting = false;
             if (_isFollowing && (!HasFocus || Rows.Items.Count - Rows.Index < 8))
             {
-                Rows.ScrollTo(Rows.Items.Count - 1);
+                ToLast();
             }
         });
+    }
+
+    private void ToLast()
+    {
+        _isScrolling = true;
+        Rows.ScrollTo(Rows.Items.Count - 1);
+
+        // The rows that came into sight get their real height now, and can push the last one out of it.
+        Rows.Table.LayoutSubtreeIfNeeded();
+        Rows.ScrollTo(Rows.Items.Count - 1);
+        _isScrolling = false;
     }
 }

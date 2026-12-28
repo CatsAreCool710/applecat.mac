@@ -58,7 +58,10 @@ internal class Answers : IDialogs
 
     public void Open(Func<IDialogs, Pages> make) => Opened.Add(make(this));
 
-    public Task<IReadOnlyList<string>> OpenFilesAsync(string title) => Task.FromResult<IReadOnlyList<string>>([]);
+    /// <summary>What is chosen the next time that files are asked for.</summary>
+    public IReadOnlyList<string> Files { get; set; } = [];
+
+    public Task<IReadOnlyList<string>> OpenFilesAsync(string title) => Task.FromResult(Files);
 
     public virtual void Copy(string text, string said)
     {
@@ -155,6 +158,70 @@ public sealed class FormTests
         Assert.Equal(!spoke, p.SpeaksMentions);
         Assert.Equal(3, p.TextScale);
         Assert.Equal(["cat", "dog"], p.MentionWords);
+    });
+
+    [Fact]
+    public void A_person_gets_a_sound_that_was_imported() => OneThread.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("applecat-tests-");
+        await using var app = new TestApp(folder: folder.FullName);
+        var file = Path.Combine(folder.FullName, "Tea is ready.wav");
+        await File.WriteAllBytesAsync(file, [82, 73, 70, 70, 0, 0, 0, 0]);
+        var answers = new Answers { Files = [file] };
+        var played = new List<string>();
+        var pages = SettingsPages.Make(new(app.App, []) { Play = (sound, files, _) => played.Add(files.GetValueOrDefault(sound, sound.ToString())) }, answers);
+        await Button(pages, "Import…").Run();
+        var mine = Assert.Single(Find<ListField>(pages, "Your sounds").Rows);
+
+        // Their form starts with the sounds of the user, and can play them.
+        answers.Next.Enqueue(asked =>
+        {
+            Find<TextField>(asked, "Nick").Value = "ann";
+            var sounds = Find<ListField>(asked, "Sound");
+            sounds.Selected = 0;
+            Assert.Equal(mine, sounds.Rows[0]);
+            sounds.Chosen!();
+            Find<ChoiceField>(asked, "Where").Value = 3;
+            Assert.NotNull(asked.Check());
+            Find<TextField>(asked, "Channels").Value = "#cats, #dogs";
+            return true;
+        });
+        await Button(pages, "Add…").Run();
+        Assert.EndsWith(".wav", Assert.Single(played), StringComparison.Ordinal);
+        var people = Find<ListField>(pages, "People with");
+        Assert.Contains("#cats", Assert.Single(people.Rows), StringComparison.Ordinal);
+
+        // It can't go while someone has it, and a new name reaches them.
+        var own = FieldsOf(pages).OfType<ButtonsField>().First(b => b.Buttons.Any(x => x.Label == "_Import…")).Buttons;
+        await own.First(b => Field.Plain(b.Label) == "Remove").Run();
+        Assert.Contains("ann has this sound", answers.Said[^1], StringComparison.Ordinal);
+        answers.Next.Enqueue(asked =>
+        {
+            Find<TextField>(asked, "Name").Value = "tea";
+            return true;
+        });
+        await own.First(b => Field.Plain(b.Label) == "Rename…").Run();
+        people.Toggled!();
+        Assert.Empty(app.App.Preferences.SoundsOfPeople);
+        pages.Accept();
+        var its = Assert.Single(app.App.Preferences.SoundsOfPeople);
+        Assert.Equal(("ann", "tea", "#cats,#dogs", true), (its.Who, its.Sound, its.Channels, its.IsPaused));
+        folder.Delete(recursive: true);
+    });
+
+    [Fact]
+    public void Two_uses_of_the_number_keys_never_have_the_same_ones() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var answers = new Answers();
+        var pages = SettingsPages.Make(new(app.App, []), answers);
+        var (to, of) = (Find<ChoiceField>(pages, "Go to conversations"), Find<ChoiceField>(pages, "The newest messages"));
+        var (first, second) = (to.Value, of.Value);
+        to.Value = second;
+        Assert.Equal((second, first), (to.Value, of.Value));
+        Assert.Single(answers.Said);
+        (to.Value, of.Value) = ((int)NumberKeys.None, (int)NumberKeys.None);
+        Assert.Equal(((int)NumberKeys.None, (int)NumberKeys.None), (to.Value, of.Value));
     });
 
     [Fact]
@@ -291,11 +358,12 @@ public sealed class FormTests
         Assert.Equal(before, Text(app.App.Settings));
         answers.Next.Enqueue(pages =>
         {
-            Find<CheckField>(pages, "Speech").Value = false;
+            Find<ChoiceField>(pages, "Speech").Value = (int)SpokenHere.Nothing;
             return true;
         });
         await ConversationPages.ShowAsync(answers, chat);
         Assert.False(chat.Speaks);
+        Assert.Equal(SpokenHere.Nothing, chat.Speech);
     });
 
     [Theory]

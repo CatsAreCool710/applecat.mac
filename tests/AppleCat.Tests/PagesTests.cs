@@ -33,6 +33,7 @@ public sealed class PagesTests
     [InlineData("timers", "Timers")]
     [InlineData("saved_history", "Saved history")]
     [InlineData("raw", "Raw log")]
+    [InlineData("layouts", "Layouts")]
     public void Each_tool_opens_a_window_with_a_list(string action, string? title) => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
@@ -48,6 +49,74 @@ public sealed class PagesTests
         pages.OnClosed();
         Assert.True(pages.IsClosed);
     });
+
+    [Fact]
+    public void Bookmarks_are_found_noted_and_removed() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        var actions = new ChatActions(app.App, window);
+        var chat = app.Network.OpenChat("ann");
+        app.App.Current = chat;
+        actions.All.First(a => a.Id == "bookmarks").Run();
+        await WaitAsync(() => window.Said.Count > 0);
+        Assert.StartsWith("No bookmarks", window.Said[^1], StringComparison.Ordinal);
+        foreach (var text in new[] { "the tea is ready", "see you at nine" })
+        {
+            chat.Lines.Add(window.Selected = new ChatLine(app.App.Wording) { Time = DateTimeOffset.UtcNow, Kind = LineKind.Message, Level = Levels.Public, Sender = "ann", Text = text });
+            actions.All.First(a => a.Id == "bookmark").Run();
+            Assert.Equal("Bookmarked", window.Said[^1]);
+        }
+
+        actions.All.First(a => a.Id == "bookmarks").Run();
+        await WaitAsync(() => window.Opened.Count > 0);
+        var pages = window.Opened[^1];
+        var list = FieldsOf(pages).OfType<ListField>().Single();
+        Assert.Equal(2, list.Rows.Count);
+        FieldsOf(pages).OfType<TextField>().Single().Value = "TEA";
+        Assert.Contains("tea is ready", Assert.Single(list.Rows), StringComparison.Ordinal);
+        list.Removed!();
+        await WaitAsync(() => list.Rows.Count == 0);
+        Assert.Single(await app.App.Bookmarks.ListAsync());
+        pages.OnClosed();
+    });
+
+    [Fact]
+    public void A_layout_is_saved_and_used_again() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        var (ann, bob) = (app.Network.OpenChat("ann"), app.Network.OpenChat("bob"));
+        app.App.Current = ann;
+        LayoutPages.Open(window, app.App);
+        var pages = window.Opened[^1];
+        var list = FieldsOf(pages).OfType<ListField>().Single();
+        var buttons = FieldsOf(pages).OfType<ButtonsField>().SelectMany(b => b.Buttons).ToDictionary(b => Field.Plain(b.Label));
+        Assert.False(buttons["Use"].CanRun!());
+        window.Next.Enqueue(asked =>
+        {
+            FieldsOf(asked).OfType<TextField>().Single().Value = "evening";
+            return true;
+        });
+        await buttons["Save as…"].Run();
+        Assert.Equal(["evening"], list.Rows);
+        app.App.Layouts.Step(ann, 1);
+        Assert.True(app.App.Numbered.ToList().IndexOf(ann) > app.App.Numbered.ToList().IndexOf(bob));
+        await list.Chosen!();
+        Assert.True(app.App.Numbered.ToList().IndexOf(ann) < app.App.Numbered.ToList().IndexOf(bob));
+        list.Removed!();
+        Assert.Empty(app.App.Layouts.Names);
+    });
+
+    private static async Task WaitAsync(Func<bool> isSo)
+    {
+        for (var i = 0; i < 200 && !isSo(); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(isSo());
+    }
 
     [Fact]
     public void A_conversation_can_have_a_window_where_there_can_be_one() => OneThread.Run(async () =>
@@ -96,7 +165,7 @@ public sealed class PagesTests
     [Fact]
     public void What_is_new_comes_with_the_program()
     {
-        Assert.Contains("### Added", MorePages.WhatIsNew, StringComparison.Ordinal);
+        Assert.Contains("\nAdded\n", MorePages.WhatIsNew.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         Assert.DoesNotContain("**", MorePages.WhatIsNew, StringComparison.Ordinal);
     }
 }

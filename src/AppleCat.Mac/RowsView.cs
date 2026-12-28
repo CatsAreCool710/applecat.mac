@@ -116,6 +116,9 @@ internal sealed class KeyTable : NSTableView
 
     public Action Choose { get; set; } = static () => { };
 
+    /// <summary>The middle button of the mouse was clicked on a row.</summary>
+    public Action<int>? MiddleClicked { get; set; }
+
     /// <summary>It got the keyboard, or lost it.</summary>
     public Action<bool>? Focused { get; set; }
 
@@ -148,6 +151,21 @@ internal sealed class KeyTable : NSTableView
         if (KeyNames.From(theEvent) is not { } keys || Pressed?.Invoke(keys) != true)
         {
             base.KeyDown(theEvent);
+        }
+    }
+
+    public override void OtherMouseUp(NSEvent theEvent)
+    {
+        if (theEvent.ButtonNumber == 2 && MiddleClicked is { } clicked)
+        {
+            if (GetRow(ConvertPointFromView(theEvent.LocationInWindow, null)) is >= 0 and var row)
+            {
+                clicked((int)row);
+            }
+        }
+        else
+        {
+            base.OtherMouseUp(theEvent);
         }
     }
 
@@ -222,6 +240,13 @@ internal sealed class RowsView<T>
         Table.Source = _source;
         Table.Choose = () => Choose();
         Table.DoubleClick += (_, _) => Choose();
+        Table.MiddleClicked = at =>
+        {
+            if (at < _items.Count)
+            {
+                MiddleClicked?.Invoke(_items[at]);
+            }
+        };
         Table.Pressed = keys => keys.ToString() switch
         {
             "Enter" => Choose(),
@@ -240,6 +265,9 @@ internal sealed class RowsView<T>
     public event Action<T>? Chosen;
 
     public event Action? SelectionChanged;
+
+    /// <summary>The middle button of the mouse, on a row.</summary>
+    public event Action<T>? MiddleClicked;
 
     public Func<KeyChord, bool>? Pressed { get; set; }
 

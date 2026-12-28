@@ -533,7 +533,7 @@ public sealed class CatalogPages
         ];
         if (info.Needs.Length > 0)
         {
-            lines.Add($"Needs: AppleCat {info.Needs} or later");
+            lines.Add($"Needs: AppleCat {info.NeedsInWords}");
         }
 
         // Before an update only what it brings.

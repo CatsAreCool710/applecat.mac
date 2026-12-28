@@ -203,6 +203,44 @@ internal static class Views
         return new Listener(monitor);
     }
 
+    /// <summary>
+    /// Calls something for each step of the wheel in a window while Command is held. What it gives false
+    /// for scrolls as usual. Dispose it to stop.
+    /// </summary>
+    /// <param name="turned">True for away from the user, as in making something larger.</param>
+    public static IDisposable OnCommandWheel(NSWindow window, Func<bool, bool> turned)
+    {
+        // A trackpad sends many small steps, and goes on by itself for a while when it is let go.
+        const double Step = 40;
+        var sum = 0.0;
+        var monitor = NSEvent.AddLocalMonitorForEventsMatchingMask(NSEventMask.ScrollWheel, e =>
+        {
+            if (e.Window != window || (e.ModifierFlags & NSEventModifierMask.CommandKeyMask) == 0)
+            {
+                sum = 0;
+                return e;
+            }
+
+            var isDone = true;
+            if (!e.HasPreciseScrollingDeltas)
+            {
+                isDone = e.ScrollingDeltaY == 0 || turned(e.ScrollingDeltaY > 0);
+            }
+            else if (e.MomentumPhase == NSEventPhase.None)
+            {
+                sum += e.ScrollingDeltaY;
+                if (Math.Abs(sum) >= Step)
+                {
+                    isDone = turned(sum > 0);
+                    sum = 0;
+                }
+            }
+
+            return isDone ? null! : e;
+        });
+        return new Listener(monitor);
+    }
+
     /// <summary>The window that a question belongs to: the last of those that hang on each other.</summary>
     public static NSWindow FrontOf(NSWindow window)
     {

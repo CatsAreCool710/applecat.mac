@@ -46,7 +46,7 @@ internal static class MessageText
         if (p.Layout == MessageLayout.Columns && line.IsChat)
         {
             // The nick ends where its column ends, and the text goes on below itself.
-            var nicks = (time.Length == 0 ? 0 : WidthOf(time) + 8) + (NFloat)(p.NickColumnWidth * p.TextScale);
+            var nicks = (time.Length == 0 ? 0 : WidthOf(time) + 8) + (NFloat)(p.NickColumnWidth * p.TextScale * p.MessageSize / 100);
             paragraph.TabStops = [new(NSTextTabType.Right, nicks), new(NSTextTabType.Left, nicks + 8)];
             paragraph.HeadIndent = nicks + 8;
             Add(time + "\t", dim);

@@ -24,7 +24,7 @@ namespace AppleCat.Mac;
 /// <summary>What the user does in the window.</summary>
 internal sealed partial class MainWindow
 {
-    private SettingsHost Host => new(_app, _actions.All)
+    public SettingsHost Host => new(_app, _actions.All)
     {
         Play = (sound, files, volume) => _outside.Player.Play(sound, files, volume),
         WhyNotSound = SoundPlayer.WhyNot,
@@ -73,6 +73,12 @@ internal sealed partial class MainWindow
                 return true;
             case "Up" or "Page up" when _messages is { HasFocus: true, IsAtTop: true }:
                 _messages.AskForOlder();
+                return true;
+            case "Page up" or "Page down" when _messages.HasFocus:
+                _messages.MovePage(keys.Key == "Page up" ? -1 : 1, _app.Preferences.ScrollsHalfPages);
+                return true;
+            case "Home" or "End" when _messages.HasFocus:
+                _messages.Move(keys.Key == "Home" ? -1_000_000 : 1_000_000);
                 return true;
             case "Shift+F10":
                 return ShowMenu();

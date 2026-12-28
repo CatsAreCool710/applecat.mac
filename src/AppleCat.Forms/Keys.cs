@@ -101,9 +101,11 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
     /// <summary>1 to 10 for the digits, in the order of the keyboard, or 0.</summary>
     private int Number => Key.Length == 1 && char.IsAsciiDigit(Key[0]) ? Key == "0" ? 10 : Key[0] - '0' : 0;
 
-    /// <summary>These always do the same, in every program or in this one.</summary>
-    public bool IsReserved => ConversationNumber > 0 || MessageNumber > 0
-        || (Modifiers == KeyModifiers.Ctrl && Key is "A" or "C" or "V" or "X" or "Z" or "Y")
+    /// <summary>What the keys do by number, as long as the user has nothing else on them, or null.</summary>
+    public string? ByNumber => ConversationNumber > 0 ? $"going to conversation {ConversationNumber}" : MessageNumber > 0 ? $"message {MessageNumber} from the end" : null;
+
+    /// <summary>These always do the same, in every program.</summary>
+    public bool IsReserved => (Modifiers == KeyModifiers.Ctrl && Key is "A" or "C" or "V" or "X" or "Z" or "Y")
         || (Modifiers == KeyModifiers.Alt && Key is "F4" or "Tab" or "Space") || KeyStyle.Taken.Contains(ToString());
 
     /// <summary>Whether the user can choose them. A letter alone is for typing, and Ctrl with Alt types letters on many keyboards.</summary>
@@ -184,6 +186,9 @@ public sealed record AppAction(string Id, string Title, string UsualKeys, Action
 
     /// <summary>For something that is on or off.</summary>
     public Func<bool>? IsOn { get; init; }
+
+    /// <summary>The menu within the menu that it is in, or empty.</summary>
+    public string Group { get; init; } = "";
 
     public string Name => Field.Plain(Title).TrimEnd('…');
 }

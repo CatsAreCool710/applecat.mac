@@ -141,6 +141,23 @@ internal sealed partial class MainWindow
         hadFront?.Present();
     }
 
+    /// <summary>A layout is saved, and needs to know where the windows are. Or it is used, which opens those that it has.</summary>
+    private void OnLayoutStarting(bool isUse)
+    {
+        foreach (var window in All)
+        {
+            window.KeepPlace();
+        }
+
+        if (isUse)
+        {
+            foreach (var window in _own.ToList())
+            {
+                window.CloseOwn();
+            }
+        }
+    }
+
     /// <summary>What the main window shows when a conversation leaves it.</summary>
     private Conversation? Another(Conversation than)
     {

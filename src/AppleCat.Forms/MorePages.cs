@@ -15,6 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Text.RegularExpressions;
 using AppleCat.Core;
 using AppleCat.Core.Extensions;
 using AppleCat.Irc.Protocol;
@@ -24,7 +25,7 @@ using AppleCat.Irc.Text;
 namespace AppleCat.Forms;
 
 /// <summary>The windows besides settings and networks.</summary>
-public static class MorePages
+public static partial class MorePages
 {
     /// <summary>The most channels that are listed at once. More take longer to go through than another word to look for.</summary>
     private const int MostChannels = 500;
@@ -116,11 +117,14 @@ public static class MorePages
     /// <summary>What changed in each version, newest first.</summary>
     public static string WhatIsNew => TextOf(ReadChanges());
 
+    [GeneratedRegex("^#{1,6} +", RegexOptions.Multiline)]
+    private static partial Regex HeadingMarks();
+
     /// <summary>Markdown to read as text, without the signs that would only be in the way.</summary>
     public static string TextOf(string markdown)
     {
         ArgumentNullException.ThrowIfNull(markdown);
-        return markdown.Replace("**", "", StringComparison.Ordinal).Replace("`", "", StringComparison.Ordinal);
+        return HeadingMarks().Replace(markdown, "").Replace("**", "", StringComparison.Ordinal).Replace("`", "", StringComparison.Ordinal).Trim();
     }
 
     // ---- Lists to look something up in.

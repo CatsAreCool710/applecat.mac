@@ -509,12 +509,12 @@ public static class Dialogs
         pages.GoTo(field);
     }
 
-    /// <summary>Lets the user pick one of several. Null when it was cancelled.</summary>
-    public static async Task<int?> PickAsync(this IDialogs dialogs, string title, string label, IReadOnlyList<string> rows)
+    /// <summary>Lets the user pick one of several, from the one that is selected at first. Null when it was cancelled.</summary>
+    public static async Task<int?> PickAsync(this IDialogs dialogs, string title, string label, IReadOnlyList<string> rows, int selected = 0)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         var list = new ListField(label);
-        list.Fill(rows, 0);
+        list.Fill(rows, selected);
         return await dialogs.ShowAsync(_ => Pages.Of(title, f => f.Add(list))) && list.Selected >= 0 ? list.Selected : null;
     }
 }

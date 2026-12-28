@@ -94,12 +94,12 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         speaker.Preferences = () => _app.Preferences;
 
         _look = NewLook();
-        _conversations = new RowsView<Conversation>("Conversations", static (cell, c) =>
-            cell.Show((c.Unread > 0 ? MorePages.UnreadOf(c) + " " : "") + MorePages.NameOf(c), c.Spoken, c.IsTalk ? 16 : 2, c.Unread > 0));
+        _conversations = new RowsView<Conversation>("Conversations", (cell, c) =>
+            cell.Show((c.Unread > 0 ? MorePages.UnreadOf(c) + " " : "") + MorePages.NameOf(c), c.Spoken, c.IsTalk ? 16 : 2, c.Unread > 0, _app.Preferences.TreeSize / (NFloat)100));
         _messages = new MessageList(() => _look);
         _people = new RowsView<Person>("Nick list", (cell, p) =>
             cell.Show(MorePages.TextOf(p, _app.Preferences), p.Spoken, 2, isBold: false, _app.Preferences.NickListSize / (NFloat)100));
-        _box = new WriteBox(_app, this, RunAsync, Paste, files => _ = RunAsync(_actions!.OfferAsync(files)));
+        _box = new WriteBox(_app, this, RunAsync, Paste, files => _ = RunAsync(_actions!.OfferAsync(files)), step => _messages.Page(step, _app.Preferences.ScrollsHalfPages));
         (_topic, _topicPart) = Views.TextBox("Topic", "", isReadOnly: true, hasBorder: false);
         _topic.DoCommandBySelector = static (box, command) => FormView.LeavesWithTab(box, command);
         _topicHeight = _topicPart.HeightAnchor.ConstraintEqualTo(24);
@@ -322,10 +322,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _box.CheckSpelling(p);
         _messages.Rows.Table.BackgroundColor = Theme.Background.ToColor();
         _messages.Rows.Table.GridStyleMask = p.HasDividers ? NSTableViewGridStyle.SolidHorizontalLine : NSTableViewGridStyle.None;
-        foreach (var box in new[] { _box.View, _topic })
-        {
-            box.Font = Theme.Control;
-        }
+        (_box.View.Font, _topic.Font) = (Theme.Box, Theme.Control);
 
         foreach (var label in new[] { _typing, _replyText, _status, _caption })
         {
@@ -337,8 +334,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             person.Reword();
         }
 
-        _conversations.Table.RowHeight = Theme.RowHeight;
-        _people.Table.RowHeight = NFloat.Max(Theme.RowHeight, (Theme.Control.PointSize * p.NickListSize / 100) + 11);
+        _conversations.Table.RowHeight = Theme.RowHeightOf(p.TreeSize);
+        _people.Table.RowHeight = Theme.RowHeightOf(p.NickListSize);
         _window.Level = p.StaysOnTop ? NSWindowLevel.Floating : NSWindowLevel.Normal;
 
         _messages.Rows.Refresh();
@@ -424,6 +421,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
         _app.Networks.CollectionChanged += OnNetworksChanged;
         _app.Windows.CollectionChanged += OnConversationsChanged;
+        _app.Layouts.Starting += OnLayoutStarting;
+        _app.Layouts.Used += FillSoon;
         WatchNetworks();
         _listeners.Add(NSApplication.Notifications.ObserveDidBecomeActive((_, _) => OnActive()));
         _listeners.Add(NSApplication.Notifications.ObserveDidResignActive((_, _) => OnActive()));
@@ -448,7 +447,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
         // A click opens a conversation at once. The arrow keys only look through the list.
         _conversations.Table.Activated += (_, _) => Go(_conversations.Selected);
-        _people.Chosen += p => Go(_shown!.Network.OpenChat(p.Nick), focusesBox: true);
+        _conversations.MiddleClicked += c => Views.Later(() => _actions.MiddleClick(c));
+        _people.Chosen += p => _actions.ChooseNick(p.Nick);
         _messages.Chosen += _ => _actions.ChooseMessage();
         _messages.OlderWanted += isAsked => _ = RunAsync(LoadOlderAsync(isAsked));
         _box.Writing.Sent += _messages.GoToEnd;
@@ -471,6 +471,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         };
         _window.DidBecomeKey += (_, _) => OnFront();
         _listeners.Add(Views.OnKey(_window, OnKey));
+        _listeners.Add(Views.OnCommandWheel(_window, _actions.Zoom));
         _listeners.Add(NSApplication.SharedApplication.AddObserver("effectiveAppearance", NSKeyValueObservingOptions.New, _ => Views.Later(() =>
         {
             var was = Theme.IsDark;

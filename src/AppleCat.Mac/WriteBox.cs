@@ -32,7 +32,8 @@ internal sealed class WriteBox : ITextBox
 
     /// <param name="paste">Pastes files or a picture. False when there are none.</param>
     /// <param name="dropped">Files were dropped on it.</param>
-    public WriteBox(ChatApp app, IDialogs dialogs, Func<Task, Task> run, Func<bool> paste, Action<IReadOnlyList<string>> dropped)
+    /// <param name="page">Scrolls the messages a page back or on.</param>
+    public WriteBox(ChatApp app, IDialogs dialogs, Func<Task, Task> run, Func<bool> paste, Action<IReadOnlyList<string>> dropped, Action<int> page)
     {
         (View, Scroll) = Views.TextBox("Message", "", isReadOnly: false, box: new MessageBox(paste, dropped));
         View.GetUndoManager = _ => _undo;
@@ -65,6 +66,12 @@ internal sealed class WriteBox : ITextBox
                     return IsAtEdge(isTop: true) && Writing.GoBack(1);
                 case "moveDown:":
                     return IsAtEdge(isTop: false) && Writing.GoBack(-1);
+                case "scrollPageUp:" or "pageUp:" when app.Preferences.PagesFromBox:
+                    page(-1);
+                    return true;
+                case "scrollPageDown:" or "pageDown:" when app.Preferences.PagesFromBox:
+                    page(1);
+                    return true;
                 default:
                     return FormView.LeavesWithTab(box, command);
             }
@@ -132,7 +139,7 @@ internal sealed class WriteBox : ITextBox
     }
 
     /// <summary>The box grows with what is in it, up to a few lines.</summary>
-    public void Fit() => Views.Fit(View, _height, 34, 140);
+    public void Fit() => Views.Fit(View, _height, 34, NFloat.Max(140, Theme.Box.PointSize * 4));
 
     /// <summary>The caret is in the first or last line, as the text is shown.</summary>
     private bool IsAtEdge(bool isTop)

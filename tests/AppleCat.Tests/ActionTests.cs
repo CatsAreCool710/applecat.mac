@@ -32,6 +32,8 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public ChatLine? Selected { get; set; }
 
+    public SettingsHost Host => new(app, []);
+
     public bool IsFullScreen { get; set; }
 
     public bool CanStayOnTop { get; init; } = true;
@@ -159,10 +161,82 @@ public sealed class ActionTests
         Assert.Equal(8, actions.Menus.Count);
         foreach (var (title, entries) in actions.Menus)
         {
-            var twice = entries.OfType<AppAction>().Where(a => a.Title.Contains('_', StringComparison.Ordinal))
-                .GroupBy(a => char.ToUpperInvariant(a.Title[a.Title.IndexOf('_', StringComparison.Ordinal) + 1])).Where(g => g.Count() > 1);
-            Assert.Equal("", string.Join('\n', twice.Select(g => $"{title}: {string.Join(" / ", g.Select(a => a.Title))}")));
+            // A group is a menu of its own, with its name in the one around it.
+            var all = entries.OfType<AppAction>().ToList();
+            var titles = all.Select(a => (In: a.Group, a.Title)).Concat(all.Where(a => a.Group.Length > 0).Select(a => (In: "", Title: a.Group)).Distinct());
+            var twice = titles.Where(t => t.Title.Contains('_', StringComparison.Ordinal))
+                .GroupBy(t => (t.In, char.ToUpperInvariant(t.Title[t.Title.IndexOf('_', StringComparison.Ordinal) + 1]))).Where(g => g.Count() > 1);
+            Assert.Equal("", string.Join('\n', twice.Select(g => $"{title}: {string.Join(" / ", g.Select(t => t.Title))}")));
+
+            // What is in one is together, or its menu would be there twice.
+            Assert.Distinct(entries.Select(a => a?.Group ?? "").Where((g, i) => g.Length > 0 && (i == 0 || entries[i - 1]?.Group != g)));
         }
+    });
+
+    [Fact]
+    public void What_the_user_puts_on_a_number_goes_first() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        IClientActions actions = new ChatActions(app.App, new TestWindow(app.App));
+        Assert.Null(actions.BindCommand("Alt+1", "/echo waves"));
+        Assert.True(((ChatActions)actions).Press(Keys("Alt+1")));
+        Assert.Contains(app.App.Current!.Lines, l => l.PlainText.Contains("waves", StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public void A_conversation_moves_past_the_next_one() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        var actions = new ChatActions(app.App, window);
+        var (ann, bob) = (app.Network.OpenChat("ann"), app.Network.OpenChat("bob"));
+        app.App.Current = ann;
+        var number = app.App.Numbered.ToList().IndexOf(ann);
+        Assert.True(actions.Press(Keys("Ctrl+Shift+Page down")));
+        Assert.Equal((number + 1, number), (app.App.Numbered.ToList().IndexOf(ann), app.App.Numbered.ToList().IndexOf(bob)));
+        Assert.Contains($"ann, {number + 2}", window.Said[^1], StringComparison.Ordinal);
+        Assert.True(actions.Press(Keys("Ctrl+Shift+Page up")));
+        Assert.Equal(number, app.App.Numbered.ToList().IndexOf(ann));
+    });
+
+    [Fact]
+    public void The_menu_of_a_nick_gives_them_a_sound() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        var actions = new ChatActions(app.App, window);
+        var chat = app.Network.OpenChat("ann");
+        window.Next.Enqueue(asked => asked.StartField is ListField { Rows.Count: > 0 });
+        actions.PersonMenu(chat, "ann").First(m => m.Title == "Sou_nd…").Run!();
+        var its = Assert.Single(app.App.Preferences.SoundsOfPeople);
+        Assert.Equal(("ann", "private"), (its.Who, its.Sound));
+        window.Next.Enqueue(_ => true);
+        actions.PersonMenu(chat, "ann").First(m => m.Title == "Sou_nd…").Run!();
+        Assert.Single(app.App.Preferences.SoundsOfPeople);
+    });
+
+    [Fact]
+    public void A_nick_and_the_middle_button_do_what_the_settings_say() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        var actions = new ChatActions(app.App, window);
+        var chat = app.Network.OpenChat("ann");
+        app.App.Current = chat;
+        app.App.Preferences.NickClick = NickAction.Mention;
+        actions.ChooseNick("bob");
+        Assert.Equal("bob", window.Input.Trim());
+        app.App.Preferences.NickClick = NickAction.Chat;
+        actions.ChooseNick("bob");
+        Assert.Equal("go bob", window.Did[^1]);
+        app.App.Preferences.MiddleClick = MiddleClick.OwnWindow;
+        actions.MiddleClick(chat);
+        Assert.Equal("own window ann", window.Did[^1]);
+        app.App.Preferences.MiddleClick = MiddleClick.Close;
+        actions.MiddleClick(app.Network.Server);
+        actions.MiddleClick(chat);
+        Assert.DoesNotContain(chat, app.App.Conversations);
+        Assert.Contains(app.Network.Server, app.App.Conversations);
     });
 
     [Fact]

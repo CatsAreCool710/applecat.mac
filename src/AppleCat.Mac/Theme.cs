@@ -49,6 +49,9 @@ internal static class Theme
     /// <summary>How high a row of a list is at least.</summary>
     public static NFloat RowHeight => NFloat.Max(Control.PointSize + (_isCompact ? 5 : 11), _hasLargeTargets ? 44 : 0);
 
+    /// <summary>The same, for a list whose text has a size of its own in percent.</summary>
+    public static NFloat RowHeightOf(int percent) => NFloat.Max(RowHeight, (Control.PointSize * percent / 100) + (_isCompact ? 5 : 11));
+
     public static NSControlSize ButtonSize => _hasLargeTargets ? NSControlSize.Large : NSControlSize.Regular;
 
     public static Rgb Text => IsDark ? Rgb.White : Rgb.Black;
@@ -62,6 +65,9 @@ internal static class Theme
 
     /// <summary>The font of labels and lists.</summary>
     public static NSFont Control { get; private set; } = NSFont.SystemFontOfSize(NSFont.SystemFontSize)!;
+
+    /// <summary>The font of the message box.</summary>
+    public static NSFont Box { get; private set; } = Control;
 
     /// <summary>The font of messages, plain and bold.</summary>
     public static (NSFont Plain, NSFont Bold) Messages { get; private set; } = (Control, NSFont.BoldSystemFontOfSize(NSFont.SystemFontSize)!);
@@ -97,8 +103,11 @@ internal static class Theme
         };
         var size = NSFont.SystemFontSize * (NFloat)p.TextScale;
         Control = NSFont.SystemFontOfSize(size)!;
+        Box = NSFont.SystemFontOfSize(size * p.BoxSize / 100)!;
+        size = size * p.MessageSize / 100;
         var plain = p.Font.Length == 0 ? null : NSFontManager.SharedFontManager.FontWithFamily(p.Font, default, 5, size);
-        Messages = plain is null ? (Control, Bold(Control)) : (plain, Bold(plain));
+        plain ??= NSFont.SystemFontOfSize(size)!;
+        Messages = (plain, Bold(plain));
     }
 
     /// <summary>The same font in bold, or as it is when it has no bold.</summary>
