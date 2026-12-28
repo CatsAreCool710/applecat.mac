@@ -7,6 +7,9 @@ Under Appearance in Settings:
 - **Zoom:** Command+Plus, Command+Minus, or Command with the mouse wheel. The View menu has the default zoom.
 - **Text sizes:** messages, the message box, the conversation list and the nick list each have their own, in percent of the zoom. 150% for messages makes only those larger. The first three are under Appearance, Window, and the last under Nick list. By command: `/set message_size 150`, `box_size`, `tree_size` and `nicklist_size`. `/set zoom 150` changes everything.
 - **Font:** any that is on your Mac, on the Message list tab.
+- **Font of the window:** another one for lists, dialogs, the message box and the status bar. By command, `/set window_font Verdana`.
+- **Title bar:** with a color theme or colors of your own, it has those too. `/set color_title_bar off` leaves it to macOS.
+- **Window opacity:** less than 100% shows what is behind the window, and makes all text harder to read. 40% is the least. Dialogs stay solid, and with high contrast, or with Increase contrast or Reduce transparency in the settings of macOS, everything does. By command, `/set window_opacity 90`.
 - **Space:** compact, normal or relaxed. It sets how far apart messages and lines are, and how much room lists and bars take. Each of these has a setting of its own too.
 - **Layout:** four ways to show messages, one of them your own, with a format for each part. `/format list` lists presets for that, for speech and for reading the list, and `/format messages 2` takes one.
 - **Icons and roles:** roles such as op and bot can be signs, words or icons, with or without colors.
@@ -84,7 +87,8 @@ The open conversations can be tabs above or below the messages, besides the list
 - **New messages** scroll in by themselves while you are at the bottom, or within two lines of it, and also after you read a few lines back. Scroll further up, and nothing moves until you are back at the bottom, choose Jump to latest or write something.
 - **Jump to latest** shows once a screen and 50 newer messages are below you. Set another number with `/set scroll_jump_latest 20`. 0 never shows it.
 - **Jump to first unread** shows when that message is out of sight and you haven't been there, with the time it is from. It goes away once you go there or write something. `/set scroll_jump_unread off` never shows it.
-- **Drop files** anywhere on the window to send them.
+- **Drag a conversation**, in the list or in the tabs, to put it in another place. A line shows where it will be. Escape cancels.
+- **Drop files** anywhere on the window to send them. With conversations beside each other, they go to the one that you drop them on.
 - **Point at a time** for the whole date, at a link for where it goes, or at a nick for details.
 
 What these clicks do is under General, Scrolling and mouse in Settings. The same tab has whether Page up and Page down scroll the messages while you are in the message box, and whether they go only half a page.
@@ -105,9 +109,24 @@ What is spoken, and how, is on the Speech page. The font is under Appearance, Me
 
 Command+Shift+F is full screen. Command+Shift+W gives a conversation its own window, on another screen if you like. Closing it puts the conversation back. Every window comes back in its place the next time.
 
+### Splits
+
+Up to four conversations can be in the main window at once, beside each other or below each other. Each has its messages, topic and message box. Open beside and Open below, under Splits in the View menu, put the conversation you were in before next to the open one. In the menu of a conversation in the list, they put that one there. `/window beside #dogs` and `/window below #dogs` do the same.
+
+- **Command+F6** and **Command+Shift+F6** go to the next and the previous split. F6 goes through the parts of all of them.
+- **Close split** takes one out of the window. It stays open in the list. Each split also has a button for it, for the mouse.
+- **Size:** drag what is between two of them, or, with Keyboard navigation on in the settings of macOS, go there with Tab and press the arrow keys. `/window split_size 60` gives the open one 60 percent.
+- **Swap splits** lets the open one and the next change places.
+
+The one you are in is the open conversation, for speech, sounds, commands and the lists beside it. Its name is bold and has a bar at its side, and the names of its message box and list say which one it is. The others are in view, but are treated like any conversation that isn't open: what is spoken and what makes a sound there is up to those settings, and messages count as unread until you go there. `/chanset speech_not_open on` speaks one of them all the same.
+
+In a narrow window or with large text, they are below each other when there is no room beside each other. When there is no room for that either, you see the one you are in. The splits come back the next time you start AppleCat.
+
 ### Order and layouts
 
-Command+Shift+Page up and Command+Shift+Page down move the open conversation up and down in the list, and its number with it. Window order, in the Conversation menu, has the same, and Layouts. A layout keeps the numbers and pins of all conversations and which have their own window, so that you can go from one to another. `/layout save Work` saves one, and `/layout load Work` brings it back.
+Command+Shift+Page up and Command+Shift+Page down move the open conversation up and down in the list, and its number with it. While you are in the list or the tabs, they move the one you are at there. Dragging one with the mouse does the same. A conversation stays in its network, and pinned ones stay above the others. On a server, the whole network moves. `/window order name` puts a network's conversations in the order of their names again.
+
+Window order, in the Conversation menu, has the same, and Layouts. A layout keeps the numbers, order and pins of all conversations, which have their own window and which are beside each other, so that you can go from one to another. `/layout save Work` saves one, and `/layout load Work` brings it back.
 
 Pins that soju keeps for all your programs stay as they are when you load a layout.
 

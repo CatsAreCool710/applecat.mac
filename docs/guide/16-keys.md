@@ -63,6 +63,8 @@ macOS takes pictures of the screen with Command+Shift+3, 4 and 5. Under Number k
 
 - **Command+Shift+F**: Full screen
 - **Command+Shift+W**: Own window
+- **Command+F6**: Next split
+- **Command+Shift+F6**: Previous split
 - **Command+Shift+P**: Nick list
 - **Command+Plus**: Zoom in
 - **Command+Minus**: Zoom out

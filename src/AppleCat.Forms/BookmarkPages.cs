@@ -197,7 +197,7 @@ public static class LayoutPages
                 layouts.FreeNumbers();
                 dialogs.Say("Conversations are numbered as in the list");
             }));
-        f.Note("A layout has the numbers of the conversations, their pins and their order, and which have a window of their own. Pins that your bouncer keeps for all your programs aren't changed by it.");
+        f.Note("A layout has the numbers of the conversations, their pins and their order, which have a window of their own, and which are beside each other. Pins that your bouncer keeps for all your programs aren't changed by it.");
         Fill();
         return pages;
     }

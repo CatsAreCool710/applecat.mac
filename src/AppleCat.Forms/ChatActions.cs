@@ -47,6 +47,9 @@ public interface IChatWindow : IDialogs
 {
     Conversation? Shown { get; }
 
+    /// <summary>The conversation that the user is at in the list or the tabs. Null when they are somewhere else.</summary>
+    Conversation? Chosen => null;
+
     /// <summary>The selected message, or null.</summary>
     ChatLine? Selected { get; }
 
@@ -154,7 +157,7 @@ public sealed record MenuEntry(string Title, Action? Run = null, bool? IsOn = nu
 }
 
 /// <summary>Everything that can be done, with its keys, and the menus made from it.</summary>
-public sealed class ChatActions : IClientActions, IDisposable
+public sealed partial class ChatActions : IClientActions, IDisposable
 {
     private const string ConversationMenuTitle = "Co_nversation";
     private const string ToolsMenu = "Too_ls";
@@ -179,7 +182,7 @@ public sealed class ChatActions : IClientActions, IDisposable
     [
         ("Apple_Cat", ["networks", "network_settings", "connect", "reconnect", "disconnect", "log_in", "bouncer", "", "change_nick", "own_profile", "away", "register", "", "settings", "", "exit"]),
         ("E_dit", ["undo", "redo", "", "cut", "copy_text", "copy_link", "paste", "select_all", "", "search", "find_older", "find_newer", "", "view_message", "read_as_text", "show_picture", "bookmark", "", "emoji", "bold", "italic", "underline", "strikethrough", "monospace", "reverse", "color", "plain"]),
-        ("_View", ["full_screen", "own_window", "new_window", "", "nick_list", "conversation_list", "topic_bar", "status_bar", "always_on_top", "", "zoom_in", "zoom_out", "default_zoom"]),
+        ("_View", ["full_screen", "own_window", "new_window", "split_beside", "split_below", "next_split", "previous_split", "swap_splits", "close_split", "", "nick_list", "conversation_list", "topic_bar", "status_bar", "always_on_top", "", "zoom_in", "zoom_out", "default_zoom"]),
         (ConversationMenuTitle, ["join", "ask_for_invite", "chat", "channels", "look_up", "", "topic", "change_topic", "channel_modes", "", "send_file", "send_to_person", "direct_chat", "",
             "mark_read", "mark_all_read", "history", "clear", "", "speech_here", "sounds_here", "notifications_here", "mute_here", "mute_for", "pinned", "move_up", "move_down", "layouts", "encryption", "conversation_settings", "",
             "leave", "detach_channel", "close"]),
@@ -795,6 +798,7 @@ public sealed class ChatActions : IClientActions, IDisposable
             Add("own_window", "Own _window", "Ctrl+Shift+W", () => _window.ToggleOwnWindow(Shown!), HasShown, () => _window.IsOwnWindow);
         }
 
+        MakeSplitActions();
         Add("join", "_Join channel…", "Ctrl+J", () => _ = JoinAsync(), HasShown);
         Add("chat", "_Private chat…", "Ctrl+P", () => _ = OpenChatAsync(), HasShown);
         Add("ask_for_invite", "Ask for an in_vite…", "", () => _ = AskForInviteAsync(), IsConnected);
@@ -930,9 +934,6 @@ public sealed class ChatActions : IClientActions, IDisposable
     private void SwitchMute(Conversation c) => Told(() => c.IsMuted = !c.IsMuted, () => $"{c.Title} {(c.IsMuted ? "muted" : "not muted")}");
 
     private void SwitchPin(Conversation c) => Told(() => c.IsPinned = !c.IsPinned, () => c.IsPinned ? "Pinned" : "Not pinned");
-
-    /// <summary>Past the next or previous one. The number keys go to it at its new place.</summary>
-    private void Move(int by) => _window.Say(_app.Layouts.Step(Shown!, by) ? $"{Shown!.Title}, {_app.Numbered.ToList().IndexOf(Shown) + 1}" : "There is only one conversation");
 
     // ---- Going places.
 
@@ -2038,6 +2039,7 @@ public sealed class ChatActions : IClientActions, IDisposable
             menu.Add(new("Own _window", () => _window.ToggleOwnWindow(c), _app.HasOwnWindow(c)));
         }
 
+        menu.Add(SplitEntries(c));
         menu.Add(new("_Speech here", () => SwitchSpeech(c), c.Speaks));
         menu.Add(new(MuteMenu, Entries:
         [

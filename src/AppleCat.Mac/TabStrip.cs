@@ -25,7 +25,7 @@ namespace AppleCat.Mac;
 /// The conversations beside each other, as tabs. Tab stops once at them, and the arrows go from one
 /// to the next, which only looks. Return or Space opens one. Those that don't fit are scrolled to.
 /// </summary>
-internal sealed class TabStrip
+internal sealed partial class TabStrip
 {
     private readonly Dictionary<Conversation, TabButton> _all = [];
     private readonly NSStackView _row = new() { Orientation = NSUserInterfaceLayoutOrientation.Horizontal, Spacing = 2, TranslatesAutoresizingMaskIntoConstraints = false };
@@ -57,7 +57,7 @@ internal sealed class TabStrip
     public Func<Conversation, NSMenu?>? MenuWanted { get; set; }
 
     /// <summary>The tab that has the keyboard.</summary>
-    private Conversation? Focused => (_scroll.Window?.FirstResponder as TabButton)?.Conversation;
+    public Conversation? Focused => (_scroll.Window?.FirstResponder as TabButton)?.Conversation;
 
     /// <summary>Has these tabs from now on. Those that stay keep the keyboard.</summary>
     public void Fill(IReadOnlyList<Conversation> conversations)
@@ -167,7 +167,7 @@ internal sealed class TabStrip
     }
 
     /// <summary>The wheel goes up and down, and the tabs go across.</summary>
-    private sealed class WheelView : NSScrollView
+    private sealed partial class WheelView : NSScrollView
     {
         public override void ScrollWheel(NSEvent theEvent)
         {
@@ -185,7 +185,7 @@ internal sealed class TabStrip
     }
 
     /// <summary>One tab: a button that stays pressed while its conversation is open.</summary>
-    internal sealed class TabButton : NSButton
+    internal sealed partial class TabButton : NSButton
     {
         private const int Widest = 220;
         private readonly TabStrip _strip;
@@ -292,6 +292,8 @@ internal sealed class TabStrip
                 Theme.Colors.Accent.ToColor().SetFill();
                 NSGraphics.FrameRect(Bounds, Theme.OutlineWidth);
             }
+
+            DrawLanding();
         }
 
         public override void KeyDown(NSEvent theEvent)

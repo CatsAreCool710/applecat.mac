@@ -15,6 +15,11 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - The Colors tab shows a small AppleCat in the colors that you choose, and says the same in words. You can have one color theme for day and one for night, and choose the accent color from a list, with that of your Mac among them.
 - Color themes have a window of their own, with an example and the colors of each in words. The colors of a theme can be changed there. The color manager says how well each color stands out, makes it lighter or darker, and saves the colors as a theme.
 - You can give a nick a color of your own, with Nick color in its menu, and a network one that marks its conversations. Conversations with something new are colored in the list and the tabs, by whether it is a message, a private message or a mention, and `/set activity_colors off` turns that off.
+- Up to four conversations can be beside each other or below each other in the main window, each with its messages and message box. Splits in the View menu opens them, Command+F6 goes to the next, and they come back after a restart and with a layout.
+- Conversations can be dragged into another order with the mouse, in the list and in the tabs. Command+Shift+Page up and Page down do the same for the one that you are at in the list: they move it there, and not only its number.
+- The title bar has the colors of a color theme. `/set color_title_bar off` turns it off.
+- Lists, dialogs, the message box and the status bar can have another font than messages, with `/set window_font` or on the Window tab of Appearance.
+- The window can let what is behind it shine through, with `/set window_opacity 90`. Dialogs stay solid, and with high contrast everything does.
 - `/set alternate_nick`, also on the General page of Settings, has the nicks to take when yours is in use, for networks that have none of their own.
 - Settings has the thicker outline around what has the keyboard, on the page for accessibility. It could only be set with `/set thick_focus`.
 - F1 opens AppleCat help, a guide to all of it, which Command+F searches. The commands are on Shift+F1 now.

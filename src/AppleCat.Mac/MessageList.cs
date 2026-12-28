@@ -253,7 +253,18 @@ internal sealed class MessageList
         }
     }
 
-    public void ShowName() => Rows.Table.Name($"{_conversation?.Title} messages");
+    /// <summary>What the conversation is called while there are others beside it. Otherwise its title is enough.</summary>
+    public string Called
+    {
+        get;
+        set
+        {
+            field = value;
+            ShowName();
+        }
+    } = "";
+
+    public void ShowName() => Rows.Table.Name($"{(Called.Length > 0 ? Called : _conversation?.Title)} messages");
 
     public void GoToEnd()
     {

@@ -31,26 +31,39 @@ internal sealed class FormatBar
     private readonly WriteBox _box;
     private readonly Part _styles;
     private readonly Part _others;
+    private readonly Action<Action> _use;
 
-    public FormatBar(WriteBox box, ChatActions actions)
+    /// <param name="use">Does something as if the user were at this message box. VoiceOver can press a button from anywhere.</param>
+    public FormatBar(WriteBox box, ChatActions actions, Action<Action> use)
     {
-        _box = box;
-        _styles = new Part("Text styles", NSSegmentSwitchTracking.SelectAny, actions, [.. actions.FormatBar.Where(b => b.Code != '\0')]);
-        _others = new Part("Color and emoji", NSSegmentSwitchTracking.Momentary, actions, [.. actions.FormatBar.Where(b => b.Code == '\0')]);
+        (_box, _use) = (box, use);
+        _styles = new Part(NSSegmentSwitchTracking.SelectAny, actions, [.. actions.FormatBar.Where(b => b.Code != '\0')]);
+        _others = new Part(NSSegmentSwitchTracking.Momentary, actions, [.. actions.FormatBar.Where(b => b.Code == '\0')]);
         _styles.View.Activated += (_, _) => ChangeStyle();
         _others.View.Activated += (_, _) =>
         {
-            if (_others.View.SelectedSegment is >= 0 and var at && _others.Buttons[(int)at].Action is var action && action.CanRun())
+            if (_others.View.SelectedSegment is >= 0 and var at && _others.Buttons[(int)at].Action is var action)
             {
-                action.Run();
+                use(() => Run(action));
             }
         };
+        Called = "";
         View = Views.Row(8, _styles.View, _others.View);
         Use();
         box.Moved += Update;
     }
 
     public NSView View { get; }
+
+    /// <summary>What the conversation is called while there are others beside it, or empty.</summary>
+    public string Called
+    {
+        set
+        {
+            _styles.View.Name(SplitLook.Name("Text styles", value));
+            _others.View.Name(SplitLook.Name("Color and emoji", value));
+        }
+    }
 
     /// <summary>Takes the size, the colors and the keys that the user has now.</summary>
     public void Use()
@@ -94,7 +107,7 @@ internal sealed class FormatBar
         if (action?.CanRun() == true)
         {
             var (start, length) = _box.Selection;
-            action.Run();
+            _use(() => Run(action));
             if (length > 0 && _box.Selection is (var caret, 0) && caret > start)
             {
                 // It stays selected, for one more style.
@@ -106,16 +119,23 @@ internal sealed class FormatBar
         Update();
     }
 
+    private static void Run(AppAction action)
+    {
+        if (action.CanRun())
+        {
+            action.Run();
+        }
+    }
+
     /// <summary>Some of the buttons, as one control.</summary>
     private sealed class Part
     {
         private readonly ChatActions _actions;
 
-        public Part(string name, NSSegmentSwitchTracking tracking, ChatActions actions, IReadOnlyList<(AppAction Action, string Sign, char Code)> buttons)
+        public Part(NSSegmentSwitchTracking tracking, ChatActions actions, IReadOnlyList<(AppAction Action, string Sign, char Code)> buttons)
         {
             (_actions, Buttons) = (actions, buttons);
             View = new NSSegmentedControl { TrackingMode = tracking, SegmentCount = buttons.Count, TranslatesAutoresizingMaskIntoConstraints = false };
-            View.Name(name);
         }
 
         public NSSegmentedControl View { get; }

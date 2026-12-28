@@ -95,7 +95,7 @@ internal sealed class KeyOutline : NSOutlineView, IRowTable
 /// The conversations. Those of a network are below it, and Left and Right put them away and show them,
 /// which AppKit does and VoiceOver tells.
 /// </summary>
-internal sealed class ConversationList
+internal sealed partial class ConversationList
 {
     private readonly ConversationTree _tree;
     private readonly Action<RowCell, Conversation> _show;
@@ -108,7 +108,7 @@ internal sealed class ConversationList
     /// <param name="tree">Which networks are put away.</param>
     public ConversationList(ConversationTree tree, Action<RowCell, Conversation> show)
     {
-        (_tree, _show, _source, _looks) = (tree, show, new(_roots), new(this));
+        (_tree, _show, _source, _looks) = (tree, show, new(this, _roots), new(this));
         Table = new KeyOutline
         {
             HeaderView = null,
@@ -346,7 +346,7 @@ internal sealed class ConversationList
         public List<Node> Inside { get; } = [];
     }
 
-    private sealed class Source(List<Node> roots) : NSOutlineViewDataSource
+    private sealed partial class Source(ConversationList list, List<Node> roots) : NSOutlineViewDataSource
     {
         private List<Node> InsideOf(NSObject? item) => item is Node node ? node.Inside : roots;
 

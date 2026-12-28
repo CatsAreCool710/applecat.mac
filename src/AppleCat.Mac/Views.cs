@@ -23,6 +23,9 @@ namespace AppleCat.Mac;
 /// <summary>Controls with what they always need here.</summary>
 internal static class Views
 {
+    /// <summary>How much something wants its size that gives in where there is too little room for everything.</summary>
+    public const float Bends = 900;
+
     /// <summary>The windows that are open. Without this, those that nothing else knows would be collected.</summary>
     private static readonly HashSet<NSWindow> Open = [];
 
@@ -240,6 +243,18 @@ internal static class Views
         var monitor = NSEvent.AddLocalMonitorForEventsMatchingMask(NSEventMask.KeyDown, e => e.Window == window && pressed(e) ? null! : e);
         return new Listener(monitor);
     }
+
+    /// <summary>Calls something for every press of a mouse button in a window, before what is there gets it. Dispose it to stop.</summary>
+    public static IDisposable OnPress(NSWindow window, Action<NSEvent> pressed) =>
+        new Listener(NSEvent.AddLocalMonitorForEventsMatchingMask(NSEventMask.LeftMouseDown | NSEventMask.RightMouseDown | NSEventMask.OtherMouseDown, e =>
+        {
+            if (e.Window == window)
+            {
+                pressed(e);
+            }
+
+            return e;
+        }));
 
     /// <summary>Calls something when the button of the mouse that goes back is pressed in a window. Dispose it to stop.</summary>
     public static IDisposable OnBackButton(NSWindow window, Action pressed) => new Listener(NSEvent.AddLocalMonitorForEventsMatchingMask(NSEventMask.OtherMouseDown, e =>

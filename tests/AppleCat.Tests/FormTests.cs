@@ -287,7 +287,7 @@ public sealed class FormTests
         var pages = SettingsPages.Make(
             new(app.App, [])
             {
-                Traits = WindowTraits.ThickFocus | WindowTraits.LargeTargets | WindowTraits.Frame | WindowTraits.OnTop,
+                Traits = WindowTraits.ThickFocus | WindowTraits.LargeTargets | WindowTraits.Frame | WindowTraits.OnTop | WindowTraits.TitleBar | WindowTraits.SeeThrough,
                 Voice = new(["Ann", "Ben"], static (_, _, _, _) => { }),
                 Tray = "tray",
                 Attention = "Flash",

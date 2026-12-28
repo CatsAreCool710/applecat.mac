@@ -131,6 +131,7 @@ internal sealed class WriteBox : ITextBox
         ((MessageBox)View).Left = () => Writing.Suggestions.Hide();
         _ = new SuggestionList(Scroll, Writing.Suggestions, index => Writing.TakeSuggestion(index));
         _height = Scroll.HeightAnchor.ConstraintEqualTo(34);
+        _height.Priority = Views.Bends;
         _height.Active = true;
 
         void Send() => _ = run(Writing.SendAsync());
