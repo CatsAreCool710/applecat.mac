@@ -171,7 +171,7 @@ public sealed class BufferTests
     {
         await using var app = new TestApp();
         var changes = 0;
-        var watch = new ListWatch(app.App, () => changes++, () => { });
+        var watch = new ListWatch(app.App, () => changes++);
         var cats = app.Network.Open("#cats", ConversationKind.Channel);
         var own = app.App.AddWindow("pets", Levels.None)!;
         watch.Look();
@@ -190,12 +190,10 @@ public sealed class BufferTests
         var dogs = app.Network.Open("#dogs", ConversationKind.Channel);
         app.App.Current = dogs;
         await Commands.TypedAsync(app.App, dogs, "/buffer new pets #dogs");
-        var moved = 0;
-        new ListWatch(app.App, () => { }, () => moved++).Look();
-        Assert.False(ListWatch.Follow(app.App));
+        var told = 0;
+        app.App.PropertyChanged += (_, e) => told += e.PropertyName == nameof(ChatApp.Current) ? 1 : 0;
         app.App.CloseWindow(app.App.Windows[0]);
-        Assert.Equal((dogs, true), (app.App.Current, moved > 0));
-        _ = ListWatch.Follow(app.App);
+        Assert.Equal((dogs, true), (app.App.Current, told > 0));
         Assert.Same(dogs, app.App.Splits.Here.Shown);
     });
 }

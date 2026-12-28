@@ -24,8 +24,7 @@ namespace AppleCat.Forms;
 /// Tells when conversations come into the list or leave it without being opened or closed: a channel is
 /// put in a buffer of the user's or taken out of it, or a bouncer has something to show.
 /// </summary>
-/// <param name="moved">The open channel is shown in another buffer than before, though the user didn't go anywhere.</param>
-public sealed class ListWatch(ChatApp app, Action changed, Action moved)
+public sealed class ListWatch(ChatApp app, Action changed)
 {
     private readonly HashSet<Conversation> _watched = [];
 
@@ -45,29 +44,11 @@ public sealed class ListWatch(ChatApp app, Action changed, Action moved)
         }
     }
 
-    /// <summary>Has the open channel shown where it is now, when it isn't. True when it wasn't.</summary>
-    public static bool Follow(ChatApp app)
-    {
-        ArgumentNullException.ThrowIfNull(app);
-        if (app.Current is not { } open || app.HasOwnWindow(open) || app.Splits.Of(open) is not null)
-        {
-            return false;
-        }
-
-        app.Splits.Put(open);
-        return true;
-    }
-
     private void OnChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(Conversation.IsListed) or nameof(Conversation.Buffer) or nameof(Conversation.Parts))
         {
             changed();
-        }
-
-        if (e.PropertyName == nameof(Conversation.Buffer) && sender == app.Current)
-        {
-            moved();
         }
     }
 }

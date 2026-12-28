@@ -1027,13 +1027,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             added.Conversations.CollectionChanged += OnConversationsChanged;
         }
 
-        _listed ??= new ListWatch(_app, FillSoon, () => Views.Later(() =>
-        {
-            if (ListWatch.Follow(_app))
-            {
-                FollowCurrent();
-            }
-        }));
+        _listed ??= new ListWatch(_app, FillSoon);
         _listed.Look();
     }
 
