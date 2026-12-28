@@ -98,6 +98,9 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- The Speech page of Settings is easier to find your way in. Each tab answers one question: what is spoken, how it is spoken, what is different in the background, what is summarized, and how lists are read. The presets are right there instead of behind a button, also for each network.
+- There are more presets for speech: the word "mention" before or after a message, a short form, only the message, or the time last. The message list has more too, such as without the word "mention".
+- What is added after a message that ends a sentence no longer makes screen readers say its period.
 - Speech in the background is on Option+F5. Command+F5 turns VoiceOver on and off.
 - In windows with categories, such as Settings, Command+Page down and Command+Page up go to the next and previous category, past its other tabs. Control+Tab still goes through all the tabs.
 - Down goes from a field to search in to what was found.

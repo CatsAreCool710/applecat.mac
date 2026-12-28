@@ -145,11 +145,11 @@ public sealed class SettingsPages
         _pages.Add("General", [Program(), Scrolling(), .. _app.MayCheckForUpdates ? [Updates()] : Array.Empty<Form>(), Programs()]);
         _pages.Add("Writing", [Typing(), Pastes(), .. _host.HasSpelling ? [Spelling()] : Array.Empty<Form>()]);
         _pages.Add("Connection", Connecting(), Reconnecting(), Sending(), Proxy());
-        _pages.Add("Appearance", Look(), ColorsPage(), List(), Times(), NickList());
+        _pages.Add("Appearance", Look(), Effects(), ColorsPage(), List(), Times(), NickList());
         _pages.Add("Accessibility", [Vision(), Hearing(), .. _host.Voice is { } voice ? [Voice(voice)] : Array.Empty<Form>()]);
         _pages.Add("Messages", Filters(), Chats(), Routes(), Reading(), Copies());
         _pages.Add("Channels", Joining(), Places(), Ops());
-        _pages.Add("Speech", Speech(), WhenSpoken(), Spoken(), Missed(), ReadLists());
+        _pages.Add("Speech", Speech(), Spoken(), InBackground(), Summaries(), ReadLists());
         _pages.Add("Sounds", SoundsPage(), Floods(), Profiles(), SoundEvents(), SoundsOfPeople(), Themes());
         _pages.Add("Notifications", Notifications(), Quiet());
         _pages.Add("Default messages", Defaults(), Away(), AwayLimits(), Replies());
@@ -645,6 +645,10 @@ public sealed class SettingsPages
         Percent(f, "Text size of the message _box", _partSizes, _p.BoxSize, (p, v) => p.BoxSize = v);
         Percent(f, "Text size of the conversation l_ist", _partSizes, _p.TreeSize, (p, v) => p.TreeSize = v);
         AddDensity(f);
+        var fonts = FontsWith(_p.WindowFont);
+        Pick(f, "Window _font", fonts, Array.FindIndex(fonts, n => n.Equals(_p.WindowFont, StringComparison.OrdinalIgnoreCase)), (p, v) => p.WindowFont = v <= 0 ? "" : fonts[v]);
+        f.Note("For lists, menus, dialogs and the status bar. Messages have a font of their own, on the tab Message list.");
+        f.Check("Title bar in the colors of the th_eme", _p.ColorsTitleBar, v => _p.ColorsTitleBar = v);
         f.Check("Sho_w topic bar", _p.ShowsTopic, v => _p.ShowsTopic = v);
         f.Check("Show _conversation list", _p.ShowsConversations, v => _p.ShowsConversations = v);
         f.Choice("Conversation _tabs", ["None", "Above the messages", "Below the messages"], (int)_p.ConversationTabs, v => _p.ConversationTabs = (TabPlace)v);
@@ -717,6 +721,32 @@ public sealed class SettingsPages
         return f;
     }
 
+    /// <summary>The fonts there are, after the usual one. One that is set stays, also when it isn't here.</summary>
+    private string[] FontsWith(string now) =>
+        ["Default", .. _host.Fonts.Append(now).Where(n => n.Length > 0).Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)];
+
+    /// <summary>What only some people want, and what can make text harder to read.</summary>
+    private Form Effects()
+    {
+        var f = new Form("Effects");
+        var picture = f.Text("Back_ground picture behind the messages (a file, blank for none)", _p.BackgroundPicture, v => _p.BackgroundPicture = Backdrop.PathOf(v.Trim()),
+            t => t.Length == 0 || t == _p.BackgroundPicture ? null : Backdrop.WhyNot(t));
+        f.Buttons(new ButtonAction("_Browse…", async () =>
+        {
+            if (await _dialogs.OpenFileAsync("Background picture", ["png", "jpg", "jpeg", "webp", "gif", "bmp"]) is { } path)
+            {
+                picture.Value = path;
+            }
+        }));
+        Percent(f, "_Strength of the picture", _strengths, _p.BackgroundStrength, (p, v) => p.BackgroundStrength = v);
+        f.Note("A picture makes messages harder to read. It is made as faint as text needs, so a strong one can look the same as a weaker one.");
+        Percent(f, "Window opacit_y", _opacities, _p.WindowOpacity, (p, v) => p.WindowOpacity = v);
+        f.Note("Less than 100% shows what is behind the window, and makes all text harder to read. Dialogs stay solid. With high contrast, there is neither this nor a picture.");
+        Pick(f, "Mo_ving pictures", ["Never", "While pointed at or selected", "Always, for a few seconds"], (int)_p.Animations, (p, v) => p.Animations = (Motion)v);
+        f.Note("For GIF files in messages, pictures of people and the picture window. Movement can distract or make people dizzy. When the system is set to reduce motion, nothing moves.");
+        return f;
+    }
+
     private Form List()
     {
         var f = new Form("Message list");
@@ -746,12 +776,17 @@ public sealed class SettingsPages
         ShowLayout();
         Pick(f, "Roles (op, bot _and so on)", ["None", "Signs, @ann", "Words, op ann", "Icons"], (int)_p.MessageRoles, (p, v) => p.MessageRoles = (RoleStyle)v);
         Tick(f, "Space before nicks without a status in the channel, when others have a sign", _p.ShowsEmptyMode, (p, v) => p.ShowsEmptyMode = v);
-        string[] fonts = ["Default", .. _host.Fonts.Append(_p.Font).Where(n => n.Length > 0).Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)];
+        var fonts = FontsWith(_p.Font);
         Pick(f, "_Font", fonts, Array.FindIndex(fonts, n => n.Equals(_p.Font, StringComparison.OrdinalIgnoreCase)), (p, v) => p.Font = v == 0 ? "" : fonts[v]);
         _spacing = Pick(f, "_Spacing", ["Tight", "Normal", "Relaxed"], (int)_p.Spacing, (p, v) => p.Spacing = (MessageSpacing)v);
         _lineHeight = Percent(f, "Line _height", _lineHeights, _p.LineHeight, (p, v) => p.LineHeight = v);
         Tick(f, "_Dividers between messages", _p.HasDividers, (p, v) => p.HasDividers = v);
         Tick(f, "Shade e_very other message", _p.ShadesRows, (p, v) => p.ShadesRows = v);
+        Tick(f, "Emoji in color", _p.ColorsEmoji, (p, v) => p.ColorsEmoji = v);
+        Tick(f, "Larger emoji in messages of only emoji", _p.EnlargesEmoji, (p, v) => p.EnlargesEmoji = v);
+        f.Check("Mark the words that you search for", _p.MarksFound, v => _p.MarksFound = v);
+        f.Check("Marks beside the scroll bar", _p.ShowsScrollMarks, v => _p.ShowsScrollMarks = v);
+        f.Check("Buttons on the message under the mouse", _p.HasMessageButtons, v => _p.HasMessageButtons = v);
         Tick(f, "Icons for events, encrypted messages and _conversations", _p.ShowsIcons, (p, v) => p.ShowsIcons = v);
         Tick(f, "_Keep text art whole, and make it smaller when it doesn't fit", _p.FitsArt, (p, v) => p.FitsArt = v);
         Tick(f, "Show forma_tting (bold, italics, underline)", _p.ShowsFormatting, (p, v) => p.ShowsFormatting = v);
@@ -781,6 +816,8 @@ public sealed class SettingsPages
         return f;
     }
 
+    private static readonly int[] _strengths = [5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100];
+    private static readonly int[] _opacities = [100, 95, 90, 85, 80, 70, 60, 50, WindowOpacity.Least];
     private static readonly int[] _lineHeights = [100, 115, 125, 150, 175, 200, 250];
     private ChoiceField? _spacing;
     private ChoiceField? _lineHeight;
@@ -914,6 +951,7 @@ public sealed class SettingsPages
         Tick(f, "Color rol_es", _p.ColorsRoles, (p, v) => p.ColorsRoles = v);
         Tick(f, "Color _joins, parts and quits", _p.ColorsEvents, (p, v) => p.ColorsEvents = v);
         Tick(f, "Show colors that others _put in messages", _p.ShowsColors, (p, v) => p.ShowsColors = v);
+        Tick(f, "Color conversations with _unread messages", _p.ColorsActivity, (p, v) => p.ColorsActivity = v);
         return f;
 
         static IEnumerable<RowSign> Swatches(ColorTheme its)
@@ -979,7 +1017,6 @@ public sealed class SettingsPages
     private Form Times()
     {
         var f = new Form("Timestamps");
-        f.Choice("_Read in the message list", TimePlaces, (int)_p.ListTime, v => _p.ListTime = (TimePlace)v);
         Pick(f, "Show _on screen", TimePlaces, (int)_p.ShownTime, (p, v) => p.ShownTime = (TimePlace)v);
         var now = DateTimeOffset.Now;
         string Sample(TimeFormat format) => Wording.Time(now, format, false, "");
@@ -1219,30 +1256,32 @@ public sealed class SettingsPages
         return f;
     }
 
-    private Form WhenSpoken()
+    /// <summary>What is different while another program is in front.</summary>
+    private Form InBackground()
     {
-        var f = new Form("When it is spoken");
+        var f = new Form("In the background");
         f.Check("Speak incoming messages when AppleCat is in the _background", _p.SpeaksInBackground, v => _p.SpeaksInBackground = v);
-        f.Check("In the background, only _mentions, private messages and notices to me", _p.SpeaksOnlyPersonalInBackground, v => _p.SpeaksOnlyPersonalInBackground = v);
-        f.Check("In the background, speak who is _typing in the current conversation", _p.SpeaksTypingInBackground, v => _p.SpeaksTypingInBackground = v);
+        f.Check("_Only mentions, private messages and notices to me", _p.SpeaksOnlyPersonalInBackground, v => _p.SpeaksOnlyPersonalInBackground = v);
+        f.Check("Who is _typing in the current conversation", _p.SpeaksTypingInBackground, v => _p.SpeaksTypingInBackground = v);
         f.Check("Speak while the computer is _locked", _p.SpeaksWhenLocked, v => _p.SpeaksWhenLocked = v);
-        f.Check("S_ummarize busy channels", _p.SumsUpBusyChannels, v => _p.SumsUpBusyChannels = v);
-        f.Number("_Read this many messages of a busy channel before summarizing", _p.BusyCount, 1, 100, v => _p.BusyCount = v);
-        f.Number("Counted in this many _seconds", _p.BusySeconds, 1, 120, v => _p.BusySeconds = v);
+        f.Note("Otherwise it is the same as under What is spoken, also for the conversations that are read.");
         return f;
     }
 
-    /// <summary>What is said about messages that came while another program was in front.</summary>
-    private Form Missed()
+    /// <summary>What is told in a few words instead of read message by message.</summary>
+    private Form Summaries()
     {
-        var f = new Form("What you missed");
-        f.Number("Say what I _missed after this many minutes in other programs (0 for never)", _p.CatchUpMinutes, 0, 1440, v => _p.CatchUpMinutes = v);
-        f.Check("_Who wrote", _p.MissedPeople, v => _p.MissedPeople = v);
-        f.Check("Who wrote m_ost", _p.MissedMost, v => _p.MissedMost = v);
-        f.Check("_How many messages mention me", _p.MissedMentions, v => _p.MissedMentions = v);
-        f.Check("How many _links there are", _p.MissedLinks, v => _p.MissedLinks = v);
-        f.Check("_From when until when", _p.MissedTimes, v => _p.MissedTimes = v);
-        f.Note("/missed tells the same at any time.");
+        var f = new Form("Summaries");
+        f.Check("_Summarize busy channels", _p.SumsUpBusyChannels, v => _p.SumsUpBusyChannels = v);
+        f.Number("Read this man_y messages of a busy channel before summarizing", _p.BusyCount, 1, 100, v => _p.BusyCount = v);
+        f.Number("Counted in this many secon_ds", _p.BusySeconds, 1, 120, v => _p.BusySeconds = v);
+        f.Number("When I come back, say what I _missed after this many minutes in other programs (0 for never)", _p.CatchUpMinutes, 0, 1440, v => _p.CatchUpMinutes = v);
+        f.Check("What I missed: _who wrote", _p.MissedPeople, v => _p.MissedPeople = v);
+        f.Check("What I missed: who wrote m_ost", _p.MissedMost, v => _p.MissedMost = v);
+        f.Check("What I missed: _how many messages mention me", _p.MissedMentions, v => _p.MissedMentions = v);
+        f.Check("What I missed: how many lin_ks there are", _p.MissedLinks, v => _p.MissedLinks = v);
+        f.Check("What I missed: _from when until when", _p.MissedTimes, v => _p.MissedTimes = v);
+        f.Note("/missed tells what you missed at any time.");
         return f;
     }
 
@@ -1265,11 +1304,11 @@ public sealed class SettingsPages
     {
         var f = new Form("How it is spoken");
         var formats = _p.SpeechFormats;
-        f.Formats(_dialogs, "Speech _formats…", SpeechFormats.Speech, () => formats, v => formats = v);
+        f.Presets(_dialogs, "_Messages are read as", "Speech _formats…", SpeechFormats.Speech, () => formats, v => formats = v);
         f.Keep(() => _p.SpeechFormats = formats);
         AddOfSystem(f, _host.SpeechFields);
         f.Choice("_Timestamps", TimePlaces, (int)_p.SpokenTime, v => _p.SpokenTime = (TimePlace)v);
-        f.Choice("Speak ti_mestamps", ["Always", "Only in the foreground", "Only in the background"], (int)_p.SpokenTimeWhen, v => _p.SpokenTimeWhen = (TimeWhen)v);
+        f.Choice("Speak timestamps _when AppleCat is", ["In the foreground or background", "Only in the foreground", "Only in the background"], (int)_p.SpokenTimeWhen, v => _p.SpokenTimeWhen = (TimeWhen)v);
         f.Check("Skip timestamps when reading command o_utput", _p.SkipsAnswerTimes, v => _p.SkipsAnswerTimes = v);
         f.Choice("_Emoji", ["Read all", "Count repeats", "Skip"], (int)_p.SpokenEmoji, v => _p.SpokenEmoji = (SpokenEmoji)v);
         f.Choice("Lin_ks", ["Whole address", "Site only", "Only \"link\""], (int)_p.SpokenLinks, v => _p.SpokenLinks = (SpokenLinks)v);
@@ -1286,8 +1325,9 @@ public sealed class SettingsPages
     {
         var f = new Form("Lists");
         var formats = _p.ReadFormats;
-        f.Formats(_dialogs, "Message list _formats…", SpeechFormats.Reading, () => formats, v => formats = v);
+        f.Presets(_dialogs, "Messages in the list are read _as", "Message list _formats…", SpeechFormats.Reading, () => formats, v => formats = v);
         f.Keep(() => _p.ReadFormats = formats);
+        f.Choice("_Timestamps in the message list", TimePlaces, (int)_p.ListTime, v => _p.ListTime = (TimePlace)v);
         f.Check("_Read roles first in the nick list, such as op, ann", _p.ReadsRolesFirst, v => _p.ReadsRolesFirst = v);
         return f;
     }

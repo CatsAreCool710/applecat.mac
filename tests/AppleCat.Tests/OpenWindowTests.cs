@@ -92,11 +92,19 @@ public sealed class OpenWindowTests : IDisposable
 
         // Whoever goes on to something else meanwhile stays there.
         text1.Value = "cat";
-        var second = text1.Entered!();
+        Task second;
+        do
+        {
+            // Now and then it has found everything before anyone could go anywhere.
+            focused.Clear();
+            held.Focus = text1;
+            second = text1.Entered!();
+        }
+        while (second.IsCompleted);
         held.Focus = held.Find<ChoiceField>("In");
         await second;
         Assert.Equal(2, list.Rows.Count);
-        Assert.Equal([true, false], focused);
+        Assert.Equal([false], focused);
         text1.Value = "fish";
         await text1.Entered!();
         Assert.EndsWith("Nothing found", held.Notes, StringComparison.Ordinal);

@@ -212,6 +212,36 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void Presets_on_a_page_keep_the_users_own_formats_and_follow_the_settings()
+    {
+        var formats = new SpeechFormats { Message = "{message} by {nick}" };
+        var form = new Form("Speech");
+        form.Presets(new Answers(), "Read _as", "_Formats…", SpeechFormats.Speech, () => formats, f => formats = f);
+        var field = form.Fields.OfType<ChoiceField>().Single();
+        Assert.Equal(0, field.Value);
+        for (var i = 1; i < field.Choices.Count; i++)
+        {
+            field.Value = i;
+            Assert.True(SpeechFormats.Is(SpeechFormats.Speech, formats, null, SpeechFormats.Speech.Presets[i - 1].Formats), field.Choices[i]);
+        }
+
+        field.Value = 0;
+        Assert.Equal("{message} by {nick}", formats.Message);
+
+        // For a network, what is the same as in the settings stays blank.
+        var settings = new SpeechFormats { Message = "{nick} said {message}" };
+        formats = new();
+        form = new Form("Speech");
+        form.Presets(new Answers(), "Read _as", "_Formats…", SpeechFormats.Speech, () => formats, f => formats = f, settings);
+        field = form.Fields.OfType<ChoiceField>().Single();
+        Assert.Equal((1, "Same as in the settings"), (field.Value, field.Choices[1]));
+        field.Value = 2;
+        Assert.Equal(SpeechFormats.InUse(SpeechFormats.Speech.All[0], SpeechFormats.Speech.Presets[0].Formats), SpeechFormats.InUse(SpeechFormats.Speech.All[0], formats, settings));
+        field.Value = 1;
+        Assert.Equal("", formats.Message);
+    }
+
+    [Fact]
     public async Task Custom_brings_back_the_users_own_formats()
     {
         var formats = new SpeechFormats { Message = "{message} by {nick}", Action = "{nick} does {message}" };

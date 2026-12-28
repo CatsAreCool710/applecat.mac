@@ -147,6 +147,61 @@ public static class Parts
         }));
     }
 
+    /// <summary>
+    /// The presets as a list right on the page, with the button to write one's own formats under it.
+    /// Custom is what the user wrote, and brings that back.
+    /// </summary>
+    public static void Presets(this Form form, IDialogs dialogs, string label, string button, FormatSet set, Func<SpeechFormats> read, Action<SpeechFormats> write, SpeechFormats? inherited = null)
+    {
+        ArgumentNullException.ThrowIfNull(form);
+        ArgumentNullException.ThrowIfNull(set);
+        ArgumentNullException.ThrowIfNull(read);
+        ArgumentNullException.ThrowIfNull(write);
+        var presets = set.Presets.ToList();
+        string[] first = inherited is null ? ["Custom, from the button below"] : ["Custom, from the button below", "Same as in the settings"];
+        var field = form.Choice(label, [.. first, .. presets.Select(p => p.Name)], 0);
+        SpeechFormats? own = null;
+        var isShowing = false;
+        void Show()
+        {
+            var now = read();
+            var at = inherited is not null && set.All.All(f => SpeechFormats.InUse(f, now, inherited) == SpeechFormats.InUse(f, new(), inherited)) ? 1
+                : presets.FindIndex(p => SpeechFormats.Is(set, now, inherited, p.Formats)) is >= 0 and var preset ? preset + first.Length : 0;
+            own = at == 0 ? now : own;
+            isShowing = true;
+            field.Value = at;
+            isShowing = false;
+        }
+
+        SpeechFormats Chosen(SpeechFormats preset)
+        {
+            var chosen = new SpeechFormats();
+            foreach (var format in set.All)
+            {
+                // What is the same anyway goes on following the settings.
+                var text = SpeechFormats.InUse(format, preset);
+                format.Write(chosen, text == SpeechFormats.InUse(format, new(), inherited) ? "" : text);
+            }
+
+            return chosen;
+        }
+
+        Show();
+        field.Changed += () =>
+        {
+            if (!isShowing)
+            {
+                // Without formats of one's own, the last preset stays, to be changed with the button.
+                write(field.Value >= first.Length ? Chosen(presets[field.Value - first.Length].Formats) : field.Value == 1 ? new() : own ?? read());
+            }
+        };
+        form.Formats(dialogs, button, set, read, v =>
+        {
+            write(v);
+            Show();
+        }, inherited);
+    }
+
     private static void FormatsForm(Form form, FormatSet set, SpeechFormats formats, SpeechFormats? inherited)
     {
         // A network can go by the settings, which is what blank ones do.

@@ -897,9 +897,9 @@ public sealed class NetworkPages
         var (f, c) = (new Form(), _config);
         var formats = c.SpeechFormats;
         f.Check("_Speech", c.Spoken.IsOn ?? true, v => c.Spoken.IsOn = v ? null : false);
-        f.Check("Don't speak in the _background", c.Spoken.InBackground == false, v => c.Spoken.InBackground = v ? false : null);
         Own(f, "Messages in the _current conversation", "speech_open");
         Maybe(f, "Messages in _other channels", c.Spoken.WhenNotOpen, _app.Preferences.SpeaksOtherChannels, v => c.Spoken.WhenNotOpen = v);
+        Own(f, "What ser_vers say while another conversation is open", "speech_servers");
         Own(f, "_Mentions", "speech_mentions");
         Own(f, "_Private messages", "speech_private");
         Own(f, "Your o_wn messages", "speech_own");
@@ -907,13 +907,13 @@ public sealed class NetworkPages
         Own(f, "_Friends going online and offline", "speech_friends");
         Own(f, "Topic when you _join a channel", "speech_topic_on_join");
         Own(f, "T_yping notifications", "speech_typing");
-        Own(f, "What ser_vers say while another conversation is open", "speech_servers");
+        f.Lines("_Don't speak messages containing (one per line, * is a wildcard)", c.SpeechFilters, v => c.SpeechFilters = v);
+        f.Presets(_dialogs, "M_essages are read as", "Speech fo_rmats…", SpeechFormats.Speech, () => formats, v => formats = v, _app.Preferences.SpeechFormats);
+        f.Text("Spoken _name (blank for network name)", c.SpokenName, v => c.SpokenName = v);
+        f.Check("Don't speak in the _background", c.Spoken.InBackground == false, v => c.Spoken.InBackground = v ? false : null);
         Own(f, "S_ummarize busy channels", "speech_summary");
         Own(f, "Read this m_any messages of a busy channel before summarizing", "speech_busy_count");
         Own(f, "Counted in t_his many seconds", "speech_busy_seconds");
-        f.Lines("_Don't speak messages containing (one per line, * is a wildcard)", c.SpeechFilters, v => c.SpeechFilters = v);
-        f.Text("Spoken _name (blank for network name)", c.SpokenName, v => c.SpokenName = v);
-        f.Formats(_dialogs, "Speech fo_rmats…", SpeechFormats.Speech, () => formats, v => formats = v, _app.Preferences.SpeechFormats);
         f.Keep(() => c.SpeechFormats = formats);
         return f;
     }
