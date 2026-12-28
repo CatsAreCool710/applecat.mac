@@ -6,6 +6,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- Several messages can be selected, with Shift and the arrows, Command+A or the mouse, and copied together with Command+C. Several nicks can be selected in the same way, to mention, copy, invite, ignore, op or kick them all from their menu.
 - While you type a command, or a word that starts with @, # or a colon, suggestions come up: commands, nicks, channels and emoji. Up and Down choose one, Tab uses it, and Escape puts them away. Focus stays in the message box. The first one is spoken when you pause. The Typing tab of Settings has it all, and `/set suggestions off` turns it off.
 - Sounds can go to a device you choose, on the Sounds page of Settings. While that one isn't there, the usual one plays them.
 - A network can have several servers, each with its own password, port and kind of address. They are tried in turn. They are in a list in the network's settings, where you can choose which is the first.

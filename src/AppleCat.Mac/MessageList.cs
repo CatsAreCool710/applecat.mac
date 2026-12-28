@@ -45,7 +45,7 @@ internal sealed class MessageList
         {
             var (text, nick) = MessageText.Of(line, look());
             cell.Show(text, line.ToString(), nick);
-        }, line => look().BackOf(line));
+        }, line => look().BackOf(line), takesSeveral: true);
         Rows.SelectionChanged += OnSelected;
         Rows.Chosen += line => Chosen?.Invoke(line);
         Rows.Table.Pointed = point => Rows.At(point) is var (line, cell, _) && look().Home(line) is { } home && cell?.NickPlace is { } its
@@ -105,6 +105,9 @@ internal sealed class MessageList
 
     /// <summary>The line that commands are about, or null when the user isn't at any.</summary>
     public ChatLine? Selected => _isReading ? Rows.Selected : null;
+
+    /// <summary>What is selected when it is more than one message, without what only divides them.</summary>
+    public IReadOnlyList<ChatLine> Several => _isReading && Rows.AllSelected.Where(l => !l.IsSeparator).ToList() is { Count: > 1 } several ? several : [];
 
     /// <summary>The user is at the first line, and wants to go on from there.</summary>
     public bool IsAtTop => Rows.Index == 0;

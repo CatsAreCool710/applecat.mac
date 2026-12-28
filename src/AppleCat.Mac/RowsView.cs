@@ -182,9 +182,9 @@ internal sealed class RowCell : NSTableCellView
     /// <summary>VoiceOver's way to press something: the same as Enter.</summary>
     public override bool AccessibilityPerformPress() => Do(static table => table.Choose());
 
-    public override bool AccessibilityPerformShowMenu() => Do(static table => table.ShowMenu());
+    public override bool AccessibilityPerformShowMenu() => Do(static table => table.ShowMenu(), keepsSeveral: true);
 
-    private bool Do(Action<KeyTable> act)
+    private bool Do(Action<KeyTable> act, bool keepsSeveral = false)
     {
         var at = Superview;
         while (at is not null and not KeyTable)
@@ -197,7 +197,11 @@ internal sealed class RowCell : NSTableCellView
             return false;
         }
 
-        table.SelectRow(row, false);
+        if (!keepsSeveral || !table.IsRowSelected(row))
+        {
+            table.SelectRow(row, false);
+        }
+
         act(table);
         return true;
     }
@@ -220,6 +224,15 @@ internal sealed class KeyTable : NSTableView
 
     /// <summary>The middle button of the mouse was clicked on a row.</summary>
     public Action<int>? MiddleClicked { get; set; }
+
+    /// <summary>Everything was selected.</summary>
+    public Action? AllSelected { get; set; }
+
+    public override void SelectAll(NSObject? sender)
+    {
+        base.SelectAll(sender!);
+        AllSelected?.Invoke();
+    }
 
     /// <summary>It got the keyboard, or lost it.</summary>
     public Action<bool>? Focused { get; set; }
@@ -312,7 +325,7 @@ internal sealed class KeyTable : NSTableView
     {
         NickCards.Hide();
         var row = GetRow(ConvertPointFromView(theEvent.LocationInWindow, null));
-        if (row >= 0)
+        if (row >= 0 && !IsRowSelected(row))
         {
             SelectRow(row, false);
         }
@@ -388,7 +401,8 @@ internal sealed class RowsView<T>
 
     /// <param name="name">What the list is called.</param>
     /// <param name="back">For messages: what is behind a row.</param>
-    public RowsView(string name, Action<RowCell, T> show, Func<T, RowBack>? back = null)
+    /// <param name="takesSeveral">Several rows can be selected, with Shift and the arrows, Command+A or the mouse.</param>
+    public RowsView(string name, Action<RowCell, T> show, Func<T, RowBack>? back = null, bool takesSeveral = false)
     {
         _show = show;
         _source = new TableSource(() => _items.Count, (cell, at) => _show(cell, _items[at]), () =>
@@ -402,7 +416,7 @@ internal sealed class RowsView<T>
         {
             HeaderView = null,
             AllowsEmptySelection = true,
-            AllowsMultipleSelection = false,
+            AllowsMultipleSelection = takesSeveral,
             AllowsTypeSelect = back is null,
             UsesAutomaticRowHeights = back is not null,
             RowHeight = back is null ? Theme.RowHeight : 22,
@@ -452,6 +466,9 @@ internal sealed class RowsView<T>
     /// <summary>What is at a place in the table, and where its row is.</summary>
     public (T Item, RowCell? Cell, CGRect Place)? At(CGPoint point) => Table.GetRow(point) is >= 0 and var row && row < _items.Count
         ? (_items[(int)row], Table.GetView(0, row, false) as RowCell, Table.RectForRow(row)) : null;
+
+    /// <summary>All that is selected, from the top.</summary>
+    public IReadOnlyList<T> AllSelected => [.. Table.SelectedRows.Select(i => (int)i).Where(i => i < _items.Count).Select(i => _items[i])];
 
     public T? Selected => Index is >= 0 and var at && at < _items.Count ? _items[at] : null;
 

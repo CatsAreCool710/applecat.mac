@@ -32,6 +32,9 @@ public interface IChatWindow : IDialogs
     /// <summary>The selected message, or null.</summary>
     ChatLine? Selected { get; }
 
+    /// <summary>What is selected when it is more than one message, without what only divides them. Otherwise nothing.</summary>
+    IReadOnlyList<ChatLine> Several { get; }
+
     /// <summary>What this system has for settings, such as what plays sounds.</summary>
     SettingsHost Host { get; }
 
@@ -715,7 +718,7 @@ public sealed class ChatActions : IClientActions, IDisposable
         // Those of a message are in its own menu.
         Add("reply", "_Reply", "Ctrl+R", () => Reply(Message!), () => Message is { IsChat: true });
         Add("react", "R_eact…", "Ctrl+E", () => _ = AskReactionAsync(Message!), () => CanReact(Message));
-        Add("copy", "_Copy message", "", () => Copy(Message!), HasMessage);
+        Add("copy", "_Copy message", "", () => CopySelected(Message!), HasMessage);
         Add("copy_link", "Copy lin_k", "Ctrl+Shift+C", () => _ = CopyLinkAsync(Message!), HasMessage);
         Add("copy_words", "Copy only what was _said", "", () => CopyText(Message!.ShownPlainText), HasMessage);
         Add("copy_with_time", "Copy with _time and nick", "", () => CopyText(_app.Wording.Copied(Message!, Wording.CopyFormats[^1].Format)), HasMessage);
@@ -1086,15 +1089,18 @@ public sealed class ChatActions : IClientActions, IDisposable
     }
 
     /// <summary>The channels that we are in and someone isn't.</summary>
-    private static List<Conversation> ToInviteTo(ChatNetwork network, string nick) =>
-        [.. network.Conversations.Where(c => c is { Kind: ConversationKind.Channel, IsIn: true } && c.FindPerson(nick) is null)];
+    private static List<Conversation> ToInviteTo(ChatNetwork network, params IReadOnlyList<string> nicks) =>
+        [.. network.Conversations.Where(c => c is { Kind: ConversationKind.Channel, IsIn: true } && nicks.Any(n => c.FindPerson(n) is null))];
 
-    private async Task InviteAsync(ChatNetwork network, string nick)
+    private async Task InviteAsync(ChatNetwork network, params IReadOnlyList<string> nicks)
     {
-        var channels = ToInviteTo(network, nick);
-        if (await _window.PickAsync($"Invite {nick}", "_Channel", [.. channels.Select(c => c.Name)]) is { } picked)
+        var channels = ToInviteTo(network, nicks);
+        if (await _window.PickAsync(nicks.Count == 1 ? $"Invite {nicks[0]}" : $"Invite {nicks.Count} nicks", "_Channel", [.. channels.Select(c => c.Name)]) is { } picked)
         {
-            await Commands.TypedAsync(_app, channels[picked], $"/invite {nick} {channels[picked].Name}");
+            foreach (var nick in nicks.Where(n => channels[picked].FindPerson(n) is null))
+            {
+                await Commands.TypedAsync(_app, channels[picked], $"/invite {nick} {channels[picked].Name}");
+            }
         }
     }
 
@@ -1259,6 +1265,28 @@ public sealed class ChatActions : IClientActions, IDisposable
             f.Buttons([.. buttons]);
         }));
     }
+
+    /// <summary>One message, or all that are selected.</summary>
+    public void CopySelected(ChatLine line)
+    {
+        if (_window.Several is { Count: > 1 } several)
+        {
+            CopyMany(several.Select(l => _app.Wording.Copied(l)), several.Count);
+        }
+        else
+        {
+            Copy(line);
+        }
+    }
+
+    private void CopyMany(IEnumerable<string> texts, int count)
+    {
+        var text = string.Join(Environment.NewLine, texts);
+        _window.Copy(text, $"Copied {count} messages" + _app.CopyNotice(text));
+    }
+
+    /// <summary>Every message was selected, which a screen reader doesn't tell by itself.</summary>
+    public void SaySelected() => _window.Say($"{Wording.Count(_window.Several.Count, "message", "messages")} selected");
 
     public void Copy(ChatLine line)
     {
@@ -1491,6 +1519,16 @@ public sealed class ChatActions : IClientActions, IDisposable
             return [];
         }
 
+        if (_window.Several is { Count: > 1 } several)
+        {
+            // What is about one message would leave open which.
+            return
+            [
+                new($"_Copy {several.Count} messages", () => CopySelected(line)),
+                new("Copy only what was _said", () => CopyMany(several.Select(l => l.ShownPlainText), several.Count)),
+            ];
+        }
+
         var home = ChatApp.HomeOf(shown, line);
         var menu = new List<MenuEntry>();
         if (line is { IsChat: true, IsDeleted: false, MessageId: not null })
@@ -1580,6 +1618,66 @@ public sealed class ChatActions : IClientActions, IDisposable
         {
             menu.AddRange(group.Key.Length == 0 ? group.Select(Entry) : [new(Field.Escape(group.Key), Entries: [.. group.Select(Entry)])]);
         }
+    }
+
+    /// <summary>The menu of the nick list, which is about all that are selected.</summary>
+    public IReadOnlyList<MenuEntry> PeopleMenu(Conversation? where, IReadOnlyList<string> nicks)
+    {
+        ArgumentNullException.ThrowIfNull(nicks);
+        if (nicks.Count < 2 || where is null)
+        {
+            return PersonMenu(where, nicks is [var nick] ? nick : null);
+        }
+
+        var network = where.Network;
+        void Run(string command) => _ = Commands.TypedAsync(_app, where, "/" + command);
+        var menu = new List<MenuEntry>
+        {
+            new($"_Mention {nicks.Count} nicks", () =>
+            {
+                _window.FocusBox();
+                _window.Insert(string.Join(", ", nicks));
+            }),
+            new("_Copy nicks", () => _window.Copy(string.Join(", ", nicks), $"Copied {nicks.Count} nicks")),
+        };
+        if (ToInviteTo(network, nicks).Count > 0)
+        {
+            menu.Add(new("_Invite to channel…", () => _ = InviteAsync(network, nicks)));
+        }
+
+        menu.Add(new("I_gnore", () =>
+        {
+            foreach (var one in nicks)
+            {
+                network.SetIgnored(one, true);
+            }
+
+            _window.Say($"Ignoring {Wording.Names([.. nicks])}");
+        }));
+        if (where is not { Kind: ConversationKind.Channel, IsOperator: true })
+        {
+            return menu;
+        }
+
+        async Task AskAsync(string what, string command)
+        {
+            if (await _window.AskAsync($"{what} {nicks.Count} nicks", "_Reason (optional)") is { } reason)
+            {
+                Run($"{command} {string.Join(',', nicks)} {reason}".TrimEnd());
+            }
+        }
+
+        var all = string.Join(' ', nicks);
+        menu.Add(new("_Operator", Entries:
+        [
+            new("_Op", () => Run($"op {all}")),
+            new("De_op", () => Run($"deop {all}")),
+            new("_Voice", () => Run($"voice {all}")),
+            new("De_voice", () => Run($"devoice {all}")),
+            new("_Kick…", () => _ = AskAsync("Kick", "kick")),
+            new("Kick and _ban…", () => _ = AskAsync("Kick and ban", "kickban")),
+        ]));
+        return menu;
     }
 
     public IReadOnlyList<MenuEntry> PersonMenu(Conversation? where, string? nick)

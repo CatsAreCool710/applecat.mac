@@ -32,6 +32,8 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public ChatLine? Selected { get; set; }
 
+    public IReadOnlyList<ChatLine> Several { get; set; } = [];
+
     public SettingsHost Host => new(app, []);
 
     public bool IsFullScreen { get; set; }
@@ -349,6 +351,53 @@ public sealed class ActionTests
 
         // By itself the second key is only a letter.
         Assert.False(actions.Press(Keys("W")));
+    });
+
+    [Fact]
+    public void Several_messages_are_copied_together_and_the_menu_is_about_all() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        var actions = new ChatActions(app.App, window);
+        var chat = app.Network.OpenChat("ann");
+        app.App.Current = chat;
+        ChatLine[] lines = [Line(app, "ann", "one"), Line(app, "ann", "two")];
+        chat.Lines.Add(lines[0]);
+        chat.Lines.Add(lines[1]);
+        (window.Selected, window.Several) = (lines[1], lines);
+        var menu = actions.MessageMenu(lines[1]);
+        Assert.Equal(["_Copy 2 messages", "Copy only what was _said"], menu.Select(m => m.Title));
+        menu[1].Run!();
+        Assert.Equal("copy one" + Environment.NewLine + "two", window.Did[^1]);
+        actions.CopySelected(lines[1]);
+        Assert.Equal(2, window.Did[^1].Split(Environment.NewLine).Length);
+        window.Several = [];
+        actions.CopySelected(lines[1]);
+        Assert.Single(window.Did[^1].Split(Environment.NewLine));
+        Assert.DoesNotContain(actions.MessageMenu(lines[1]), m => m.Title.Contains("2 messages", StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public void The_menu_of_several_nicks_is_about_all_of_them() => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var app = new TestApp(server.Config("#cats")) { Server = server };
+        var window = new TestWindow(app.App);
+        var actions = new ChatActions(app.App, window);
+        _ = app.Network.ConnectAsync();
+        await server.Accept();
+        await server.Send(":me!m@host JOIN #cats", ":server 353 me = #cats :@me ann bob", ":server 366 me #cats :End");
+        await app.Until(() => app.Network.Find("#cats")?.IsOperator == true, "op");
+        var cats = app.Conversation("#cats");
+        var menu = actions.PeopleMenu(cats, ["ann", "bob"]);
+        Assert.Equal("_Mention 2 nicks", menu[0].Title);
+        menu.Single(m => m.Title == "_Copy nicks").Run!();
+        Assert.Equal("copy ann, bob", window.Did[^1]);
+        menu.Single(m => m.Title == "I_gnore").Run!();
+        Assert.True(app.Network.HasIgnored("ann") && app.Network.HasIgnored("bob"));
+        Assert.Contains(menu.Single(m => m.Title == "_Operator").Entries!, m => m.Title == "_Kick…");
+        Assert.Contains(actions.PeopleMenu(cats, ["ann"]), m => m.Title == "_Whois");
+        Assert.Empty(actions.PeopleMenu(cats, []));
     });
 
     [Fact]

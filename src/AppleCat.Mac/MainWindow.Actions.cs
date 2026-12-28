@@ -77,7 +77,7 @@ internal sealed partial class MainWindow
 
                 return true;
             case "Ctrl+C" when _messages is { HasFocus: true, Selected: { } line }:
-                _actions.Copy(line);
+                _actions.CopySelected(line);
                 return true;
             case "Up" or "Page up" when _messages is { HasFocus: true, IsAtTop: true }:
                 _messages.AskForOlder();

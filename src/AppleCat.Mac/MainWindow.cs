@@ -145,6 +145,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
     public ChatLine? Selected => _messages.Selected;
 
+    public IReadOnlyList<ChatLine> Several => _messages.Several;
+
     public bool IsInMessages => _messages.HasFocus;
 
     public string Input
@@ -583,7 +585,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _messages.OlderWanted += isAsked => _ = RunAsync(LoadOlderAsync(isAsked));
         _box.Writing.Sent += _messages.GoToEnd;
         _conversations.Table.MenuWanted = () => Menus.Of(_actions.ConversationMenu(_conversations.Selected));
-        _people.Table.MenuWanted = () => Menus.Of(_actions.PersonMenu(_shown, _people.Selected?.Nick));
+        _people.Table.MenuWanted = () => Menus.Of(_actions.PeopleMenu(_shown, [.. _people.AllSelected.Select(p => p.Nick)]));
+        _messages.Rows.Table.AllSelected = _actions.SaySelected;
         _messages.Rows.Table.MenuWanted = () => Menus.Of(_actions.MessageMenu(_messages.Rows.Selected));
 
         _window.WindowShouldClose = window =>
