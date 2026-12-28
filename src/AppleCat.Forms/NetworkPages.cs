@@ -722,9 +722,9 @@ public sealed class NetworkPages
             var name = f.Text("_Channel", old?.Name ?? "#", null, static n => ServerRules.Default.ReadChannelName(n.Trim()) is null ? "Invalid channel name" : null);
             var key = f.Secret("_Key (optional)", keyName.Length == 0 ? "" : _newSecrets.GetValueOrDefault(keyName) ?? Secret(keyName));
             var joins = f.Check("_Join when connecting", old?.Joins != false);
-            var commands = f.Text("Commands to _run after joining, with ; between them", old?.Commands ?? "");
+            var commands = f.Text("Commands to _run after joining, with ; between them (;; for a ; in one)", old?.Commands ?? "");
             var bots = f.Text("Only when one of these _bots is there, nicks or masks (blank for always, @ in front for an op)", old?.Bots ?? "");
-            f.Keep(() => made = (new(ServerRules.Default.ReadChannelName(name.Trimmed)!, key.Value.Length > 0, joins.Value, bots.Trimmed, string.Join("; ", NetworkDraft.ReadCommands(commands.Trimmed))), key.Value));
+            f.Keep(() => made = (new(ServerRules.Default.ReadChannelName(name.Trimmed)!, key.Value.Length > 0, joins.Value, bots.Trimmed, NetworkDraft.JoinCommands(NetworkDraft.ReadCommands(commands.Trimmed))), key.Value));
         })) ? made : null;
     }
 

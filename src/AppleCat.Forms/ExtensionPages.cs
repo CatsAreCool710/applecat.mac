@@ -364,7 +364,7 @@ public sealed class ExtensionPages
 
         private async Task RemoveAsync()
         {
-            if (Selected is not { } row || !await Dialogs.AgreesAsync($"Delete {row.Name} from this computer?\n\nIts settings are kept.", isRisky: true))
+            if (Selected is not { } row || !await Dialogs.AgreesAsync($"Delete {row.Name} from this computer?\n\nIts settings are kept, and so are keys and passwords that it has.", isRisky: true))
             {
                 return;
             }

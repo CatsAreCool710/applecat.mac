@@ -569,6 +569,45 @@ public sealed class FormTests
         Assert.Equal(before, Text(app.Network.Config));
     });
 
+    /// <summary>It was split in two each time that the page was saved.</summary>
+    [Fact]
+    public void A_semicolon_in_a_command_after_joining_stays_one() => OneThread.Run(async () =>
+    {
+        const string Commands = "/me waves ;;), /msg ann hi; /topic";
+        await using var app = new TestApp(new NetworkConfig { Name = "Net", Host = "irc.example.org", Nick = "me", Channels = [new() { Name = "#cats" }] });
+        string Kept() => app.Secrets.Find(Secrets.ChannelCommand(app.Network.Config.Id, "#cats")) ?? "";
+        app.Secrets.Keep(Secrets.ChannelCommand(app.Network.Config.Id, "#cats"), Commands);
+        for (var i = 0; i < 2; i++)
+        {
+            var answers = new Answers();
+            answers.Next.Enqueue(network =>
+            {
+                answers.Next.Enqueue(channel =>
+                {
+                    Assert.Equal(Commands, Find<TextField>(channel, "Commands to run after joining").Value);
+                    return true;
+                });
+                _ = Find<ListField>(network, "Channels").Chosen!();
+                return true;
+            });
+            await NetworkPages.EditAsync(answers, app.App, app.Network);
+            Assert.Equal((Commands, 2), (Kept(), NetworkDraft.ReadCommands(Kept()).Count));
+        }
+    });
+
+    /// <summary>Such as a device that isn't there.</summary>
+    [Fact]
+    public void A_setting_of_the_system_says_why_it_refuses() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var setting = Options.Find(Options.Program, "cmdchars")[0];
+        var pages = SettingsPages.Make(new SettingsHost(app.App, []) { SoundFields = [new("_Special", setting)] }, new Answers());
+        var field = Find<TextField>(pages, "Special");
+        field.Value = "a b";
+        Assert.Equal((field, setting.Write(new Preferences(), "a b")), (pages.Check()?.Field, pages.Check()?.Text));
+        Assert.NotNull(pages.Check()?.Text);
+    });
+
     private static void Press(Pages pages, string label) =>
         Assert.True(FieldsOf(pages).OfType<ButtonsField>().SelectMany(b => b.Buttons).Single(b => Field.Plain(b.Label) == label).Run().IsCompletedSuccessfully);
 

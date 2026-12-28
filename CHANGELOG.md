@@ -84,6 +84,14 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- A command to run after joining keeps a semicolon in it, written as `;;`. It was split in two each time you saved the channel.
+- A password for NickServ, or in a command on connecting, isn't sent to another server of a network that has no encryption when the first one has.
+- When Off-the-Record didn't start because the other person didn't answer, the first message after it is held back.
+- Deleting history says that bookmarks aren't deleted either, and removing a script or plugin says that its keys and passwords are kept.
+- `/network set` says why it refuses something, as the network's window does.
+- Times are right again soon after the computer's time zone changes.
+- Your own colors behind messages give way when nobody could read the text on them.
+- AppleCat starts faster with a long history.
 - Notifications still open the right conversation, take your reply and go away when the person has changed their nick.
 - The nick list keeps the person you have selected when they become an operator, get voice or change their nick. When they leave, the next one is selected. The conversation list does the same when you close the one you are at.
 - When you change the conversation with the keyboard in the message list, the newest message is selected, and Up no longer loads older messages right away.

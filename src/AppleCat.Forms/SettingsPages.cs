@@ -1202,7 +1202,7 @@ public sealed class SettingsPages
         {
             if (choices.Count == 0)
             {
-                f.Text(label, setting.Read(_p), v => setting.Write(_p, v));
+                f.Text(label, setting.Read(_p), v => setting.Write(_p, v), t => setting.Write(new Preferences(), t));
             }
             else
             {

@@ -104,7 +104,7 @@ public sealed class HistoryPages
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(app);
-        if (!await dialogs.AgreesAsync($"Delete all saved history of {name}?\n\nThis can't be undone. Text logs, and what a server or bouncer keeps, aren't deleted.", isRisky: true))
+        if (!await dialogs.AgreesAsync($"Delete all saved history of {name}?\n\nThis can't be undone. Text logs, bookmarks, and what a server or bouncer keeps, aren't deleted.", isRisky: true))
         {
             return false;
         }
