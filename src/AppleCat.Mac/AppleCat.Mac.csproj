@@ -28,6 +28,11 @@
     <ApplicationDisplayVersion>$(Version.Split('-')[0])</ApplicationDisplayVersion>
     <ApplicationVersion>$([System.Text.RegularExpressions.Regex]::Match($(Version), '(?&lt;=-dev\.)[0-9]+$'))</ApplicationVersion>
     <ApplicationVersion Condition="'$(ApplicationVersion)' == ''">$(ApplicationDisplayVersion)</ApplicationVersion>
+    <!--
+      The table of Apple's own classes comes ready made. Making it at each start took 200 MB and more
+      time, and a whole one of our classes too can only be made with the Xcode of the bindings.
+    -->
+    <Registrar>partial-static</Registrar>
     <CodesignEntitlements>Entitlements.plist</CodesignEntitlements>
     <!--
       The workload's own packages depend on the version of Xcode, so there is no list of them. The one

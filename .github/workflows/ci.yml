@@ -46,10 +46,10 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet workload install macos --version 11.0.101.2
-      # The bindings are made for Xcode 27.3, which this Mac does not have. These options let 26.6 build it too.
+      # The bindings are made for Xcode 27.3, which this Mac does not have. This option lets 26.6 build it too.
       - run: >
           dotnet build src/AppleCat.Mac --configuration Release
-          -p:ValidateXcodeVersion=false -p:Registrar=dynamic
+          -p:ValidateXcodeVersion=false
       - name: Every part is there for Apple silicon and Intel
         run: scripts/processors.sh src/AppleCat.Mac/bin/Release/net11.0-macos/AppleCat.app
       - run: scripts/test.sh

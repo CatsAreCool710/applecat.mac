@@ -20,7 +20,7 @@ dotnet build src/AppleCat.Mac
 open src/AppleCat.Mac/bin/Debug/net11.0-macos/*/AppleCat.app
 ```
 
-With another Xcode the build stops and says which one it wants. Xcode 26.6 works too, with `-p:ValidateXcodeVersion=false -p:Registrar=dynamic` after `dotnet build`.
+With another Xcode the build stops and says which one it wants. Xcode 26.6 works too, with `-p:ValidateXcodeVersion=false` after `dotnet build`.
 
 Off-the-Record needs libotr, for example from Homebrew: `brew install libotr`.
 

@@ -116,6 +116,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- AppleCat needs about half as much memory.
 - You are told who goes away in the open channel, and why, and who is back. There was only a sound before. `show_away` and `show_away_message` choose what is told. Your own `/away lunch` repeats your message too.
 - The mouse can't make a split too small to read in.
 - Buffer is the word for everything in the list now: servers, channels, private chats and what you make yourself. The command is `/buffer`. `/window`, `/w` and `/wc` still work.
