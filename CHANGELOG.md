@@ -140,6 +140,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- When the key to your saved passwords isn't in the keychain, AppleCat also says why that may be, and how to take passwords along from another computer.
 - Control+Tab in Settings, and in other windows with pages, goes round the tabs of the open page. After the last tab it went on to the next page. That is Command+Page down. Command+Shift+[ and Command+Shift+] go through the tabs too.
 - When more than two people are typing, their number is shown, such as "3 people are typing". The Typing tab of the Writing page in Settings has how many to name, or everyone, and so does `/set typing_names`.
 - An import keeps every network that goes through your ZNC or soju, and goes through it here too. Only the last of them was left before. If you imported such networks earlier, import the file again, and AppleCat puts them right.
@@ -183,6 +184,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- When AppleCat shows a new version, Update and restart, Skip this version and Open web page are beside Close, and VoiceOver no longer has to go into the page to get to them.
+- VoiceOver finds the page of the guide, What's new and other windows that show one directly, without a scroll area around it.
 - The names of channels and networks in the search window have their underscores once.
 - Deleting history says that it's done only when it is, and says so when it couldn't be done.
 - `/part #cats,Bob` never closes a private chat, and a channel stays in the list when the server couldn't be told that you leave it.

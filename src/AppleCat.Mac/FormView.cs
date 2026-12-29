@@ -91,6 +91,10 @@ internal sealed class FormView
                 if (_form.Fields.Any(Fills))
                 {
                     _stack.HeightAnchor.ConstraintGreaterThanOrEqualTo(field.ContentView.HeightAnchor).Active = true;
+
+                    // There is next to nothing to scroll. For VoiceOver it would be one more thing to go into,
+                    // around what the window is for.
+                    field.AccessibilityElement = false;
                 }
             }
 

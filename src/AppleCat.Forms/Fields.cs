@@ -514,6 +514,12 @@ public sealed class Pages(string title)
     /// <summary>Buttons before the one that accepts, for what is about all of the window.</summary>
     public List<ButtonAction> Extras { get; } = [];
 
+    /// <summary>Looks again at which of the <see cref="Extras"/> can be used.</summary>
+    public void RefreshExtras() => ExtrasRefreshed?.Invoke();
+
+    /// <inheritdoc cref="RefreshExtras"/>
+    public event Action? ExtrasRefreshed;
+
     /// <summary>The category to start at.</summary>
     public string Start { get; set; } = "";
 

@@ -58,7 +58,8 @@ public sealed class UpdatePagesTests
     private static (ButtonAction Update, ButtonAction Skip, ButtonAction Web, NoteField Progress) Parts(Pages pages)
     {
         var fields = pages.All[0].Tabs[0].Fields;
-        var buttons = fields.OfType<ButtonsField>().Single().Buttons;
+        Assert.Empty(fields.OfType<ButtonsField>());
+        var buttons = pages.Extras;
         return (buttons[0], buttons[1], buttons[2], fields.OfType<NoteField>().Single());
     }
 

@@ -85,7 +85,22 @@ internal sealed class DialogWindow
         var buttons = Views.Row(8);
         foreach (var extra in _pages.Extras)
         {
-            buttons.AddArrangedSubview(Views.Button(extra.Label, () => _ = RunAsync(extra.Run())));
+            var button = Views.Button(extra.Label, () => _ = RunAsync(extra.Run()));
+            buttons.AddArrangedSubview(button);
+            void Update()
+            {
+                var hadFocus = _window.FirstResponder == button;
+                button.Enabled = extra.CanRun?.Invoke() ?? true;
+                if (hadFocus && !button.Enabled)
+                {
+                    _window.MakeFirstResponder(cancel);
+                }
+
+                Painting.Paint(button);
+            }
+
+            _pages.ExtrasRefreshed += Update;
+            Update();
         }
 
         buttons.AddArrangedSubview(cancel);
@@ -123,6 +138,7 @@ internal sealed class DialogWindow
 
             var view = new FormView(form, Accept, RunAsync);
             view.View.HeightAnchor.ConstraintEqualTo(NFloat.Min(view.Height + 8, 200)).Active = true;
+            view.View.AccessibilityElement = view.Height + 8 > 200;
             return view;
         }
 

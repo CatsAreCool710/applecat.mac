@@ -92,7 +92,6 @@ public static class UpdatePages
         var stop = new CancellationTokenSource();
         var isBusy = false;
         NoteField? progress = null;
-        ButtonsField? buttons = null;
         Pages? pages = null;
         var title = $"AppleCat {release.Version} is available";
         pages = Pages.Reading(title, f =>
@@ -108,15 +107,19 @@ public static class UpdatePages
 
             progress = f.Note("");
             progress.IsShown = false;
-            buttons = f.Buttons(
-                new ButtonAction("_Update and restart", UpdateAsync) { CanRun = () => !isBusy && updates.WhyNot is null },
-                new ButtonAction("_Skip this version", () =>
-                {
-                    own.Say(updates.Skip(release));
-                    pages!.Close();
-                }),
-                new ButtonAction("Open web _page", () => own.Browse(release.Page.AbsoluteUri)));
         });
+
+        // Beside the one that closes it, and not at the end of what there is to read.
+        pages.Extras.AddRange(
+        [
+            new ButtonAction("_Update and restart", UpdateAsync) { CanRun = () => !isBusy && updates.WhyNot is null },
+            new ButtonAction("_Skip this version", () =>
+            {
+                own.Say(updates.Skip(release));
+                pages.Close();
+            }),
+            new ButtonAction("Open web _page", () => own.Browse(release.Page.AbsoluteUri)),
+        ]);
         pages.Closed += () =>
         {
             stop.Cancel();
@@ -131,7 +134,7 @@ public static class UpdatePages
             progress!.IsShown = true;
             progress.Text = $"Downloading AppleCat {release.Version}";
             own.Say(progress.Text);
-            buttons!.Refresh();
+            pages!.RefreshExtras();
             try
             {
                 await updates.GetAsync(release, new Progress<int>(p => progress.Text = $"Downloading AppleCat {release.Version}, {p} percent"), token);
@@ -148,7 +151,7 @@ public static class UpdatePages
             {
                 isBusy = false;
                 progress.IsShown = false;
-                buttons.Refresh();
+                pages!.RefreshExtras();
                 await own.TellAsync($"AppleCat couldn't be updated: {Download.WordsOf(e)}.");
             }
         }

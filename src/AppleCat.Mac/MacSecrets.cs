@@ -86,7 +86,7 @@ internal sealed partial class MacSecrets : SecretFile
 
             if (key is null)
             {
-                return new ForgetfulSecrets($"Your saved passwords can't be read, because their key isn't in the keychain. New ones are forgotten when AppleCat closes. To save passwords again, take {FileName} out of {owner}");
+                return new ForgetfulSecrets($"Your saved passwords can't be read, because their key isn't in the keychain. New ones are forgotten when AppleCat closes. The folder with AppleCat's data seems to have been moved, or to come from another computer. To save passwords again, take {FileName} out of {owner}. /backup create -password on the other computer takes them along");
             }
         }
 
