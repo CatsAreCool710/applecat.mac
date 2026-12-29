@@ -73,7 +73,8 @@ public sealed class ShortcutActionTests
         IClientActions its = new ChatActions(app.App, window);
         app.App.Client = its;
         var actions = (ChatActions)its;
-        Assert.Null(its.BindCommand("Ctrl+D, C, X", "/echo hello"));
+        app.App.Preferences.CommandKeys["Ctrl+D, C, X"] = "/echo hello";
+        app.App.ApplyPreferences();
         Assert.True(actions.Press(Keys("Ctrl+D")));
         Assert.Equal("Ctrl+D, next key", window.Said[^1]);
         Assert.True(actions.HasBegun);
@@ -108,6 +109,32 @@ public sealed class ShortcutActionTests
         actions.Press(Keys("I"));
         Assert.Contains("format Italic", window.Did);
         Assert.Contains(new ShortcutEdits(actions.All, app.App.Preferences).All, s => s is { Keys: "Ctrl+D, I", Does: "/italic" });
+    });
+
+    [Fact]
+    public void Keys_that_the_user_chose_go_before_new_usual_ones() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var actions = new ChatActions(app.App, new TestWindow(app.App));
+        IClientActions its = actions;
+        string? KeysOf(string id) => actions.KeysOf(actions.All.First(a => a.Id == id))?.ToString();
+        Assert.Equal(("Ctrl+Q", "Ctrl+D"), (KeysOf("exit"), KeysOf("last_query")));
+
+        // One key can't be a shortcut and the start of another, so whoever wants that frees it.
+        Assert.Contains("Ctrl+D is a shortcut", its.BindCommand("Ctrl+D, A", "/join #cats"), StringComparison.Ordinal);
+
+        // What was saved before stays as it was.
+        app.App.Preferences.CommandKeys["Ctrl+Q"] = "/echo mine";
+        app.App.Preferences.CommandKeys["Ctrl+D, A"] = "/join #cats";
+        app.App.ApplyPreferences();
+        Assert.Equal((null, null), (KeysOf("exit"), KeysOf("last_query")));
+        Assert.Null(its.BindCommand("Ctrl+D, B", "/join #dogs"));
+        Assert.Equal("/echo mine", new ShortcutEdits(actions.All, app.App.Preferences).OfCommands["Ctrl+Q"]);
+        app.App.Preferences.CommandKeys.Clear();
+        app.App.Preferences.Keys["bold"] = "Ctrl+Q";
+        app.App.Preferences.Keys["italic"] = "Ctrl+D, I";
+        app.App.ApplyPreferences();
+        Assert.Equal(("Ctrl+Q", null, null), (KeysOf("bold"), KeysOf("exit"), KeysOf("last_query")));
     });
 
     [Fact]

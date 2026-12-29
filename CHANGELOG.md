@@ -13,7 +13,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - Several nicks can be selected in the nick list, and the menu is then for all of them.
 - Buffer tabs have icons, and typing the first letters goes to one.
 - macOS warns before it opens a program that someone sent you, as it does with those from the web.
-- Buffers of your own can show several channels and private chats together, with each message saying where it is from. Command+Option+Shift+K goes to the next one to type to. New buffer in the Buffer menu makes one, and so does `/buffer new pets #cats #dogs`.
+- Buffers of your own can show several channels and private chats together, with each message saying where it is from. Command+Shift+K goes to the next one to type to. New buffer in the Buffer menu makes one, and so does `/buffer new pets #cats #dogs`.
 - Only networks that I use, in the Networks window, leaves out the others. So does `/set networks_used_only on`.
 - AppleCat tells you once about a network that you added to your bouncer from another program, or adds it by itself with `/set bouncer_add_networks on`.
 - The guide, the commands, the keyboard shortcuts, what is new and pages of scripts are web pages in windows of their own, in your colors and size. VoiceOver goes through them by heading and by link.
@@ -47,7 +47,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - The icon in the Dock can bounce for alerts, with `/set flash_taskbar`.
 - Typing the first letters goes to a nick or a buffer in its list, also without the # of a channel. The back button of the mouse goes to the last viewed buffer.
 - A long message that shows only its start ends with Show more, which a click opens. Copy link is in the Edit menu.
-- A shortcut can have any number of keys, such as Command+D, C, X, also for what is in the menus. Each step is spoken, and Escape cancels it.
+- A shortcut can have any number of keys, such as Command+S, C, X, also for what is in the menus. Each step is spoken, and Escape cancels it.
 - Network settings is in the AppleCat menu. Starting at login and opening irc: links can have shortcuts too.
 - Several files can be chosen to upload at once.
 - Go to buffer says the first match while you type, and adds the network when there are several.
@@ -123,8 +123,9 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- Command+D goes to the last private chat, and Command+Shift+K to the next channel of a buffer that shows several. Shortcuts of your own stay as they are.
 - Keys that begin a longer shortcut, or the other way round, aren't taken from it any more. AppleCat says which shortcut is in the way and how to free it.
-- Menus show shortcuts of several keys, such as Command+D, C.
+- Menus show shortcuts of several keys, such as Command+S, C.
 - What a sound was is shown beside an answer in the status bar, and not in its place.
 - AppleCat needs about half as much memory.
 - The mouse can't make a split too small to read in.

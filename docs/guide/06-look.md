@@ -128,7 +128,7 @@ New buffer, in the Buffer menu, makes a buffer of your own. It can be empty, sho
 
 - **Channels and chats in it:** choose them in a list, where Space puts one in or takes it out. You can also use Put in buffer in the menu of a channel or chat, or type `/buffer new pets #cats #dogs`, and later `/buffer add #birds` and `/buffer remove #birds`.
 - **Reading:** their messages are in one list, by time, and each says which channel it is from.
-- **Writing:** what you type goes to one of them at a time. Command+Option+Shift+K goes to the next, says which it is, and keeps what you have written so far. The name of the message box and the title of the window have it too. The nick list, the topic and commands are about that one.
+- **Writing:** what you type goes to one of them at a time. Command+Shift+K goes to the next, says which it is, and keeps what you have written so far. The name of the message box and the title of the window have it too. The nick list, the topic and commands are about that one.
 - **In the list,** the buffer is there once, in place of its channels, with what is unread in all of them. Its menu has Type to, for going to one of them right away, and Change buffer, for everything above. The Buffer menu has both too while it is open.
 - **Closing it** with Command+W doesn't leave any channel. They go back to their own places in the list.
 - **Lines from elsewhere:** the levels say which. `/buffer new notices NOTICES` makes a buffer for all notices. `/help levels` has all of them.

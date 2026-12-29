@@ -42,8 +42,6 @@ internal static partial class KeyNames
     public static IReadOnlyDictionary<string, string> Usual { get; } = new Dictionary<string, string>
     {
         ["messages"] = "Ctrl+Shift+M",
-        ["last_query"] = "Ctrl+Shift+K",
-        ["next_channel"] = "Ctrl+Alt+Shift+K",
         ["last_window"] = "Ctrl+Alt+K",
         ["full_screen"] = "Ctrl+Shift+F",
         ["channel_modes"] = "Ctrl+Alt+M",

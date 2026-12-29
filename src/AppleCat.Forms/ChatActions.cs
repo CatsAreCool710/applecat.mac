@@ -212,7 +212,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         (_app, _window) = (app, window);
         KeyStyle.Numbers = (app.Preferences.ConversationKeys, app.Preferences.MessageKeys, app.Preferences.OtherMessageKeys);
         Make();
-        _keys = new KeyMap(_all, app.Preferences.Keys);
+        _keys = new KeyMap(_all, app.Preferences.Keys, app.Preferences.CommandKeys.Keys);
         AddExtensions();
         app.Extensions.Changed += AddExtensions;
         app.PreferencesChanged += ReadKeys;
@@ -467,7 +467,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     {
         var p = _app.Preferences;
         KeyStyle.Numbers = (p.ConversationKeys, p.MessageKeys, p.OtherMessageKeys);
-        _keys = new KeyMap(_all, p.Keys);
+        _keys = new KeyMap(_all, p.Keys, p.CommandKeys.Keys);
         _longer = KeyMap.Longer(p.Keys).GroupBy(k => k.Keys).ToDictionary(k => k.Key, k => k.First().Command);
         Changed?.Invoke();
     }
@@ -812,7 +812,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             () => _app.Bouncers.Count > 0);
         Add("log_in", "_Log in again", "", () => _ = Shown!.Network.LogInAsync(), () => Shown?.Network is { IsConnected: true, HasLogin: true });
         Add("settings", "_Settings…", "Ctrl+,", () => _ = _window.ShowSettingsAsync());
-        Add("exit", "E_xit", "", () => _ = _window.ExitAsync());
+        Add("exit", "E_xit", "Ctrl+Q", () => _ = _window.ExitAsync());
 
         Add("search", "_Search history…", "Ctrl+F", () => _window.ShowSearch(Shown!, ""), HasShown);
         Add("find_older", "Find ol_der", "F3", () => _ = FindAgainAsync(isNewer: false), HasShown);
@@ -896,7 +896,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("next_network", "Next _server", "Ctrl+Page down", () => GoToNetwork(1), HasShown);
         Add("previous_network", "Previous serve_r", "Ctrl+Page up", () => GoToNetwork(-1), HasShown);
         Add("last_window", "L_ast viewed buffer", "Ctrl+Shift+Q", () => _window.Go(_app.Previous), () => _app.Previous is not null);
-        Add("last_query", "Last private c_hat", "Ctrl+Q", () => GoOrSay(_app.NextQuery(), "No private chats"));
+        Add("last_query", "Last private c_hat", "Ctrl+D", () => GoOrSay(_app.NextQuery(), "No private chats"));
         Add("next_channel", "Type to ne_xt channel", "Ctrl+Shift+K", TypeToNext, HasShown);
         Add("activity", "Next _unread", "Ctrl+Shift+A", () => GoOrSay(_app.NextWithActivity(), "Nothing unread"), HasShown);
         Add("previous_activity", "Previous unrea_d", "Ctrl+Shift+E", () => GoOrSay(_app.NextWithActivity(isBack: true), "Nothing unread"), HasShown);

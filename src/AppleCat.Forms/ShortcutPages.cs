@@ -43,7 +43,7 @@ public sealed class ShortcutEdits(IReadOnlyList<AppAction> actions, Preferences 
     public Dictionary<string, string> OfCommands { get; } =
         new(KeyMap.Longer(preferences.Keys).Where(k => !preferences.CommandKeys.ContainsKey(k.Keys)).DistinctBy(k => k.Keys).Select(k => KeyValuePair.Create(k.Keys, k.Command)).Concat(preferences.CommandKeys));
 
-    private KeyMap Map => new(actions, OfActions);
+    private KeyMap Map => new(actions, OfActions, OfCommands.Keys);
 
     /// <summary>All that is bound: what the menus can do, in their order, and then commands by their keys.</summary>
     public IReadOnlyList<Shortcut> All
@@ -232,7 +232,7 @@ internal static class ShortcutPages
                 pages.GoTo(chosen.Text.EndsWith(' ') ? does : keys!);
             }
         }));
-        keys = f.Text(KeyStyle.In("_Shortcut, such as Ctrl+Shift+A or Ctrl+D, C"), now.Keys, null, t => t.Length == 0 ? "Type a shortcut, or press it"
+        keys = f.Text(KeyStyle.In("_Shortcut, such as Ctrl+Shift+A or Ctrl+S, C"), now.Keys, null, t => t.Length == 0 ? "Type a shortcut, or press it"
             : old is not null && t == had ? null
             : KeyChord.WhyNot(t) ?? (all.Blocker(KeyChord.Sequence(t)!, old) is { } blocker ? $"{KeyStyle.In(blocker)} is a shortcut, so {t} can't be one" : null));
         f.Buttons(new ButtonAction("_Press it…", async () =>

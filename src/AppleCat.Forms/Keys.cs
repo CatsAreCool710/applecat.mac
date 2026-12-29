@@ -136,7 +136,7 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
     public static string? WhyNot(string text)
     {
         var parts = Shortcuts.Split(text).Select(Parse).ToList();
-        return parts.Contains(null) ? $"{text} isn't a shortcut. {KeyStyle.In("Type it as in Ctrl+Shift+A, F9 or Ctrl+D, C")}" : parts[0]!.Value.Problem;
+        return parts.Contains(null) ? $"{text} isn't a shortcut. {KeyStyle.In("Type it as in Ctrl+Shift+A, F9 or Ctrl+S, C")}" : parts[0]!.Value.Problem;
     }
 
     public static KeyChord? Parse(string text)
@@ -214,16 +214,19 @@ public sealed class KeyMap
 {
     private readonly Dictionary<KeyChord, AppAction> _byKeys = [];
 
-    public KeyMap(IReadOnlyList<AppAction> actions, IReadOnlyDictionary<string, string> changed)
+    /// <param name="changed">The keys that the user chose, by the names of actions.</param>
+    /// <param name="commands">The keys of commands. One of several keys also needs the first of them.</param>
+    public KeyMap(IReadOnlyList<AppAction> actions, IReadOnlyDictionary<string, string> changed, IEnumerable<string>? commands = null)
     {
         ArgumentNullException.ThrowIfNull(actions);
         ArgumentNullException.ThrowIfNull(changed);
 
         // What the user chose goes before what is usual.
         bool IsChanged(AppAction action) => changed.TryGetValue(action.Id, out var text) && (KeyChord.Parse(text) is not { } chosen || chosen.IsUsable);
+        var taken = (commands ?? []).Concat(Longer(changed).Select(k => k.Keys)).Select(k => Shortcuts.Split(k)[0]).Concat(KeyStyle.Taken).ToHashSet();
         foreach (var action in actions.OrderByDescending(IsChanged))
         {
-            if (KeyChord.Parse(IsChanged(action) ? changed[action.Id] : action.UsualKeys) is { } keys)
+            if (KeyChord.Parse(IsChanged(action) ? changed[action.Id] : action.UsualKeys) is { } keys && (IsChanged(action) || !taken.Contains(keys.ToString())))
             {
                 _byKeys.TryAdd(keys, action);
             }

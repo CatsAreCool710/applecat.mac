@@ -508,11 +508,11 @@ public sealed class FormTests
             var keys = Find<TextField>(asked, "Shortcut");
             keys.Value = "Ctrl+F, S";
             Assert.Equal("Ctrl+F is a shortcut, so Ctrl+F, S can't be one", asked.Check()?.Text);
-            keys.Value = "ctrl+d, s";
+            keys.Value = "ctrl+s, s";
             return true;
         });
         await FieldsOf(pages).OfType<ButtonsField>().First(b => b.Buttons.Any(o => o.Label == "Reset a_ll…")).Buttons[0].Run();
-        Assert.Equal("/slap ann: Ctrl+D, S", list.Rows[list.Selected]);
+        Assert.Equal("/slap ann: Ctrl+S, S", list.Rows[list.Selected]);
         list.Removed!();
         Assert.DoesNotContain(list.Rows, r => r.StartsWith("/slap", StringComparison.Ordinal));
         window.Agrees.Enqueue(true);

@@ -9,10 +9,10 @@ When you add one, Choose from a list has everything that can have a shortcut, an
 `/bind` does the same:
 
     /bind Command+F6 /away Lunch
-    /bind Command+D,A /join #cats
+    /bind Command+S,A /join #cats
     /bind Command+F7 /away Lunch; /disconnect Lunch
 
-The second has two keys: Command+D, and then A. The third runs two commands. An action can have several shortcuts. `/bind` alone lists all shortcuts, and `/bind -list` every action that can have one. `/bind -delete Command+F6` takes one away, and `/bind -reset F9` gives a key back what it usually does. `/bind -reset -all -yes` does so for all of them.
+The second has two keys: Command+S, and then A. The third runs two commands. An action can have several shortcuts. `/bind` alone lists all shortcuts, and `/bind -list` every action that can have one. `/bind -delete Command+F6` takes one away, and `/bind -reset F9` gives a key back what it usually does. `/bind -reset -all -yes` does so for all of them.
 
 While you press a shortcut of several keys, each step is spoken, and Escape cancels it. macOS keeps a few for itself, such as Command+Q, Command+H, Command+M, Command+Space, and Command+Shift with 3, 4 or 5, so those can't be chosen.
 
