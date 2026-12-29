@@ -102,7 +102,7 @@ F4 opens the selected message by itself, in a box where you can read it by lette
 
 ## Private chats
 
-`/query nick` opens one, and so does Enter in the nick list, unless you choose something else for it under General, Scrolling and mouse in Settings. Command+D goes to the last one.
+`/query nick` opens one, and so does Enter in the nick list, unless you choose something else for it under General, Scrolling and mouse in Settings. Command+D goes to the last one. Pressed again, it goes to the one before, and after all of them back to where you were, so with one private chat it goes there and back.
 
 ### Message requests
 

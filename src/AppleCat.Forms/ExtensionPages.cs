@@ -193,7 +193,7 @@ public sealed class ExtensionPages
         private readonly ExtensionPages _all;
         private readonly bool _isPlugin;
         private readonly TextField _about;
-        private readonly ButtonsField _buttons;
+        private readonly ButtonsField[] _buttons;
 
         public Kind(ExtensionPages all, bool isPlugin)
         {
@@ -201,14 +201,20 @@ public sealed class ExtensionPages
             Form = new(isPlugin ? "Plugins" : "Scripts");
             List = Form.Add(new ListField(isPlugin ? "_Plugins" : "_Scripts"));
             _about = Form.Reading("_Details");
-            ButtonAction[] own = isPlugin ? [] : [new("_Edit…", Edit) { CanRun = () => Selected is not null }, new("Ne_w script…", MakeAsync)];
-            _buttons = Form.Buttons([
+            ButtonAction[] every =
+            [
                 new ButtonAction("_Load", ToggleAsync) { CanRun = () => Selected is not null, LabelNow = () => Selected?.IsLoaded == true ? "Un_load" : "_Load" },
                 new ButtonAction("_Reload", LoadAsync) { CanRun = () => Selected?.IsLoaded == true },
+                new ButtonAction("_How to use it…", ShowHelp) { CanRun = () => Selected?.IsLoaded == true },
                 new ButtonAction("_Update", UpdateAsync) { CanRun = () => Selected?.Update is not null },
                 new ButtonAction("What's _new…", ShowNewsAsync) { CanRun = HasNews },
-                .. own,
-                new ButtonAction("Re_move…", RemoveAsync) { CanRun = () => Selected is not null }]);
+                .. isPlugin ? (ButtonAction[])[] : [new("_Edit…", Edit) { CanRun = () => Selected is not null }, new("Ne_w script…", MakeAsync)],
+                new ButtonAction("Re_move…", RemoveAsync) { CanRun = () => Selected is not null },
+            ];
+
+            // All of them in one row would be wider than the window.
+            const int InRow = 4;
+            _buttons = [.. every.Chunk(InRow).Select(row => Form.Buttons(row))];
             List.Changed += Show;
             List.Chosen = ToggleAsync;
             List.Removed = () => _ = RemoveAsync();
@@ -245,7 +251,7 @@ public sealed class ExtensionPages
 
         private void Show()
         {
-            _buttons.Refresh();
+            Array.ForEach(_buttons, b => b.Refresh());
             List.Empty = $"No {(_isPlugin ? "plugins" : "scripts")} yet. Get more has those on AppleCat's site";
             _about.Value = Selected is not { } row ? List.Empty
                 : (row.Update is { } update ? $"Update to {update} available\n{Changes(row)}\n" : "") + App.Extensions.Describe(row.Name, _isPlugin);
@@ -299,6 +305,7 @@ public sealed class ExtensionPages
             if (row.IsLoaded)
             {
                 menu.Add(new("_Reload", () => _ = LoadAsync()));
+                menu.Add(new("_How to use it…", ShowHelp));
             }
 
             if (_all._openSettings is { } open && App.Extensions.Find(row.Name) is { OwnSettings.Count: > 0 } loaded && loaded.IsPlugin == _isPlugin)
@@ -321,6 +328,15 @@ public sealed class ExtensionPages
             menu.Add(new("Reload when sa_ved", () => _ = WatchAsync(row, !isWatched), isWatched));
             menu.Add(new("Re_move…", () => _ = RemoveAsync()));
             return menu;
+        }
+
+        /// <summary>What /help plugin NAME tells, as a page.</summary>
+        private void ShowHelp()
+        {
+            if (Selected is { } row && App.Extensions.Find(row.Name) is { } loaded && loaded.IsPlugin == _isPlugin)
+            {
+                Dialogs.Open(own => WebPages.OfExtension(own, loaded, App.Current));
+            }
         }
 
         private void Edit()

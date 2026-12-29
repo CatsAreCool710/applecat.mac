@@ -678,7 +678,7 @@ public sealed class MorePagesTests
             app.App.Settings.Extensions["wave"] = new ExtensionConfig { IsOn = true };
             app.App.Extensions.Start();
             var page = MorePages.CommandHelp(app.App).All.Single(p => p.Title == "From scripts and plugins");
-            Assert.StartsWith("/wave: ", Assert.Single(page.Tabs[0].Fields.OfType<ListField>().Single().Rows), StringComparison.Ordinal);
+            Assert.Equal(["wave", "/wave: Waves"], page.Tabs[0].Fields.OfType<ListField>().Single().Rows);
         }
         finally
         {

@@ -39,7 +39,14 @@ A message that starts with `/` is a command. Type `/` and its first letters to h
 - `/ignore ann` hides what ann writes.
 - `/quit` disconnects from this network. `/exit` closes AppleCat, as Command+Q does.
 
-`/help` and a command's name explains it. Shift+F1 lists all of them. Nearly everything has a place in the menus too.
+`/help` and a name explains it, and is always read in full:
+
+- `/help join`: a command, with examples
+- `/help timestamps`: a subject. It tells how it works and which settings it has. `/help speech`, `/help sounds` and `/help away` are others, and `/help topics` lists more
+- `/help autofocus_query`: a setting, what it can be, what it is now, and how to change it
+- `/help plugin NowPlaying`: a plugin, with its commands, settings, texts and variables. For a script it is `/help script` and its name
+
+Shift+F1 lists all commands. Nearly everything has a place in the menus too.
 
 The Buffer menu is about what is open, and has only what makes sense there. On a server it has the connection and the server's settings, in a channel the topic and channel tools, and in a private chat Whois and sending files.
 

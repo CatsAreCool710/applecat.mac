@@ -390,7 +390,9 @@ public static partial class MorePages
             Add(category.Name, category.Paragraphs, category.Sections.Select(s => (s.Command is { } c ? Row(c) : s.Title, s.Command is { } same ? About(same, s) : Text(s))));
         }
 
-        Add("From scripts and plugins", [], app.Extensions.Commands.OrderBy(c => c.Command.Name, StringComparer.OrdinalIgnoreCase).Select(c => (Row(c.Command), About(c.Command, null))));
+        Add("From scripts and plugins", [], app.Extensions.Loaded.OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(e => e.Commands.Select(c => (Row(c.Command), About(c.Command, null)))
+                .Prepend((e.Title, (IEnumerable<string>)[new WebField(e.Title, HelpPage.Of(e, null), static _ => { }).Text]))));
         Add("Aliases", [], app.Settings.Aliases.OrderBy(a => a.Key, StringComparer.OrdinalIgnoreCase)
             .Select(a => ($"/{a.Key}", (IEnumerable<string>)[Commands.HasSecret(a.Value) ? "It has a password in it" : a.Value])));
         return pages;

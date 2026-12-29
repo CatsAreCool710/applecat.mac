@@ -136,6 +136,53 @@ public sealed class WebPagesTests
         Assert.Contains("There is nothing here.", PageOf(window.Opened[2]).Body, StringComparison.Ordinal);
     });
 
+    [Fact]
+    public void How_a_script_is_used_is_a_page_or_text() => OneThread.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("applecat-help-").FullName;
+        await using var app = new TestApp(folder: folder);
+        Directory.CreateDirectory(app.App.Extensions.ScriptFolder);
+        await File.WriteAllTextAsync(app.App.Extensions.ScriptPath("purr"), """
+            // Says purr.
+            // @version 1.0.0
+            applecat.command("purr", { usage: "NICK", about: "Purrs at someone", run() {} });
+            applecat.help(`
+            Cats like this.
+
+            ## /purr
+            - \`/purr ann\`: purrs at ann
+            `);
+            """, TestContext.Current.CancellationToken);
+        Assert.Null(app.App.Extensions.Load("purr", isPlugin: false));
+        foreach (var hasWeb in new[] { true, false })
+        {
+            var dialogs = new Answers { HasWebPages = hasWeb };
+            ExtensionPages.Open(dialogs, app.App);
+            var scripts = dialogs.Opened[0].All[0].Tabs[1];
+            var how = scripts.Fields.OfType<ButtonsField>().SelectMany(f => f.Buttons).Single(b => b.Label == "_How to use it…");
+            Assert.True(how.CanRun!());
+            await how.Run();
+            var page = dialogs.Opened[1];
+            Assert.Equal("How to use purr", page.Title);
+            var field = page.All.Single().Tabs.Single().Fields.Single();
+            var text = field is WebField web ? web.Text : ((TextField)field).Value;
+            Assert.Equal(hasWeb, field is WebField);
+            Assert.Contains("Cats like this.", text, StringComparison.Ordinal);
+            Assert.Contains("/purr ann: purrs at ann", text, StringComparison.Ordinal);
+
+            // The menu has it too, and only while the script is loaded.
+            var list = scripts.Fields.OfType<ListField>().Single();
+            Assert.Contains(list.Menu!(), m => m.Title == "_How to use it…");
+            app.App.Extensions.TurnOff("purr");
+            Assert.False(how.CanRun!());
+            Assert.DoesNotContain(list.Menu!(), m => m.Title == "_How to use it…");
+            Assert.Null(app.App.Extensions.Load("purr", isPlugin: false));
+            dialogs.Opened.ForEach(p => p.OnClosed());
+        }
+
+        Directory.Delete(folder, recursive: true);
+    });
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

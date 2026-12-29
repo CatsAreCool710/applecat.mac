@@ -48,6 +48,27 @@ public static class WebPages
         return dialogs.HasWebPages ? Of(title, HtmlOf(markdown) is { Length: > 0 } body ? body : "<p>There is nothing here.</p>", open) : MarkdownPages.Of(title, markdown, open);
     }
 
+    /// <summary>How a script or plugin that is loaded is used, as a web page, or as text where there are none.</summary>
+    /// <param name="where">Where the user is, for what its settings are now.</param>
+    public static Pages OfExtension(IDialogs dialogs, Extension extension, Conversation? where)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(extension);
+        var title = $"How to use {extension.Title}";
+        var page = new WebField(title, HelpPage.Of(extension, where), dialogs.Browse);
+        return Pages.Reading(title, f =>
+        {
+            if (dialogs.HasWebPages)
+            {
+                f.Add(page);
+            }
+            else
+            {
+                f.Reading("_Help", page.Text, fills: true);
+            }
+        });
+    }
+
     /// <summary>What changed in versions of a script or plugin.</summary>
     /// <param name="about">Which version the user has.</param>
     public static string NewsOf(string name, string about, IReadOnlyList<ExtensionChange> changes)

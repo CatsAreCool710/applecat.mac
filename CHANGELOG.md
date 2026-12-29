@@ -6,6 +6,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- **Help for everything that can be set:** `/help` and the name of a setting tells what it can be, what it is now and how to change it, with examples. `/help timestamps`, `/help speech` and other subjects tell how things work and which settings they have. The Commands window has the settings by subject too.
+- **Help for scripts and plugins:** `/help plugin NowPlaying` tells its commands, settings, texts and variables, with examples, and `/help np` tells about one command. For a script it is `/help script` and its name. How to use it, in the window for scripts and plugins, shows the same as a page. `/set -preset NowPlaying.format` lists the texts that it offers and takes one of them, and `/set -add` and `-remove` work for its lists.
 - You can go to a private chat as soon as it opens, such as when someone writes to you, with `/set autofocus_query on` or under Messages, Private chats in Settings. It is off at first, and leaves you where you are while there is something in the message box.
 - Narrowing a search down: `from:ann`, `in:#cats`, `on:Example`, `before:`, `after:` and `during:` with a year, month or day, `has:link`, `mentions:me` and `"exact words"` work wherever you search.
 - Import old logs, in the Tools menu, puts text logs from other chat programs into the history, single ones or whole folders, and says for each which channel it is for. `/import_log` does it for one.
@@ -140,6 +142,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- Command+D, the key for the last private chat, goes back to where you were after the last one. With one private chat, it goes there and back.
 - When the key to your saved passwords isn't in the keychain, AppleCat also says why that may be, and how to take passwords along from another computer.
 - Control+Tab in Settings, and in other windows with pages, goes round the tabs of the open page. After the last tab it went on to the next page. That is Command+Page down. Command+Shift+[ and Command+Shift+] go through the tabs too.
 - When more than two people are typing, their number is shown, such as "3 people are typing". The Typing tab of the Writing page in Settings has how many to name, or everyone, and so does `/set typing_names`.
@@ -184,6 +187,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- With `autofocus_query` on, AppleCat also goes to a private chat that opens a moment after you typed `/msg`.
 - When AppleCat shows a new version, Update and restart, Skip this version and Open web page are beside Close, and VoiceOver no longer has to go into the page to get to them.
 - VoiceOver finds the page of the guide, What's new and other windows that show one directly, without a scroll area around it.
 - The names of channels and networks in the search window have their underscores once.

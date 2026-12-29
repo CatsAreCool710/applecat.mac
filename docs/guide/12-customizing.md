@@ -62,6 +62,14 @@ Everything in Settings has a name for `/set`. The [settings](settings) page list
 
 That window has a tab for plugins and one for scripts. Each tab tells how many have updates. What's new says what an update brings before you install it with Update or Update all. Shift+F10 has what you can do with the selected one. Their settings are in Settings, on a page for each. What one has for a single channel or private chat, such as announcing new tracks there, is on its page in Buffer settings, which Option+Enter opens.
 
+`/help plugin` and the name of a plugin tells how to use it, and `/help script` does that for a script. How to use it, in the window for them, shows the same as a page. All of it can be set by typing:
+
+- `/help plugin NowPlaying`: its commands, settings, texts and variables, with examples
+- `/help NowPlaying.format`: one setting. `/set NowPlaying.format` shows what it is now
+- `/set -preset NowPlaying.format`: the texts that it offers, with what each would say now. Put a number or name after it to take one
+- `/set NowPlaying.format /me is listening to $title[ by $artist]`: a text of your own. What starts with `$` is filled in, and a part in square brackets is left out when there is nothing to fill in
+- `/chanset NowPlaying.announce on`: a setting that every channel and private chat has for itself
+
 Some need a key for a site, such as RoomTemps for Sensibo. Each signs in with a command of its own, such as `/roomtemp signin`, or with the button on its page in Settings. The page where you get the key opens in your browser, and you paste the key into AppleCat, which keeps it encrypted. `/roomtemp signout` forgets it. No script or plugin asks for the password of your account.
 
 What they add to the [variables](variables) starts with their name or a short one, such as `$np.title` for NowPlaying. In their own settings, the short name is enough.

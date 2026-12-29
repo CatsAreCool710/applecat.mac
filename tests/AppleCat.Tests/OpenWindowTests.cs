@@ -495,12 +495,12 @@ public sealed class OpenWindowTests : IDisposable
             name.Value = "fresh";
             return asked.Check() is null;
         });
-        await own.Fields.OfType<ButtonsField>().Single().Buttons.Single(b => b.Label == "Ne_w script…").Run();
+        await own.Fields.OfType<ButtonsField>().SelectMany(f => f.Buttons).Single(b => b.Label == "Ne_w script…").Run();
         Assert.Equal("Edit fresh", dialogs.Opened[1].Title);
         var list = own.Fields.OfType<ListField>().Single();
         Assert.StartsWith("fresh", list.Rows[list.Selected], StringComparison.Ordinal);
         Assert.Contains(list.Menu!(), m => m.Title == "_Edit…");
-        Assert.DoesNotContain(dialogs.Opened[0].All[0].Tabs[0].Fields.OfType<ButtonsField>().Single().Buttons, b => b.Label.Contains("Edit", StringComparison.Ordinal));
+        Assert.DoesNotContain(dialogs.Opened[0].All[0].Tabs[0].Fields.OfType<ButtonsField>().SelectMany(f => f.Buttons), b => b.Label.Contains("Edit", StringComparison.Ordinal));
         dialogs.Opened.ForEach(p => p.OnClosed());
     });
 

@@ -148,7 +148,8 @@ public sealed partial class GuideTests
             .Select(a => $"{KeyStyle.In(actions.KeysOf(a)!.Value.Shown)}: {a.Name}").Where(k => !told.Contains(k));
     }
 
-    [GeneratedRegex(@"/set ([a-z_]+)(?![a-z_*])", RegexOptions.IgnoreCase)]
+    /// <summary>Those of plugins, such as NowPlaying.format, are for the plugins to know.</summary>
+    [GeneratedRegex(@"/set ([a-z_]+)(?![a-z_*]|\.[a-z])", RegexOptions.IgnoreCase)]
     private static partial Regex Sets();
 
     internal sealed class NoEditing : IEditing
