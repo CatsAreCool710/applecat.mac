@@ -925,6 +925,7 @@ public sealed class NetworkPages
         Own(f, "Show in channels when people go away and come bac_k", "show_away");
         Own(f, "_Tell the away message too, also my own", "show_away_message");
         Own(f, "Only in the open _channel, and not in all that you share", "show_away_once");
+        Own(f, "Tell changes of mo_des in words", "show_modes_in_words");
         Own(f, "Show the account and _real name of who joins", "show_extended_join");
         Own(f, "Show who _logs in to an account or out of it", "show_account_notify");
         Own(f, "Show _your own new nick only once", "show_own_nickchange_once");

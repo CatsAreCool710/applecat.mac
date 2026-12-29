@@ -739,8 +739,10 @@ public sealed class SettingsPages
         f.Choice("Buffer t_abs", ["None", "Above the messages", "Below the messages"], (int)_p.ConversationTabs, v => _p.ConversationTabs = (TabPlace)v);
         f.Check("Show buffe_r list", _p.ShowsConversations, v => _p.ShowsConversations = v);
         f.Choice("Buffer _list is", _sides, (int)_p.TreeSide, v => _p.TreeSide = (Side)v);
+        f.Number("W_idth of the buffer list", _p.TreeWidth, 80, 1000, v => _p.TreeWidth = v);
         f.Choice("_Buffers in the list", ["All", "Only unread, open and pinned ones"], (int)_p.TreeFilter, v => _p.TreeFilter = (TreeFilter)v);
         f.Choice("_Nick list is", _sides, (int)_p.NickListSide, v => _p.NickListSide = (Side)v);
+        f.Number("Width _of the nick list", _p.NickListWidth, 60, 1000, v => _p.NickListWidth = v);
         f.Check("_Hide lists while the window is too narrow for them", _p.HidesListsWhenNarrow, v => _p.HidesListsWhenNarrow = v);
         f.Number("Lines of the message bo_x while it is empty", _p.BoxLinesAtLeast, 1, 30, v => _p.BoxLinesAtLeast = v);
         f.Number("Lines that it _grows to", _p.BoxLines, 1, 30, v => _p.BoxLines = v);
@@ -1228,6 +1230,7 @@ public sealed class SettingsPages
         f.Check("Show in channels when people go away and come bac_k", _p.ShowsAway, v => _p.ShowsAway = v);
         f.Check("_Tell the away message too, also my own", _p.ShowsAwayMessage, v => _p.ShowsAwayMessage = v);
         f.Check("Only in the open _channel, and not in all that you share", _p.ShowsAwayOnce, v => _p.ShowsAwayOnce = v);
+        f.Check("Tell changes of mo_des in words", _p.ShowsModesInWords, v => _p.ShowsModesInWords = v);
         f.Check("Show the account and _real name of who joins", _p.ShowsExtendedJoins, v => _p.ShowsExtendedJoins = v);
         f.Check("Show who _logs in to an account or out of it", _p.ShowsAccounts, v => _p.ShowsAccounts = v);
         f.Check("Show _your own new nick only once", _p.ShowsOwnNickOnce, v => _p.ShowsOwnNickOnce = v);

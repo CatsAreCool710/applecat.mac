@@ -55,8 +55,8 @@ internal sealed class SideArea : NSView
     /// <summary>The first is at the top.</summary>
     public override bool IsFlipped => true;
 
-    /// <summary>Tab goes the way of the work, wherever they are on the screen. What is between them comes last.</summary>
-    public IReadOnlyList<NSView> Order => [_tree.Box, .. _area.Order, _people.Box, _tree.Sizer, _people.Sizer];
+    /// <summary>Tab goes the way of the work, wherever they are on the screen.</summary>
+    public IReadOnlyList<NSView> Order => [_tree.Box, .. _area.Order, _people.Box];
 
     /// <summary>The lists that the user wants to see here, whether there is room for them or not.</summary>
     public (bool Tree, bool People) Wants
@@ -192,7 +192,6 @@ internal sealed class SideArea : NSView
             Sizer.Turn(isBelow: false);
             Sizer.Stepped += by => owner.Resize(this, Sides.Step(Given, by, Side));
             Sizer.Entered += () => owner.Resize(this, owner.WidestOf(this));
-            Sizer.Left += owner.LaySoon;
             Sizer.DragBegan += () => _before = Given;
             Sizer.Dragged += by =>
             {
@@ -229,8 +228,8 @@ internal sealed class SideArea : NSView
         /// <summary>Its width while the mouse moves its edge.</summary>
         public double? Dragged { get; private set; }
 
-        /// <summary>The keyboard is in it, or at its edge.</summary>
-        public bool HasFocus => Box.Window?.FirstResponder is NSView at && (at == Sizer || at.IsDescendantOf(Box));
+        /// <summary>The keyboard is in it.</summary>
+        public bool HasFocus => Box.Window?.FirstResponder is NSView at && at.IsDescendantOf(Box);
 
         private Side Side => Sides.SideOf(_owner._app.Preferences, IsTree);
 

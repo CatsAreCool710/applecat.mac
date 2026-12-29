@@ -100,13 +100,13 @@ internal sealed class SplitArea : NSView
         (_panes, _here) = (panes, here);
 
         // VoiceOver goes through them as they are on the screen, also once they were swapped.
-        var order = Order.ToList();
+        var order = _panes.SelectMany((pane, index) => index == 0 ? [pane.View] : new NSView[] { _sizers[index - 1], pane.View }).ToList();
         SortSubviews((a, b) => (NSComparisonResult)Math.Sign(order.IndexOf(a!).CompareTo(order.IndexOf(b!))));
         Lay();
     }
 
-    /// <summary>The panes one after the other, with what is between them.</summary>
-    public IReadOnlyList<NSView> Order => [.. _panes.SelectMany((pane, index) => index == 0 ? [pane.View] : new[] { _sizers[index - 1], pane.View })];
+    /// <summary>The panes one after the other, for Tab.</summary>
+    public IReadOnlyList<NSView> Order => [.. _panes.Select(p => p.View)];
 
     /// <summary>Looks again whether they fit, as after the zoom changed.</summary>
     public void Lay()
@@ -271,7 +271,7 @@ internal sealed class SplitArea : NSView
     }
 }
 
-/// <summary>What is between two panes. Up and Left make the first one smaller, and Down and Right make it larger.</summary>
+/// <summary>What is between two panes, to drag with the mouse. VoiceOver can move it too, but the keyboard never goes there.</summary>
 internal sealed class SplitSizer : NSView
 {
     private bool _isBelow;
@@ -282,14 +282,11 @@ internal sealed class SplitSizer : NSView
         AccessibilityRole = NSAccessibilityRoles.SplitterRole;
     }
 
-    /// <summary>The arrow keys want it so many steps on.</summary>
+    /// <summary>VoiceOver wants it so many steps on.</summary>
     public event Action<int>? Stepped;
 
-    /// <summary>Enter, or a double click.</summary>
+    /// <summary>A double click.</summary>
     public event Action? Entered;
-
-    /// <summary>The keyboard went on.</summary>
-    public event Action? Left;
 
     public event Action? DragBegan;
 
@@ -300,10 +297,8 @@ internal sealed class SplitSizer : NSView
 
     public override bool IsFlipped => true;
 
-    /// <summary>Tab comes to it when the user has the system take it to everything, as it is with buttons.</summary>
-    public override bool CanBecomeKeyView => base.CanBecomeKeyView && NSApplication.SharedApplication.FullKeyboardAccessEnabled;
-
-    public bool HasFocus => Window is { IsKeyWindow: true } window && window.FirstResponder == this;
+    /// <summary>With the keyboard, Settings and commands do the same, and Tab passes by.</summary>
+    public override bool CanBecomeKeyView => false;
 
     /// <summary>Tells VoiceOver about it.</summary>
     /// <param name="size">How large it makes that now.</param>
@@ -322,61 +317,16 @@ internal sealed class SplitSizer : NSView
         Window?.InvalidateCursorRectsForView(this);
     }
 
-    public override bool AcceptsFirstResponder() => true;
-
-    public override bool BecomeFirstResponder()
-    {
-        NeedsDisplay = true;
-        return base.BecomeFirstResponder();
-    }
-
-    public override bool ResignFirstResponder()
-    {
-        NeedsDisplay = true;
-        Left?.Invoke();
-        return base.ResignFirstResponder();
-    }
+    public override bool AcceptsFirstResponder() => false;
 
     public override void ResetCursorRects() => AddCursorRect(Bounds, _isBelow ? NSCursor.ResizeUpDownCursor : NSCursor.ResizeLeftRightCursor);
 
-    /// <summary>One line in the middle, or all of it while it has the keyboard.</summary>
+    /// <summary>One line in the middle.</summary>
     public override void DrawRect(CGRect dirtyRect)
     {
-        if (HasFocus)
-        {
-            (Theme.IsPainted ? Theme.Colors.Text.ToColor() : NSColor.Label).SetFill();
-            NSGraphics.RectFill(Bounds);
-            return;
-        }
-
         (Theme.IsPainted ? Theme.Colors.Line.ToColor() : NSColor.Separator).SetFill();
         var middle = SplitLook.Between / 2;
         NSGraphics.RectFill(_isBelow ? new CGRect(0, middle, Bounds.Width, 1) : new CGRect(middle, 0, 1, Bounds.Height));
-    }
-
-    public override void KeyDown(NSEvent theEvent)
-    {
-        switch (KeyNames.From(theEvent)?.ToString())
-        {
-            case "Left" or "Up":
-                Stepped?.Invoke(-1);
-                break;
-            case "Right" or "Down":
-                Stepped?.Invoke(1);
-                break;
-            case "Enter" when Entered is not null:
-                Entered();
-                break;
-            case "Tab":
-                Window?.SelectNextKeyView(this);
-                break;
-            case "Shift+Tab":
-                Window?.SelectPreviousKeyView(this);
-                break;
-            default:
-                base.KeyDown(theEvent);
-                break;
-        }
     }
 
     public override bool AccessibilityPerformIncrement()

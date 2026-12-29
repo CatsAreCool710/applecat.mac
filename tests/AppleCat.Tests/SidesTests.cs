@@ -15,6 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Text.RegularExpressions;
 using AppleCat.Core;
 using AppleCat.Core.Tests;
 using AppleCat.Forms;
@@ -70,7 +71,7 @@ public sealed class SidesTests
     }
 
     [Fact]
-    public void Arrow_keys_move_the_edge_the_way_they_point()
+    public void A_step_moves_the_edge_the_way_it_points()
     {
         Assert.Equal((270, 230), (Sides.Step(250, 1, Side.Left), Sides.Step(250, 1, Side.Right)));
         var preferences = new Preferences();
@@ -119,4 +120,25 @@ public sealed class SidesTests
         Assert.Null(OwnNick.Of(app.Network.Server));
         Assert.Null(OwnNick.Of(null));
     });
+
+    /// <summary>What can be dragged is for the mouse. This looks at the text of the program, as no window opens in the tests.</summary>
+    [Fact]
+    public void Tab_never_stops_at_an_edge()
+    {
+        var at = AppContext.BaseDirectory;
+        while (at is not null && !Directory.Exists(Path.Combine(at, "applecat.core", "src")))
+        {
+            at = Path.GetDirectoryName(at);
+        }
+
+        Assert.SkipWhen(at is null, "The tests run without the files they were made from");
+        var folder = Path.Combine(at!, "src", "AppleCat.Mac");
+        var all = File.ReadAllText(Path.Combine(folder, "SplitArea.cs"));
+        var sizer = all[all.IndexOf("class SplitSizer", StringComparison.Ordinal)..];
+        Assert.Contains("override bool AcceptsFirstResponder() => false;", sizer, StringComparison.Ordinal);
+        Assert.Contains("override bool CanBecomeKeyView => false;", sizer, StringComparison.Ordinal);
+        Assert.DoesNotContain("MakeFirstResponder", sizer, StringComparison.Ordinal);
+        Assert.DoesNotContain("Sizer", Regex.Match(File.ReadAllText(Path.Combine(folder, "SideArea.cs")), "NSView> Order => .*").Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("sizer", Regex.Match(File.ReadAllText(Path.Combine(folder, "SplitArea.cs")), "NSView> Order => .*").Value, StringComparison.OrdinalIgnoreCase);
+    }
 }

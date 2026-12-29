@@ -26,8 +26,6 @@ public sealed partial class EverySettingTests
     /// <summary>Those that aren't in the forms, and why.</summary>
     private static readonly Dictionary<string, string> Elsewhere = new()
     {
-        ["TreeWidth"] = "dragged with the mouse",
-        ["NickListWidth"] = "dragged with the mouse",
         ["Bridges"] = "the menu of a nick",
         ["TrustedSenders"] = "the People window, through SetTrustedSender",
         ["Number"] = "/window number",

@@ -144,7 +144,7 @@ public static class SplitLook
     public static string BoxName(Conversation? shown, string of) =>
         Name(shown?.ReplyingTo is { } line ? $"Reply to {line.Sender}" : shown?.IsPart == true ? $"Message to {shown.Title}" : "Message", of);
 
-    /// <summary>What is between one and the next, for whoever comes to it with the keyboard.</summary>
+    /// <summary>What is between one and the next.</summary>
     /// <param name="isGrid">They are on the screen in two rows. The first is then between the columns, and the second between the rows.</param>
     public static string SizeOf(Splits splits, int at, bool isGrid = false) => PartOf(splits, at, isGrid) is { } part ? $"{part}, {PercentAt(splits, at, isGrid)}%" : "";
 
