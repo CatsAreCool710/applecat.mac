@@ -99,8 +99,8 @@ public interface IChatWindow : IDialogs
     /// <summary>Selects another message, and gives it. It says nothing.</summary>
     ChatLine? MoveMessage(int by);
 
-    /// <summary>The same for the nearest message that mentions the user. Null when there is none that way, and then nothing moves.</summary>
-    ChatLine? MoveToMention(bool isBack);
+    /// <summary>The same for the nearest message of a kind. Without one that way nothing moves, and it is what to say.</summary>
+    (ChatLine? Line, string Problem) MoveTo(StepTo kind, bool isBack);
 
     /// <summary>The user is in the list, where the screen reader reads by itself.</summary>
     bool IsInMessages { get; }
@@ -199,8 +199,8 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         ("_View", ["full_screen", "own_window", "split_beside", "split_below", "next_split", "previous_split", "swap_splits", "split_grid", "close_split", "", "conversation_list", "unread_only", "nick_list", "fit_lists", "topic_bar", "status_bar", "always_on_top", "", "zoom_in", "zoom_out", "default_zoom"]),
         (BufferMenuTitle, BufferIds),
         ("_Go", ["go_to", "next", "previous", "next_network", "previous_network", "last_window", "last_query", "next_channel", "activity", "previous_activity", "", "first_unread", "mentions_window", "links_window", "bookmarks", "", "messages", "next_area", "previous_area"]),
-        ("_Speech", ["speech", "speech_background", "do_not_disturb", "", "repeat", "status", "lag"]),
-        (ToolsMenu, ["files", "scripts", "ignored", "message_requests", "timers", "saved_history", "import_logs", "operator", "capabilities", "raw", "", "backup", "restore"]),
+        ("_Speech", ["speech", "speech_background", "do_not_disturb", "", "repeat", "earlier_speech", "status", "lag"]),
+        (ToolsMenu, ["files", "scripts", "ignored", "message_requests", "timers", "scheduled", "saved_history", "import_logs", "operator", "capabilities", "raw", "", "backup", "restore"]),
         (ExtrasMenu, []),
         ("_Help", ["help", "commands", "shortcuts", "setup", "", "update", "whats_new", "about"]),
     ];
@@ -885,6 +885,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("topic", "Say _topic", "Ctrl+T", () => _window.Say(Irc.Text.FormattedText.Strip(Shown!.Topic) is { Length: > 0 } topic ? topic : "No topic"), IsChannel);
         Add("change_topic", "Chan_ge topic…", "F2", () => _ = ChangeTopicAsync(), IsChannel);
         Add("send_file", "Upload _file…", "Ctrl+Shift+U", () => _ = SendFileAsync(), () => Shown?.Network.CanSendFiles == true);
+        Add("send_later", "Send later…", "", () => _ = SendLaterAsync(), () => Shown is { IsTalk: true, Kind: not ConversationKind.Direct });
         Add("channel_modes", "Ch_annel tools…", "Ctrl+Shift+M", () => ChannelPages.Open(_window, Shown!), () => IsChannel() && Shown!.IsIn);
         Add("whois", "W_hois", "", () => _ = Shown!.Network.WhoisAsync(Shown.Nick), () => Shown is { IsPrivate: true, Network.IsConnected: true });
         Add("send_to_person", "DCC _send…", "", () => _ = FilePages.SendAsync(_window, Shown!.Network, Shown.Nick), () => Shown is { IsPrivate: true, Network.IsConnected: true }, group: DirectMenu);
@@ -934,6 +935,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             isOn: () => _app.Preferences.SpeaksInBackground);
         Add("do_not_disturb", "D_o not disturb", "Ctrl+Shift+D", () => Told(_app.Quiet.Toggle, () => _app.Quiet.Text), isOn: () => _app.Quiet.IsOn);
         Add("repeat", "_Repeat last speech", "F12", _app.Announcer.Repeat);
+        Add("earlier_speech", "Repeat _earlier speech", "Shift+F12", _app.Announcer.Earlier);
         Add("status", "Say s_tatus", "Ctrl+I", () => _window.Say(string.Join(". ",
             [Shown is null ? "Not connected" : $"{Shown.Spoken}. {Wording.StateOf(Shown.Network)}", .. _app.Extensions.StatusTexts])));
         Add("lag", "Say _lag", "Ctrl+Shift+G", () => Command("/lag"), HasShown);
@@ -943,6 +945,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("ignored", "I_gnored, friends, relay bots and nick colors…", "", () => PeoplePages.Open(_window, Shown!.Network), HasShown);
         Add("message_requests", "Message re_quests…", "", () => Command("/requests"), HasShown);
         Add("timers", "_Timers…", "", () => TimerPages.Open(_window, _app, Shown!), HasShown);
+        Add("scheduled", "Sche_duled messages…", "", () => LaterPages.Open(_window, _app));
         Add("saved_history", "Closed buffers and _history…", "", () => HistoryPages.Open(_window, _app));
         Add("import_logs", "Import old _logs…", "", () => ImportLogPages.Open(_window, _app));
         Add("operator", "_IRCop tools…", "", () => OperatorPages.Open(_window, Shown!), IsConnected);
@@ -982,8 +985,12 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("message_down", "_Next message", "Alt+Down", () => Read(1), HasShown);
         Add("message_first", "_First message", "Alt+Home", () => Read(-1_000_000), HasShown);
         Add("message_last", "L_ast message", "Alt+End", () => Read(1_000_000), HasShown);
-        Add("mention_up", "Previous mention", "Alt+Shift+Up", () => ReadMention(isBack: true), HasShown);
-        Add("mention_down", "Next mention", "Alt+Shift+Down", () => ReadMention(isBack: false), HasShown);
+        Add("mention_up", "Previous mention", "Alt+Shift+Up", () => ReadTo(StepTo.Mention, isBack: true), HasShown);
+        Add("mention_down", "Next mention", "Alt+Shift+Down", () => ReadTo(StepTo.Mention, isBack: false), HasShown);
+        Add("person_up", "Previous message of the same person", "Alt+Page up", () => ReadTo(StepTo.SamePerson, isBack: true), HasShown);
+        Add("person_down", "Next message of the same person", "Alt+Page down", () => ReadTo(StepTo.SamePerson, isBack: false), HasShown);
+        Add("link_up", "Previous message with a link", "Alt+Shift+Page up", () => ReadTo(StepTo.Link, isBack: true), HasShown);
+        Add("link_down", "Next message with a link", "Alt+Shift+Page down", () => ReadTo(StepTo.Link, isBack: false), HasShown);
     }
 
     /// <summary>Does something and says how it is now.</summary>
@@ -1206,6 +1213,15 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
     }
 
+    private async Task SendLaterAsync()
+    {
+        var where = Shown!;
+        if (await LaterPages.AddAsync(_window, _app, where, _window.Input) && Shown == where)
+        {
+            _window.Input = "";
+        }
+    }
+
     /// <summary>Asks about files that were dropped or pasted, and sends them. It asks as anyone with the link can see them.</summary>
     public async Task OfferAsync(IReadOnlyList<string> files)
     {
@@ -1228,7 +1244,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         var where = Shown;
         if (await MaySendAsync($"the picture, {Uploads.Size(picture.Length)},"))
         {
-            await _app.Uploads.SendAsync(where!, new MemoryStream(picture), "picture.png");
+            await _app.Uploads.SendPictureAsync(where!, picture, "picture.png");
         }
     }
 
@@ -1396,32 +1412,13 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
     }
 
-    private void ReadMention(bool isBack)
+    private void ReadTo(StepTo to, bool isBack)
     {
-        var line = _window.MoveToMention(isBack);
+        var (line, problem) = _window.MoveTo(to, isBack);
         if (line is null || !_window.IsInMessages)
         {
-            _window.Say(line?.ToString() ?? NoMention(isBack));
+            _window.Say(line?.ToString() ?? problem);
         }
-    }
-
-    public static string NoMention(bool isBack) => isBack ? "No earlier mention here" : "No later mention here";
-
-    /// <summary>Where the nearest message is that mentions the user, before or after a place, or -1.</summary>
-    /// <param name="from">The place of the message that is being read, or how many there are when none is.</param>
-    public static int MentionFrom(IReadOnlyList<ChatLine> lines, int from, bool isBack)
-    {
-        ArgumentNullException.ThrowIfNull(lines);
-        var step = isBack ? -1 : 1;
-        for (var i = from + step; i >= 0 && i < lines.Count; i += step)
-        {
-            if (lines[i].IsMention)
-            {
-                return i;
-            }
-        }
-
-        return -1;
     }
 
     private void Reply(ChatLine line)

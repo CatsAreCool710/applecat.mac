@@ -6,8 +6,13 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- **Send later,** in the Buffer menu or with `/schedule 18:30 hello`: a message goes out at a time, or after one, such as 10m. Scheduled messages in the Tools menu lists those that wait. One that couldn't go out in time isn't sent late: you are told, and it stays in the list.
+- **Hidden data in pictures is removed before you upload them,** such as where and when a photo was taken. Your own file stays as it is. `/upload -keep FILE` sends one as it is, and Settings has a check box for it.
+- **From message to message:** Option+Page up and Option+Page down go to the messages of the same person, and Option+Shift+Page up and Option+Shift+Page down to those with a link.
+- **Shift+F12** goes back through what was spoken, one thing with each press. F12 still says the last thing again.
+- **One clock for all lines:** when this Mac's clock is off, your own messages and what AppleCat tells you get the server's time, as the messages of others have.
 - **Changes of modes are shown with their letters,** such as Modes: +nt by irc.example.org. `/set show_modes_in_words on` tells them in words. After you join, the modes of a channel are told once.
-- **The menu of the icon in the Dock** has the buffers you used last, with what is unread in them, and Do not disturb.
+- **The menu of the icon in the Dock** has the buffers you used last, with what is unread in them, and Do not disturb. `/set icon_menu_buffers 0` keeps their names out of it.
 - **`/notifications status`** says what you are notified of and whether macOS lets AppleCat show it, and **`/notifications test`** sends one after five seconds. The Notifications page of Settings has a button for that.
 - **Arranging the window,** in Settings, Appearance, Arrangement: the buffer list and the nick list at either side, only unread buffers in the list, how many lines the topic and the message box have, and dialogs that keep the size you give them.
 - **Widths of the lists by keyboard:** as numbers in Settings, Appearance, Arrangement. Fit lists to their names in the View menu, or a double click on the edge of a list, makes them as wide as their longest name.
@@ -204,6 +209,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- With a clock that is fast, answers from just after one of your own messages could be left out when AppleCat connected again, on servers that keep a history but don't confirm your messages. Your own messages aren't there twice any more either.
 - Lines from the history are no longer shown twice when the clock of this computer and that of the server differ.
 - With `/set speech_background_personal on`, connecting, losing the connection and friends who come and go are not spoken in the background any more.
 - About one Off-the-Record key in 200 was saved wrongly, and nobody could start an encrypted chat with whoever had it. A damaged one is replaced with a new one, and AppleCat tells you. Others have to verify you again then.

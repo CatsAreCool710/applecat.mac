@@ -112,6 +112,7 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 - **Option+F5**: Speech in the background
 - **Command+Shift+D**: Do not disturb
 - **F12**: Repeat last speech
+- **Shift+F12**: Repeat earlier speech
 - **Command+I**: Say status
 - **Command+Shift+G**: Say lag
 
@@ -138,5 +139,9 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 - **Option+Down**: Next message
 - **Option+Shift+Up**: Previous mention
 - **Option+Shift+Down**: Next mention
+- **Option+Page up**: Previous message of the same person
+- **Option+Page down**: Next message of the same person
+- **Option+Shift+Page up**: Previous message with a link
+- **Option+Shift+Page down**: Next message with a link
 - **Option+Home**: First message
 - **Option+End**: Last message

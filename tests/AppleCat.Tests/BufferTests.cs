@@ -100,6 +100,10 @@ public sealed class BufferTests
         Assert.True(app.App.Quiet.IsOn);
         Assert.True(actions.IconMenu(() => { })[^1].Entry.IsOn);
         Assert.Equal(menu[^1].Key, actions.IconMenu(() => { })[^1].Key);
+
+        // The names of the buffers can be kept out of it.
+        app.App.Preferences.IconMenuBuffers = 0;
+        Assert.Equal(menu[^1].Key, Assert.Single(actions.IconMenu(() => { })).Key);
     });
 
     [Fact]

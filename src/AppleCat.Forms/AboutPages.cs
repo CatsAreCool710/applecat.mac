@@ -41,14 +41,17 @@ public static class AboutPages
         new("BouncyCastle.Cryptography", "Copyright © 2000-2026 Legion of the Bouncy Castle Inc.", "MIT"),
         new("CommunityToolkit.Mvvm", "Copyright © .NET Foundation and Contributors", "MIT"),
         new("Emoji names", "Copyright © Unicode, Inc.", "Unicode-3.0"),
+        new("ExifLibNet", "Copyright © Özgür Özçıtak", "MIT"),
         new("Jint", "Copyright © Sebastien Ros", "BSD-2-Clause"),
         new("Markdig", "Copyright © Alexandre Mutel", "BSD-2-Clause"),
+        new("MetadataExtractor", "Copyright © Drew Noakes", "Apache-2.0"),
         new("Meziantou.Framework.Unicode", "Copyright © Gérald Barré", "MIT"),
         new("Microsoft.Data.Sqlite", "Copyright © Microsoft Corporation", "MIT"),
         new("MimeMapping", "Copyright © Matthew Little", "MIT"),
         new("NuGet.Versioning", "Copyright © Microsoft Corporation", "Apache-2.0"),
         new("Sounds", "By Jeremiah Ticket and Storm Dragon. Those that aren't under this license are under AppleCat's own.", "WTFPL"),
         new("SQLitePCLRaw", "Copyright © 2014-2025 SourceGear, LLC. The SQLite library itself is in the public domain.", "Apache-2.0"),
+        new("XmpCore", "Copyright © Adobe Systems Incorporated, and Drew Noakes for .NET", "BSD-3-Clause"),
     ];
 
     /// <param name="system">What AppleCat is for, such as Linux.</param>

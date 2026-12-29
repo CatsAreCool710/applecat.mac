@@ -81,14 +81,10 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public ChatLine? MoveMessage(int by) => Selected = Shown?.Lines.LastOrDefault();
 
-    public ChatLine? MoveToMention(bool isBack)
+    public (ChatLine? Line, string Problem) MoveTo(StepTo kind, bool isBack)
     {
-        if (Shown is not { } shown || ChatActions.MentionFrom(shown.Lines, Selected is null ? shown.Lines.Count : shown.Lines.IndexOf(Selected), isBack) is not (>= 0 and var at))
-        {
-            return null;
-        }
-
-        return Selected = shown.Lines[at];
+        var (at, problem) = Stepping.Find(Shown!, Shown!.Lines, Selected is null ? Shown.Lines.Count : Shown.Lines.IndexOf(Selected), isBack, kind);
+        return at < 0 ? (null, problem) : (Selected = Shown.Lines[at], "");
     }
 
     public void GoToLine(ChatLine line) => Selected = line;

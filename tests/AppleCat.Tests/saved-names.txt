@@ -38,6 +38,7 @@ key detach_channel
 key direct_chat
 key disconnect
 key do_not_disturb
+key earlier_speech
 key emoji
 key encryption
 key exit
@@ -60,6 +61,8 @@ key last_window
 key layouts
 key leave
 key link
+key link_down
+key link_up
 key links_window
 key log_in
 key look_up
@@ -93,6 +96,8 @@ key open_irc_links
 key operator
 key own_profile
 key own_window
+key person_down
+key person_up
 key pinned
 key plain
 key previous
@@ -111,9 +116,11 @@ key reply
 key restore
 key reverse
 key saved_history
+key scheduled
 key scripts
 key search
 key send_file
+key send_later
 key send_to_person
 key settings
 key setup

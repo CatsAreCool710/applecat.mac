@@ -33,6 +33,8 @@ Highlight words count as mentions too. They can be for everywhere, one network o
 
 Option+Shift+Up and Option+Shift+Down read the mentions of you in the open buffer. Mentions of you in the Go menu, or Command+Shift+H, has all of them, from every buffer. Enter goes to one, and the next time it starts where you were. `/mentions` lists the latest ones here instead, with numbers, and `/mentions goto 2` goes to the second newest.
 
+Option+Page up and Option+Page down go to the messages of the person who wrote the one you are at, or the newest one. Option+Shift+Page up and Option+Shift+Page down go to messages with a link. On a keyboard without these keys, Fn with Up and Down is Page up and Page down.
+
 ## Copying
 
 Command+C in the message list copies the message, in the format that you choose under Messages, Copying in Settings. Command+Shift+C copies only its link. `/copy -words` copies only what was said last, `/copy -time` puts the time before it, and `/copy -last 5` copies the last five messages.
@@ -78,6 +80,12 @@ Find their messages, in the same menu, goes to the message before that one from 
 ## What you missed
 
 `/missed` says what came while you were away from a buffer: how many messages, who wrote, and how many mention you. AppleCat can say it by itself when you come back from another program, after a number of minutes you choose. That and what it says are under Speech, Summaries in Settings.
+
+## Sending later
+
+Send later in the Buffer menu asks when what you wrote should go out: after a time, such as 10m, or at one, such as 18:30, tomorrow 9:00 or friday 18:00. `/schedule 18:30 hello` does the same. Scheduled messages in the Tools menu lists those that wait, to change, send or remove them.
+
+AppleCat has to be running and connected at that time. When it wasn't, and more than 10 minutes have passed, the message isn't sent: you are told, and it stays in the list. Messages to an encrypted chat can't wait, as they would have to be saved without encryption.
 
 ## Long texts
 

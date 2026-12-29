@@ -38,6 +38,7 @@ internal sealed partial class MainWindow
         Tray = "Dock",
         Attention = "Have the icon in the _Dock bounce for alerts",
         Waiting = "Show how many wait _on the icon in the Dock",
+        IconMenu = "the icon in the Dock",
         Switches = Switches,
     };
 
@@ -210,7 +211,7 @@ internal sealed partial class MainWindow
 
     public ChatLine? MoveMessage(int by) => _messages.Move(by);
 
-    public ChatLine? MoveToMention(bool isBack) => _messages.MoveToMention(isBack);
+    public (ChatLine? Line, string Problem) MoveTo(StepTo kind, bool isBack) => _messages.MoveTo(Shown!, kind, isBack);
 
     public string FitLists() => _sides.FitToNames();
 

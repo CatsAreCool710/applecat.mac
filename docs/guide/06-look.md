@@ -112,7 +112,7 @@ The open buffers can be tabs above or below the messages, besides the list at th
 
 What these clicks do is under General, Scrolling and mouse in Settings. The same tab has whether Page up and Page down scroll the messages while you are in the message box, and whether they go only half a page.
 
-The icon in the Dock shows how many mentions and private messages wait. Its menu has the buffers you used last, with what is unread in them, and Do not disturb. Always on top is in the View menu.
+The icon in the Dock shows how many mentions and private messages wait. Its menu has the buffers you used last, with what is unread in them, and Do not disturb. How many of them there are is under Appearance, Arrangement in Settings, where 0 is none, as the Mac can keep their names. Always on top is in the View menu.
 
 ## Accessibility
 

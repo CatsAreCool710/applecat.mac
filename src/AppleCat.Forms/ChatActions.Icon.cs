@@ -21,9 +21,6 @@ namespace AppleCat.Forms;
 /// <summary>The menu that the icon of AppleCat has outside of its windows.</summary>
 public sealed partial class ChatActions
 {
-    /// <summary>How many buffers are in the menu of the icon.</summary>
-    public const int MostInIconMenu = 8;
-
     /// <summary>
     /// The buffers used last and Do not disturb, for the icon in a dock, panel or tray. The key of an
     /// entry stays the same while its title changes, such as with what is unread.
@@ -31,7 +28,7 @@ public sealed partial class ChatActions
     /// <param name="comesForward">Brings AppleCat to the front, for an entry that goes somewhere.</param>
     public IReadOnlyList<(object Key, MenuEntry Entry)> IconMenu(Action comesForward)
     {
-        var buffers = _app.RecentBuffers(MostInIconMenu);
+        var buffers = _app.RecentBuffers(_app.Preferences.IconMenuBuffers);
         var quiet = _all.First(a => a.Id == "do_not_disturb");
         return
         [

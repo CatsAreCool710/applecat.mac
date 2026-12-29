@@ -57,6 +57,9 @@ public sealed record SettingsHost(ChatApp App, IReadOnlyList<AppAction> Actions)
     /// <summary>What shows how many messages wait, such as "Show how many wait _on the taskbar button". Null for nothing.</summary>
     public string? Waiting { get; init; }
 
+    /// <summary>What the icon is called whose menu has recent buffers, such as "the icon in the Dock". Null for none.</summary>
+    public string? IconMenu { get; init; }
+
     /// <summary>What this system's windows can do besides.</summary>
     public WindowTraits Traits { get; init; }
 
@@ -747,6 +750,11 @@ public sealed class SettingsPages
         f.Number("Lines of the message bo_x while it is empty", _p.BoxLinesAtLeast, 1, 30, v => _p.BoxLinesAtLeast = v);
         f.Number("Lines that it _grows to", _p.BoxLines, 1, 30, v => _p.BoxLines = v);
         f.Check("Button with _your nick beside the message box, for the mouse", _p.ShowsNickButton, v => _p.ShowsNickButton = v);
+        if (_host.IconMenu is { } icon)
+        {
+            f.Number($"Re_cent buffers in the menu of {icon} (0 for none)", _p.IconMenuBuffers, 0, 20, v => _p.IconMenuBuffers = v);
+        }
+
         f.Check("_Dialogs keep the size you give them", _p.KeepsDialogSizes, v => _p.KeepsDialogSizes = v);
         return f;
     }
@@ -2115,6 +2123,7 @@ public sealed class SettingsPages
             static t => t.Length > 0 && FileTransfers.Ports(t) is null ? "Type ports from 1024 to 65535, such as 5000-5010" : null);
         f.Text("DCC IP _address (blank for automatic)", _p.FileAddress, v => _p.FileAddress = v,
             static t => t.Length > 0 && !IPAddress.TryParse(t, out _) ? "Type an address in numbers, such as 203.0.113.5" : null);
+        f.Check("Remove _hidden data from pictures you upload, such as where they were taken", _p.CleansPictures, v => _p.CleansPictures = v);
         f.Text("_Upload site for networks that take no files (blank for none)", _p.UploadSite, v => _p.UploadSite = v,
             static t => t.Length > 0 && !(Uri.TryCreate(t, UriKind.Absolute, out var site) && site.Scheme == "https") ? "Type an address that starts with https://" : null);
         f.Text("_Name of its form field", _p.UploadField, v => _p.UploadField = v);
