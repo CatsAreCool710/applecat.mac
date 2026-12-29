@@ -20,12 +20,13 @@ using AppleCat.Core;
 
 namespace AppleCat.Forms;
 
-/// <summary>The history that is kept on this computer, also of networks and channels that are gone.</summary>
+/// <summary>Every buffer that history is kept from, also those that were closed: to read, export or delete it.</summary>
 public sealed class HistoryPages
 {
     private readonly IDialogs _dialogs;
     private readonly ChatApp _app;
     private readonly Pages _pages;
+    private readonly CheckField _onlyClosed;
     private readonly ListField _list;
     private readonly ButtonsField _buttons;
     private List<Row> _rows = [];
@@ -34,14 +35,17 @@ public sealed class HistoryPages
     {
         (_dialogs, _app) = (dialogs, app);
         var f = new Form();
+        _onlyClosed = f.Check("Only _closed buffers", true);
         _list = f.Add(new ListField("_Buffers"));
         _buttons = f.Buttons(
             new ButtonAction("_Open", OpenAsync) { CanRun = () => Selected is { IsRemoved: false } },
-            new ButtonAction("_Export…", () => Selected is { } row ? ExportAsync(dialogs, app, row.Saved.NetworkId, row.Saved.Name, row.Network, row.Name) : Task.CompletedTask) { CanRun = () => Selected is not null },
-            new ButtonAction("_Delete…", DeleteAsync) { CanRun = () => Selected is not null });
+            new ButtonAction("_Export…", () => Selected is { } row ? ExportPages.ShowAsync(dialogs, app, [row.Saved], row.Name) : Task.CompletedTask) { CanRun = () => Selected is not null },
+            new ButtonAction("_Delete…", DeleteAsync) { CanRun = () => Selected is not null },
+            new ButtonAction("Export _all…", () => ExportPages.ShowAsync(dialogs, app, [.. _rows.Select(r => r.Saved)], Wording.Count(_rows.Count, "buffer", "buffers"))) { CanRun = () => _rows.Count > 0 });
         _list.Chosen = OpenAsync;
         _list.Removed = () => _ = DeleteAsync();
-        _pages = new("Saved history") { IsReading = true };
+        _onlyClosed.Changed += () => _ = RefreshAsync(focuses: false, tellsCount: true);
+        _pages = new("Saved history") { IsReading = true, StartField = _list };
         _pages.Add("", f);
         _ = RefreshAsync(focuses: false);
     }
@@ -55,7 +59,7 @@ public sealed class HistoryPages
 
     private Row? Selected => _rows.ElementAtOrDefault(_list.Selected);
 
-    private async Task RefreshAsync(bool focuses)
+    private async Task RefreshAsync(bool focuses, bool tellsCount = false)
     {
         var saved = await _app.KeptAsync();
         if (_pages.IsClosed)
@@ -63,12 +67,20 @@ public sealed class HistoryPages
             return;
         }
 
-        _rows = [.. saved.Select(s => new Row(s, _app.NetworkOf(s) ?? ChatApp.RemovedNetwork, _app.NameOf(s), _app.Describe(s), _app.NetworkOf(s) is null))];
-        _list.Fill(_rows.Select(r => r.ToString()), Math.Max(0, _list.Selected), focuses);
+        // The row that was selected stays it, wherever it is by now.
+        var before = Selected?.Saved;
+        _rows = [.. saved.Where(s => !_onlyClosed.Value || !_app.IsOpen(s)).Select(s => new Row(s, _app.NameOf(s), _app.Describe(s), _app.NetworkOf(s) is null))];
+        _list.Empty = saved.Count == 0 ? "No history is saved" : "No closed buffer has history";
+        var at = _rows.FindIndex(r => (r.Saved.NetworkId, r.Saved.Name) == (before?.NetworkId, before?.Name));
+        _list.Fill(_rows.Select(r => r.ToString()), at >= 0 ? at : Math.Max(0, _list.Selected), focuses);
         _buttons.Refresh();
         if (_rows.Count == 0)
         {
-            _dialogs.Say("No history is saved");
+            _dialogs.Say(_list.Empty);
+        }
+        else if (tellsCount)
+        {
+            _dialogs.Say(Wording.Count(_rows.Count, "buffer", "buffers"));
         }
     }
 
@@ -97,27 +109,6 @@ public sealed class HistoryPages
         }
     }
 
-    /// <summary>Asks for a file, and writes a conversation to it.</summary>
-    public static async Task ExportAsync(IDialogs dialogs, ChatApp app, string networkId, string key, string network, string name)
-    {
-        ArgumentNullException.ThrowIfNull(dialogs);
-        ArgumentNullException.ThrowIfNull(app);
-        if (await dialogs.SaveFileAsync($"Export history of {name}", Path.GetFileName(app.ExportPath(network, name))) is not { } path)
-        {
-            return;
-        }
-
-        var (count, problem) = await app.ExportAsync(networkId, key, path);
-        if (problem is null)
-        {
-            dialogs.Say($"{Wording.Count(count, "line", "lines")} exported");
-        }
-        else
-        {
-            await dialogs.TellAsync(problem.TrimEnd('.') + ".");
-        }
-    }
-
     /// <summary>Deletes a conversation's history once the user is sure.</summary>
     public static async Task<bool> DeleteAsync(IDialogs dialogs, ChatApp app, string networkId, string key, string name)
     {
@@ -138,7 +129,7 @@ public sealed class HistoryPages
         return true;
     }
 
-    private sealed record Row(SavedConversation Saved, string Network, string Name, string About, bool IsRemoved)
+    private sealed record Row(SavedConversation Saved, string Name, string About, bool IsRemoved)
     {
         public override string ToString() => About;
     }

@@ -6,8 +6,16 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- When AppleCat asks about the history of a buffer that you close, you can also export it first, and your answer can count from then on.
+- Closed buffers and history, in the Tools menu, lists the channels and chats that you closed and whose history is still there. Open one again to read it without joining, export it, or delete it with the Delete key.
+- Exporting history has more choices: some days, some kinds of lines, text, a web page, a table or JSON, any format for the time, files by day, month or year, and a zip file with a password. The nicks can be replaced with nick1, nick2 and so on. Export asks for it in a window, and `/export` has all of it too.
+- When you choose to keep history for less time or in less space, AppleCat says how many older lines that deletes, and waits for your yes.
+- Files can be sent from networks without a place for them when you have an upload site of your own.
+- A long message that couldn't be uploaded isn't lost when you have begun another one. Up brings it back.
+- Shortcuts and aliases can use the variables of scripts and plugins, also those that have to be looked up first.
+- AppleCat asks before it restores a backup when changes in the script editor can't be kept, and says so while you type.
 - Importing finds your bouncer also when the other program lists it as a server of the network itself. AppleCat only asks when it can't tell what a server is, or when an encrypted network would go through a bouncer without encryption.
-- A channel or chat that you closed can be opened again to read it, without joining: with Open in Saved history, or with `/history open #cats`. `/history list -closed` lists them.
+- A channel or chat that you closed can be opened again to read it, without joining, with `/history open #cats`. `/history list -closed` lists them.
 - More sounds for what you do yourself: opening and closing a buffer, joining and leaving a channel, a command that didn't work, and an upload that is done. Off at first, and in Settings under Sounds: going to another buffer, copying, the first or last message, and a reminder that isn't the sound of a mention.
 - Who goes away in channels, and why, can be shown and spoken. `/set show_away on` turns it on, and `/chanset show_away on` for one channel. `speech_away` and `speech_away_background` say whether it is spoken. There was only a sound before. Your own `/away lunch` repeats your message too.
 - Hide picture, in the menu of a message, puts a picture away again.

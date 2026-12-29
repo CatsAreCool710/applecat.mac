@@ -39,6 +39,7 @@ internal sealed class DialogWindow
     /// <summary>It stays beside the others. Otherwise it is a sheet, and what it comes down from waits.</summary>
     private readonly bool _isApart;
     private bool _isAsking;
+    private bool _isAccepting;
     private readonly IDisposable _keys;
     private int _page;
 
@@ -392,13 +393,26 @@ internal sealed class DialogWindow
 
     private async void Accept()
     {
-        if (_answer.Task.IsCompleted || _pages.IsReading)
+        if (_answer.Task.IsCompleted || _pages.IsReading || _isAccepting)
         {
             return;
         }
 
         if (_pages.Check() is not { } problem)
         {
+            if (_pages.MayAccept is { } may)
+            {
+                var isAgreed = false;
+                async Task AskAsync() => isAgreed = await may();
+                _isAccepting = true;
+                await RunAsync(AskAsync());
+                _isAccepting = false;
+                if (!isAgreed || _answer.Task.IsCompleted)
+                {
+                    return;
+                }
+            }
+
             _pages.Accept();
             End(true);
             return;

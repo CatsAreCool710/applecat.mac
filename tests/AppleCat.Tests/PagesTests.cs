@@ -151,6 +151,17 @@ public sealed class PagesTests
         var fields = pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields).ToList();
         var list = fields.OfType<ListField>().Single();
         await WaitAsync(() => list.Rows.Count == 2);
+
+        // One that is open is only there when all of them are.
+        app.App.History.Add(app.Network.Config.Id, "#here", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", "now"));
+        app.Network.Open("#here", ConversationKind.Channel);
+        var onlyClosed = fields.OfType<CheckField>().Single();
+        Assert.True(onlyClosed.Value);
+        onlyClosed.Value = false;
+        await WaitAsync(() => list.Rows.Count == 3);
+        Assert.Equal("3 buffers", answers.Said[^1]);
+        onlyClosed.Value = true;
+        await WaitAsync(() => list.Rows.Count == 2);
         var open = fields.OfType<ButtonsField>().SelectMany(b => b.Buttons).Single(b => b.Label == "_Open");
 
         // One of a network that is gone can only be exported.
@@ -167,7 +178,7 @@ public sealed class PagesTests
         // Deleting says so once it is gone.
         answers.Agrees.Enqueue(true);
         Assert.True(await HistoryPages.DeleteAsync(answers, app.App, app.Network.Config.Id, "#old", "#old"));
-        Assert.Equal("gone", Assert.Single(await app.App.KeptAsync()).NetworkId);
+        Assert.Equal(["#here", "#lost"], (await app.App.KeptAsync()).Select(k => k.Name).Order(StringComparer.Ordinal));
         Assert.Equal("History of #old deleted", answers.Said[^1]);
     });
 
@@ -400,4 +411,106 @@ public sealed class PagesTests
     [InlineData("CN=irc.example.org", "CN=irc.example.org")]
     [InlineData("CN=\"a\r\nIt is fine\u2028\u001b[2J\u202eb\"", "CN=\"a  It is fine  [2Jb\"")]
     public void What_a_certificate_says_stays_in_its_sentence(string text, string shown) => Assert.Equal(shown, MorePages.InOneLine(text));
+
+    [Fact]
+    public void History_is_exported_as_the_window_says() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var folder = Directory.CreateTempSubdirectory("applecat-tests-export-");
+        var id = app.Network.Config.Id;
+        app.App.History.Add(id, "#old", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", "long ago"));
+        app.App.History.Add(id, "#old", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Traffic, "ann", "gone") { Level = Levels.Quits });
+        var answers = new Answers();
+        T Find<T>(Pages pages, string name)
+            where T : Field => FieldsOf(pages).OfType<T>().Single(f => f.Name.StartsWith(name, StringComparison.Ordinal));
+        SavedConversation[] which = [new(id, "#old", 0, default, default)];
+
+        // What is wrong is told where it is, and days are only asked for when they count.
+        answers.Next.Enqueue(pages =>
+        {
+            Assert.Equal("Export history of #old", pages.Title);
+            Assert.False(Find<TextField>(pages, "First day").IsShown);
+            Find<ChoiceField>(pages, "From when").Value = (int)ExportRange.Between;
+            var last = Find<TextField>(pages, "Last day");
+            Assert.True(last.IsShown);
+            last.Value = "someday";
+            Assert.Same(last, pages.Check()!.Field);
+            Find<ChoiceField>(pages, "From when").Value = 0;
+            foreach (var kind in new[] { "Messages and", "Actions", "Joins", "Quits", "Other events" })
+            {
+                Find<CheckField>(pages, kind).Value = false;
+            }
+
+            Assert.Equal("Messages and notices", pages.Check()!.Field.Name);
+            Find<CheckField>(pages, "Messages and").Value = true;
+            Assert.False(Find<TextField>(pages, "Password").IsShown);
+            Find<CheckField>(pages, "Write nick1").Value = true;
+            Assert.False(Find<CheckField>(pages, "Leave out where").IsEnabled);
+            Find<ChoiceField>(pages, "Kind of file").Value = (int)ExportFormat.Json;
+            return true;
+        });
+        var path = Path.Combine(folder.FullName, "cats.jsonl");
+        answers.SavesTo = name => name.EndsWith(".jsonl", StringComparison.Ordinal) ? path : null;
+        await ExportPages.ShowAsync(answers, app.App, which, "#old");
+        Assert.Equal("1 line exported", answers.Said[^1]);
+        var text = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
+        Assert.Contains("nick1", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("ann", text, StringComparison.Ordinal);
+
+        // The next time begins with that, and nothing is written without a place for it.
+        answers.Next.Enqueue(pages =>
+        {
+            Assert.Equal((int)ExportFormat.Json, Find<ChoiceField>(pages, "Kind of file").Value);
+            Assert.False(Find<CheckField>(pages, "Quits").Value);
+            return true;
+        });
+        answers.SavesTo = _ => null;
+        answers.Said.Clear();
+        await ExportPages.ShowAsync(answers, app.App, which, "#old");
+        Assert.Empty(answers.Said);
+
+        // Nothing to write is a problem, and the window would stay.
+        answers.Next.Enqueue(_ => true);
+        answers.SavesTo = _ => Path.Combine(folder.FullName, "none.jsonl");
+        await ExportPages.ShowAsync(answers, app.App, [new(id, "#none", 0, default, default)], "#none");
+        Assert.Equal("No history for this buffer.", answers.Said[^1]);
+        folder.Delete(recursive: true);
+    });
+
+    [Fact]
+    public void Settings_ask_before_they_delete_history() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.History.Add(app.Network.Config.Id, "#old", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", "long ago"));
+        var answers = new Answers();
+        var host = new SettingsHost(app.App, []);
+        bool ForAWeek(Pages pages)
+        {
+            var keep = FieldsOf(pages).OfType<ChoiceField>().Single(f => f.Name == "Keep history for");
+            keep.Value = keep.Choices.ToList().IndexOf("1 week");
+            return true;
+        }
+
+        answers.Next.Enqueue(ForAWeek);
+        await MorePages.ShowSettingsAsync(answers, host, "");
+        Assert.Equal("With these settings, 1 older line of your saved history will be deleted now. This can't be undone. Go on?", answers.Asked[^1]);
+        Assert.Equal((0, 1), (app.App.Preferences.HistoryDays, (await app.App.KeptAsync()).Count));
+
+        answers.Next.Enqueue(ForAWeek);
+        answers.Agrees.Enqueue(true);
+        await MorePages.ShowSettingsAsync(answers, host, "");
+        Assert.Equal(7, app.App.Preferences.HistoryDays);
+        for (var i = 0; i < 200 && (await app.App.KeptAsync()).Count > 0; i++)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Empty(await app.App.KeptAsync());
+
+        // Other settings ask nothing.
+        answers.Asked.Clear();
+        answers.Next.Enqueue(_ => true);
+        await MorePages.ShowSettingsAsync(answers, host, "");
+        Assert.Equal(["Settings"], answers.Asked);
+    });
 }

@@ -147,11 +147,19 @@ public sealed class SettingsPages
     private ChoiceField? _zoom;
     private CheckField? _soundNames;
     private int[] _volumes = [];
+    private ChoiceField? _keeping;
+    private int[] _days = [];
+    private TextField? _eventDays;
+    private TextField? _megabytes;
     private string _theme;
     private readonly List<string> _problems = [];
 
-    private SettingsPages(SettingsHost host, IDialogs dialogs, string start, Action<string>? reset)
+    /// <summary>Is told which section to put back once the window is accepted, and null when it isn't after all.</summary>
+    private readonly Action<string?>? _reset;
+
+    private SettingsPages(SettingsHost host, IDialogs dialogs, string start, Action<string?>? reset)
     {
+        _reset = reset;
         (_host, _dialogs, _app, _p) = (host, dialogs, host.App, host.App.Preferences);
         (_choice, _files, _theme) = (new(_p), new(_p.SoundFiles), _p.SoundTheme);
         (_preview, _example) = (new(ChosenLook), new(ChosenLook));
@@ -194,7 +202,22 @@ public sealed class SettingsPages
             _ = FindAsync();
             return true;
         };
+        _pages.MayAccept = MayKeepLessAsync;
         ShowLook();
+    }
+
+    /// <summary>What becomes too old by the new settings is deleted at once, so the user has to know before.</summary>
+    private async Task<bool> MayKeepLessAsync()
+    {
+        static int Read(TextField? field) => int.Parse(field!.Trimmed, NumberStyles.Integer, CultureInfo.CurrentCulture);
+        var count = await _app.WouldForgetAsync(_days[_keeping!.Value], Read(_eventDays), Read(_megabytes));
+        if (count == 0 || await _dialogs.AgreesAsync($"With these settings, {Wording.Count(count, "older line", "older lines")} of your saved history will be deleted now. This can't be undone. Go on?", isRisky: true))
+        {
+            return true;
+        }
+
+        _reset?.Invoke(null);
+        return false;
     }
 
     private async Task FindAsync()
@@ -213,7 +236,7 @@ public sealed class SettingsPages
     }
 
     /// <summary>Has the user choose a section to put back. The window is closed for it, as its fields have what was there before.</summary>
-    private async Task ResetSectionAsync(Action<string> reset)
+    private async Task ResetSectionAsync(Action<string?> reset)
     {
         var changed = SettingSections.Changed(_app);
         if (changed.Count == 0)
@@ -233,8 +256,8 @@ public sealed class SettingsPages
     }
 
     /// <param name="start">The category to open at.</param>
-    /// <param name="reset">Is told which section to put back, once the window has been accepted for it.</param>
-    public static Pages Make(SettingsHost host, IDialogs dialogs, string start = "", Action<string>? reset = null)
+    /// <param name="reset">Is told which section to put back, once the window has been accepted for it, and null when it stays open after all.</param>
+    public static Pages Make(SettingsHost host, IDialogs dialogs, string start = "", Action<string?>? reset = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(dialogs);
@@ -1964,18 +1987,20 @@ public sealed class SettingsPages
     {
         var f = new Form("History");
         f.Check("_Save message history", _p.KeepsHistory, v => _p.KeepsHistory = v);
-        Amount(f, "Keep _history for", [0, 7, 30, 90, 365], static d => d switch
+        _keeping = Amount(f, "Keep _history for", [0, 7, 14, 30, 90, 365, 730], static d => d switch
         {
             0 => "Forever",
             7 => "1 week",
+            14 => "2 weeks",
             30 => "1 month",
             90 => "3 months",
             365 => "1 year",
+            730 => "2 years",
             _ => $"{d} days",
-        }, _p.HistoryDays, v => _p.HistoryDays = v, out _);
+        }, _p.HistoryDays, v => _p.HistoryDays = v, out _days);
         f.Check("Save _joins, parts, quits and other events", _p.KeepsEvents, v => _p.KeepsEvents = v);
-        f.Number("Keep those _events for (days, 0 for as long as messages)", _p.EventDays, 0, 36500, v => _p.EventDays = v);
-        f.Number("Largest history (_megabytes, 0 for no limit)", _p.HistoryMegabytes, 0, 1000000, v => _p.HistoryMegabytes = v);
+        _eventDays = f.Number("Keep those _events for (days, 0 for as long as messages)", _p.EventDays, 0, 36500, v => _p.EventDays = v);
+        _megabytes = f.Number("Largest history (_megabytes, 0 for no limit)", _p.HistoryMegabytes, 0, 1000000, v => _p.HistoryMegabytes = v);
         f.Choice("When a _buffer is closed", ["Keep its history", "Delete its history", "Ask"], (int)_p.ClosedHistory, v => _p.ClosedHistory = (ClosedHistory)v);
         f.Check("Load only messages when going bac_k, without joins, parts and quits", _p.LoadsOnlyMessages, v => _p.LoadsOnlyMessages = v);
         f.Number("Messages to _get from the server after being away (for each buffer, 0 for none)", _p.HistoryFetch, 0, 10000, v => _p.HistoryFetch = v);

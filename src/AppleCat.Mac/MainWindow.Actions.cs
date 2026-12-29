@@ -332,7 +332,7 @@ internal sealed partial class MainWindow
 
     public async Task RestoreAsync()
     {
-        if (await MorePages.RestoreAsync(this, _folder, ready => Start.Secrets(_folder, ready)))
+        if (await ScriptEditor.MayCloseAllAsync(this, static () => { }) && await MorePages.RestoreAsync(this, _folder, ready => Start.Secrets(_folder, ready)))
         {
             Main.StartsAgain = true;
             await LeaveAsync();

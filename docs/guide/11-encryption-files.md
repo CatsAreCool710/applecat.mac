@@ -25,7 +25,7 @@ What is said there stays out of the history, logs, notifications and scripts, un
 
 ## Sending files
 
-- **To the server:** with a server or bouncer that takes files, paste or drop one, or use Upload file in the Buffer menu. Others get a link.
+- **To the server:** with a server or bouncer that takes files, or an upload site of your own, paste or drop one, or use Upload file in the Buffer menu. Others get a link.
 - **To a person (DCC):** the file goes straight to them. Each of you learns the other's address, and one of you must be able to accept connections. It isn't encrypted, unless you turn on "Encrypt DCC files and chats you start" under File transfers in Settings, and their client can do that too.
 
 AppleCat asks before it takes a file, except from accounts that you trust. `/dcc trust ann` takes files of up to 1 GB from ann's account without asking, and `/dcc trust -remove ann` asks again. macOS warns before it opens a program that someone sent you, as it does with those from the web.

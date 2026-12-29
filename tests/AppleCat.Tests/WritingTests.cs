@@ -754,4 +754,50 @@ public sealed class MorePagesTests
         writing.Show(cats);
         Assert.Equal("https://example.org/3 ", box.Text);
     });
+
+    /// <summary>A place for files that answers when the test says so.</summary>
+    private sealed class SlowPlace : HttpMessageHandler
+    {
+        public TaskCompletionSource<HttpResponseMessage> Answer { get; } = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Answer.Task;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_long_text_that_could_not_be_uploaded_is_never_lost(bool goesElsewhere) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        using var web = new SlowPlace();
+        await using var app = new TestApp(server.Config(), web: web) { Server = server };
+        app.App.Preferences.UploadSite = "https://files.example.org/";
+        app.App.Preferences.LongPaste = LongPaste.Upload;
+        app.App.Preferences.PasteAsksFrom = 3;
+        _ = app.Network.ConnectAsync();
+        await server.Accept();
+        await app.Until(() => app.Network.IsConnected, "it is connected");
+        var (ann, bob) = (app.Network.OpenChat("ann"), app.Network.OpenChat("bob"));
+        var box = new WritingTests.TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        writing.Show(ann);
+        writing.Put("one\ntwo\nthree\nfour");
+        var sending = writing.SendAsync();
+        Assert.Equal("", box.Text);
+
+        // The user goes on writing before it is known.
+        writing.Put("second");
+        if (goesElsewhere)
+        {
+            writing.Show(bob);
+        }
+
+        web.Answer.SetException(new HttpRequestException("no"));
+        await sending;
+        writing.Show(ann);
+        Assert.Equal("second", box.Text);
+        Assert.Contains(ann.Lines, l => l.Text == "Your long text is kept. The Up key brings it back");
+        Assert.True(writing.GoBack(1));
+        Assert.Equal("one\ntwo\nthree\nfour", box.Text);
+    });
 }

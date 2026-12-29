@@ -366,6 +366,19 @@ public sealed class OpenWindowTests : IDisposable
         dialogs.Agrees.Enqueue(true);
         Assert.True(await ScriptEditor.MayCloseAllAsync(dialogs, () => shown++));
 
+        // While typing it is told once, and not at every pause.
+        dialogs.Said.Clear();
+        const string Told = "Your changes aren't saved, and AppleCat couldn't keep them for the next time. The disk may be full";
+        text.Value = "// four\n";
+        await app.Until(() => dialogs.Said.Contains(Told), "it is told");
+        text.Value = "// five\n";
+        await Task.Delay(2500, TestContext.Current.CancellationToken);
+        Assert.Single(dialogs.Said, Told);
+
+        // Nor does restoring a backup lose them.
+        var answer = await ((IClientActions)new ChatActions(app.App, new TestWindow(app.App))).RestoreBackupAsync("cats.zip", "")!;
+        Assert.Equal((false, "AppleCat stays open for the changes in the script editor"), (answer.IsDone, answer.Text));
+
         // Without changes there is nothing to lose.
         text.Value = "// one\n";
         Assert.Empty(ScriptEditor.NotKept());

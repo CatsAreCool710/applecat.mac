@@ -44,7 +44,7 @@ internal class Answers : IDialogs
 
     public bool HasWebPages { get; init; }
 
-    public Task<bool> ShowAsync(Func<IDialogs, Pages> make)
+    public async Task<bool> ShowAsync(Func<IDialogs, Pages> make)
     {
         var pages = make(this);
         Asked.Add(pages.Title);
@@ -52,10 +52,15 @@ internal class Answers : IDialogs
         if (isAgreed)
         {
             Assert.Null(pages.Check());
+            if (pages.MayAccept is { } may && !await may())
+            {
+                return false;
+            }
+
             pages.Accept();
         }
 
-        return Task.FromResult(isAgreed);
+        return isAgreed;
     }
 
     public void Open(Func<IDialogs, Pages> make) => Opened.Add(make(this));
@@ -111,7 +116,10 @@ internal class Answers : IDialogs
 
     public Task<string?> OpenFileAsync(string title, params string[] types) => Task.FromResult<string?>(null);
 
-    public Task<string?> SaveFileAsync(string title, string name) => Task.FromResult<string?>(null);
+    /// <summary>Where a file goes the next time that it is asked, and what it would have been called.</summary>
+    public Func<string, string?> SavesTo { get; set; } = static _ => null;
+
+    public Task<string?> SaveFileAsync(string title, string name) => Task.FromResult(SavesTo(name));
 
     public Task<string?> OpenFolderAsync(string title) => Task.FromResult<string?>(null);
 

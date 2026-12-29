@@ -47,6 +47,12 @@ public sealed class ScriptEditor
     /// <summary>What isn't saved isn't wanted any more.</summary>
     private bool _isDone;
 
+    /// <summary>There is a draft that couldn't be read, so nobody has seen what is in it.</summary>
+    private bool _isDraftUnread;
+
+    /// <summary>What Problems says about a draft that couldn't be written, until one can be.</summary>
+    private string? _told;
+
     /// <summary>One question at a time, also when F5 is pressed twice.</summary>
     private bool _isBusy;
 
@@ -72,7 +78,7 @@ public sealed class ScriptEditor
             ShowPlace();
 
             // So that hardly anything is lost, whatever happens to AppleCat.
-            _pause.Start(() => Keep());
+            _pause.Start(KeepWhileTyping);
         };
         ShowPlace();
         _open.Add(this);
@@ -147,7 +153,10 @@ public sealed class ScriptEditor
             _ending = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
             _saved = text.ReplaceLineEndings("\n");
             _writtenAt = File.GetLastWriteTimeUtc(_path);
-            return File.Exists(Draft) ? File.ReadAllText(Draft).ReplaceLineEndings("\n") : _saved;
+            _isDraftUnread = File.Exists(Draft);
+            var shown = _isDraftUnread ? File.ReadAllText(Draft).ReplaceLineEndings("\n") : _saved;
+            _isDraftUnread = false;
+            return shown;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -192,8 +201,9 @@ public sealed class ScriptEditor
                 // Beside the older one, which would be gone if the disk is full.
                 File.WriteAllText(newer, WithEndings());
                 File.Move(newer, Draft, overwrite: true);
+                _isDraftUnread = false;
             }
-            else
+            else if (!_isDraftUnread)
             {
                 File.Delete(Draft);
             }
@@ -205,6 +215,23 @@ public sealed class ScriptEditor
             ErrorLog.Write(e);
             TryDelete(newer);
             return !IsChanged;
+        }
+    }
+
+    /// <summary>The same after a pause in typing. That it doesn't work is told once, and not at every pause.</summary>
+    private void KeepWhileTyping()
+    {
+        var isKept = Keep();
+        if (!isKept && _told is null)
+        {
+            _state.Value = _told = "Your changes aren't saved, and AppleCat couldn't keep them for the next time. The disk may be full";
+            _dialogs.Say(_told);
+        }
+        else if (isKept && _told is not null)
+        {
+            // Something else can be there by now.
+            _state.Value = _state.Value == _told ? "None" : _state.Value;
+            _told = null;
         }
     }
 
@@ -226,6 +253,7 @@ public sealed class ScriptEditor
         }
 
         (_saved, _writtenAt) = (text.ReplaceLineEndings("\n"), File.GetLastWriteTimeUtc(_path));
+        (_told, _isDraftUnread) = (null, false);
         Keep();
         if (ExtensionList.FindMistake(_saved) is { } mistake)
         {

@@ -449,7 +449,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         _drafts.AddOrUpdate(where, kept);
     }
 
-    /// <summary>Sends a long text as a file. It comes back when that didn't work.</summary>
+    /// <summary>Sends a long text as a file. When that didn't work, it comes back or waits for the Up key.</summary>
     private async Task UploadAsync(Conversation here, string text, PasteChoice where, PastedText.Kept kept)
     {
         if (IsAt(here))
@@ -473,6 +473,11 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         else if (!IsAt(here) && here.Draft.Length == 0)
         {
             Leave(here, text, kept);
+        }
+        else
+        {
+            // Something else was begun there meanwhile.
+            app.KeepUnsent(here, text);
         }
     }
 

@@ -552,6 +552,12 @@ public sealed class Pages(string title)
     /// <summary>Whether the window may close, for one that has something to lose. The view asks when the user closes it.</summary>
     public Func<Task<bool>>? MayClose { get; set; }
 
+    /// <summary>
+    /// Asked when everything is right and before any of it is kept, for a question or for what takes a while.
+    /// False to stay open. The user can still cancel meanwhile.
+    /// </summary>
+    public Func<Task<bool>>? MayAccept { get; set; }
+
     /// <summary>The window is in front again.</summary>
     public Action? Activated { get; set; }
 

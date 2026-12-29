@@ -232,7 +232,7 @@ public static class ConversationPages
         }, static t => t.Length == 0 ? null : LogStyle.WhyNotName(t));
         var (network, key) = (c.Network, c.Network.HistoryKey(c.Name));
         f.Buttons(
-            new ButtonAction("_Export history…", () => HistoryPages.ExportAsync(dialogs, network.App, network.Config.Id, key, network.Title, c.Title)),
+            new ButtonAction("_Export history…", () => ExportPages.ShowAsync(dialogs, network.App, [new(network.Config.Id, key, 0, default, default)], c.Title)),
             new ButtonAction("_Delete history…", () => HistoryPages.DeleteAsync(dialogs, network.App, network.Config.Id, key, c.Title)));
         return f;
     }

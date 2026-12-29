@@ -747,6 +747,11 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     async Task<ClientAnswer> IClientActions.RestoreBackupAsync(string path, string password)
     {
+        if (!await ScriptEditor.MayCloseAllAsync(_window, static () => { }))
+        {
+            return new(false, "AppleCat stays open for the changes in the script editor");
+        }
+
         await _window.RestoreAsync(path, password);
         return new(true, "The backup is ready. AppleCat restarts to use it");
     }
@@ -865,7 +870,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("channels", "Channel l_ist", "Ctrl+Shift+L", () => _window.ShowChannels(Shown!.Network, ""), HasShown);
         Add("topic", "Say _topic", "Ctrl+T", () => _window.Say(Irc.Text.FormattedText.Strip(Shown!.Topic) is { Length: > 0 } topic ? topic : "No topic"), IsChannel);
         Add("change_topic", "Chan_ge topic…", "F2", () => _ = ChangeTopicAsync(), IsChannel);
-        Add("send_file", "Upload _file…", "Ctrl+Shift+U", () => _ = SendFileAsync(), () => Shown?.Network.CanUpload == true);
+        Add("send_file", "Upload _file…", "Ctrl+Shift+U", () => _ = SendFileAsync(), () => Shown?.Network.CanSendFiles == true);
         Add("channel_modes", "Ch_annel tools…", "Ctrl+Shift+M", () => ChannelPages.Open(_window, Shown!), () => IsChannel() && Shown!.IsIn);
         Add("whois", "W_hois", "", () => _ = Shown!.Network.WhoisAsync(Shown.Nick), () => Shown is { IsPrivate: true, Network.IsConnected: true });
         Add("send_to_person", "DCC _send…", "", () => _ = FilePages.SendAsync(_window, Shown!.Network, Shown.Nick), () => Shown is { IsPrivate: true, Network.IsConnected: true }, group: DirectMenu);
@@ -922,7 +927,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("ignored", "I_gnored, friends, relay bots and nick colors…", "", () => PeoplePages.Open(_window, Shown!.Network), HasShown);
         Add("message_requests", "Message re_quests…", "", () => Command("/requests"), HasShown);
         Add("timers", "_Timers…", "", () => TimerPages.Open(_window, _app, Shown!), HasShown);
-        Add("saved_history", "Saved _history…", "", () => HistoryPages.Open(_window, _app));
+        Add("saved_history", "Closed buffers and _history…", "", () => HistoryPages.Open(_window, _app));
         Add("operator", "_IRCop tools…", "", () => OperatorPages.Open(_window, Shown!), IsConnected);
         Add("capabilities", "Ser_ver features", "", () => Command("/cap info"), HasShown);
         Add("raw", "Ra_w log", "", () => RawPages.Open(_window, _app));
@@ -1217,13 +1222,13 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             return false;
         }
 
-        if (!where.Network.CanUpload)
+        if (!where.Network.CanSendFiles)
         {
             _window.Say(where.Network.IsConnected ? "This server doesn't support file uploads" : "Not connected");
             return false;
         }
 
-        return await _window.AgreesAsync($"Send {what} to {where.Network.Title}?\n\nAnyone who has the link can see it.") && Shown == where;
+        return await _window.AgreesAsync($"Send {what} to {_app.Uploads.Place(where.Network)}?\n\nAnyone who has the link can see it.") && Shown == where;
     }
 
     private async Task ChangeNickAsync()
