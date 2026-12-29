@@ -1,0 +1,107 @@
+name: Development build
+
+# Every push to dev is checked. When it changes the program, and not only documents, it becomes a pre-release, vX.Y.Z-dev.N,
+# for those who chose development builds. X.Y.Z is the version that is being worked on. The newest
+# three stay, so that a bad one can be stepped back from.
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+concurrency:
+  # A newer push takes the place of an older one's build.
+  group: dev-build
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  version:
+    name: Whether there is something new
+    needs: ci
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      before: ${{ steps.version.outputs.before }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          # Their history tells whether the libraries changed, or only their documents.
+          submodules: recursive
+          persist-credentials: false
+      - id: version
+        run: |
+          version=$(scripts/version.sh)
+          same=0
+          before=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          # Only the answer 1 says that nothing changed. One that fails says nothing.
+          [ -z "$before" ] || scripts/changed.sh "$before" || same=$?
+          if [ "$version" = "${version%-dev.*}" ]; then
+            # After it, X.Y.Z-dev.N would be older than what people have.
+            echo "$version has its date, so this is the release, or comes after it. Start the next version first."
+          elif [ "$same" = 1 ] && [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo "The program is the same as $before."
+          elif git rev-parse --quiet --verify "refs/tags/v$version" >/dev/null; then
+            echo "$version is there already."
+          else
+            { echo "version=$version"; echo "before=$before"; } >> "$GITHUB_OUTPUT"
+          fi
+
+  package:
+    needs: version
+    if: needs.version.outputs.version != ''
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  publish:
+    name: Publish
+    needs: [version, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # To sign what says which commit and workflow made each download.
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+      BEFORE: ${{ needs.version.outputs.before }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Sums
+        working-directory: release
+        run: sha256sum -- *.dmg *.zip > SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release/*.dmg
+            release/*.zip
+      - run: |
+          # shellcheck disable=SC2086 # Nothing when there is none.
+          python3 scripts/release.py dev-notes $BEFORE > notes.md
+          # What follows # is the name that the page of the release shows. The app looks for the end of
+          # the file's own name, so that has to stay.
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "AppleCat $VERSION" --notes-file notes.md \
+            "release/AppleCat-$VERSION.dmg#AppleCat for the Mac (disk image)" \
+            "release/AppleCat-$VERSION-macos.zip#AppleCat for the Mac (zip file, which updates use)" \
+            "release/SHA256SUMS#Checksums (SHA-256)"
+      - name: Keep the newest three
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isPrerelease,createdAt \
+            --jq '[.[] | select(.isPrerelease and (.tagName | test("-dev[.][0-9]+$")))] | sort_by(.createdAt) | reverse | .[3:][].tagName' \
+            | while read -r tag; do gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag; done

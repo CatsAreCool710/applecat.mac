@@ -2,7 +2,11 @@
 
 An IRC client that works as well with VoiceOver as without it. It is written in C#, with the Mac's own controls. Everything but what you see is in [AppleCat.Core](https://github.com/CatsAreCool710/applecat.core), which the [Windows version](https://github.com/CatsAreCool710/applecat.windows) and the [Linux version](https://github.com/CatsAreCool710/applecat.linux) use too, and IRC itself is in [AppleCat.Irc](https://github.com/CatsAreCool710/applecat.irc).
 
-There is no release yet. You can [build it](#building-it) yourself.
+## Installing
+
+There is no finished release yet, only [development builds](https://github.com/CatsAreCool710/applecat.mac/releases), made from every change that passes the tests. They may break. Each is for Macs with Apple silicon and with Intel processors, and for macOS 14 and later.
+
+Download the disk image, open it, and drag AppleCat to Applications. macOS says at the first start that it can't check who made the app, because it isn't signed with a certificate from Apple. If you want to open it anyway, choose Open Anyway in System Settings under Privacy & Security. After that, AppleCat updates itself when you choose that. You can also [build it](#building-it) yourself.
 
 ## Building it
 

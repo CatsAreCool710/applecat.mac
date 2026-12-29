@@ -1,13 +1,14 @@
 name: CI
 
+# Pushes to dev and main are checked by the workflows that build what people download.
 on:
-  push:
-    branches: [main, dev]
   pull_request:
+  workflow_call:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Called by another workflow, this has the name of that one, and must not cancel it.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -69,6 +70,7 @@ jobs:
         run: >
           docker run --rm -v "$PWD:/repo" -w /repo
           docker.io/rhysd/actionlint:1.7.12 -color
+      - run: python3 scripts/release.py check
       - run: scripts/commit-lint.sh HEAD
       - run: scripts/headers.sh
       - name: gitleaks

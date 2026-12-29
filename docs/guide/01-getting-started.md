@@ -2,9 +2,13 @@
 
 ## Installing
 
-AppleCat is meant for macOS 14 and later. There is no finished release yet: [how to build it](https://github.com/CatsAreCool710/applecat.mac#building-it) says what you need for making it yourself.
+AppleCat is meant for macOS 14 and later, on Macs with Apple silicon and with Intel processors. There is no finished release yet, only [development builds](https://github.com/CatsAreCool710/applecat.mac/releases), which have the newest changes and may have bugs.
 
-Put AppleCat in the Applications folder and open it from there. It can only update itself in a folder that you may change, and a copy that you built yourself is updated by building it again.
+Download the disk image there and open it. Drag AppleCat to the Applications folder, or copy it with Command+C and paste it there with Command+V, and open it from there.
+
+At the first start, macOS says that it can't check who made AppleCat, because it isn't signed with a certificate from Apple. If you want to open it anyway, go to Privacy & Security in System Settings, and choose Open Anyway. This is needed once. Updates that AppleCat installs itself don't ask again.
+
+AppleCat can only update itself in a folder that you may change. A copy that you [built yourself](https://github.com/CatsAreCool710/applecat.mac#building-it) is updated by building it again.
 
 Off-the-Record needs libotr, such as from Homebrew: `brew install libotr`. Everything else is there.
 

@@ -1,0 +1,46 @@
+name: Package
+
+# Builds what people download, for the release and dev workflows, which only publish it.
+# On a pull request that changes how it is made, it only tries that.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: What to call it. Without one, what Directory.Build.props says.
+        type: string
+        default: ''
+  pull_request:
+    paths: ['scripts/pack.sh', 'scripts/dmg.sh', '.github/workflows/package.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: The app and its disk image
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # All commits, since development builds are numbered by them.
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: dotnet workload install macos --version 11.0.101.2
+      # As in ci.yml, the Xcode of this Mac is not the one that the bindings are made for.
+      - env:
+          APPLECAT_VERSION: ${{ inputs.version }}
+        run: scripts/dmg.sh -p:ValidateXcodeVersion=false
+      - name: Every part is there for Apple silicon and Intel
+        run: scripts/processors.sh src/AppleCat.Mac/bin/Release/net11.0-macos/AppleCat.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: artifacts/release/
+          if-no-files-found: error
+          retention-days: 5
