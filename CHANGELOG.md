@@ -166,6 +166,13 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- The link of an upload stays with the channel that it was for, when several channels share a buffer. It comes into the message when you type to that channel.
+- Script changes that you haven't saved are safe when the disk is full. If AppleCat can't keep them for the next time, it asks before it exits.
+- What a certificate says about itself stays in one line of the question whether to trust it.
+- Only the usual kinds of pictures are opened: PNG, JPEG, GIF and WebP.
+- Tab goes to short notes in windows too, and not only to long ones.
+- Canceling an update stops all of it, so that the next try begins anew.
+- The guide has the right keys for doing more with the last ten messages: Option+Shift and a number.
 - The Networks window says why a network can't be reached, and not only that it is disconnected.
 - An imported server without encryption is tried without it, also when the other servers of its network have it. It never answered.
 - The sound of disconnecting is heard to its end when you close AppleCat.

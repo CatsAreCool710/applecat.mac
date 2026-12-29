@@ -8,6 +8,14 @@ There is no finished release yet, only [development builds](https://github.com/C
 
 Download the disk image, open it, and drag AppleCat to Applications. macOS says at the first start that it can't check who made the app, because it isn't signed with a certificate from Apple. If you want to open it anyway, choose Open Anyway in System Settings under Privacy & Security. After that, AppleCat updates itself when you choose that. You can also [build it](#building-it) yourself.
 
+GitHub signs which repository, workflow, and commit made each download. To check one, with the GitHub CLI:
+
+```sh
+gh attestation verify FILE --repo CatsAreCool710/applecat.mac \
+    --signer-workflow CatsAreCool710/applecat.mac/.github/workflows/dev.yml \
+    --source-ref refs/heads/dev
+```
+
 ## Building it
 
 It needs a Mac with macOS 26.6 or later, Xcode 27.3, and the .NET 11 SDK. The app itself is meant for macOS 14 and later. Get it with its libraries, which are submodules:

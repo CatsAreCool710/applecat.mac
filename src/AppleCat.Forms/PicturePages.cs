@@ -49,6 +49,15 @@ public static class PicturePages
     /// <summary>What a harmless file could otherwise unfold to.</summary>
     public const long MostPixels = 40_000_000;
 
+    /// <summary>
+    /// Whether a file is one of the usual pictures on the web: PNG, JPEG, GIF, or WebP. The system may read many
+    /// more, down to ones that nobody uses any longer, and a file from a stranger shouldn't get that far.
+    /// </summary>
+    public static bool IsUsual(ReadOnlySpan<byte> file) =>
+        file.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]) || file.StartsWith("GIF87a"u8) || file.StartsWith("GIF89a"u8)
+        || file.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF])
+        || (file.Length >= 12 && file.StartsWith("RIFF"u8) && file[8..12].SequenceEqual("WEBP"u8));
+
     /// <summary>Whether a line has a picture, or a link that may go to one.</summary>
     public static bool Has(ChatLine line)
     {

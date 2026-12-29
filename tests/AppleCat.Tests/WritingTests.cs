@@ -726,4 +726,32 @@ public sealed class MorePagesTests
         Assert.Contains("Not connected", answers.Said);
         Assert.DoesNotContain(app.Network.Conversations, c => c.Kind == ConversationKind.Channel);
     });
+
+    [Fact]
+    public void What_waits_for_one_channel_of_a_buffer_comes_when_that_one_is_typed_to() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var (cats, dogs) = (app.Network.Open("#cats", ConversationKind.Channel), app.Network.Open("#dogs", ConversationKind.Channel));
+        var own = app.App.AddWindow("pets", Levels.None)!;
+        app.App.Hold(own, cats);
+        app.App.Hold(own, dogs);
+        var box = new WritingTests.TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        writing.Show(cats);
+        writing.Put("hello");
+        Writing.AddTo(dogs, "https://example.org/1");
+        Writing.AddTo(dogs, "https://example.org/2");
+        Assert.Equal("hello", box.Text);
+        writing.Show(dogs);
+        Assert.Equal(("hello https://example.org/1 https://example.org/2 ", ""), (box.Text, dogs.Draft));
+
+        // Once is enough.
+        writing.Put("");
+        writing.Show(cats);
+        writing.Show(dogs);
+        Assert.Equal("", box.Text);
+        Writing.AddTo(cats, "https://example.org/3");
+        writing.Show(cats);
+        Assert.Equal("https://example.org/3 ", box.Text);
+    });
 }

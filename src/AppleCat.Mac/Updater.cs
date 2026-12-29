@@ -198,12 +198,25 @@ internal sealed partial class Updater(ChatApp app, string version, string bundle
         }
     }
 
-    private static async Task RunAsync(string program, string[] arguments, CancellationToken stop)
+    /// <summary>Runs one of the system's programs, which doesn't outlive the wish for what it does.</summary>
+    internal static async Task RunAsync(string program, string[] arguments, CancellationToken stop)
     {
         var start = new ProcessStartInfo(program, arguments) { UseShellExecute = false, RedirectStandardError = true };
         using var running = Process.Start(start) ?? throw new IOException($"{program} didn't start");
-        var said = await running.StandardError.ReadToEndAsync(stop);
-        await running.WaitForExitAsync(stop);
+        string said;
+        try
+        {
+            said = await running.StandardError.ReadToEndAsync(stop);
+            await running.WaitForExitAsync(stop);
+        }
+        catch (OperationCanceledException)
+        {
+            // It would go on writing into a folder that is about to be deleted, or used for the next try.
+            running.Kill(entireProcessTree: true);
+            await running.WaitForExitAsync(CancellationToken.None);
+            throw;
+        }
+
         if (running.ExitCode != 0)
         {
             throw new InvalidDataException($"The download can't be used ({said.Trim()})");

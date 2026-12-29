@@ -15,6 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Globalization;
 using System.Text.RegularExpressions;
 using AppleCat.Core;
 using AppleCat.Core.Extensions;
@@ -510,12 +511,21 @@ public static partial class MorePages
 
         if (await dialogs.AgreesAsync(
             $"The certificate of {network.Title} can't be trusted: {certificate.Problems}\n\n"
-            + $"Someone could be listening in, or the server made its own certificate. It says it is for {certificate.Subject}.\n\n"
+            + $"Someone could be listening in, or the server made its own certificate. It says it is for {InOneLine(certificate.Subject)}.\n\n"
             + $"SHA-256 fingerprint: {certificate.Fingerprint}\n\nTrust this certificate from now on?", isRisky: true))
         {
             await network.AcceptCertificateAsync(certificate.Fingerprint);
         }
     }
+
+    /// <summary>What someone else wrote, for a place in a sentence of ours. It mustn't look like more than that.</summary>
+    public static string InOneLine(string text) =>
+        string.Concat((text ?? "").Select(c => char.GetUnicodeCategory(c) switch
+        {
+            UnicodeCategory.Control or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator => " ",
+            UnicodeCategory.Format => "", // Such as the ones that turn the letters after them around.
+            _ => c.ToString(),
+        }));
 
     /// <summary>Asks what matters most at the start. Leaving it out is fine: it is all in the settings too.</summary>
     public static async Task SetUpAsync(IDialogs dialogs, SettingsHost host)

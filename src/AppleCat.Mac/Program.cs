@@ -267,7 +267,7 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
             return NSApplicationTerminateReply.Now;
         }
 
-        if (_window.HasToAsk && !IsLogout(NSAppleEventManager.SharedAppleEventManager.CurrentAppleEvent))
+        if ((_window.HasToAsk || ScriptEditor.NotKept().Count > 0) && !IsLogout(NSAppleEventManager.SharedAppleEventManager.CurrentAppleEvent))
         {
             // While the system waits for an answer, it lets nothing else happen here. So it is no for now, and
             // after a yes from the user AppleCat ends by itself.

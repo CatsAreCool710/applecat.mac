@@ -25,9 +25,9 @@ Most of these can be changed on the Keyboard shortcuts page of Settings, which c
 - **Option+Q to Option+P**: Buffers 11 to 20
 - **Option+A to Option+Semicolon**: Buffers 21 to 30
 - **Command+1 to Command+0**: The last ten messages, the newest first. Once: read it. Twice: copy it. Three times: copy its link
-- **Command+Shift+1 to Command+Shift+0**: The same messages. Once: copy it in the other format. Twice: go to it in the message list. Three times: open its link
+- **Option+Shift+1 to Option+Shift+0**: The same messages. Once: copy it in the other format. Twice: go to it in the message list. Three times: open its link
 
-macOS takes pictures of the screen with Command+Shift+3, 4 and 5. Under Number keys in Settings, Option+Shift can take the place of Command+Shift. In the message box, Option with a letter types what your keyboard has there, and the letters go to buffers from everywhere else.
+Under Number keys in Settings, Command+Shift can take the place of Option+Shift. But macOS takes pictures of the screen with Command+Shift+3, 4 and 5, so those three don't reach AppleCat then. In the message box, Option with a letter types what your keyboard has there, and the letters go to buffers from everywhere else.
 
 ## AppleCat menu
 

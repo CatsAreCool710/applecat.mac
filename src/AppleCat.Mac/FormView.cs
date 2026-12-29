@@ -23,9 +23,6 @@ namespace AppleCat.Mac;
 /// <summary>Shows the fields of a form under each other.</summary>
 internal sealed class FormView
 {
-    /// <summary>About how many letters fit beside each other in a window with a form.</summary>
-    private const int LineLength = 90;
-
     private readonly Dictionary<Field, NSView> _controls = [];
     private readonly Form _form;
     private readonly NSStackView _stack = Views.Column(10);
@@ -145,8 +142,7 @@ internal sealed class FormView
         TextField { HasLines: true } lines => Lines(lines),
         TextField text => Make(text),
         HeadingField => (Views.Heading(field.Name), null),
-        NoteField { Text.Length: > LineLength } note => LongNote(note),
-        NoteField note => (Note(note), null),
+        NoteField note => Note(note),
         ButtonsField buttons => (Buttons(buttons), null),
         ListField list => Make(list),
         CodeField code => Make(code),
@@ -160,10 +156,10 @@ internal sealed class FormView
     };
 
     /// <summary>
-    /// Instructions of more than a line. They are text with a caret, to go through by word and to copy from,
-    /// as VoiceOver says a label only as a whole and the keyboard doesn't come to it at all.
+    /// Instructions are text with a caret, to go through by word and to copy from, as VoiceOver says a label
+    /// only as a whole and the keyboard doesn't come to it at all.
     /// </summary>
-    private (NSView View, NSView? Control) LongNote(NoteField field)
+    private (NSView View, NSView? Control) Note(NoteField field)
     {
         var box = new NoteBox();
         Views.Prepare(box, "Note", field.Text, isReadOnly: true);
@@ -194,6 +190,9 @@ internal sealed class FormView
     /// <summary>As high as its text is at its width.</summary>
     private sealed class NoteBox() : NSTextView(new CGRect(0, 0, 480, 40))
     {
+        /// <summary>One that is still empty is no place to be.</summary>
+        public override bool AcceptsFirstResponder() => Value.Length > 0 && base.AcceptsFirstResponder();
+
         public override CGSize IntrinsicContentSize
         {
             get
@@ -217,15 +216,6 @@ internal sealed class FormView
                 InvalidateIntrinsicContentSize();
             }
         }
-    }
-
-    private static NSTextField Note(NoteField field)
-    {
-        var label = Views.Label("");
-        void Show() => label.Tell(field.Text);
-        field.Changed += Show;
-        Show();
-        return label;
     }
 
     private static (NSView View, NSView? Control) Make(CheckField field)

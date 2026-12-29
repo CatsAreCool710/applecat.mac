@@ -39,9 +39,9 @@ Command+C in the message list copies the message, in the format that you choose 
 
 ### By number
 
-Command and a number is for one of the last ten messages, from anywhere in the window. Command+1 reads the newest. Pressed twice quickly it copies the message, and three times its link. Command+Shift and a number copies the message in another format, only what was said at first. Twice goes to it in the message list, and three times opens its link.
+Command and a number is for one of the last ten messages, from anywhere in the window. Command+1 reads the newest. Pressed twice quickly it copies the message, and three times its link. Option+Shift and a number copies the message in another format, only what was said at first. Twice goes to it in the message list, and three times opens its link.
 
-macOS takes pictures of the screen with Command+Shift+3, 4 and 5, so those three don't reach AppleCat. Choose Option+Shift in place of Command+Shift for all of them if you like.
+You can choose Command+Shift in place of Option+Shift. But macOS takes pictures of the screen with Command+Shift+3, 4 and 5, so those three don't reach AppleCat then.
 
 What each press does, and which keys these are, is under Keyboard shortcuts, Number keys in Settings. The two formats are under Messages, Copying.
 

@@ -92,12 +92,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         });
         _watch = main?._watch ?? new ConnectionWatch(_app);
         _updates = main?._updates ?? new Updater(_app, ProgramVersion.Of(typeof(MainWindow).Assembly), NSBundle.MainBundle.BundlePath, () =>
-        {
-            IsUpdating = true;
-
             // The command that asked for it tells first that it is ready.
-            Views.Later(() => _ = LeaveAsync());
-        });
+            Views.Later(() => _ = RunAsync(UpdateNowAsync())));
         if (main is null)
         {
             _updates.Arrived += found => _ = RunAsync(ShowUpdateAsync(found));

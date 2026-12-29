@@ -344,6 +344,35 @@ public sealed class OpenWindowTests : IDisposable
     });
 
     [Fact]
+    public void Changes_that_cannot_be_kept_are_asked_about_and_the_older_copy_stays() => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// one\n");
+        var draft = app.App.Extensions.ScriptPath("own") + ".unsaved";
+        var (dialogs, shown) = (new Answers(), 0);
+        ScriptEditor.Open(dialogs, app.App, "own");
+        var pages = dialogs.Opened[^1];
+        var text = pages.All.Single().Tabs.Single().Fields.OfType<CodeField>().Single();
+        text.Value = "// two\n";
+        Assert.True(await ScriptEditor.MayCloseAllAsync(dialogs, () => shown++));
+        Assert.Equal((0, "// two\n"), (shown, await File.ReadAllTextAsync(draft, TestContext.Current.CancellationToken)));
+
+        // A folder is in the way, as a full disk would be.
+        Directory.CreateDirectory(draft + ".new");
+        text.Value = "// three\n";
+        dialogs.Agrees.Enqueue(false);
+        Assert.False(await ScriptEditor.MayCloseAllAsync(dialogs, () => shown++));
+        Assert.StartsWith("own has changes that aren't saved, and AppleCat couldn't keep them", dialogs.Asked[^1], StringComparison.Ordinal);
+        Assert.Equal((1, "// two\n"), (shown, await File.ReadAllTextAsync(draft, TestContext.Current.CancellationToken)));
+        dialogs.Agrees.Enqueue(true);
+        Assert.True(await ScriptEditor.MayCloseAllAsync(dialogs, () => shown++));
+
+        // Without changes there is nothing to lose.
+        text.Value = "// one\n";
+        Assert.Empty(ScriptEditor.NotKept());
+        pages.OnClosed();
+    });
+
+    [Fact]
     public void Changes_that_were_not_saved_are_asked_about_and_kept() => OneThread.Run(async () =>
     {
         await using var app = WithScript("// one\n");

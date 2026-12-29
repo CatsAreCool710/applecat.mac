@@ -220,4 +220,23 @@ public sealed class UpdaterTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(new HttpResponseMessage { Content = new ByteArrayContent(what) });
     }
+
+    [Fact]
+    public async Task A_program_ends_when_nobody_wants_it_any_more()
+    {
+        Assert.SkipUnless(OperatingSystem.IsMacOS(), "Only a Mac has the tools for this");
+        using var place = new Place();
+        var mark = Path.Combine(place.Path, "mark");
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Stop);
+        var running = Updater.RunAsync("/bin/sh", ["-c", "touch \"$0\"; sleep 3; rm \"$0\"", mark], stop.Token);
+        while (!File.Exists(mark))
+        {
+            await Task.Delay(20, Stop);
+        }
+
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+        await Task.Delay(3500, Stop);
+        Assert.True(File.Exists(mark));
+    }
 }

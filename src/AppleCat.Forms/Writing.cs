@@ -92,6 +92,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
             other.Draft = "";
             _drafts.Remove(other);
             _conversation = conversation;
+            TakeWaiting(conversation);
             return;
         }
 
@@ -105,6 +106,36 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         {
             box.Read(box.Text, waits: true);
         }
+    }
+
+    /// <summary>Something can wait for this one alone, such as the link of an upload, while another of the same buffer is typed to.</summary>
+    private void TakeWaiting(Conversation conversation)
+    {
+        if (conversation.Draft is not { Length: > 0 } waiting)
+        {
+            return;
+        }
+
+        if (box.Text.Length == 0)
+        {
+            PutBack(waiting, _drafts.TryGetValue(conversation, out var kept) ? kept : PastedText.Kept.Unknown(waiting));
+        }
+        else
+        {
+            Put(Joined(box.Text, waiting.Trim()));
+        }
+
+        conversation.Draft = "";
+        box.Read(box.Text, waits: true);
+    }
+
+    private static string Joined(string text, string more) => text.Length == 0 ? more + " " : $"{text.TrimEnd()} {more} ";
+
+    /// <summary>Puts something at the end of what is kept for a conversation that isn't typed to right now.</summary>
+    public static void AddTo(Conversation where, string text)
+    {
+        ArgumentNullException.ThrowIfNull(where);
+        where.Draft = Joined(where.Draft, text);
     }
 
     /// <summary>Keeps what was typed with its conversation.</summary>

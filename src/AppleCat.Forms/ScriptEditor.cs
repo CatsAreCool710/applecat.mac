@@ -72,7 +72,7 @@ public sealed class ScriptEditor
             ShowPlace();
 
             // So that hardly anything is lost, whatever happens to AppleCat.
-            _pause.Start(Keep);
+            _pause.Start(() => Keep());
         };
         ShowPlace();
         _open.Add(this);
@@ -106,6 +106,27 @@ public sealed class ScriptEditor
         dialogs.Open(own => new ScriptEditor(own, app, name).Pages);
     }
 
+    /// <summary>
+    /// To be asked before AppleCat closes because the user wants that. Changes that aren't saved are there again
+    /// the next time, so only when that can't be is there a question. False to stay open.
+    /// </summary>
+    /// <param name="present">Brings up the window that the question belongs to.</param>
+    public static async Task<bool> MayCloseAllAsync(IDialogs dialogs, Action present)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(present);
+        if (NotKept() is not { Count: > 0 } lost)
+        {
+            return true;
+        }
+
+        present();
+        return await dialogs.AgreesAsync($"{Wording.Names(lost)} {(lost.Count == 1 ? "has changes that aren't" : "have changes that aren't")} saved, and AppleCat couldn't keep them for the next time. The disk may be full. Exit anyway and lose them?", isRisky: true);
+    }
+
+    /// <summary>The scripts with changes that aren't saved, and that can't be kept for the next time either.</summary>
+    public static IReadOnlyList<string> NotKept() => [.. _open.Where(e => !e.Keep()).Select(e => e._name)];
+
     /// <summary>AppleCat closes: what isn't saved is there again the next time, and nothing is asked.</summary>
     public static void KeepAll()
     {
@@ -135,6 +156,18 @@ public sealed class ScriptEditor
         }
     }
 
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // It is half a file, which nothing reads.
+        }
+    }
+
     private void ShowPlace()
     {
         var (line, column) = _text.Place;
@@ -143,27 +176,35 @@ public sealed class ScriptEditor
 
     // ---- Saving.
 
-    private void Keep()
+    /// <summary>False when that couldn't be. What was kept before is still there then.</summary>
+    private bool Keep()
     {
         if (_isDone)
         {
-            return;
+            return true;
         }
 
+        var newer = Draft + ".new";
         try
         {
             if (IsChanged)
             {
-                File.WriteAllText(Draft, WithEndings());
+                // Beside the older one, which would be gone if the disk is full.
+                File.WriteAllText(newer, WithEndings());
+                File.Move(newer, Draft, overwrite: true);
             }
             else
             {
                 File.Delete(Draft);
             }
+
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             ErrorLog.Write(e);
+            TryDelete(newer);
+            return !IsChanged;
         }
     }
 

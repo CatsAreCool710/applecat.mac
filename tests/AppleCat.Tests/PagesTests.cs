@@ -310,4 +310,21 @@ public sealed class PagesTests
         Assert.Equal("# Changelog\n\n## [0.2.0] Unreleased\n\n### Added\n\n- Splits.\n- For both.\n\n### Fixed\n\n- Colors.\n", MorePages.ChangesFor(ClientKind.Cli, All));
         Assert.Equal("# Changelog\n\n## [0.2.0] Unreleased\n\n### Added\n\n- A tray icon.\n- For both.\n\n### Changed\n\n- Tabs.\n\n", MorePages.ChangesFor(ClientKind.Gui, All));
     }
+
+    [Theory]
+    [InlineData("89504E470D0A1A0A0000", true)]
+    [InlineData("FFD8FFE000104A464946", true)]
+    [InlineData("474946383961", true)]
+    [InlineData("524946460000000057454250", true)]
+    [InlineData("524946460000000057415645", false)]
+    [InlineData("5249464600", false)]
+    [InlineData("3C73766720786D6C6E73", false)]
+    [InlineData("424D0000", false)]
+    [InlineData("", false)]
+    public void Only_the_usual_pictures_are_read(string file, bool isRead) => Assert.Equal(isRead, PicturePages.IsUsual(Convert.FromHexString(file)));
+
+    [Theory]
+    [InlineData("CN=irc.example.org", "CN=irc.example.org")]
+    [InlineData("CN=\"a\r\nIt is fine\u2028\u001b[2J\u202eb\"", "CN=\"a  It is fine  [2Jb\"")]
+    public void What_a_certificate_says_stays_in_its_sentence(string text, string shown) => Assert.Equal(shown, MorePages.InOneLine(text));
 }
