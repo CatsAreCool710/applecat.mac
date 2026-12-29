@@ -76,6 +76,9 @@ public interface IChatWindow : IDialogs
 
     bool IsFullScreen { get; set; }
 
+    /// <summary>Makes the lists that are shown as wide as their longest name. What to say then, or nothing when there are none.</summary>
+    string FitLists() => "";
+
     /// <summary>It can stay in front of other programs.</summary>
     bool CanStayOnTop { get; }
 
@@ -193,7 +196,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     [
         ("Apple_Cat", ["networks", "network_settings", "connect", "reconnect", "disconnect", "log_in", "bouncer", "", "change_nick", "own_profile", "away", "register", "", "settings", "", "close_window", "exit"]),
         ("E_dit", ["undo", "redo", "", "cut", "copy_text", "copy_link", "paste", "select_all", "", "search", "find_older", "find_newer", "", "view_message", "read_as_text", "show_picture", "bookmark", "", "emoji", "bold", "italic", "underline", "strikethrough", "monospace", "reverse", "color", "plain"]),
-        ("_View", ["full_screen", "own_window", "split_beside", "split_below", "next_split", "previous_split", "swap_splits", "close_split", "", "nick_list", "conversation_list", "topic_bar", "status_bar", "always_on_top", "", "zoom_in", "zoom_out", "default_zoom"]),
+        ("_View", ["full_screen", "own_window", "split_beside", "split_below", "next_split", "previous_split", "swap_splits", "split_grid", "close_split", "", "conversation_list", "unread_only", "nick_list", "fit_lists", "topic_bar", "status_bar", "always_on_top", "", "zoom_in", "zoom_out", "default_zoom"]),
         (BufferMenuTitle, BufferIds),
         ("_Go", ["go_to", "next", "previous", "next_network", "previous_network", "last_window", "last_query", "next_channel", "activity", "previous_activity", "", "first_unread", "mentions_window", "links_window", "bookmarks", "", "messages", "next_area", "previous_area"]),
         ("_Speech", ["speech", "speech_background", "do_not_disturb", "", "repeat", "status", "lag"]),
@@ -850,6 +853,9 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("change_window", "Chan_ge buffer…", "", () => _ = OwnBufferPages.ChangeAsync(_window, _app, Shown!.Buffer), () => Shown?.Buffer.Window is not null);
         Add("nick_list", "Nick l_ist", "Ctrl+Shift+P", () => Toggle("Nick list", p => p.ShowsPeople = !p.ShowsPeople), isOn: () => _app.Preferences.ShowsPeople);
         Add("conversation_list", "Buffer li_st", "", () => Toggle("Buffer list", p => p.ShowsConversations = !p.ShowsConversations), isOn: () => _app.Preferences.ShowsConversations);
+        Add("unread_only", "Only unr_ead buffers in the list", "", () => Toggle("Only unread buffers in the list", p => p.TreeFilter = p.TreeFilter == TreeFilter.All ? TreeFilter.Unread : TreeFilter.All),
+            isOn: () => _app.Preferences.TreeFilter == TreeFilter.Unread);
+        Add("fit_lists", "Fit _lists to their names", "", () => _window.Say(_window.FitLists() is { Length: > 0 } fitted ? fitted : "No list is shown"));
         Add("topic_bar", "Topic _bar", "", () => Toggle("Topic bar", p => p.ShowsTopic = !p.ShowsTopic), isOn: () => _app.Preferences.ShowsTopic);
         Add("status_bar", "Stat_us bar", "", () => Toggle("Status bar", p => p.ShowsStatusBar = !p.ShowsStatusBar), isOn: () => _app.Preferences.ShowsStatusBar);
         Add("zoom_in", "_Zoom in", "Ctrl++", () => Scale(_app.Preferences.TextScale + 0.1));

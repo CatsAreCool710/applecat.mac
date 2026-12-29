@@ -16,6 +16,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using AppleCat.Core;
 
 namespace AppleCat.Forms;
@@ -487,11 +488,14 @@ public sealed class Form(string title = "")
 public sealed record FieldProblem(Field Field, string Text);
 
 /// <summary>Forms by category, each with one or more tabs. Nothing is changed until all of it is accepted.</summary>
-public sealed class Pages(string title)
+public sealed class Pages(string title, [CallerFilePath] string file = "", [CallerMemberName] string member = "")
 {
     private readonly List<(string Title, IReadOnlyList<Form> Tabs)> _all = [];
 
     public string Title { get; } = title;
+
+    /// <summary>What kind of window it is, whatever it is about: what in AppleCat makes it.</summary>
+    public string Kind { get; } = $"{file[(file.LastIndexOfAny(['/', '\\']) + 1)..].Split('.')[0]}.{member}";
 
     /// <summary>What the button that accepts is called.</summary>
     public string Ok { get; init; } = "OK";
@@ -618,10 +622,10 @@ public sealed class Pages(string title)
     }
 
     /// <summary>A window with a single form that is only to read or that does everything at once.</summary>
-    public static Pages Reading(string title, Action<Form> fill)
+    public static Pages Reading(string title, Action<Form> fill, [CallerFilePath] string file = "", [CallerMemberName] string member = "")
     {
         ArgumentNullException.ThrowIfNull(fill);
-        var pages = new Pages(title) { IsReading = true };
+        var pages = new Pages(title, file, member) { IsReading = true };
         var form = new Form();
         fill(form);
         pages.Add("", form);
@@ -630,10 +634,10 @@ public sealed class Pages(string title)
 
     /// <summary>A window with a single form.</summary>
     /// <param name="problems">Where <see cref="Problems"/> go.</param>
-    public static Pages Of(string title, Action<Form> fill, string ok = "OK", List<string>? problems = null)
+    public static Pages Of(string title, Action<Form> fill, string ok = "OK", List<string>? problems = null, [CallerFilePath] string file = "", [CallerMemberName] string member = "")
     {
         ArgumentNullException.ThrowIfNull(fill);
-        var pages = new Pages(title) { Ok = ok, Problems = problems ?? [] };
+        var pages = new Pages(title, file, member) { Ok = ok, Problems = problems ?? [] };
         var form = new Form();
         fill(form);
         pages.Add("", form);

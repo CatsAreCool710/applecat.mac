@@ -212,12 +212,14 @@ internal sealed partial class MainWindow
 
     public ChatLine? MoveToMention(bool isBack) => _messages.MoveToMention(isBack);
 
+    public string FitLists() => _sides.FitToNames();
+
     public void MoveArea(int by)
     {
         List<(NSView Area, Action Focus)> areas = [];
-        if (_main is null && !_conversations.Scroll.Hidden)
+        if (_sides.Wants.Tree)
         {
-            areas.Add((_conversations.Table, () => _conversations.Focus()));
+            areas.Add((_conversations.Table, () => _sides.BringOut(isTree: true, _conversations.Focus)));
         }
 
         if (!_tabs.View.Hidden && _app.Preferences.ConversationTabs == TabPlace.Top)
@@ -236,9 +238,9 @@ internal sealed partial class MainWindow
             areas.Add((pane.Box.View, () => _window.MakeFirstResponder(pane.Box.View)));
         }
 
-        if (!_people.Scroll.Hidden)
+        if (_sides.Wants.People)
         {
-            areas.Add((_people.Table, () => _people.Focus()));
+            areas.Add((_people.Table, () => _sides.BringOut(isTree: false, () => _people.Focus())));
         }
 
         if (!_tabs.View.Hidden && _app.Preferences.ConversationTabs == TabPlace.Bottom)

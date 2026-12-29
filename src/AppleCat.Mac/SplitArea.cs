@@ -24,6 +24,7 @@ namespace AppleCat.Mac;
 /// The panes of a window, beside each other or below each other, with something between them to move
 /// with the mouse or the arrow keys. Where the window is too narrow for them, as with large text, they
 /// are below each other after all, and where it is too low too, only the one that the user is at is seen.
+/// Three or four can be in two rows, with one thing to move between the columns and one between the rows.
 /// </summary>
 internal sealed class SplitArea : NSView
 {
@@ -37,11 +38,16 @@ internal sealed class SplitArea : NSView
     private ChatPane? _here;
     private bool _isBelow;
     private bool _isAlone;
+    private bool _isGrid;
     private bool _isLayWaiting;
 
     /// <summary>What each has while the mouse moves what is between them, and what each had before.</summary>
     private double[]? _dragged;
     private double[] _before = [];
+
+    /// <summary>The same in two rows: what those on the left have, and the first row, in percent.</summary>
+    private double[]? _draggedGrid;
+    private (double One, double Next) _beforeGrid;
 
     public SplitArea(ChatApp app, Action<string> say)
     {
@@ -80,13 +86,13 @@ internal sealed class SplitArea : NSView
             var sizer = new SplitSizer();
             sizer.Stepped += by =>
             {
-                _say(SplitLook.Step(_app.Splits, at, by));
+                _say(SplitLook.Step(_app.Splits, at, by, _isGrid));
                 NeedsLayout = true;
                 NameSizers();
             };
-            sizer.DragBegan += () => (_dragged, _before) = ([.. SizesNow()], [.. SizesNow()]);
+            sizer.DragBegan += () => Begin(at);
             sizer.Dragged += by => Drag(at, by);
-            sizer.DragEnded += Keep;
+            sizer.DragEnded += () => Keep(at);
             _sizers.Add(sizer);
             AddSubview(sizer);
         }
@@ -94,27 +100,30 @@ internal sealed class SplitArea : NSView
         (_panes, _here) = (panes, here);
 
         // VoiceOver goes through them as they are on the screen, also once they were swapped.
-        List<NSView> order = [.. panes.SelectMany((pane, index) => index == 0 ? [pane.View] : new[] { _sizers[index - 1], pane.View })];
+        var order = Order.ToList();
         SortSubviews((a, b) => (NSComparisonResult)Math.Sign(order.IndexOf(a!).CompareTo(order.IndexOf(b!))));
         Lay();
-        NameSizers();
     }
+
+    /// <summary>The panes one after the other, with what is between them.</summary>
+    public IReadOnlyList<NSView> Order => [.. _panes.SelectMany((pane, index) => index == 0 ? [pane.View] : new[] { _sizers[index - 1], pane.View })];
 
     /// <summary>Looks again whether they fit, as after the zoom changed.</summary>
     public void Lay()
     {
-        (_isBelow, _isAlone) = Fit();
+        (_isBelow, _isAlone, _isGrid) = Fit();
         foreach (var pane in _panes)
         {
             pane.View.Hidden = _isAlone && pane != _here;
         }
 
-        foreach (var sizer in _sizers)
+        foreach (var (index, sizer) in _sizers.Index())
         {
-            sizer.Hidden = _isAlone;
-            sizer.Turn(_isBelow);
+            sizer.Hidden = _isAlone || (_isGrid && index > 1);
+            sizer.Turn(_isGrid ? index == 1 : _isBelow);
         }
 
+        NameSizers();
         NeedsLayout = true;
     }
 
@@ -127,7 +136,7 @@ internal sealed class SplitArea : NSView
     public override void Layout()
     {
         base.Layout();
-        if (_panes.Count > 1 && Fit() != (_isBelow, _isAlone) && !_isLayWaiting)
+        if (_panes.Count > 1 && Fit() != (_isBelow, _isAlone, _isGrid) && !_isLayWaiting)
         {
             // What is shown can't change while AppKit gives everything its place.
             _isLayWaiting = true;
@@ -149,8 +158,21 @@ internal sealed class SplitArea : NSView
             return;
         }
 
+        if (_isGrid && _panes.Count > 2)
+        {
+            var now = _draggedGrid ?? [SplitLook.PercentAt(_app.Splits, 0, isGrid: true), _app.Splits.FirstRow];
+            var cells = SplitLook.Grid(_panes.Count, now[0], now[1], (int)width, (int)height, ([Least, Least], [Least, Least]));
+            foreach (var (part, (x, y, wide, high)) in _panes.Select(p => p.View).Concat(_sizers.Take(2)).Zip(cells))
+            {
+                part.Frame = new(x, y, wide, high);
+            }
+
+            Window?.RecalculateKeyViewLoop();
+            return;
+        }
+
         var room = Math.Max(0, (int)(_isBelow ? height : width) - (SplitLook.Between * _sizers.Count));
-        var shares = _dragged is { } now && now.Length == _panes.Count ? now : [.. _panes.Select(p => p.Split?.Share ?? 1)];
+        var shares = _dragged is { } moving && moving.Length == _panes.Count ? moving : [.. _panes.Select(p => p.Split?.Share ?? 1)];
         var at = 0;
         foreach (var (index, size) in SplitLook.Divide(shares, room, [.. _panes.Select(_ => Least)]).Index())
         {
@@ -172,14 +194,18 @@ internal sealed class SplitArea : NSView
         }
     }
 
-    private (bool IsBelow, bool IsAlone) Fit() => SplitLook.Fit(_panes.Count, _app.Splits.IsBelow, Bounds.Width, Bounds.Height, _app.Preferences.TextScale);
+    private (bool IsBelow, bool IsAlone, bool IsGrid) Fit() =>
+        SplitLook.Fit(_panes.Count, _app.Splits.IsBelow, Bounds.Width, Bounds.Height, _app.Preferences.TextScale, _app.Splits.IsGrid && _panes.Count > 2);
 
     /// <summary>What each is about, and how large the one before it is.</summary>
     private void NameSizers()
     {
         foreach (var (index, sizer) in _sizers.Index())
         {
-            sizer.Say(_panes[index].Split?.Shown?.Title ?? "", _app.Splits.PercentOf(_app.Splits.All[index]));
+            if (SplitLook.PartOf(_app.Splits, index, _isGrid) is { } part)
+            {
+                sizer.Say(part, $"{SplitLook.PercentAt(_app.Splits, index, _isGrid)}%");
+            }
         }
     }
 
@@ -187,9 +213,35 @@ internal sealed class SplitArea : NSView
 
     private IEnumerable<double> SizesNow() => _panes.Select(p => (double)(_isBelow ? p.View.Frame.Height : p.View.Frame.Width));
 
+    private void Begin(int at)
+    {
+        if (_isGrid && _panes.Count > 2)
+        {
+            // The last of three is as wide as both columns, so the first two tell how wide those are.
+            _draggedGrid = [SplitLook.PercentAt(_app.Splits, 0, isGrid: true), _app.Splits.FirstRow];
+            _beforeGrid = at == 1 ? (_panes[0].View.Frame.Height, _panes[2].View.Frame.Height) : (_panes[0].View.Frame.Width, _panes[1].View.Frame.Width);
+            return;
+        }
+
+        (_dragged, _before) = ([.. SizesNow()], [.. SizesNow()]);
+    }
+
     /// <summary>The mouse is so far now from where it took hold.</summary>
     private void Drag(int at, CGPoint by)
     {
+        if (_draggedGrid is { } grid)
+        {
+            var isRow = at == 1;
+            if (at < grid.Length && _beforeGrid.One + _beforeGrid.Next is var all && all > 0)
+            {
+                grid[at] = 100 * SplitLook.Dragged(_beforeGrid, _beforeGrid.One + (isRow ? by.Y : by.X), (Least, Least), isRow, _app.Preferences.TextScale) / all;
+                NeedsLayout = true;
+                LayoutSubtreeIfNeeded();
+            }
+
+            return;
+        }
+
         if (_dragged is not { } sizes || sizes.Length != _panes.Count)
         {
             return;
@@ -202,14 +254,18 @@ internal sealed class SplitArea : NSView
         LayoutSubtreeIfNeeded();
     }
 
-    private void Keep()
+    private void Keep(int at)
     {
-        if (_dragged is { } shares && shares.Length == _app.Splits.All.Count)
+        if (_draggedGrid is { } grid && at < grid.Length)
+        {
+            SplitLook.ResizeGrid(_app.Splits, at, grid[at]);
+        }
+        else if (_dragged is { } shares && shares.Length == _app.Splits.All.Count)
         {
             _app.Splits.Resize(shares);
         }
 
-        _dragged = null;
+        (_dragged, _draggedGrid) = (null, null);
         NeedsLayout = true;
         NameSizers();
     }
@@ -229,6 +285,12 @@ internal sealed class SplitSizer : NSView
     /// <summary>The arrow keys want it so many steps on.</summary>
     public event Action<int>? Stepped;
 
+    /// <summary>Enter, or a double click.</summary>
+    public event Action? Entered;
+
+    /// <summary>The keyboard went on.</summary>
+    public event Action? Left;
+
     public event Action? DragBegan;
 
     /// <summary>The mouse is so far from where it took hold.</summary>
@@ -241,13 +303,14 @@ internal sealed class SplitSizer : NSView
     /// <summary>Tab comes to it when the user has the system take it to everything, as it is with buttons.</summary>
     public override bool CanBecomeKeyView => base.CanBecomeKeyView && NSApplication.SharedApplication.FullKeyboardAccessEnabled;
 
-    private bool HasFocus => Window is { IsKeyWindow: true } window && window.FirstResponder == this;
+    public bool HasFocus => Window is { IsKeyWindow: true } window && window.FirstResponder == this;
 
     /// <summary>Tells VoiceOver about it.</summary>
-    public void Say(string title, int percent)
+    /// <param name="size">How large it makes that now.</param>
+    public void Say(string name, string size)
     {
-        this.Name("Size of " + title);
-        using var value = new NSString($"{percent}%");
+        this.Name(name);
+        using var value = new NSString(size);
         AccessibilityValue = value;
     }
 
@@ -270,6 +333,7 @@ internal sealed class SplitSizer : NSView
     public override bool ResignFirstResponder()
     {
         NeedsDisplay = true;
+        Left?.Invoke();
         return base.ResignFirstResponder();
     }
 
@@ -300,6 +364,9 @@ internal sealed class SplitSizer : NSView
             case "Right" or "Down":
                 Stepped?.Invoke(1);
                 break;
+            case "Enter" when Entered is not null:
+                Entered();
+                break;
             case "Tab":
                 Window?.SelectNextKeyView(this);
                 break;
@@ -329,6 +396,12 @@ internal sealed class SplitSizer : NSView
     {
         if (Superview is not { } area || Window is not { } window)
         {
+            return;
+        }
+
+        if (theEvent.ClickCount == 2 && Entered is not null)
+        {
+            Entered();
             return;
         }
 

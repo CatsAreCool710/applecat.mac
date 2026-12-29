@@ -45,6 +45,7 @@ key files
 key find_newer
 key find_older
 key first_unread
+key fit_lists
 key full_screen
 key go_to
 key help
@@ -124,6 +125,7 @@ key speech_background
 key speech_here
 key split_below
 key split_beside
+key split_grid
 key start_at_login
 key status
 key status_bar
@@ -133,6 +135,7 @@ key timers
 key topic
 key topic_bar
 key underline
+key unread_only
 key update
 key view_message
 key whats_new

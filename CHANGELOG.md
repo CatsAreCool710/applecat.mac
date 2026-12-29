@@ -6,6 +6,14 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- **Arranging the window,** in Settings, Appearance, Arrangement: the buffer list and the nick list at either side, only unread buffers in the list, how many lines the topic and the message box have, and dialogs that keep the size you give them.
+- **Widths of the lists by keyboard:** the edges of the lists are the last Tab stops in the window, with Keyboard navigation on in the settings of macOS. Left and Right move one, and Enter or a double click fits the list to its longest name. Fit lists to their names in the View menu does both.
+- **Narrow windows and large text:** when there is no room, the nick list goes away first and then the buffer list, so that the messages stay readable. F6 still goes to them.
+- **Nick list:** by role, by name or who spoke last first, with the name of each role above its people if you like, and how many people and ops there are above the list.
+- **Three or four buffers in two rows,** under Splits in the View menu, or `/buffer grid`.
+- **Your nick beside the message box,** for the mouse: clicking it changes it or sets you as away.
+- **Longest line of a message,** in Settings, for wide windows.
+- **Pointing at a link** can show the title and picture of its page. It is off at first, as the site sees your address.
 - **Another nick while you are away,** with `/set away_nick $N|away` or in Settings, Default messages, Away, and in each network's settings: AppleCat takes it when you go away, and your usual one again when you are back. Each network can have its own, with `/network set away_nick`. Your usual nick is still a mention.
 - **Get more** shows one category at a time, such as Channel games or Notes and reminders. `/script find -category` lists them.
 - Scripts can use libraries. AppleCat installs them along with a script, and tells you which.

@@ -35,10 +35,15 @@ public sealed class ConversationTree
     /// <summary>What was last given as unread in the networks that are closed.</summary>
     private string _unread = "";
 
+    /// <summary>Quiet ones that stay in the list, although the user only wants to see what has something new.</summary>
+    private HashSet<Conversation> _staying = [];
+
     /// <summary>What the list shows.</summary>
-    public IReadOnlyList<Conversation> Rows(IEnumerable<Conversation> all)
+    /// <param name="staying">What is in it now, while the user is there. Nothing goes from under them.</param>
+    public IReadOnlyList<Conversation> Rows(IEnumerable<Conversation> all, IEnumerable<Conversation>? staying = null)
     {
-        List<Conversation> rows = [.. all];
+        _staying = [.. staying ?? []];
+        List<Conversation> rows = [.. all.Where(IsWanted)];
         _closed.IntersectWith(rows.Select(c => c.Network));
         return [.. rows.Where(c => PlaceOf(c).Level == 1 || !_closed.Contains(c.Network))];
     }
@@ -55,7 +60,9 @@ public sealed class ConversationTree
     }
 
     /// <summary>It has a place of its own. Bouncers seldom do, and what is in a buffer of the user's is only there.</summary>
-    private static bool IsInList(Conversation conversation) => conversation is { IsListed: true, IsPart: false };
+    private bool IsInList(Conversation conversation) => conversation is { IsListed: true, IsPart: false } && IsWanted(conversation);
+
+    private bool IsWanted(Conversation conversation) => conversation.IsInList || _staying.Contains(conversation);
 
     /// <summary>Shows the conversations of a network, or puts them away.</summary>
     public void Open(ChatNetwork network, bool isOpen)

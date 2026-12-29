@@ -101,6 +101,36 @@ internal static class Views
         }
     }
 
+    /// <summary>How high a line of a text box is.</summary>
+    public static NFloat LineOf(NSTextView box) => box is { LayoutManager: { } layout, Font: { } font } ? NFloat.Max(1, layout.GetDefaultLineHeight(font)) : 16;
+
+    /// <summary>How high a text box is for so many lines.</summary>
+    public static NFloat HeightOf(NSTextView box, int lines) => (lines * LineOf(box)) + (2 * box.TextContainerInset.Height) + 2;
+
+    /// <summary>Calls something once when a view has another width. Dispose it to stop.</summary>
+    public static IDisposable OnWidth(NSView view, Action changed) => OnSize(view, static v => v.Frame.Width, changed);
+
+    /// <summary>Calls something once when a view has another height. Dispose it to stop.</summary>
+    public static IDisposable OnHeight(NSView view, Action changed) => OnSize(view, static v => v.Frame.Height, changed);
+
+    private static NSObject OnSize(NSView view, Func<NSView, NFloat> size, Action changed)
+    {
+        var (known, isWaiting) = (size(view), false);
+        view.PostsFrameChangedNotifications = true;
+        return NSView.Notifications.ObserveFrameChanged(view, (_, _) =>
+        {
+            if (size(view) != known && !isWaiting)
+            {
+                isWaiting = true;
+                Later(() =>
+                {
+                    (known, isWaiting) = (size(view), false);
+                    changed();
+                });
+            }
+        });
+    }
+
     /// <summary>Finds the row that begins like what was typed, from this one on, or -1. The # of a channel needn't be typed.</summary>
     public static int FindTyped(string text, IReadOnlyList<string> names, nint from) => new FirstLetters().Find(text, names, (int)from - 1, Environment.TickCount64);
 
@@ -132,6 +162,9 @@ internal static class Views
         var insets = stack.EdgeInsets;
         view.WidthAnchor.ConstraintEqualTo(stack.WidthAnchor, 1, -(insets.Left + insets.Right)).Active = true;
     }
+
+    /// <summary>What a bar takes from the width of a list, or nothing where it lies over it.</summary>
+    public static NFloat BarOf(NSScrollView scroll) => scroll.ScrollerStyle == NSScrollerStyle.Legacy ? NSScroller.GetScrollerWidth(NSControlSize.Regular, NSScrollerStyle.Legacy) : 0;
 
     /// <summary>With bars to scroll it by.</summary>
     public static NSScrollView Scrolled(NSView view, bool hasBorder = false)
@@ -218,7 +251,7 @@ internal static class Views
     public static NSWindow Window(string title, NFloat width, NFloat height, bool isResizable = true)
     {
         var style = NSWindowStyle.Titled | NSWindowStyle.Closable | (isResizable ? NSWindowStyle.Resizable | NSWindowStyle.Miniaturizable : 0);
-        var window = new NSWindow(new CGRect(0, 0, width, height), style, NSBackingStore.Buffered, false)
+        var window = new OrderedWindow(new CGRect(0, 0, width, height), style)
         {
             Title = title,
             AutorecalculatesKeyViewLoop = true,
@@ -405,18 +438,45 @@ internal sealed class EdgedView : NSScrollView
     }
 }
 
-/// <summary>Parts beside each other, which can be made wider. The line between them can have a color of the user's.</summary>
-internal sealed class PartsView : NSSplitView
+/// <summary>A window in which some parts come later for Tab than they are on the screen.</summary>
+internal sealed class OrderedWindow(CGRect place, NSWindowStyle style) : NSWindow(place, style, NSBackingStore.Buffered, false)
 {
-    public Rgb? Line
+    /// <summary>What is always in this order, wherever it is. The system goes by the place on the screen.</summary>
+    public Func<IReadOnlyList<NSView>>? Parts { get; set; }
+
+    public override void RecalculateKeyViewLoop()
     {
-        get;
-        set
+        base.RecalculateKeyViewLoop();
+        if (Parts?.Invoke() is not { Count: > 1 } parts || Follow(parts) is not { } all)
         {
-            field = value;
-            NeedsDisplay = true;
+            return;
+        }
+
+        int PartOf(NSView view) => parts.ToList().FindIndex(view.IsDescendantOf);
+        // The rest, such as the buffer tabs, comes before them.
+        List<NSView> next = [.. all.Where(v => PartOf(v) < 0), .. all.Where(v => PartOf(v) >= 0).OrderBy(PartOf)];
+        foreach (var (index, view) in next.Index())
+        {
+            view.NextKeyView = next[(index + 1) % next.Count];
         }
     }
 
-    public override NSColor DividerColor => Line?.ToColor() ?? base.DividerColor;
+    /// <summary>Every view that Tab can come to, in the order of the system.</summary>
+    private static List<NSView>? Follow(IReadOnlyList<NSView> parts)
+    {
+        List<NSView> all = [];
+        HashSet<NSView> seen = [];
+        for (var at = parts[^1].NextKeyView; at is not null; at = at.NextKeyView)
+        {
+            if (!seen.Add(at))
+            {
+                // What leads into the ring isn't always in it.
+                return all[all.IndexOf(at)..];
+            }
+
+            all.Add(at);
+        }
+
+        return null;
+    }
 }

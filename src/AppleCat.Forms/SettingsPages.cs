@@ -168,7 +168,7 @@ public sealed class SettingsPages
         _pages.Add("General", [Program(), Scrolling(), .. _app.MayCheckForUpdates ? [Updates()] : Array.Empty<Form>(), Programs()]);
         _pages.Add("Writing", [Typing(), Pastes(), .. _host.HasSpelling ? [Spelling()] : Array.Empty<Form>()]);
         _pages.Add("Connection", Connecting(), Reconnecting(), Bouncers(), Sending(), Proxy());
-        _pages.Add("Appearance", Look(), Effects(), ColorsPage(), List(), Times(), NickList());
+        _pages.Add("Appearance", Look(), Arrangement(), Effects(), ColorsPage(), List(), Times(), NickList());
         _pages.Add("Accessibility", [Vision(), Hearing(), .. _host.Voice is { } voice ? [Voice(voice)] : Array.Empty<Form>()]);
         _pages.Add("Messages", Filters(), Chats(), Routes(), Reading(), Copies());
         _pages.Add("Channels", Joining(), Places(), Ops());
@@ -708,10 +708,6 @@ public sealed class SettingsPages
             f.Check("Title bar in the colors of the th_eme", _p.ColorsTitleBar, v => _p.ColorsTitleBar = v);
         }
 
-        f.Check("Sho_w topic bar", _p.ShowsTopic, v => _p.ShowsTopic = v);
-        f.Check("_Show buffer list", _p.ShowsConversations, v => _p.ShowsConversations = v);
-        f.Choice("Buffer _tabs", ["None", "Above the messages", "Below the messages"], (int)_p.ConversationTabs, v => _p.ConversationTabs = (TabPlace)v);
-        f.Check("Show stat_us bar", _p.ShowsStatusBar, v => _p.ShowsStatusBar = v);
         f.Number("Lag in the status bar only above, in hundredths of a second (0 for always)", _p.LeastLag, 0, 6000, v => _p.LeastLag = v);
         if (Has(WindowTraits.OnTop))
         {
@@ -725,6 +721,28 @@ public sealed class SettingsPages
         }
 
         f.Check("Show pictures of _networks (the sites they are on see your IP address)", _p.ShowsNetworkIcons, v => _p.ShowsNetworkIcons = v);
+        return f;
+    }
+
+    private static readonly string[] _sides = ["Left of the messages", "Right of the messages"];
+
+    /// <summary>What there is in the window, where it is, and how much room it takes.</summary>
+    private Form Arrangement()
+    {
+        var f = new Form("Arrangement");
+        f.Check("Sho_w topic bar", _p.ShowsTopic, v => _p.ShowsTopic = v);
+        f.Number("Lines of the _topic (all of it shows while you are in it)", _p.TopicLines, 1, 10, v => _p.TopicLines = v);
+        f.Check("Show stat_us bar", _p.ShowsStatusBar, v => _p.ShowsStatusBar = v);
+        f.Choice("Buffer t_abs", ["None", "Above the messages", "Below the messages"], (int)_p.ConversationTabs, v => _p.ConversationTabs = (TabPlace)v);
+        f.Check("Show buffe_r list", _p.ShowsConversations, v => _p.ShowsConversations = v);
+        f.Choice("Buffer _list is", _sides, (int)_p.TreeSide, v => _p.TreeSide = (Side)v);
+        f.Choice("_Buffers in the list", ["All", "Only unread, open and pinned ones"], (int)_p.TreeFilter, v => _p.TreeFilter = (TreeFilter)v);
+        f.Choice("_Nick list is", _sides, (int)_p.NickListSide, v => _p.NickListSide = (Side)v);
+        f.Check("_Hide lists while the window is too narrow for them", _p.HidesListsWhenNarrow, v => _p.HidesListsWhenNarrow = v);
+        f.Number("Lines of the message bo_x while it is empty", _p.BoxLinesAtLeast, 1, 30, v => _p.BoxLinesAtLeast = v);
+        f.Number("Lines that it _grows to", _p.BoxLines, 1, 30, v => _p.BoxLines = v);
+        f.Check("Button with _your nick beside the message box, for the mouse", _p.ShowsNickButton, v => _p.ShowsNickButton = v);
+        f.Check("_Dialogs keep the size you give them", _p.KeepsDialogSizes, v => _p.KeepsDialogSizes = v);
         return f;
     }
 
@@ -845,6 +863,7 @@ public sealed class SettingsPages
         Pick(f, "_Font", fonts, Array.FindIndex(fonts, n => n.Equals(_p.Font, StringComparison.OrdinalIgnoreCase)), (p, v) => p.Font = v == 0 ? "" : fonts[v]);
         _spacing = Pick(f, "_Spacing", ["Tight", "Normal", "Relaxed"], (int)_p.Spacing, (p, v) => p.Spacing = (MessageSpacing)v);
         _lineHeight = Percent(f, "Line _height", _lineHeights, _p.LineHeight, (p, v) => p.LineHeight = v);
+        f.Number("Longest line of a message, in characters (0 for the width of the list)", _p.MessageWidth, 0, 500, v => _p.MessageWidth = v is > 0 and < 20 ? 20 : v);
         Tick(f, "_Dividers between messages", _p.HasDividers, (p, v) => p.HasDividers = v);
         Tick(f, "Shade e_very other message", _p.ShadesRows, (p, v) => p.ShadesRows = v);
         Tick(f, "Emoji in color", _p.ColorsEmoji, (p, v) => p.ColorsEmoji = v);
@@ -1144,6 +1163,12 @@ public sealed class SettingsPages
         f.Check("Show _nick list", _p.ShowsPeople, v => _p.ShowsPeople = v);
         Percent(f, "Text _size", _partSizes, _p.NickListSize, (p, v) => p.NickListSize = v);
         f.Choice("Ro_les (op, bot and so on)", ["None", "Signs, @ann", "Words, ann (op)", "Icons"], (int)_p.NickListRoles, v => _p.NickListRoles = (RoleStyle)v);
+        var order = f.Choice("_Order", ["By role, then by name", "By name", "Who spoke last first"], (int)_p.PeopleOrder, v => _p.PeopleOrder = (PeopleOrder)v);
+        var headings = f.Check("Name of each role _above its people", _p.HasRoleHeadings, v => _p.HasRoleHeadings = v);
+        void ShowHeadings() => headings.IsShown = order.Value == (int)PeopleOrder.Role;
+        order.Changed += ShowHeadings;
+        ShowHeadings();
+        f.Check("Show how many _people there are above the list", _p.CountsPeople, v => _p.CountsPeople = v);
         f.Check("_Dim people who are away", _p.DimsAway, v => _p.DimsAway = v);
         f.Check("D_etails when the mouse points at a nick", _p.ShowsNickCards, v => _p.ShowsNickCards = v);
         return f;
@@ -1298,6 +1323,7 @@ public sealed class SettingsPages
         f.Check("Look up the titles of lin_ks in new messages", _p.ShowsLinkTitles, v => _p.ShowsLinkTitles = v);
         f.Check("Show the _pictures of links in new messages, too", _p.ShowsLinkPictures, v => _p.ShowsLinkPictures = v);
         f.Number("_Most width of these pictures, in pixels", _p.LinkPictureWidth, 80, 1200, v => _p.LinkPictureWidth = v);
+        f.Check("Show the title and picture of a page while the mouse p_oints at its link", _p.ShowsLinkCards, v => _p.ShowsLinkCards = v);
         f.Note("For titles and pictures, AppleCat asks the sites of the links as soon as a message comes, and they see your address, or that of your proxy. Without this, the menu of a message can still look up its link or show its picture.");
         return f;
     }

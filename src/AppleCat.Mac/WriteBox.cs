@@ -35,6 +35,8 @@ internal sealed class WriteBox : ITextBox
     private readonly NSLayoutConstraint _height;
     private readonly Action _move;
     private int _length;
+    private int _least = 1;
+    private int _most = 6;
 
     /// <param name="paste">Pastes files or a picture. False when there are none.</param>
     /// <param name="dropped">Files were dropped on it.</param>
@@ -202,8 +204,22 @@ internal sealed class WriteBox : ITextBox
         checker.SetIgnoredWords([.. preferences.SpellingWords], View.SpellCheckerDocumentTag());
     }
 
-    /// <summary>The box grows with what is in it, up to a few lines.</summary>
-    public void Fit() => Views.Fit(View, _height, 34, NFloat.Max(140, Theme.Box.PointSize * 4));
+    /// <summary>How many lines it has while it is empty, and how many it grows to.</summary>
+    public void UseLines(int least, int most)
+    {
+        (_least, _most) = (least, Math.Max(least, most));
+        Fit();
+    }
+
+    /// <summary>How many lines fit into a height.</summary>
+    public int LinesIn(double height) => Math.Clamp((int)Math.Round((height - Views.HeightOf(View, 0)) / Views.LineOf(View)), 1, 30);
+
+    /// <summary>The box grows with what is in it, up to so many lines.</summary>
+    public void Fit()
+    {
+        var least = NFloat.Max(34, Views.HeightOf(View, _least));
+        Views.Fit(View, _height, least, NFloat.Max(least, Views.HeightOf(View, _most)));
+    }
 
     /// <summary>The caret is in the first or last line, as the text is shown.</summary>
     private bool IsAtEdge(bool isTop)

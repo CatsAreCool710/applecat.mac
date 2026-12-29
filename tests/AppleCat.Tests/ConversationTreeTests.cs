@@ -68,6 +68,39 @@ public sealed class ConversationTreeTests
     });
 
     [Fact]
+    public void Only_unread_ones_can_be_in_the_list_and_none_goes_from_under_the_user() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var tree = new ConversationTree();
+        var (server, ann, bob) = (app.Network.Server, app.Network.OpenChat("ann"), app.Network.OpenChat("bob"));
+        var changes = 0;
+        var watch = new ListWatch(app.App, () => changes++);
+        watch.Look();
+        app.App.Current = ann;
+        app.App.Preferences.TreeFilter = TreeFilter.Unread;
+        app.App.ApplyPreferences();
+        Assert.Equal([server, ann], tree.Rows(app.App.Conversations));
+
+        // The one that was open goes from the list as soon as another is.
+        app.App.Current = bob;
+        Assert.Equal([server, bob], tree.Rows(app.App.Conversations));
+        changes = 0;
+        app.App.Current = ann;
+        Assert.NotEqual(0, changes);
+        Assert.Equal([server, ann], tree.Rows(app.App.Conversations));
+
+        changes = 0;
+        bob.Unread = 1;
+        Assert.Equal(1, changes);
+        var all = tree.Rows(app.App.Conversations);
+        Assert.Equal([server, ann, bob], all);
+        bob.Unread = 0;
+        Assert.Equal(2, changes);
+        Assert.Equal(all, tree.Rows(app.App.Conversations, staying: all));
+        Assert.Equal([server, ann], tree.Rows(app.App.Conversations));
+    });
+
+    [Fact]
     public void Private_messages_and_mentions_wait() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

@@ -208,6 +208,16 @@ internal static class MessageText
         }
         else
         {
+            if (p.MessageWidth > 0)
+            {
+                // In a wide window, long lines are hard to follow.
+                var widest = (p.MessageWidth * ink.WidthOf("0123456789") / 10) + (paragraph.HeadIndent > 0 ? paragraph.HeadIndent : before.Length > 0 && head.Count == 0 ? ink.WidthOf(before + " ") : 0);
+                if (look.Width() <= 0 || widest < look.Width() - 16)
+                {
+                    paragraph.TailIndent = widest;
+                }
+            }
+
             AddAll(body);
         }
 

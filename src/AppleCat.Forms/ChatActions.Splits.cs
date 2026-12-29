@@ -39,8 +39,23 @@ public sealed partial class ChatActions
             _app.Splits.Swap();
             _window.Say(_app.Splits.Describe(Shown!));
         }, IsSplit);
+        _all.Add(new AppAction("split_grid", "Three or four in _two rows", KeyStyle.Usual.GetValueOrDefault("split_grid", ""), () =>
+        {
+            _app.Splits.Arrange(!_app.Splits.WantsGrid);
+            _window.Say(!_app.Splits.WantsGrid ? "One row" : _app.Splits.IsGrid ? _app.Splits.DescribeAll() : "Three or four buffers will be in two rows");
+        })
+        { CanRun = () => !_window.IsOwnWindow, Group = SplitMenu, IsOn = () => _app.Splits.WantsGrid });
         Add("close_split", "_Close split", "", () => _app.Splits.Close(Shown!), IsSplit);
     }
+
+    private static readonly string[] _ownNickIds = ["change_nick", "away", "own_profile"];
+
+    /// <summary>What a click on the own nick beside the message box offers.</summary>
+    public IReadOnlyList<MenuEntry> OwnNickMenu() =>
+    [
+        .. _ownNickIds.Select(id => _all.Find(a => a.Id == id)).OfType<AppAction>()
+            .Select(a => new MenuEntry(TitleOf(a), a.Run, a.IsOn?.Invoke()) { Keys = KeysOf(a), CanRun = a.CanRun() }),
+    ];
 
     private void OpenSplit(Conversation conversation, bool isBelow)
     {

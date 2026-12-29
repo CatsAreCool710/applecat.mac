@@ -34,6 +34,7 @@ public sealed partial class EverySettingTests
         ["UnwantedCapabilities"] = "Server features of a network, through ServerCapabilities",
         ["SpeaksOtherChannels"] = "Also read messages from, as SpokenPlaces",
         ["SpeaksServerWindows"] = "Also read messages from, as SpokenPlaces",
+        ["ShowsMenuBar"] = "the menu bar is that of the system",
         ["ExecShell"] = "only Windows has more than one",
     };
 

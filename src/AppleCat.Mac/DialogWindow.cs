@@ -43,6 +43,10 @@ internal sealed class DialogWindow
     private readonly IDisposable _keys;
     private int _page;
 
+    /// <summary>The size that it has by itself, and the one that it opened with. A height below 0 goes by what is in it.</summary>
+    private readonly (int Width, int Height) _usual;
+    private (int Width, int Height)? _opened;
+
     public DialogWindow(NSWindow owner, Action<string> say, Func<IDialogs, Pages> make, bool isApart)
     {
         _owner = owner;
@@ -196,14 +200,20 @@ internal sealed class DialogWindow
         }
 
         bool Has(Func<Field, bool> what) => _pages.All.Any(p => p.Tabs.Any(t => t.Fields.Any(what)));
-        _window.SetContentSize(isLarge || Has(f => f is CodeField or PictureField or WebField) ? new CGSize(780, 600)
-            : new CGSize(Has(f => f is TextField { Fills: true }) ? 640 : 540, NFloat.Min(NFloat.Clamp(_views[0].Forms[0].Height + 90, 160, 640) + beside, 740)));
+        _usual = isLarge || Has(f => f is CodeField or PictureField or WebField) ? (780, 600) : (Has(f => f is TextField { Fills: true }) ? 640 : 540, -1);
+        var (width, height) = DialogSizes.Of(_pages, _usual);
+        _window.SetContentSize(new CGSize(width, height > 0 ? height : NFloat.Min(NFloat.Clamp(_views[0].Forms[0].Height + 90, 160, 640) + beside, 740)));
         _keys = Views.OnKey(_window, e => KeyNames.From(e) is { } keys && OnKey(keys));
         Theme.Changed += Paint;
         Paint();
         _window.WillClose += (_, _) =>
         {
             Theme.Changed -= Paint;
+            if (_opened is { } opened && !_window.IsZoomed && !_window.StyleMask.HasFlag(NSWindowStyle.FullScreenWindow))
+            {
+                DialogSizes.Keep(_pages, _usual, opened, SizeNow);
+            }
+
             Finish(false);
             _pages.OnClosed();
         };
@@ -246,6 +256,9 @@ internal sealed class DialogWindow
             _owner.BeginSheet(_window, static _ => { });
         }
 
+        // By then it has the size that there is room for.
+        Views.Later(() => _opened ??= SizeNow);
+
         if (_categories is not null)
         {
             var start = _pages.All.ToList().FindIndex(p => p.Title == _pages.Start);
@@ -267,6 +280,8 @@ internal sealed class DialogWindow
 
         return _answer.Task;
     }
+
+    private (int Width, int Height) SizeNow => _window.ContentView is { Frame.Size: var size } ? ((int)size.Width, (int)size.Height) : default;
 
     /// <summary>Those of the other categories aren't in the window.</summary>
     private void Paint()

@@ -29,11 +29,15 @@ internal sealed class ChatPane
     private readonly NSTextField _title = Views.Label("", wraps: false);
     private readonly PaneTitle _header;
     private readonly NSStackView _column = Views.Column(2);
+    private readonly ChatApp _app;
+    private readonly IDisposable[] _sizes;
+    private bool _isInTopic;
 
     /// <param name="paste">Pastes files or a picture. False when there are none.</param>
     /// <param name="dropped">Files were dropped on the message box.</param>
     public ChatPane(ChatApp app, IDialogs dialogs, Speaker speaker, Func<Task, Task> run, Func<bool> paste, Action<ChatPane, IReadOnlyList<string>> dropped)
     {
+        _app = app;
         Messages = new MessageList(() => Look);
         Box = new WriteBox(app, dialogs, speaker, run, paste, files => dropped(this, files), step => Messages.Page(step, app.Preferences.ScrollsHalfPages));
         (Topic, TopicPart) = Views.TextBox("Topic", "", isReadOnly: true, hasBorder: false);
@@ -44,8 +48,11 @@ internal sealed class ChatPane
         TopicHeight.Priority = Views.Bends;
         TopicHeight.Active = true;
 
+        _sizes = [Views.OnWidth(TopicPart, FitTopic), Views.OnHeight(View, FitTopic), Views.OnWidth(Box.Scroll, Box.Fit)];
+
         // The title is only seen: the parts have it in their names.
         _title.HideFromVoiceOver();
+        _title.SetContentCompressionResistancePriority(1000, NSLayoutConstraintOrientation.Vertical);
         _title.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Horizontal);
         Closer = NSButton.CreateButton(NSImage.GetSystemSymbol("xmark", null)!, () => ClosePressed?.Invoke());
         (Closer.Bordered, Closer.RefusesFirstResponder, Closer.ToolTip) = (false, true, "Close split");
@@ -57,6 +64,9 @@ internal sealed class ChatPane
         _column.SetHuggingPriority(1, NSLayoutConstraintOrientation.Horizontal);
         _column.AddWide(_header);
         View.Fill(_column);
+
+        // Whatever has to give way in a low split, its name stays whole.
+        _header.HeightAnchor.ConstraintGreaterThanOrEqualTo(_title.HeightAnchor, 1, 6).Active = true;
     }
 
     /// <summary>Its place is given by <see cref="SplitArea"/>.</summary>
@@ -91,6 +101,9 @@ internal sealed class ChatPane
 
     public WriteBox Box { get; }
 
+    /// <summary>The own nick, with what there is to do about it. The menus have all of that, so Tab passes it by.</summary>
+    public NSButton Nick { get; private set; } = null!;
+
     public FormatBar FormatBar { get; private set; } = null!;
 
     /// <summary>How what is in the message box will look.</summary>
@@ -121,6 +134,14 @@ internal sealed class ChatPane
         ReplyBar = Views.Row(8, ReplyText, Views.Button("Cancel reply", () => use(actions.CancelReply)));
         ReplyBar.EdgeInsets = new NSEdgeInsets(2, 8, 2, 8);
         ReplyBar.Hidden = true;
+        Nick = Views.Button("", () => use(() => Menus.Of(actions.OwnNickMenu())?.PopUpMenu(null, new CGPoint(0, Nick.IsFlipped ? 0 : Nick.Bounds.Height), Nick)));
+        (Nick.RefusesFirstResponder, Nick.Hidden) = (true, true);
+        Nick.WidthAnchor.ConstraintLessThanOrEqualTo(160).Active = true;
+        Nick.SetContentCompressionResistancePriority(Views.Bends, NSLayoutConstraintOrientation.Horizontal);
+        Nick.Cell.LineBreakMode = NSLineBreakMode.TruncatingTail;
+        Box.Scroll.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Horizontal);
+        var row = Views.Row(4, Nick, Box.Scroll);
+        row.Distribution = NSStackViewDistribution.Fill;
         ToUnread = Views.Button("Jump to first unread", () => use(actions.GoToFirstUnread));
         ToLatest = Views.Button("Jump to latest", () => use(toLatest));
         (ToUnread.Hidden, ToLatest.Hidden) = (true, true);
@@ -130,7 +151,7 @@ internal sealed class ChatPane
         }
 
         // The buttons are in a line that is always there, so that the messages don't jump themselves.
-        foreach (var view in new NSView[] { TopicPart, Around, Views.Row(8, Typing, ToUnread, ToLatest), ReplyBar, Preview, Box.Scroll })
+        foreach (var view in new NSView[] { TopicPart, Around, Views.Row(8, Typing, ToUnread, ToLatest), ReplyBar, Preview, new BoxEdge(this), row })
         {
             _column.AddWide(view);
         }
@@ -142,7 +163,7 @@ internal sealed class ChatPane
         // The messages get what room is left.
         Around.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Vertical);
         var least = Around.HeightAnchor.ConstraintGreaterThanOrEqualTo(60);
-        least.Priority = Views.Bends - 1;
+        least.Priority = 700;
         least.Active = true;
     }
 
@@ -151,6 +172,61 @@ internal sealed class ChatPane
     {
         Around.Close();
         Messages.Close();
+        foreach (var size in _sizes)
+        {
+            size.Dispose();
+        }
+    }
+
+    /// <summary>Some lines of the topic, and all of it while the user is in it.</summary>
+    public void FitTopic()
+    {
+        var lines = _isInTopic ? Math.Max(_app.Preferences.TopicLines, 15) : _app.Preferences.TopicLines;
+
+        // Without the space below, where the start of the next line would show.
+        var around = Topic.TextContainerInset.Height + 1;
+        if (View.Frame.Height > 0)
+        {
+            // In a low window or split, the messages need the room.
+            lines = Math.Clamp((int)(((View.Frame.Height / (_isInTopic ? 2 : 4)) - around) / Views.LineOf(Topic)), 1, lines);
+        }
+
+        Views.Fit(Topic, TopicHeight, 24, NFloat.Max(24, (lines * Views.LineOf(Topic)) + around));
+        if (!_isInTopic)
+        {
+            // From its first line. The view goes to its cursor when it gets another height.
+            Views.Later(() =>
+            {
+                if (!_isInTopic)
+                {
+                    Topic.ScrollPoint(CGPoint.Empty);
+                }
+            });
+        }
+    }
+
+    /// <summary>The keyboard went to another place in the window.</summary>
+    public void LookAt(NSResponder? focus)
+    {
+        if (focus == Topic != _isInTopic)
+        {
+            _isInTopic = !_isInTopic;
+            FitTopic();
+        }
+    }
+
+    public void ShowNick()
+    {
+        var own = OwnNick.Of(Shown);
+        Nick.Hidden = own is null;
+        if (own is not null)
+        {
+            Nick.Title = own.Text;
+            Nick.ToolTip = own.Tip;
+            Nick.Name(own.Name);
+            Nick.AccessibilityHelp = "";
+            Painting.Paint(Nick);
+        }
     }
 
     /// <summary>Takes the fonts and colors that the user has now.</summary>
@@ -162,7 +238,7 @@ internal sealed class ChatPane
             label.Font = Theme.Control;
         }
 
-        foreach (var button in new[] { ToUnread, ToLatest }.Concat(ReplyBar.ArrangedSubviews.OfType<NSButton>()))
+        foreach (var button in new[] { ToUnread, ToLatest, Nick }.Concat(ReplyBar.ArrangedSubviews.OfType<NSButton>()))
         {
             (button.Font, button.ControlSize) = (Theme.Control, Theme.ButtonSize);
         }
@@ -207,6 +283,50 @@ internal sealed class ChatPane
             _ => NSColor.SecondaryLabel,
         };
         _header.NeedsDisplay = true;
+    }
+
+    /// <summary>The mouse can take the upper edge of the message box to make it higher. The settings have its lines too, so nothing else comes to it.</summary>
+    private sealed class BoxEdge : NSView
+    {
+        private readonly ChatPane _pane;
+
+        public BoxEdge(ChatPane pane)
+        {
+            _pane = pane;
+            TranslatesAutoresizingMaskIntoConstraints = false;
+            HeightAnchor.ConstraintEqualTo(4).Active = true;
+        }
+
+        public override void ResetCursorRects() => AddCursorRect(Bounds, NSCursor.ResizeUpDownCursor);
+
+        public override void MouseDown(NSEvent theEvent)
+        {
+            if (Window is not { } window)
+            {
+                return;
+            }
+
+            var (app, box) = (_pane._app, _pane.Box);
+            var (from, height) = (theEvent.LocationInWindow.Y, box.Scroll.Frame.Height);
+            int? lines = null;
+            while (window.NextEventMatchingMask(NSEventMask.LeftMouseDragged | NSEventMask.LeftMouseUp) is { Type: NSEventType.LeftMouseDragged } moved)
+            {
+                var wanted = box.LinesIn(height + moved.LocationInWindow.Y - from);
+                if (wanted != (lines ?? app.Preferences.BoxLinesAtLeast))
+                {
+                    lines = wanted;
+                    box.UseLines(wanted, app.Preferences.BoxLines);
+                }
+            }
+
+            if (lines is { } kept)
+            {
+                app.Preferences.BoxLinesAtLeast = kept;
+                app.Preferences.BoxLines = Math.Max(app.Preferences.BoxLines, kept);
+                app.ApplyPreferences();
+                app.SaveSoon();
+            }
+        }
     }
 
     /// <summary>What is behind the title.</summary>

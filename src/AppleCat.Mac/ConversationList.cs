@@ -167,10 +167,15 @@ internal sealed partial class ConversationList
 
     public bool HasFocus => Table.Window is { } window && window.FirstResponder == Table;
 
-    /// <summary>Has these conversations from now on. What stays keeps its place, and the selection too.</summary>
-    public void Fill(IEnumerable<Conversation> conversations)
+    /// <summary>Has these conversations from now on, or those of them that the user wants to see. What stays keeps its place, and the selection too.</summary>
+    /// <param name="stays">What is in it now stays, also when the user only wants to see what has something new.</param>
+    public void Fill(IEnumerable<Conversation> conversations, bool stays = false)
     {
-        List<Conversation> all = [.. conversations];
+        HashSet<Conversation> staying = stays ? [.. _nodes.Keys] : [];
+        List<Conversation> all = [.. conversations.Where(c => c.IsInList || staying.Contains(c))];
+
+        // The tree counts those that are in the list. Which rows are put away is for AppKit here.
+        _ = _tree.Rows(all, staying);
         foreach (var gone in _nodes.Keys.Except(all).ToList())
         {
             gone.PropertyChanged -= OnChanged;
@@ -252,6 +257,24 @@ internal sealed partial class ConversationList
         }
 
         Table.EnumerateAvailableRowViews(static (row, _) => row.NeedsDisplay = true);
+    }
+
+    /// <summary>How wide the list has to be for the longest name in it.</summary>
+    public double Widest()
+    {
+        using var cell = new RowCell();
+        NFloat widest = 0;
+        for (var row = 0; row < Table.RowCount; row++)
+        {
+            if (ItemAt(row) is { } item)
+            {
+                _show(cell, item);
+                var place = Table.GetCellFrame(0, row);
+                widest = NFloat.Max(widest, place.X + cell.Wanted + NFloat.Max(0, Table.Bounds.Width - place.GetMaxX()));
+            }
+        }
+
+        return NFloat.Ceiling(widest + Views.BarOf(Scroll));
     }
 
     private bool IsRoot(Conversation c) => _tree.PlaceOf(c).Level == 1;

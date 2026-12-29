@@ -49,6 +49,9 @@ internal sealed record RowStyle
     /// <summary>What goes before the text, as high as that. It is for the eye only.</summary>
     public NSImage? Picture { get; init; }
 
+    /// <summary>What is above the row, where a group of them begins. It is for the eye only, so the text has to say it too.</summary>
+    public string Heading { get; init; } = "";
+
     /// <summary>The whole text comes up when the mouse points at it, since it can be cut off.</summary>
     public bool HasTip { get; init; } = true;
 }
@@ -67,6 +70,7 @@ internal sealed class RowCell : NSTableCellView
     private NSRange _nick;
     private RowStyle _style = RowStyle.Plain;
     private (MarkView View, NSLayoutConstraint Left)? _mark;
+    private (NSTextField Label, NSLayoutConstraint Height)? _heading;
     private string _plain = "";
 
     /// <summary>Pictures in the message that can move now, and where they are in the text.</summary>
@@ -111,6 +115,7 @@ internal sealed class RowCell : NSTableCellView
         AccessibilityHelp = "";
         _text.LineBreakMode = NSLineBreakMode.TruncatingTail;
         _text.MaximumNumberOfLines = 1;
+        ShowHeading(style);
         var room = ShowMark(style);
         room += ShowPicture(style, room);
         if (_left is not null)
@@ -273,6 +278,47 @@ internal sealed class RowCell : NSTableCellView
         return find(layout, container);
     }
 
+    /// <summary>How wide this has to be for all of its text.</summary>
+    public NFloat Wanted => NFloat.Max((_left?.Constant ?? 0) + _text.AttributedStringValue.Size.Width, _heading is var (label, _) && !label.Hidden ? 3 + label.AttributedStringValue.Size.Width : 0) + 8;
+
+    /// <summary>How high a heading is with such a style, or 0 without one.</summary>
+    public static NFloat HeadingHeight(double scale) => NFloat.Ceiling((NFloat)(Theme.Control.PointSize * scale) + 9);
+
+    /// <summary>How much of the row the heading above has.</summary>
+    public NFloat Above => _heading is var (label, _) && !label.Hidden ? HeadingHeight(_style.Scale) : 0;
+
+    private void ShowHeading(RowStyle style)
+    {
+        var height = style.Heading.Length > 0 ? HeadingHeight(style.Scale) : 0;
+        if (_top is not null)
+        {
+            _top.Constant = 3 + height;
+        }
+
+        if (_heading is null)
+        {
+            if (height == 0)
+            {
+                return;
+            }
+
+            var label = Views.Label("", wraps: false);
+            label.HideFromVoiceOver();
+            AddSubview(label);
+            _heading = (label, label.HeightAnchor.ConstraintEqualTo(height));
+            NSLayoutConstraint.ActivateConstraints(
+            [
+                _heading.Value.Height, label.TopAnchor.ConstraintEqualTo(TopAnchor, 4),
+                label.LeadingAnchor.ConstraintEqualTo(LeadingAnchor, 3), label.TrailingAnchor.ConstraintLessThanOrEqualTo(TrailingAnchor, -3),
+            ]);
+        }
+
+        var (its, room) = _heading.Value;
+        (its.StringValue, its.Hidden) = (style.Heading, height == 0);
+        its.Font = NSFontManager.SharedFontManager.ConvertFont(Theme.Bold(Theme.Control), Theme.Control.PointSize * style.Scale * 0.9f);
+        room.Constant = NFloat.Max(0, height - 4);
+    }
+
     /// <summary>How much room the bar in the color of the network takes. It is made for the first row that has one.</summary>
     private NFloat ShowMark(RowStyle style)
     {
@@ -324,7 +370,7 @@ internal sealed class RowCell : NSTableCellView
         {
             var view = new PictureView();
             AddSubview(view);
-            view.CenterYAnchor.ConstraintEqualTo(CenterYAnchor).Active = true;
+            view.CenterYAnchor.ConstraintEqualTo(_text.CenterYAnchor).Active = true;
             _picture = (view, view.LeadingAnchor.ConstraintEqualTo(LeadingAnchor), view.WidthAnchor.ConstraintEqualTo(16), view.HeightAnchor.ConstraintEqualTo(16));
             NSLayoutConstraint.ActivateConstraints([_picture.Value.Left, _picture.Value.Width, _picture.Value.Height]);
         }
@@ -348,6 +394,11 @@ internal sealed class RowCell : NSTableCellView
         var isSystems = BackgroundStyle == NSBackgroundStyle.Emphasized;
         var usual = isSystems ? NSColor.AlternateSelectedControlText
             : _style.IsDim ? Theme.Colors.Dim.ToColor() : Theme.IsPainted ? Theme.Colors.Text.ToColor() : NSColor.Label;
+        if (_heading is var (heading, _))
+        {
+            heading.TextColor = isSystems ? usual : Theme.IsPainted ? Theme.Colors.Dim.ToColor() : NSColor.SecondaryLabel;
+        }
+
         if (_mark is var (mark, _))
         {
             mark.Color = isSystems ? usual : _style.Mark?.ToColor();
@@ -674,18 +725,28 @@ internal sealed class ListRow(Func<NSView, RowBack?>? back) : NSTableRowView
 
     public override void DrawSelection(CGRect dirtyRect)
     {
-        if (!IsOurs)
+        // The heading above isn't what is selected.
+        var heading = Subviews.OfType<RowCell>().FirstOrDefault()?.Above ?? 0;
+        if (!IsOurs && heading == 0)
         {
             base.DrawSelection(dirtyRect);
             return;
         }
 
+        var row = new CGRect(0, heading, Bounds.Width, Bounds.Height - heading);
+        if (!IsOurs)
+        {
+            (Emphasized ? NSColor.SelectedContentBackground : NSColor.UnemphasizedSelectedContentBackground).SetFill();
+            NSGraphics.RectFill(row);
+            return;
+        }
+
         Theme.Colors.Selected.ToColor().SetFill();
-        NSGraphics.RectFill(Bounds);
+        NSGraphics.RectFill(row);
         if (Emphasized)
         {
             Theme.Colors.Accent.ToColor().SetFill();
-            NSGraphics.FrameRect(Bounds, Theme.OutlineWidth);
+            NSGraphics.FrameRect(row, Theme.OutlineWidth);
         }
     }
 }
@@ -700,6 +761,7 @@ internal sealed class RowsView<T>
     private readonly List<T> _items = [];
     private readonly TableSource _source;
     private readonly Action<RowCell, T> _show;
+    private readonly Func<T, bool>? _hasHeading;
     private bool _isChanging;
 
     /// <summary>The selected row was taken out, and where it was.</summary>
@@ -709,10 +771,11 @@ internal sealed class RowsView<T>
     /// <param name="back">For messages: what is behind a row.</param>
     /// <param name="takesSeveral">Several rows can be selected, with Shift and the arrows, Command+A or the mouse.</param>
     /// <param name="nameOf">What typing the first letters looks for.</param>
-    public RowsView(string name, Action<RowCell, T> show, Func<T, RowBack>? back = null, bool takesSeveral = false, Func<T, string>? nameOf = null)
+    /// <param name="hasHeading">Whether there is a heading above a row, which makes it higher.</param>
+    public RowsView(string name, Action<RowCell, T> show, Func<T, RowBack>? back = null, bool takesSeveral = false, Func<T, string>? nameOf = null, Func<T, bool>? hasHeading = null)
     {
-        _show = show;
-        _source = new TableSource(() => _items.Count, (cell, at) => _show(cell, _items[at]), () =>
+        (_show, _hasHeading) = (show, hasHeading);
+        _source = Source(() => _items.Count, (cell, at) => _show(cell, _items[at]), () =>
         {
             if (!_isChanging)
             {
@@ -731,6 +794,9 @@ internal sealed class RowsView<T>
             IntercellSpacing = new CGSize(0, 0),
             ColumnAutoresizingStyle = NSTableViewColumnAutoresizingStyle.Uniform,
         };
+        TableSource Source(Func<int> count, Action<RowCell, int> its, Action selected, Func<int, RowBack?>? behind, Func<int, string>? called) => hasHeading is null
+            ? new TableSource(count, its, selected, behind, called)
+            : new HeadedSource(count, its, selected, behind, called, at => Table!.RowHeight + (at < _items.Count && hasHeading(_items[at]) ? RowCell.HeadingHeight(Scale) : 0));
         Table.Name(name);
         Table.AddColumn(new NSTableColumn("row") { ResizingMask = NSTableColumnResizing.Autoresizing });
         Table.Source = _source;
@@ -762,6 +828,23 @@ internal sealed class RowsView<T>
     public NSScrollView Scroll { get; }
 
     public IReadOnlyList<T> Items => _items;
+
+    /// <summary>How large the rows are, beside the rest of the window.</summary>
+    public double Scale { get; set; } = 1;
+
+    /// <summary>How wide the list has to be for the longest name in it.</summary>
+    public double Widest()
+    {
+        using var cell = new RowCell();
+        NFloat widest = 0;
+        foreach (var item in _items)
+        {
+            _show(cell, item);
+            widest = NFloat.Max(widest, cell.Wanted);
+        }
+
+        return NFloat.Ceiling(widest + Views.BarOf(Scroll));
+    }
 
     /// <summary>Enter, or a double click.</summary>
     public event Action<T>? Chosen;
@@ -993,11 +1076,16 @@ internal sealed class RowsView<T>
             Table.NoteHeightOfRowsWithIndexesChanged(NSIndexSet.FromIndex(at));
             Redrawn?.Invoke(item);
         }
+        else if (_hasHeading is not null && sender is T other && _items.IndexOf(other) is >= 0 and var far)
+        {
+            // It may have a heading now, or none any more.
+            Table.NoteHeightOfRowsWithIndexesChanged(NSIndexSet.FromIndex(far));
+        }
     }
 }
 
 /// <summary>What AppKit asks about a table. It can't call a generic class, so this one stands between.</summary>
-internal sealed class TableSource(Func<int> count, Action<RowCell, int> show, Action selected, Func<int, RowBack?>? back, Func<int, string>? nameOf) : NSTableViewSource
+internal class TableSource(Func<int> count, Action<RowCell, int> show, Action selected, Func<int, RowBack?>? back, Func<int, string>? nameOf) : NSTableViewSource
 {
     /// <summary>What typing the first letters looks for.</summary>
     public override string GetSelectString(NSTableView tableView, NSTableColumn? tableColumn, nint row) => nameOf?.Invoke((int)row) ?? "";
@@ -1023,4 +1111,11 @@ internal sealed class TableSource(Func<int> count, Action<RowCell, int> show, Ac
         new ListRow(back is null ? null : view => tableView.RowForView(view) is >= 0 and var at ? back((int)at) : null);
 
     public override void SelectionDidChange(NSNotification notification) => selected();
+}
+
+/// <summary>For a list with headings above some of its rows. AppKit asks for the height of each only where someone has an answer.</summary>
+internal sealed class HeadedSource(Func<int> count, Action<RowCell, int> show, Action selected, Func<int, RowBack?>? back, Func<int, string>? nameOf, Func<int, NFloat> height)
+    : TableSource(count, show, selected, back, nameOf)
+{
+    public override NFloat GetRowHeight(NSTableView tableView, nint row) => height((int)row);
 }

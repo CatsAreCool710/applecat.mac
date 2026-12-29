@@ -3,6 +3,8 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <IsPackable>false</IsPackable>
+    <!-- A dialog knows the file that it is made in, which must not have the folders of whoever builds this. -->
+    <PathMap>$(MSBuildProjectDirectory)=/Forms</PathMap>
   </PropertyGroup>
   <ItemGroup>
     <!-- What is new, for the Help menu. -->

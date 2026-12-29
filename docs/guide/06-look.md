@@ -67,6 +67,24 @@ These are off at first, on the Effects tab under Appearance in Settings.
 - **Window opacity:** less than 100% shows what is behind the window, and makes all text harder to read. 40% is the least. Dialogs stay solid, and with high contrast, or with Increase contrast or Reduce transparency in the settings of macOS, everything does. By command, `/set window_opacity 90`.
 - **Moving pictures:** GIF files in messages, pictures of people and the picture window can move while you point at them or their message is selected, or always. By themselves they stop after five seconds. The picture window has Play to start and stop them. By command, `/set animations hover`, `always` or `never`. When Reduce motion is on in the settings of macOS, nothing moves.
 
+## Where things are
+
+The Arrangement tab, under Appearance in Settings, has what is in the window, where, and how large. By command:
+
+- **Sides:** `/set tree_side right` moves the buffer list to the right, and `/set nicklist_side left` the nick list to the left.
+- **Width of the lists:** drag the edge between a list and the messages, or double-click it to fit the list to its longest name. With Keyboard navigation on in the settings of macOS, these edges are the last stops of Tab. Left and Right move one, and Enter fits the list. Fit lists to their names in the View menu, or `/fit_lists`, does both lists. `/set tree_width 250` and `/set nicklist_width 200` set a width.
+- **Narrow windows:** where there isn't enough room, as with large text, the lists get narrower. Then the nick list goes away, and after it the buffer list. They come back when there is room. F6 still goes to a list that is away, and it stays until you leave it. `/set hide_lists_when_narrow off` always keeps them.
+- **Only unread buffers:** in the View menu, or `/set tree_filter unread`. The list then has your networks, and the buffers that have something new, are open or are pinned. The others are still open: their numbers and Command+G go to them.
+- **Topic:** three lines of it are above the messages, and more while you are in it. `/set topic_lines 1` shows one.
+- **Message box:** it grows to six lines as you write. Drag its upper edge to make it higher, or use `/set box_lines_least 3` for its height while it is empty and `/set box_lines 12` for how far it grows.
+- **Your nick:** a button before the message box shows it. Clicking it can change your nick or set you as away. It is for the mouse, as the menus have the same. `/set nick_button off` hides it.
+- **Length of lines:** in a wide window, long lines are hard to follow. `/set message_width 90` ends them after about 90 characters.
+- **Dialogs:** they open in the size that you gave them. `/set keep_dialog_sizes off` ends that.
+
+The Nick list tab has its order: by role, by name, or who spoke last first (`/set nicklist_order spoke`). In the order of roles, the name of each role can be above its people (`/set nicklist_headings on`). How many people and ops there are is above the list, unless `nicklist_count` is off.
+
+With `/set link_cards on`, pointing at a link shows the title and picture of its page. The site sees your address then, so it is off at first. It is under Privacy and security, Links in Settings.
+
 ## Buffer tabs
 
 The open buffers can be tabs above or below the messages, besides the list at the side or in its place. Choose where under Appearance, Window in Settings, or with `/set conversation_tabs top`, `bottom` or `none`. A click or Enter opens a buffer, and the middle button and the menu work as in the list. A tab shows how many messages are unread.
@@ -118,6 +136,7 @@ Up to four buffers can be in the main window at once, beside each other or below
 - **Close split** takes one out of the window. It stays open in the list. Each split also has a button for it, for the mouse.
 - **Size:** drag what is between two of them, or, with Keyboard navigation on in the settings of macOS, go there with Tab and press the arrow keys. `/buffer split_size 60` gives the open one 60 percent.
 - **Swap splits** lets the open one and the next change places.
+- **Three or four in two rows,** under Splits in the View menu, or `/buffer grid`: two are beside each other in each row, and the last of three has a row for itself. What is between the rows moves in the same way, and `/buffer row_size 60` gives the first row 60 percent of the height.
 
 The one you are in is the open buffer, for speech, sounds, commands and the lists beside it. Its name is bold and has a bar at its side, and the names of its message box and list say which one it is. The others are in view, but are treated like any buffer that isn't open: what is spoken and what makes a sound there is up to those settings, and messages count as unread until you go there. `/chanset speech_not_open on` speaks one of them all the same.
 

@@ -128,6 +128,7 @@ internal sealed partial class MainWindow
     {
         _listeners.Add(_window.AddObserver("firstResponder", NSKeyValueObservingOptions.New, _ =>
         {
+            _panes.ForEach(p => p.LookAt(_window.FirstResponder));
             if (FocusedPane is { } pane)
             {
                 Enter(pane);

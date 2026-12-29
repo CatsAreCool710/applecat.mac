@@ -30,7 +30,6 @@ internal static class NickCards
 {
     /// <summary>How long (in seconds) the mouse has to stay there, about as long as with the system's own tips.</summary>
     private const double Wait = 0.7;
-    private const int Widest = 380;
 
     private static NickAt? _at;
     private static NSTimer? _timer;
@@ -41,7 +40,7 @@ internal static class NickCards
     {
         if (at is not { } its || !its.Where.Network.App.Preferences.ShowsNickCards)
         {
-            Hide();
+            Drop();
         }
         else if (at != _at)
         {
@@ -51,15 +50,17 @@ internal static class NickCards
         }
     }
 
+    /// <summary>Whatever the mouse pointed at, there is no card about it any more.</summary>
     public static void Hide()
     {
-        _timer?.Invalidate();
-        if (_card is { } card)
-        {
-            card.ParentWindow?.RemoveChildWindow(card);
-            card.OrderOut(null);
-        }
+        Drop();
+        LinkCards.Drop();
+    }
 
+    private static void Drop()
+    {
+        _timer?.Invalidate();
+        HoverCard.Hide(_card);
         (_at, _timer, _card) = (null, null, null);
     }
 
@@ -71,33 +72,14 @@ internal static class NickCards
             return;
         }
 
-        var content = Make(at);
-        var size = content.FittingSize;
-        var place = window.ConvertRectToScreen(view.ConvertRectToView(at.Place, null));
-        var room = (window.Screen ?? NSScreen.MainScreen).VisibleFrame;
-        var left = NFloat.Clamp(place.X, room.X, NFloat.Max(room.X, room.GetMaxX() - size.Width));
-
-        // Below the nick, or above it where there is no room.
-        var bottom = place.Y - 4 - size.Height;
-        var card = new NSPanel(new CGRect(left, bottom >= room.Y ? bottom : place.GetMaxY() + 4, size.Width, size.Height),
-            NSWindowStyle.Borderless | NSWindowStyle.NonactivatingPanel, NSBackingStore.Buffered, false)
-        {
-            ContentView = content,
-            IgnoresMouseEvents = true,
-            HasShadow = true,
-            AccessibilityElement = false,
-            AccessibilityHidden = true,
-        };
-        card.ReleaseWhenClosed(false);
-        _card = card;
-        window.AddChildWindow(card, NSWindowOrderingMode.Above);
+        _card = HoverCard.Show(view, window, at.Place, Make(at));
     }
 
-    private static CardView Make(NickAt at)
+    private static NSStackView Make(NickAt at)
     {
         var network = at.Where.Network;
         var lines = NickCard.Of(at.Where, at.Nick);
-        var name = Text(lines[0]);
+        var name = HoverCard.Text(lines[0]);
         name.TextColor = (Theme.Rows.OfNick(network, at.Nick) ?? Theme.Colors.Text).ToColor();
         name.Font = NSFontManager.SharedFontManager.ConvertFont(Theme.Bold(Theme.Control), Theme.Control.PointSize * 1.15f);
         var top = Views.Row(8, name);
@@ -110,28 +92,6 @@ internal static class NickCards
             top.InsertArrangedSubview(view, 0);
         }
 
-        var card = new CardView();
-        card.Fill(Views.Column(3, [top, .. lines.Skip(1).Select(Text)]), 10);
-        return card;
-    }
-
-    private static NSTextField Text(string text)
-    {
-        var label = Views.Label(text);
-        (label.Selectable, label.TextColor, label.PreferredMaxLayoutWidth) = (false, Theme.Colors.Text.ToColor(), Widest);
-        label.WidthAnchor.ConstraintLessThanOrEqualTo(Widest).Active = true;
-        return label;
-    }
-
-    /// <summary>What the text is on, with a line around it.</summary>
-    private sealed class CardView : NSView
-    {
-        public override void DrawRect(CGRect dirtyRect)
-        {
-            Theme.Colors.Back.ToColor().SetFill();
-            NSGraphics.RectFill(Bounds);
-            Theme.Colors.Line.ToColor().SetFill();
-            NSGraphics.FrameRect(Bounds);
-        }
+        return Views.Column(3, [top, .. lines.Skip(1).Select(HoverCard.Text)]);
     }
 }

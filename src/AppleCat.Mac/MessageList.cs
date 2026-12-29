@@ -58,10 +58,17 @@ internal sealed class MessageList
         {
             if (Rows.At(point) is not var (line, cell, _) || cell is null)
             {
+                LinkCards.Drop();
                 return default;
             }
 
             var (link, tip) = cell.SpotAt(cell.ConvertPointFromView(point, Rows.Table));
+            if (LinkCards.Point(Rows.Table, link is NSString to && to.ToString() is var its && its != LineComposer.More && look().Home(line) is { } home ? new(home, line, its) : null, point))
+            {
+                // The card has it too.
+                tip = null;
+            }
+
             return (link switch
             {
                 NSString target => () => LinkOpened?.Invoke(target.ToString(), line),

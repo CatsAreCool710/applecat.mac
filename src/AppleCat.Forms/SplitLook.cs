@@ -33,22 +33,28 @@ public static class SplitLook
     public const int Between = 6;
 
     /// <summary>
-    /// Whether they are below each other, and whether there is room for only one. Where they are too
-    /// narrow for their places beside each other, they are below each other after all.
+    /// Whether they are below each other, whether there is room for only one, and whether they are in two
+    /// rows. Where they are too narrow for their places beside each other, they are below each other after all.
     /// </summary>
+    /// <param name="isGrid">The user wants three or four in two rows.</param>
     /// <param name="width">The room for all of them.</param>
     /// <param name="height">The same from top to bottom.</param>
     /// <param name="scale">The zoom. With larger text there has to be more room.</param>
-    public static (bool IsBelow, bool IsAlone) Fit(int count, bool isBelow, double width, double height, double scale)
+    public static (bool IsBelow, bool IsAlone, bool IsGrid) Fit(int count, bool isBelow, double width, double height, double scale, bool isGrid = false)
     {
         if (count < 2 || width <= 0 || height <= 0)
         {
-            return (isBelow, false);
+            return (isBelow, false, isGrid);
+        }
+
+        if (isGrid && width >= LeastWidth * scale * 2 && height >= LeastHeight * scale * 2)
+        {
+            return (false, false, true);
         }
 
         var (isWide, isHigh) = (width >= LeastWidth * scale * count, height >= LeastHeight * scale * count);
         var isBelowNow = isBelow ? isHigh || !isWide : !isWide;
-        return (isBelowNow, !(isBelowNow ? isHigh : isWide));
+        return (isBelowNow, !(isBelowNow ? isHigh : isWide), false);
     }
 
     /// <summary>
@@ -84,6 +90,21 @@ public static class SplitLook
         }
 
         return sizes;
+    }
+
+    /// <summary>
+    /// Where three or four are in two rows: two beside each other in each, and the last of three with its row
+    /// for itself. What is between the columns comes after them, and then what is between the rows.
+    /// </summary>
+    /// <param name="left">What those on the left have of the width, in percent.</param>
+    /// <param name="first">What the first row has of the height.</param>
+    /// <param name="least">What the columns need at least, and the rows.</param>
+    public static IReadOnlyList<(int X, int Y, int Width, int Height)> Grid(int count, double left, double first, int width, int height, (IReadOnlyList<int> Columns, IReadOnlyList<int> Rows) least)
+    {
+        var wide = Divide([left, 100 - left], Math.Max(0, width - Between), least.Columns);
+        var high = Divide([first, 100 - first], Math.Max(0, height - Between), least.Rows);
+        (int, int, int, int) Cell(int at) => (at % 2 == 0 ? 0 : wide[0] + Between, at < 2 ? 0 : high[0] + Between, count == 3 && at == 2 ? width : wide[at % 2], high[at / 2]);
+        return [.. Enumerable.Range(0, count).Select(Cell), (wide[0], 0, Between, count == 3 ? high[0] : height), (0, high[0], width, Between)];
     }
 
     /// <summary>What the header of one says: a channel or person with its network.</summary>
@@ -124,17 +145,50 @@ public static class SplitLook
         Name(shown?.ReplyingTo is { } line ? $"Reply to {line.Sender}" : shown?.IsPart == true ? $"Message to {shown.Title}" : "Message", of);
 
     /// <summary>What is between one and the next, for whoever comes to it with the keyboard.</summary>
-    public static string SizeOf(Splits splits, int at)
+    /// <param name="isGrid">They are on the screen in two rows. The first is then between the columns, and the second between the rows.</param>
+    public static string SizeOf(Splits splits, int at, bool isGrid = false) => PartOf(splits, at, isGrid) is { } part ? $"{part}, {PercentAt(splits, at, isGrid)}%" : "";
+
+    /// <summary>The same without how large it is.</summary>
+    public static string? PartOf(Splits splits, int at, bool isGrid = false)
     {
         ArgumentNullException.ThrowIfNull(splits);
-        return at < splits.All.Count ? $"Size of {splits.All[at].Shown?.Title}, {splits.PercentOf(splits.All[at])}%" : "";
+        return isGrid ? at switch { 0 => "Width of the buffers on the left", 1 => "Height of the first row", _ => null }
+            : at < splits.All.Count ? $"Size of {splits.All[at].Shown?.Title}" : null;
+    }
+
+    public static int PercentAt(Splits splits, int at, bool isGrid = false)
+    {
+        ArgumentNullException.ThrowIfNull(splits);
+        return isGrid && at == 1 ? (int)Math.Round(splits.FirstRow) : splits.PercentOf(splits.All[at]);
+    }
+
+    /// <summary>Gives the first row, or those on the left, so many percent.</summary>
+    /// <returns>What to say then.</returns>
+    public static string ResizeGrid(Splits splits, int at, double percent)
+    {
+        ArgumentNullException.ThrowIfNull(splits);
+        if (at == 1)
+        {
+            splits.ResizeRows(percent);
+        }
+        else
+        {
+            splits.Resize(splits.All[0], (int)Math.Round(percent));
+        }
+
+        return $"{PercentAt(splits, at, isGrid: true)}%";
     }
 
     /// <summary>Gives one so many steps of five percent more or less, and takes them from the one after it. The others keep what they have.</summary>
     /// <returns>What to say then.</returns>
-    public static string Step(Splits splits, int at, int by)
+    public static string Step(Splits splits, int at, int by, bool isGrid = false)
     {
         ArgumentNullException.ThrowIfNull(splits);
+        if (isGrid)
+        {
+            return ResizeGrid(splits, at, PercentAt(splits, at, isGrid) + (5 * by));
+        }
+
         var sum = splits.All.Sum(s => s.Share);
         var shares = splits.All.Select(s => 100 * s.Share / sum).ToList();
         var both = shares[at] + shares[at + 1];

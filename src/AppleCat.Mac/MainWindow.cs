@@ -52,7 +52,9 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private readonly ConversationTree _tree = new();
     private readonly TabStrip _tabs = new();
     private readonly RowsView<Person> _people;
-    private readonly PartsView _split = new() { IsVertical = true, DividerStyle = NSSplitViewDividerStyle.Thin, TranslatesAutoresizingMaskIntoConstraints = false };
+    private readonly NSTextField _count = Views.Label("", wraps: false);
+    private readonly NSView _peopleBox = new();
+    private readonly SideArea _sides;
     private readonly NSTextField _status = Views.Label("", wraps: false);
     private readonly NSTextField _caption = Views.Label("", wraps: false);
     private readonly NSTextField _sound = Views.Label("", wraps: false);
@@ -63,9 +65,12 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private long _captionUntil;
     private long _soundUntil;
     private long _frameAt;
-    private bool _hasWidths;
     private bool _isAsking;
     private bool _isFillWaiting;
+    private bool _isCounting;
+
+    /// <summary>The menu of the buffer list, and whether it is open.</summary>
+    private (NSMenu? Menu, bool IsOpen) _listMenu;
     private bool _arePicturesNew;
     private Task? _leaving;
     private NSObject? _awake;
@@ -96,6 +101,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             Views.Later(() => _ = RunAsync(UpdateNowAsync())));
         if (main is null)
         {
+            DialogSizes.App = _app;
             _updates.Arrived += found => _ = RunAsync(ShowUpdateAsync(found));
         }
 
@@ -122,11 +128,14 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
                 Picture = Pictures.Beside(_shown is { } here ? Pictures.ReadRound(_app.Avatars.Of(here.Network, p.Nick)) : null, Pictures.OfIcons(
                     [.. MorePages.RoleIconsOf(p, _app.Preferences).Select(r => (r.Icon, _app.Preferences.ColorsRoles ? Theme.Chat(_app.Preferences, Theme.Colors, r.Color) : Theme.Colors.Text))])),
 
+                Heading = p.Heading,
+
                 // Pointing at the nick shows more than its text.
                 HasTip = !_app.Preferences.ShowsNickCards,
-            }), takesSeveral: true, nameOf: p => p.Nick);
+            }), takesSeveral: true, nameOf: p => p.Nick, hasHeading: static p => p.Heading.Length > 0);
         _panes = [_active = NewPane()];
         _area = new SplitArea(_app, Say);
+        _sides = new SideArea(_app, Say, _area, (_conversations.Scroll, () => _conversations.Widest()), (_peopleBox, () => _people.Widest()));
         _actions = new ChatActions(_app, this) { IdleTime = static () => TimeSpan.FromSeconds(CGEventSource.GetSecondsSinceLastEventType(CGEventSourceStateID.CombinedSession, AnyInput)) };
         _bar = Views.Row(8, _status, _caption, _sound);
         BuildPane();
@@ -187,10 +196,13 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         return new MainWindow(Frame(opened.App.Settings.Window), speaker, opened, folder, left, null, opened.App.Current, opened.App.Settings.Window);
     }
 
+    /// <summary>With the lists gone, the messages have enough of it.</summary>
+    private const int LeastWidth = 300;
+
     private static NSWindow Frame(WindowPlace place)
     {
-        var window = Views.Window("AppleCat", (NFloat)Math.Max(400, place.Width), (NFloat)Math.Max(300, place.Height));
-        window.ContentMinSize = new CGSize(400, 300);
+        var window = Views.Window("AppleCat", (NFloat)Math.Max(LeastWidth, place.Width), (NFloat)Math.Max(300, place.Height));
+        window.ContentMinSize = new CGSize(LeastWidth, 300);
         window.CollectionBehavior |= NSWindowCollectionBehavior.FullScreenPrimary;
         Put(window, place);
         if (place.IsMaximized)
@@ -391,7 +403,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             IsAway = false;
             Views.Later(() =>
             {
-                PlaceDividers();
+                _sides.Lay();
                 FocusBox();
                 IsFullScreen = _place.IsFullScreen;
                 OpenAgain();
@@ -436,17 +448,18 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _status.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Horizontal);
         _bar.EdgeInsets = new NSEdgeInsets(2, 8, 4, 8);
         _area.Show(_panes, _active);
-        if (_main is null)
+        var people = Views.Column(4);
+        people.Distribution = NSStackViewDistribution.Fill;
+        people.AddArrangedSubview(_count);
+        _count.LeadingAnchor.ConstraintEqualTo(people.LeadingAnchor, 6).Active = true;
+        _count.WidthAnchor.ConstraintLessThanOrEqualTo(people.WidthAnchor, 1, -8).Active = true;
+        people.AddWide(_people.Scroll);
+        _people.Scroll.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Vertical);
+        _peopleBox.Fill(people);
+        if (_window is OrderedWindow window)
         {
-            _split.AddArrangedSubview(_conversations.Scroll);
+            window.Parts = () => _sides.Order;
         }
-
-        _split.AddArrangedSubview(_area);
-        _split.AddArrangedSubview(_people.Scroll);
-        _split.SetHoldingPriority(200, _main is null ? 1 : 0);
-        _conversations.Scroll.WidthAnchor.ConstraintGreaterThanOrEqualTo(80).Active = true;
-        _area.WidthAnchor.ConstraintGreaterThanOrEqualTo(200).Active = true;
-        _people.Scroll.WidthAnchor.ConstraintGreaterThanOrEqualTo(60).Active = true;
 
         var content = new DropView
         {
@@ -457,11 +470,11 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             },
         };
         _window.ContentView = content;
-        _whole.AddWide(_split);
+        _whole.AddWide(_sides);
         _whole.AddWide(_tabs.View);
         _whole.AddWide(_bar);
         _tabs.View.Hidden = true;
-        _split.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Vertical);
+        _sides.SetContentHuggingPriorityForOrientation(1, NSLayoutConstraintOrientation.Vertical);
         content.Fill(_whole);
     }
 
@@ -503,9 +516,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         NickCards.Hide();
         Painting.Paint(_window);
         _window.AlphaValue = Theme.OpacityOf(p);
-        _split.Line = Theme.IsPainted ? Theme.Colors.Line : null;
         Moving.All.Choice = p.Animations;
-        (_status.Font, _caption.Font, _sound.Font) = (Theme.Control, Theme.Control, Theme.Control);
+        (_status.Font, _caption.Font, _sound.Font, _count.Font) = (Theme.Control, Theme.Control, Theme.Control, Theme.Control);
         InEach(UsePanePreferences);
         _area.Lay();
         foreach (var person in _shown?.People ?? [])
@@ -514,25 +526,11 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         }
 
         _conversations.Table.RowHeight = Theme.RowHeightOf(p.TreeSize);
-        _people.Table.RowHeight = Theme.RowHeightOf(p.NickListSize);
+        (_people.Table.RowHeight, _people.Scale) = (Theme.RowHeightOf(p.NickListSize), p.NickListSize / 100.0);
         _window.Level = p.StaysOnTop ? NSWindowLevel.Floating : NSWindowLevel.Normal;
 
         _people.Refresh();
         _conversations.Refresh();
-        if (_main is null && _conversations.Scroll.Hidden == p.ShowsConversations)
-        {
-            if (p.ShowsConversations)
-            {
-                _conversations.Scroll.Hidden = false;
-                Views.Later(PlaceDividers);
-            }
-            else
-            {
-                KeepWidths();
-                Hide(_conversations.Scroll);
-            }
-        }
-
         ShowPeople();
         ShowState();
         ShowBar();
@@ -553,7 +551,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         }
 
         _messages.Rows.Refresh();
-        _box.Fit();
+        _box.UseLines(p.BoxLinesAtLeast, p.BoxLines);
         ShowTopic();
         _formatBar.Use();
         if (p.ShowsFormatBar)
@@ -755,7 +753,9 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
         _people.Table.Pointed = point => _shown is { } here && _people.At(point) is var (person, _, place) ? new(here, person.Nick, place) : null;
         _people.Chosen += p => _actions.ChooseNick(p.Nick);
-        _conversations.Table.MenuWanted = () => Menus.Of(_actions.ConversationMenu(_conversations.Selected));
+        _conversations.Table.MenuWanted = () => (_listMenu = (Menus.Of(_actions.ConversationMenu(_conversations.Selected)), false)).Menu;
+        _listeners.Add(NSMenu.Notifications.ObserveDidBeginTracking((_, e) => OnListMenu(e.Notification.Object, isOpen: true)));
+        _listeners.Add(NSMenu.Notifications.ObserveDidEndTracking((_, e) => OnListMenu(e.Notification.Object, isOpen: false)));
         _people.Table.MenuWanted = () => Menus.Of(_actions.PeopleMenu(_shown, [.. _people.AllSelected.Select(p => p.Nick)]));
         WatchPanes();
         _window.WindowShouldClose = window =>
@@ -791,7 +791,21 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         {
             if (!isIn)
             {
-                Views.Later(SelectShown);
+                Views.Later(() =>
+                {
+                    SelectShown();
+
+                    // What was read while the user was in the list can go now.
+                    FillIfUnread();
+                });
+                _sides.LaySoon();
+            }
+        };
+        _people.Table.Focused = isIn =>
+        {
+            if (!isIn)
+            {
+                _sides.LaySoon();
             }
         };
         _listeners.Add(Views.OnKey(_window, OnKey));
@@ -1079,6 +1093,26 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         }
     }
 
+    private void FillIfUnread()
+    {
+        if (_app.Preferences.TreeFilter == TreeFilter.Unread)
+        {
+            FillSoon();
+        }
+    }
+
+    private void OnListMenu(NSObject? menu, bool isOpen)
+    {
+        if (menu is not null && menu == _listMenu.Menu)
+        {
+            _listMenu.IsOpen = isOpen;
+            if (!isOpen)
+            {
+                FillIfUnread();
+            }
+        }
+    }
+
     private void FillConversations()
     {
         if (_main is not null)
@@ -1087,7 +1121,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             return;
         }
 
-        _conversations.Fill(_app.Conversations);
+        // Nothing goes from under the user while they are in the list, or in a menu that they opened there.
+        _conversations.Fill(_app.Conversations, stays: _conversations.HasFocus || _listMenu.IsOpen);
 
         // Whoever moves through the list keeps their place in it.
         if (!_conversations.HasFocus && _shown is not null)
@@ -1177,6 +1212,17 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             return;
         }
 
+        if (!_isCounting)
+        {
+            // Many come and go at once in a netsplit.
+            _isCounting = true;
+            Views.Later(() =>
+            {
+                _isCounting = false;
+                CountPeople();
+            });
+        }
+
         switch (e.Action)
         {
             case NotifyCollectionChangedAction.Add:
@@ -1191,63 +1237,25 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         }
     }
 
+    /// <summary>The lists that the user wants here. How wide they are, and whether there is room, is for what they are in.</summary>
     private void ShowPeople()
     {
-        var part = _people.Scroll;
-        if (_app.Preferences.ShowsPeople && _shown?.Kind == ConversationKind.Channel)
+        var wants = (Tree: _main is null && _app.Preferences.ShowsConversations, People: _app.Preferences.ShowsPeople && _active.Shown?.Kind == ConversationKind.Channel);
+        if ((!wants.Tree && IsIn(_conversations.Scroll)) || (!wants.People && IsIn(_peopleBox)))
         {
-            if (part.Hidden)
-            {
-                part.Hidden = false;
-                Views.Later(PlaceDividers);
-            }
+            // Before it goes away, or the keyboard would be nowhere.
+            FocusBox();
         }
-        else
-        {
-            KeepWidths();
-            Hide(part);
-        }
+
+        CountPeople();
+        _sides.Wants = wants;
+        _sides.Lay();
     }
 
-    /// <summary>Gives the conversations and the nick list the widths that the user gave them.</summary>
-    private void PlaceDividers()
+    private void CountPeople()
     {
-        var p = _app.Preferences;
-        _split.LayoutSubtreeIfNeeded();
-        if (_split.Frame.Width is var width && width > 0)
-        {
-            var tree = _main is null && !_conversations.Scroll.Hidden ? p.TreeWidth : 0;
-            if (tree > 0)
-            {
-                _split.SetPositionOfDivider(tree, 0);
-            }
-
-            if (!_people.Scroll.Hidden)
-            {
-                _split.SetPositionOfDivider(NFloat.Max(tree + 200, width - p.NickListWidth), _main is null ? 1 : 0);
-            }
-
-            _hasWidths = true;
-        }
-    }
-
-    /// <summary>Keeps the widths as the user left them, once they have been what was kept.</summary>
-    private void KeepWidths()
-    {
-        if (!_hasWidths)
-        {
-            return;
-        }
-
-        if (_main is null && !_conversations.Scroll.Hidden)
-        {
-            _app.Preferences.TreeWidth = (int)_conversations.Scroll.Frame.Width;
-        }
-
-        if (!_people.Scroll.Hidden)
-        {
-            _app.Preferences.NickListWidth = (int)_people.Scroll.Frame.Width;
-        }
+        _count.Hidden = !_app.Preferences.CountsPeople;
+        _count.StringValue = _active.Shown?.PeopleCount ?? "";
     }
 
     /// <summary>Hides a part. The keyboard in one that goes away moves to the message box, or it would be nowhere.</summary>
@@ -1271,7 +1279,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         if (_app.Preferences.ShowsTopic && topic.Length > 0)
         {
             _topicPart.Hidden = false;
-            Views.Fit(_topic, _pane.TopicHeight, 24, 72);
+            _pane.FitTopic();
         }
         else
         {
@@ -1305,5 +1313,6 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
         // What plugins and scripts put there can be too long for it. The system gives the tip to VoiceOver as help, and that would say it all again.
         (_status.ToolTip, _status.AccessibilityHelp) = (_app.Extensions.StatusTexts.Count > 0 ? status : "", "");
+        _panes.ForEach(p => p.ShowNick());
     }
 }

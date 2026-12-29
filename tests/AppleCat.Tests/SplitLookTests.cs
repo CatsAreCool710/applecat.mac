@@ -46,7 +46,44 @@ public sealed class SplitLookTests
     [InlineData(2, false, 960, 100, 2, false, false)]
     [InlineData(3, false, 0, 0, 1, false, false)]
     public void Those_that_do_not_fit_beside_each_other_are_below(int count, bool isBelow, double width, double height, double scale, bool isBelowNow, bool isAlone) =>
-        Assert.Equal((isBelowNow, isAlone), SplitLook.Fit(count, isBelow, width, height, scale));
+        Assert.Equal((isBelowNow, isAlone, false), SplitLook.Fit(count, isBelow, width, height, scale));
+
+    [Fact]
+    public void Two_rows_need_room_for_two_each_way()
+    {
+        Assert.Equal((false, false, true), SplitLook.Fit(3, false, 480, 360, 1, isGrid: true));
+        Assert.Equal((false, false, true), SplitLook.Fit(4, true, 480, 360, 1, isGrid: true));
+        Assert.Equal((true, true, false), SplitLook.Fit(3, false, 479, 360, 1, isGrid: true));
+        Assert.Equal((false, false, false), SplitLook.Fit(3, false, 960, 300, 1, isGrid: true));
+        Assert.Equal((false, false, true), SplitLook.Fit(3, false, 0, 0, 1, isGrid: true));
+    }
+
+    [Fact]
+    public void The_last_of_three_has_a_row_for_itself()
+    {
+        var b = SplitLook.Between;
+        var three = SplitLook.Grid(3, 60, 50, 1000 + b, 600 + b, ([60, 60], [60, 60]));
+        Assert.Equal([(0, 0, 600, 300), (600 + b, 0, 400, 300), (0, 300 + b, 1000 + b, 300), (600, 0, b, 300), (0, 300, 1000 + b, b)], three);
+        var four = SplitLook.Grid(4, 50, 25, 1000 + b, 400 + b, ([60, 60], [60, 60]));
+        Assert.Equal([(0, 0, 500, 100), (500 + b, 0, 500, 100), (0, 100 + b, 500, 300), (500 + b, 100 + b, 500, 300), (500, 0, b, 400 + b), (0, 100, 1000 + b, b)], four);
+    }
+
+    [Fact]
+    public void Two_rows_are_sized_by_column_and_row() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var (_, bees, cats) = Open(app);
+        var splits = app.App.Splits;
+        Assert.Null(splits.Open(bees, isBelow: false));
+        Assert.Null(splits.Open(cats, isBelow: false));
+        splits.Arrange(true);
+        Assert.True(splits.IsGrid);
+        Assert.Equal("Width of the buffers on the left, 50%", SplitLook.SizeOf(splits, 0, isGrid: true));
+        Assert.Equal("Height of the first row, 50%", SplitLook.SizeOf(splits, 1, isGrid: true));
+        Assert.Equal("55%", SplitLook.Step(splits, 0, 1, isGrid: true));
+        Assert.Equal("45%", SplitLook.Step(splits, 1, -1, isGrid: true));
+        Assert.Equal((55, 45), (SplitLook.PercentAt(splits, 0, isGrid: true), SplitLook.PercentAt(splits, 1, isGrid: true)));
+    });
 
     [Fact]
     public void The_room_is_divided_without_a_rest()

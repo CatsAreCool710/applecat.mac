@@ -251,7 +251,6 @@ internal sealed partial class MainWindow
     private void KeepPlace()
     {
         _panes.ForEach(p => p.Box.Writing.Keep());
-        KeepWidths();
         if (_main is null && IsAway)
         {
             // That was noted when it went.
