@@ -7,7 +7,7 @@ A sound theme is a zip file with sounds in it, which anyone can add to AppleCat.
 1. Under Sounds, Events in Settings, choose an event and then a file of your own for it. Do that for as many as you like.
 2. On the Themes tab, choose Save your sounds as a theme. Type a name for it and yours as the author.
 
-That makes the zip file. Give it to others, who add it with Add on the same tab, or with `/soundtheme add FILE`. `/soundtheme save My sounds` makes it from the message box.
+That makes the zip file. Give it to others, who add it with Add on the same tab, or with `/soundtheme add FILE`. `/soundtheme save My sounds` makes it from the message box, in the logs folder and with your nick as the author. `/soundtheme save -author Ann My sounds ~/bells.zip` has another author, and a file of your choice.
 
 ## From a folder
 
@@ -15,8 +15,8 @@ Commands help with a theme that you make outside AppleCat:
 
 1. `/soundtheme new ~/Bells` makes a folder with a `theme.txt`, and with `names.txt`, which lists the names that the sounds need. `~` is your own folder.
 2. Put your sounds in it, and type the name of the theme and yours in `theme.txt`.
-3. `/soundtheme check ~/Bells` says what to mend: names that no event has, sounds that are long, silent, begin late, or are much louder or quieter than the rest, and what is still missing.
-4. `/soundtheme add ~/Bells` uses it. Do that again after each change.
+3. `/soundtheme check ~/Bells` says what to mend: names that no event has, wav files that are long, silent, begin late, or are much louder or quieter than the rest, and what is still missing. Check, on the Themes tab, does so for a theme that you added.
+4. `/soundtheme add ~/Bells` uses it. Do that again after each change. `/soundtheme default` goes back to AppleCat's own sounds.
 5. `/soundtheme play` plays every sound after its name, and `/soundtheme play stop` ends it. `/soundtheme play Channels` plays only one group, and `/soundtheme play -theme Bells` another theme.
 6. `/soundtheme pack ~/Bells` makes the zip file for others.
 
@@ -33,7 +33,7 @@ Put these into a zip file:
       Author: Ann
       Description: Quiet and short
 
-The sounds can be wav, ogg, mp3, flac, m4a or opus files, of up to 5 MB each and 50 MB together. Files in wav play everywhere. What the theme has no sound for keeps AppleCat's own, so a theme with three sounds is fine. Files with other names are left out.
+The sounds can be wav, ogg, mp3, flac, m4a or opus files, of up to 5 MB each and 50 MB together. Files in wav play everywhere. Whether the others do depends on the system. What the theme has no sound for keeps AppleCat's own, so a theme with three sounds is fine. Files with other names are left out.
 
 Adding a theme with the same name and author again replaces the one from before. So keep both when you make a new version.
 

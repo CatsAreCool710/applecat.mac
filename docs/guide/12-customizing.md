@@ -8,13 +8,13 @@ When you add one, Choose from a list has everything that can have a shortcut, an
 
 `/bind` does the same:
 
-    /bind Command+F6 /away Lunch
+    /bind Command+F2 /away Lunch
     /bind F8,A /join #cats
-    /bind Command+F7 /away Lunch; /disconnect Lunch
+    /bind Command+F3 /away Lunch; /disconnect Lunch
 
-The second has two keys: F8, and then A. The third runs two commands. An action can have several shortcuts. `/bind` alone lists all shortcuts, and `/bind -list` every action that can have one. `/bind -delete Command+F6` takes one away, and `/bind -reset F9` gives a key back what it usually does. `/bind -reset -all -yes` does so for all of them.
+The second has two keys: F8, and then A. The third runs two commands. An action can have several shortcuts. `/bind` alone lists all shortcuts, and `/bind -list` every action that can have one. `/bind -delete Command+F2` takes one away, and `/bind -reset F9` gives a key back what it usually does. `/bind -reset -all -yes` does so for all of them.
 
-While you press a shortcut of several keys, each step is spoken, and Escape cancels it. macOS keeps a few for itself, such as Command+Q, Command+H, Command+M, Command+Space, and Command+Shift with 3, 4 or 5, so those can't be chosen.
+While you press a shortcut of several keys, each step is spoken, and Escape cancels it. macOS keeps a few for itself, such as Command+Q, Command+H, Command+M, Command+Space, and Command+Shift with 3, 4 or 5, so those can't be chosen. F10 can't be a shortcut either.
 
 The tab Number keys has what to hold with a number to go to a buffer or to read a recent message. Two of these can't have the same keys: choose what another one has, and they change places. A shortcut of your own goes before the numbers, so you can put something else on Option+Q, for example. In the message box, Option with a letter types the sign that your keyboard has there, unless you chose that shortcut yourself.
 
@@ -50,30 +50,29 @@ A variable is a name with a `$` in front that AppleCat fills in, such as `$N` fo
 
 ## Finding a setting
 
-Command+F in Settings finds a setting by any words in its name or the name of its page, and goes to it.
+Command+F in Settings finds a setting by any words in its name or the name of its page, and goes to it. Control+Tab and Control+Shift+Tab, or Command+Shift with a bracket, go through the tabs of the open page. Command+Page down and Command+Page up go to the next page or the one before.
 
 ## Settings by typing
 
-Everything in Settings has a name for `/set`. `/set` alone lists them all, `/set NAME` says what one is, and `/set NAME VALUE` changes it. Only what macOS itself keeps has commands instead: `/start_at_login` and `/open_irc_links` each turn something on, and off when you type them again. `/set -default NAME` puts one back as it was at first. For a setting that is a list, `/set -add spelling_words purr` adds one word, and `-remove` takes one out.
+Everything in Settings has a name for `/set`. `/set` alone lists them all, `/set NAME` says what one is, and `/set NAME VALUE` changes it. Only what macOS itself keeps has commands instead: `/start_at_login` starts AppleCat when you log in, or no longer when you type it again, and `/open_irc_links` has `irc:` links open in AppleCat. `/set -default NAME` puts one back as it was at first. `/set -section` lists the sections of settings, and `/set -default -section speech` puts back all of one, as Reset settings in the window does. For a setting that is a list, `/set -add spelling_words purr` adds one word, and `-remove` takes one out.
 
 ## Scripts and plugins
 
 `/script find` and `/plugin find` list what you can get, and so does Get more in the window for them, in the Tools menu. `/script refresh` and `/plugin refresh` look for what is new there right away. Before anything is installed, AppleCat shows who made it, its license and what it does.
 
-That window has a tab for plugins and one for scripts. Each tab tells how many have updates. What's new says what an update brings before you install it with Update or Update all. Shift+F10 has what you can do with the selected one. Their settings are in Settings, on a page for each. What one has for a single channel or private chat is on its page in Buffer settings, which Option+Enter opens.
+That window has a tab for plugins and one for scripts. Each tab tells how many have updates. What's new says what an update brings before you install it with Update or Update all. Shift+F10 has what you can do with the selected one. Their settings are in Settings, on a page for each. What one has for a single channel or private chat, such as announcing new tracks there, is on its page in Buffer settings, which Option+Enter opens.
 
 Some need a key for a site, such as RoomTemps for Sensibo. Each signs in with a command of its own, such as `/roomtemp signin`, or with the button on its page in Settings. The page where you get the key opens in your browser, and you paste the key into AppleCat, which keeps it encrypted. `/roomtemp signout` forgets it. No script or plugin asks for the password of your account.
 
-What they add to the variables starts with their name or a short one. In their own settings, the short name is enough.
+What they add to the variables starts with their name or a short one, such as `$np.title` for NowPlaying. In their own settings, the short name is enough.
 
 Scripts are written in JavaScript. `/help script` has the commands for making one.
 
 If you use another editor, `/script watch hello` loads the script again each time that you save it. `/script check hello` says what to mend before you give it to others. Both are in the menu on Shift+F10 too. For plugins, `/plugin new Hello` begins one.
 
-New script and Edit, on the Scripts tab, open an editor. So do `/script new hello` and `/script edit hello`.
+New script and Edit, on the Scripts tab, open an editor. So do `/script new hello` and `/script edit hello`. What you change there is kept whenever you stop typing for two seconds. If AppleCat or the computer stops before you save, it is there the next time that you open the script.
 
 - Command+S saves. F5 saves the script and loads it again, so that you can try it at once.
 - If something is wrong with it, AppleCat says what and in which line, and puts the caret there. Problems keeps the message.
 - Command+G goes to a line, Command+F finds a text, and F3 and Shift+F3 go to the next and previous place with it.
 - A new line begins as far in as the one before. Tab goes to the buttons.
-- If AppleCat closes before you have saved, your changes are there again when you open the script.

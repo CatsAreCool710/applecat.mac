@@ -36,6 +36,7 @@ macOS takes pictures of the screen with Command+Shift+3, 4 and 5. Under Number k
 - **Command+Comma**: Settings
 - **Command+Q**: Quit AppleCat
 - **Command+H**: Hide AppleCat
+- **Command+Option+H**: Hide Others
 
 ## Edit menu
 
@@ -94,8 +95,8 @@ macOS takes pictures of the screen with Command+Shift+3, 4 and 5. Under Number k
 - **Command+Page down**: Next server
 - **Command+Page up**: Previous server
 - **Command+Option+K**: Last viewed buffer
-- **Command+Shift+K**: Type to next channel
 - **Command+D**: Last private chat
+- **Command+Shift+K**: Type to next channel
 - **Command+Shift+A**: Next unread
 - **Command+Shift+E**: Previous unread
 - **Command+Shift+N**: First unread message

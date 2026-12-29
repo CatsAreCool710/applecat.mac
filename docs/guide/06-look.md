@@ -9,15 +9,14 @@ Under Appearance in Settings:
 - **Font:** any that is on your Mac, on the Message list tab.
 - **Font of the window:** another one for lists, dialogs, the message box and the status bar. By command, `/set window_font Verdana`.
 - **Title bar:** with a color theme or colors of your own, it has those too. `/set color_title_bar off` leaves it to macOS.
-- **Window opacity:** less than 100% shows what is behind the window, and makes all text harder to read. 40% is the least. Dialogs stay solid, and with high contrast, or with Increase contrast or Reduce transparency in the settings of macOS, everything does. By command, `/set window_opacity 90`.
 - **Space:** compact, normal or relaxed. It sets how far apart messages and lines are, and how much room lists and bars take. Each of these has a setting of its own too.
 - **Layout:** four ways to show messages, one of them your own, with a format for each part. `/format list` lists presets for that, for speech and for reading the list, and `/format messages 2` takes one.
 - **Icons and roles:** roles such as op and bot can be signs, words or icons, with or without colors.
 - **Timestamps:** before or after a message, in a format of your own.
 - **Emoji:** in color, and larger when a message has nothing but up to five of them. Turn these off on the Message list tab, or with `/set color_emoji off` and `/set large_emoji off`. Without color they get the color of the text.
-- **What you search for:** after `/find`, F3 or going to a message from the search window, the words are marked in the messages until you press Escape, open another buffer or type `/find -clear`. F3 still goes on after Escape. `/set mark_found off` turns the marks off, and `/set color.found orange` changes their color, as Change colors does.
+- **What you search for:** after `/find`, F3 or going to a message from the search window, the words are marked in the messages until you press Escape, open another buffer or type `/find -clear`. F3 still goes on after Escape. `/set mark_found off` turns the marks off, and `/set color.found orange` changes their color, as the color manager does.
 
-Joins, parts and quits in a row can be one line, such as "3 joined, 1 left". Enter on it shows each of them. Long messages can show only their start: Enter, or Show more, opens the rest. Both are off until you turn them on in Settings, and `/unfold` opens the newest one, or `/unfold 3` that of the third last message.
+Joins, parts and quits in a row can be one line, such as "3 joined, 1 left". Enter on it shows each of them. Long messages can show only their start: Enter, or Show more, opens the rest. Both are off at first. Turn on the first under Messages, Highlights and filters in Settings, or with `/set group_traffic on`. The second is under Messages, Reading, or `/set fold_messages 500` for messages of more than 500 characters. `/unfold` opens the newest one, or `/unfold 3` that of the third last message.
 
 ## Colors
 
@@ -26,12 +25,12 @@ The Colors tab, under Appearance in Settings, has everything about colors. An ex
 - **Color theme:** a theme is light or dark by itself, and goes before the light or dark one chosen above it. These come with AppleCat:
   - Light ones: Paper, Lilac, Cotton candy, Sky, Mint, Peach and Pearl.
   - Dark ones: Midnight, Twilight, Berry, Blueberry, Ocean, Forest, Ember, Sunset, Cocoa, Slate, Black, Green terminal and Amber terminal.
-  - One light and one dark are for people who are color blind.
+  - For people who are color blind: Color blind friendly, light, and Color blind friendly, dark. They have blue and orange in place of green and red.
 - **Day and night:** you can choose one color theme for day and one for night. AppleCat changes between them when your system changes between light and dark.
 - **Manage color themes:** a list of all themes, each with an example and its colors in words. You can use one, change its colors, save the colors you have now as a theme, export one to a file to give to others, and add one from such a file. Those that come with AppleCat stay as they are: changing one makes a new one.
 - **Accent color:** the color of what stands out. It can be that of the theme, that of your Mac, one from the list, or another one by name or number, such as #FF8800.
 - **Color manager:** a color of your own for each part of messages and windows, for buffers with something new, and for the first 16 colors that people put in messages. Those of a theme, and the usual ones, stay for the rest. For each it says the color in words and how well it stands out, and there are buttons to make it lighter or darker. The colors can be saved as a theme there too.
-- **Unread buffers:** in the list and the tabs, those with unread messages, private messages and mentions each have a color. The number and the @ before the name say the same. Color buffers with unread messages turns the colors off, as does `/set activity_colors off`.
+- **Unread buffers:** in the list and the tabs, those with unread messages, private messages and mentions each have a color. The number and the @ before the name say the same. Muted buffers have no color. Color buffers with unread messages turns the colors off, as does `/set activity_colors off`.
 
 Your own colors go before those of a theme. Text is made lighter or darker when it couldn't be read on its background.
 
@@ -39,15 +38,16 @@ By command:
 
 - `/colortheme` lists the themes, and `/colortheme Midnight` uses one. `/colortheme default` goes back to the usual colors.
 - `/colortheme save My colors` keeps the colors you have now. `/colortheme export My colors` makes a file of them, and `/colortheme add` with the path of a file adds a theme.
-- `/colortheme day Paper` and `/colortheme night Midnight` choose one for day and one for night.
-- `/set color.accent orange` changes the accent color.
+- `/colortheme show Twilight` shows a few messages in its colors and says what they are.
+- `/colortheme day Paper` and `/colortheme night Midnight` choose one for day and one for night. With `off` in place of a name, that ends.
+- `/set accent purple` changes the accent color, `/set accent system` follows macOS, and `/set accent theme` goes back to that of the theme.
 - `/set color.link orange` changes the color of links, and `/set color` lists all of them. `/colors -reset -yes` puts all back.
 - `/colors` shows the 16 usual colors for messages with their numbers, and `/colors -all` all 99.
 
 ### Nicks and networks
 
 - **A nick:** Nick color, in the menu of a nick, gives someone a color of your own, in messages and in the nick list. They keep it even when nicks aren't colored. Ignored, friends, relay bots and nick colors, in the Tools menu, has all of them. By command: `/nick_color ann purple`, and `/nick_color ann default` for the automatic color.
-- **A network:** the settings of a network have a color for its mark, a bar beside each of its buffers in the list and the tabs. By command: `/network set color blue`.
+- **A network:** the Server tab in the settings of a network has a color for its mark, a bar beside each of its buffers in the list and the tabs. By command: `/network set color blue`.
 
 ### In what you write
 
@@ -63,7 +63,8 @@ Some people type `*this*` for bold and `_this_` for underlined. AppleCat shows i
 
 These are off at first, on the Effects tab under Appearance in Settings.
 
-- **Background picture:** a file to show behind the messages. AppleCat makes it as faint as text needs, so a higher strength doesn't always show more of it. With high contrast there is none. By command, `/set background_picture ~/Pictures/cats.jpg` and `/set background_strength 20`. One buffer can have its own, or none, in its settings or with `/chanset background_picture none`.
+- **Background picture:** a file to show behind the messages. AppleCat makes it as faint as text needs, so a higher strength doesn't always show more of it. With high contrast, or with Increase contrast in the settings of macOS, there is none. By command, `/set background_picture ~/Pictures/cats.jpg` and `/set background_strength 20`. One buffer can have its own, or none, in its settings or with `/chanset background_picture none`.
+- **Window opacity:** less than 100% shows what is behind the window, and makes all text harder to read. 40% is the least. Dialogs stay solid, and with high contrast, or with Increase contrast or Reduce transparency in the settings of macOS, everything does. By command, `/set window_opacity 90`.
 - **Moving pictures:** GIF files in messages, pictures of people and the picture window can move while you point at them or their message is selected, or always. By themselves they stop after five seconds. The picture window has Play to start and stop them. By command, `/set animations hover`, `always` or `never`. When Reduce motion is on in the settings of macOS, nothing moves.
 
 ## Buffer tabs
@@ -80,12 +81,12 @@ The open buffers can be tabs above or below the messages, besides the list at th
 
 - **Point at a message** for buttons to reply, react, copy, and More for its menu. They are where the message has no words, so a message that fills all its lines has none. `/set message_buttons off` hides them.
 - **Right-click** a message, buffer or nick for its menu.
-- **Middle-click** a buffer to close it, which leaves a channel. It can open it in its own window instead, or do nothing.
+- **Middle-click** a buffer to close it, which leaves a channel, or to open it in its own window. It does nothing until you choose one of these under General, Scrolling and mouse in Settings.
 - **Double-click** a nick for a private chat, or to look them up or write their nick.
 - **The back button** goes to the buffer before.
 - **Marks beside the scroll bar** show where things are in the messages that are loaded: a line across for the first unread message, a dash at the left for one that was found, a dot for a mention, and a ribbon at the right for a bookmark. Point at one to read what it is, and click it to go there. The keyboard has F3, the bookmarks, the mentions and First unread message for the same. `/set scroll_marks off` turns them off.
 - **New messages** scroll in by themselves while you are at the bottom, or within two lines of it, and also after you read a few lines back. Scroll further up, and nothing moves until you are back at the bottom, choose Jump to latest or write something.
-- **Jump to latest** shows once a screen and 50 newer messages are below you. Set another number with `/set scroll_jump_latest 20`. 0 never shows it.
+- **Jump to latest** shows once a screen and 50 newer messages are below you. Set another number under General, Scrolling and mouse in Settings, or with `/set scroll_jump_latest 20`. 0 never shows it.
 - **Jump to first unread** shows when that message is out of sight and you haven't been there, with the time it is from. It goes away once you go there or write something. `/set scroll_jump_unread off` never shows it.
 - **Drag a buffer**, in the list or in the tabs, to put it in another place. A line shows where it will be. Escape cancels.
 - **Drop files** anywhere on the window to send them. With buffers beside each other, they go to the one that you drop them on.
@@ -139,8 +140,8 @@ A channel is in one buffer at a time. When you leave one and join it again later
 
 Command+Shift+Page up and Command+Shift+Page down move the open buffer up and down in the list, and its number with it. While you are in the list or the tabs, they move the one you are at there. Dragging one with the mouse does the same. A buffer stays in its network, and pinned ones stay above the others. On a server, the whole network moves. `/buffer order name` puts a network's buffers in the order of their names again.
 
+In the list and the tabs, the first letters of a name go to it. The # of a channel can be left out.
+
 Window order, in the Buffer menu, has the same, and Layouts. A layout keeps the numbers, order and pins of all buffers, which have their own window and which are beside each other, so that you can go from one to another. `/layout save Work` saves one, and `/layout load Work` brings it back.
 
 Pins that soju keeps for all your programs stay as they are when you load a layout.
-
-A buffer of your own can also collect lines from everywhere, such as all notices: see New buffer in the Buffer menu, and `/help levels`.

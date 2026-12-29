@@ -2,7 +2,7 @@
 
 ## Writing
 
-Enter sends, and Shift+Enter starts a new line. Text that starts with a / is a command, and Commands in the Help menu has all of them. Start with // to send a / as text. A command leaves the message box when you press Enter, also when it can't be done. Up brings it back to change it. What you typed and didn't send is kept when AppleCat closes.
+Enter sends, and Shift+Enter starts a new line. To send with Command+Enter instead, change "Send messages with" under Writing, Typing in Settings. Text that starts with a / is a command, and Commands in the Help menu has all of them. Start with // to send a / as text. A command leaves the message box when you press Enter, also when it can't be done. Up brings it back to change it. What you typed and didn't send is kept when AppleCat closes.
 
 Tab finishes what you began: a nick, a channel, a command, one of its options, or an emoji's name such as `:cat`. Press it again for the next one. After `/topic `, it puts in the topic there is, so that you can change a part of it.
 
@@ -15,11 +15,13 @@ AppleCat also suggests these as you type:
 
 Up on the first line brings back what you sent before.
 
-Command+B is bold, Command+Shift+I italic, Command+U underline and Command+Shift+X strikethrough. Command+O goes back to plain text. Format in the Edit menu also has monospace, reverse and colors.
+A whole name such as `:heart:` becomes the emoji as you type it. After a message that is all in capitals, AppleCat asks whether Caps Lock is on. Both can be turned off on the Typing tab too.
+
+Command+B is bold, Command+Shift+I italic, Command+U underline and Command+Shift+X strikethrough. The same key again ends the style, and takes it off selected text that has it. Command+O goes back to plain text. Format in the Edit menu also has monospace, reverse and colors.
 
 ## Answering
 
-The context menu of a message has Reply, React, Copy and what else can be done with it. Which of them are there depends on the server.
+The context menu of a message has Reply, React, Copy and what else can be done with it. Which of them are there depends on the server. Command+R replies to the selected message, or to the newest one from someone else when none is selected, and Command+E reacts to it. Escape in the message box cancels a reply.
 
 Older programs don't show which message a reply is for. AppleCat can quote it for them: turn on "Quote the message in replies" on the Typing tab of the Writing page in Settings.
 
@@ -53,7 +55,7 @@ Enter on a message opens its link. When there are several, you choose from a lis
 
 A message's menu can look up the title of its link, and so does `/title`. Under Privacy and security, Links in Settings, AppleCat can look up all new links, and show their pictures small under the message, with or without the titles. That is off at first, because the sites see your address, or that of your proxy. Links in encrypted messages are never looked up by themselves.
 
-Show picture in a message's menu, or `/picture`, opens the picture of its link in a window, with what the page says is in it. There you can copy it, save it or see it in full size. A click on a small picture opens it too, and `/picture -hide` puts it away. When a message has several links, all of their pictures are shown.
+Show picture in a message's menu, or `/picture`, opens the picture of its link in a window, with what the page says is in it. There you can copy it, save it or see it in full size. A click on a small picture opens it too, and Hide picture in the message's menu, or `/picture -hide`, puts it away. When a message has several links, all of their pictures are shown.
 
 ### Links that may be fake
 
@@ -75,7 +77,7 @@ Find their messages, in the same menu, goes to the message before that one from 
 
 ## What you missed
 
-`/missed` says what came while you were away from a buffer: how many messages, who wrote, and how many mention you. AppleCat can say it by itself when you come back from another program, after a number of minutes you choose. That and what it says are under Speech, What you missed in Settings.
+`/missed` says what came while you were away from a buffer: how many messages, who wrote, and how many mention you. AppleCat can say it by itself when you come back from another program, after a number of minutes you choose. That and what it says are under Speech, Summaries in Settings.
 
 ## Long texts
 
@@ -86,13 +88,13 @@ When what you send would make five messages or more, AppleCat asks first. One ve
 - send it as it is. AppleCat says how many messages that makes, and how long it takes if that is more than a few seconds.
 - put it on a paste site and send the link. That is dpaste.com, which deletes it after a week. Anyone who has the link can read it, so this isn't offered in an encrypted chat either.
 
-Escape goes back to your text. `/cancel` stops one that is still being sent. AppleCat also asks before a command that you pasted runs.
+Escape goes back to your text. `/cancel` stops one that is still being sent. AppleCat also asks before a command that you pasted runs. You can run it, send it as a message or cancel.
 
 All of this is on the Long pastes tab of the Writing page in Settings: how many messages it takes to be asked, where 0 turns the question off, what to do without asking, the paste site and how long it keeps a text. dpaste.org and paste.rs work too, and so does any site that takes texts from a web form. pastebin.com needs the API key of your account there. privatebin.net, and other sites that run PrivateBin, get the text encrypted: the key is only in the link.
 
 A message too long for one line goes out in parts. Two fields on the same tab put marks there, such as ... at the end of a part that goes on.
 
-`/paste` puts a text file there without the message box.
+`/paste ~/notes.txt` puts a text file there and gives you the link, without the message box.
 
 How fast many lines go out is on the Sending speed tab of the Connection page in Settings, and each network can have its own. Servers disconnect who sends too fast.
 
@@ -104,7 +106,7 @@ F4 opens the selected message by itself, in a box where you can read it by lette
 
 ### Message requests
 
-Private messages from strangers can wait until you accept them. Turn that on under Messages, Private chats in Settings. You hear once that someone wrote. Message requests in the Tools menu, or `/requests`, shows who is waiting, and there you accept, refuse or ignore them. Friends and people you wrote to aren't strangers.
+Private messages from strangers can wait until you accept them. Turn that on under Messages, Private chats in Settings. You hear once that someone wrote. Message requests in the Tools menu, or `/requests`, shows who is waiting, and there you accept, refuse or ignore them. Friends, people you wrote to and people in your channels aren't strangers. A setting in the same place makes those in your channels strangers too.
 
 ### Spam and scams
 
@@ -126,11 +128,11 @@ On networks that keep profiles, Your profile in the AppleCat menu has your prono
 
 `/away Lunch` tells others that you are away, and `/back` that you are here. The nick list says for how long someone has been away, and `/awaylist` lists them with their reasons.
 
-You are told when a friend goes away or comes back, or someone you have a private chat with, and why. For everyone else that is off. Turn it on in Settings, Channels, What channels show, or for one channel in its own settings (Option+Enter), Joins, quits and away. Whether it is spoken too is on the Speech page, once for when AppleCat is in front and once for the background, and each channel can differ. With the smart filter on, you are only told of people who said something lately.
+You are told when a friend goes away or comes back, or someone you have a private chat with, and why. For everyone else that is off. Turn it on in Settings, Channels, What channels show, or for one channel in its own settings (Option+Enter), Joins, quits and away. Whether it is spoken too is on the Speech page, once for when AppleCat is in front and once for the background, and each channel can differ. With "Hide joins, parts, quits and nick changes from inactive nicks" on, under Messages, Highlights and filters in Settings, you are only told of people who said something lately.
 
 `/away -time 30m Lunch`, or `/awayfor 30m Lunch`, sets you away for half an hour. In Settings, Default messages, Away, AppleCat can also mark you away when you haven't used the computer for a while or have locked it.
 
-The same page has two more, which are off at first:
+The Away tab has two more, which are off at first:
 
 - **Mark me back when I send a message:** messages and actions that you send yourself count. Notices, messages to services such as NickServ, and what scripts say don't.
 - **Answer private messages while I'm away:** each person who writes to you gets one answer, such as "I'm away: Lunch", until you are back. Bots, services, people you ignore and encrypted OTR chats get none. The server tells people that you are away too, but not every program shows that. If another of your devices on the same bouncer answers too, people get both.

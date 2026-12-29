@@ -13,23 +13,24 @@ Two voices take turns, though they sound the same:
 
 So what is spoken as it comes, and how a message reads in the list, are two things with settings of their own. Both are on the Speech page of Settings: Messages are read as, under How it is spoken, and Messages in the list are read as, under Lists. Each has presets, and a button to write your own. You can have the nick first in one and the time first in the other.
 
-While VoiceOver is off, AppleCat is silent. The Mac's own voice can read messages then, if you turn it on under Accessibility, Fallback voice.
+While VoiceOver is off, AppleCat is silent. The Mac's own voice can read messages then, if you turn it on under Accessibility, Fallback voice, or with `/set speech_fallback_voice on`.
 
 ## The message list
 
 Each message is one item, read in one go: who, what, and whatever else you chose. Reactions and what it replies to can be part of it.
 
 - Typing goes on in the message box, so you can start to answer from the list.
-- Enter opens a link in the message, or lets you choose when there are several.
+- Enter opens a link in the message, or lets you choose when there are several. On a message without one, it opens the menu.
 - When new messages come while you read older ones, you stay where you are.
-- F4 opens the message as text, to go through by word and letter.
+- F4 opens the message as text, to go through by word and letter. Command+Shift+T opens all messages of the buffer that way.
 
 ## Without leaving the message box
 
 - **Command+1 to Command+0** read the last ten messages, the newest first. Press twice to copy one, and three times to copy its link.
+- **Option+Up and Option+Down** go through the messages one by one and read them.
 - **F12** says the last thing again.
 - **Command+I** says where you are, how you are connected and what is unread.
-- **Option+1 to Option+0** open the first ten buffers.
+- **Option+1 to Option+0** open the first ten buffers. Outside the message box, Option+Q to Option+P open the next ten, and the row of letters below that the ten after those.
 
 ## Braille
 

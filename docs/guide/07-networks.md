@@ -19,6 +19,7 @@ A word says what to do, options with a dash come after it, and the name comes la
 - `/channel add #cats Example` joins a channel there whenever it connects.
 - `/network modify -nick bob Example` changes something later, and `/network remove Example` removes it. `/network remove -history -yes Example` also deletes what was said there. Without `-yes`, it only says how much that is.
 - `/network modify -proxy_address proxy.example.org -proxy_user ann -proxy_password PASSWORD Example` gives it a proxy of its own.
+- `/network modify -color blue Example` marks it and its buffers with a color in the buffer list and tabs.
 - `/network list Example` lists what is set.
 
 `/help network`, `/help server` and `/help channel` have all options.
@@ -31,7 +32,7 @@ Under On connect in the network's settings is the list of channels. For each you
 
 Import, in Networks (Command+N), reads the settings files of common IRC programs and a phone's backup. Choose the file, then turn the networks that you want on or off with Space. Those you changed something in are on already. Connect now is for which of them to connect to right after that: those that connected by themselves in the other program, all, or none.
 
-Nicks, logins, channels and passwords come along if the file has them. Networks that connected by themselves there do it in AppleCat too. In the message box, `/import FILE` does the same. `/import -list FILE` shows what is in it, and `/import -network Example FILE` adds only one. To connect to none of them yet, use `/import -noconnect FILE`, and `-connect` for all.
+Nicks, logins, channels and passwords come along if the file has them. Networks that connected by themselves there do it in AppleCat too. In the message box, `/import FILE` adds those you changed something in, and `/import -all FILE` the others too. `/import -list FILE` shows what is in it, and `/import -network Example FILE` adds only one. To connect to none of them yet, use `/import -noconnect FILE`, and `-connect` for all.
 
 A network that you have already isn't added a second time. The list says what it would get, such as "adds 2 channels to Libera.Chat". What you set yourself stays.
 
@@ -41,9 +42,11 @@ From a file that has `servers = (` and `chatnets = {` in it, everything about ne
 
 ## Logging in
 
-- **Password (SASL)** is the usual way. AppleCat logs in before it joins anything.
-- **NickServ** is for networks without SASL.
-- **Certificate** needs no password. `/certificate make` makes one, and `/certificate add` tells your account about it.
+Choose how to log in under Identity and login, Login in the network's settings:
+
+- **SASL password** is the usual way. AppleCat logs in before it joins anything.
+- **NickServ password** is for networks without SASL.
+- **SASL EXTERNAL (certificate)** needs no password. `/certificate make` makes a certificate, and so does Make a certificate on the Certificate tab there. Connect again, log in, and type `/certificate add` to tell your account about it.
 
 Register account, in the AppleCat menu, makes an account on the network you are in, with the server itself or with NickServ. AppleCat logs in to it from then on. By command, it is `/network register -email you@example.org -password PASSWORD`, and `/network verify CODE` with the code you were sent.
 
@@ -64,7 +67,7 @@ Changes count from the next connection. `/help connecting` has the commands.
 
 ## Several networks
 
-They can all be connected at once. Command+Page down and Command+Page up go from network to network. The lag of the one you are in is in the status bar, and Command+Shift+G says it.
+They can all be connected at once. Command+Page down and Command+Page up go from network to network. Command+Shift+G says the lag of the one you are in. The status bar shows it when it is more than a second.
 
 ## Bouncers
 

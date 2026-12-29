@@ -1,6 +1,6 @@
 # Running a channel
 
-Channel tools (Command+Option+M) has the topic, the modes, the bans and mutes, and who can join in spite of them. If you aren't an op, you can look but not change anything.
+Channel tools (Command+Option+M) has the topic, the modes, the bans and mutes, and who can join in spite of them. Its Users tab kicks, bans or mutes someone, gives op or voice, and invites. If you aren't an op, you can look but not change anything, except for the topic where the channel lets everyone do that.
 
 ## Bans
 
@@ -27,7 +27,7 @@ The Joining tab of the Channels page of Settings says what happens when you join
 
 ## Leaving
 
-Command+W leaves a channel and closes it. You are back in the buffer you used last then. To go to the next one in the list instead, choose that under General, Scrolling and mouse in Settings, or type `/set buffer_after_close neighbor`. Leave but keep open, in the Buffer menu, leaves it there to read. So does `/part -keep`, and the Joining tab of the Channels page of Settings can make `/part` always do that. Whether a channel is joined when you connect is in its buffer settings, Option+Enter.
+Command+W leaves a channel and closes it. You are back in the buffer you used last then. To go to the next one in the list instead, choose that under Messages, Reading in Settings, or type `/set buffer_after_close neighbor`. Leave but keep open, in the Buffer menu, leaves it there to read. So does `/part -keep`, and the Joining tab of the Channels page of Settings can make `/part` always do that. Join on connect, in the channel's settings (Option+Enter), says whether it is joined when you connect.
 
 ## Services
 

@@ -155,14 +155,14 @@ public sealed class NetworkPages
             void Fill(ChatNetwork? selected, bool focuses)
             {
                 list.Fill(
-                    app.ListedNetworks.Select(n => $"{n.Title}, {Parts.Lower(Wording.State(n.State))}{(n.Config.ConnectAtStart ? ", auto-connect" : "")}"),
+                    app.ListedNetworks.Select(n => $"{n.Title}, {n.StateText}{(n.Config.ConnectAtStart ? ", auto-connect" : "")}"),
                     Math.Max(0, selected is null ? 0 : app.ListedNetworks.ToList().IndexOf(selected)), focuses);
                 ShowStart();
             }
 
             void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
             {
-                if (e.PropertyName is nameof(ChatNetwork.State) or nameof(ChatNetwork.Title))
+                if (e.PropertyName is nameof(ChatNetwork.StateText) or nameof(ChatNetwork.State) or nameof(ChatNetwork.Title))
                 {
                     Fill(Selected(), focuses: false);
                 }

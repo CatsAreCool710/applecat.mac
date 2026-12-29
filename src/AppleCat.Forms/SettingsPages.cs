@@ -470,8 +470,8 @@ public sealed class SettingsPages
     {
         var f = new Form("Bouncers");
         f.Check("_Show bouncers themselves in the buffer list, also when all is well", _p.ShowsBouncers, v => _p.ShowsBouncers = v);
-        f.Check("_Add networks that were added to my bouncer elsewhere, without asking", _p.AddsBouncerNetworks, v => _p.AddsBouncerNetworks = v);
         f.Note($"Otherwise soju or ZNC itself is only in the list while you are at it, or while it can't connect. {KeyStyle.In("Ctrl+Shift+B")} opens its window from anywhere.");
+        f.Check("_Add networks that were added to my bouncer elsewhere, without asking", _p.AddsBouncerNetworks, v => _p.AddsBouncerNetworks = v);
         return f;
     }
 
@@ -1843,7 +1843,7 @@ public sealed class SettingsPages
         f.Number("And ask whether friends are a_way every (minutes, 0 for never)", _p.FriendWhoisMinutes, 0, 1440, v => _p.FriendWhoisMinutes = v);
         f.Check("_Reactions to your messages", _p.NotifiesReactions, v => _p.NotifiesReactions = v);
         f.Check("Pop up even if a _screen reader has read the message", _p.PopsUpSpoken, v => _p.PopsUpSpoken = v);
-        f.Check("While AppleCat is in front too, for con_versations that aren't open", _p.NotifiesInFront, v => _p.NotifiesInFront = v);
+        f.Check("While AppleCat is in front too, for _buffers that aren't open", _p.NotifiesInFront, v => _p.NotifiesInFront = v);
         f.Rest(shows);
         if (_host.Attention is { } attention)
         {

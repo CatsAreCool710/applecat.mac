@@ -27,7 +27,7 @@ Someone who runs the whole network is an IRCop, or server operator.
 
 ## Commands
 
-A message that starts with `/` is a command. Type `/` to have them suggested. To send a message that begins with one, type `//`. These are the ones that everybody uses:
+A message that starts with `/` is a command. Type `/` and its first letters to have them suggested. To send a message that begins with one, type `//`. These are the ones that everybody uses:
 
 - `/join #cats` joins a channel, and `/part` leaves it.
 - `/msg ann Hello` writes to ann in private, and `/query ann` opens the chat.
@@ -37,9 +37,11 @@ A message that starts with `/` is a command. Type `/` to have them suggested. To
 - `/topic` shows the topic.
 - `/away Lunch` marks you away. `/away` alone sets you back. When you aren't away, it marks you away with your usual message.
 - `/ignore ann` hides what ann writes.
-- `/quit` disconnects from this network. `/exit` closes AppleCat.
+- `/quit` disconnects from this network. `/exit` closes AppleCat, as Command+Q does.
 
 `/help` and a command's name explains it. Shift+F1 lists all of them. Nearly everything has a place in the menus too.
+
+The Buffer menu is about what is open, and has only what makes sense there. On a server it has the connection and the server's settings, in a channel the topic and channel tools, and in a private chat Whois and sending files.
 
 ## When you can't join or talk
 

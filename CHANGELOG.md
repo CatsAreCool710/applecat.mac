@@ -44,7 +44,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - Adding or removing a color theme says that it is done.
 - The buffer list is a tree. Left puts away the buffers of a network, Right shows them again, and VoiceOver says the level. What is unread in them is then counted at the network. Space opens a buffer, like Return.
 - AppleCat can keep running when you close its window, with `/set keep_running on` or on the General page of Settings. A click on its icon in the Dock brings the window back. When macOS starts AppleCat at login, it stays in the Dock until you come.
-- The icon in the Dock can bounce for alerts, with `/set flash_taskbar`.
+- The icon in the Dock can bounce for alerts, with `/set dock_bounce`.
 - Typing the first letters goes to a nick or a buffer in its list, also without the # of a channel. The back button of the mouse goes to the last viewed buffer.
 - A long message that shows only its start ends with Show more, which a click opens. Copy link is in the Edit menu.
 - A shortcut can have any number of keys, such as Command+S, C, X, also for what is in the menus. Each step is spoken, and Escape cancels it.
@@ -165,6 +165,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- The Networks window says why a network can't be reached, and not only that it is disconnected.
 - An imported server without encryption is tried without it, also when the other servers of its network have it. It never answered.
 - The sound of disconnecting is heard to its end when you close AppleCat.
 - Go to buffer and the channel list stay open when nothing is selected, and say so.

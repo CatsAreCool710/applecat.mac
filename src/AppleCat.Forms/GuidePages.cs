@@ -37,7 +37,7 @@ public static class GuidePages
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().UseAutoLinks().Build();
 
     /// <summary>The chapters in their order.</summary>
-    public static IReadOnlyList<GuideChapter> Chapters => field ??= [.. ReadAll()];
+    public static IReadOnlyList<GuideChapter> Chapters => field ??= ReadAll(Assembly.GetExecutingAssembly());
 
     /// <param name="open">Opens an address on the web or on IRC.</param>
     public static Pages Of(IDialogs dialogs, Action<string> open) => Of(dialogs, Chapters, open);
@@ -156,16 +156,19 @@ public static class GuidePages
         return isAgreed && list!.Selected >= 0 && list.Selected < found.Count ? found[list.Selected] : null;
     }
 
-    private static IEnumerable<GuideChapter> ReadAll()
+    /// <summary>The chapters that are in a program, in their order.</summary>
+    /// <param name="change">What to do with the text of each before it is read.</param>
+    public static IReadOnlyList<GuideChapter> ReadAll(Assembly from, Func<string, string>? change = null)
     {
-        var from = Assembly.GetExecutingAssembly();
-        foreach (var name in from.GetManifestResourceNames().Where(n => n.StartsWith(Folder, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
+        ArgumentNullException.ThrowIfNull(from);
+        return [.. from.GetManifestResourceNames().Where(n => n.StartsWith(Folder, StringComparison.Ordinal)).Order(StringComparer.Ordinal).Select(name =>
         {
             using var reader = new StreamReader(from.GetManifestResourceStream(name)!);
 
             // The number only keeps them in order.
-            yield return Read(name[(name.IndexOf('-', StringComparison.Ordinal) + 1)..], reader.ReadToEnd());
-        }
+            var text = reader.ReadToEnd();
+            return Read(name[(name.IndexOf('-', StringComparison.Ordinal) + 1)..], change?.Invoke(text) ?? text);
+        })];
     }
 
     /// <param name="name">What links in other chapters call it.</param>

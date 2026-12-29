@@ -2,7 +2,7 @@
 
 ## Installing
 
-AppleCat is meant for macOS 14 and later, on Macs with Apple silicon and with Intel processors. There is no finished release yet, only [development builds](https://github.com/CatsAreCool710/applecat.mac/releases), which have the newest changes and may have bugs.
+AppleCat needs macOS 14 or later, on a Mac with Apple silicon or an Intel processor. It comes as [development builds](https://github.com/CatsAreCool710/applecat.mac/releases), which have the newest changes and may have bugs.
 
 Download the disk image there and open it. Drag AppleCat to the Applications folder, or copy it with Command+C and paste it there with Command+V, and open it from there.
 
@@ -16,7 +16,7 @@ If IRC itself is new to you, [IRC basics](irc-basics) explains the words and the
 
 ## The first start
 
-Setup asks for your nick, how AppleCat looks, and what it speaks and plays. Nothing in it is final: Setup in the Help menu opens it again, and Settings (Command+Comma) has much more.
+Setup asks for your nick, how AppleCat looks, and what it speaks and plays. It also asks whether to keep your messages on this computer, start AppleCat when you log in, and open `irc:` links in it. Nothing in it is final: Setup in the Help menu opens it again, and Settings (Command+Comma) has much more.
 
 When the first notification comes, macOS asks whether AppleCat may show them. If your keychain is locked when there is a password to keep or to read, macOS asks for the password of the keychain.
 

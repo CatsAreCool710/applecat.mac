@@ -4,7 +4,7 @@
 
 AppleCat keeps what was said on this computer, and starts where you left off. Going up from the first message loads older ones, also from servers and bouncers that keep them.
 
-- Command+F searches everything that was ever said, and what your bouncer keeps too, if it can search.
+- Command+F searches the open buffer, its network or everywhere, as you choose under In. What the bouncer keeps, too asks your bouncer as well, if it can search.
 - F3 goes on to the next older message with the same words, and Shift+F3 to the next newer one.
 - Command+Shift+N goes to the first message you haven't read.
 - `/lastlog word` lists the messages here with a word in them.
@@ -18,14 +18,14 @@ Saved history, in the Tools menu, lists every buffer with history, also those th
 
 ## Text logs
 
-These are plain files for other programs to read. They are off until you turn them on. You choose which buffers share a file, when a new one starts, and how files and folders are named. An example shows the result as you change it.
+These are plain files for other programs to read. They are off until you turn them on, on the same page of Settings. They go to the folder AppleCat logs in your documents, unless you choose another. You choose which buffers share a file, when a new one starts, and how files and folders are named. An example shows the result as you change it.
 
 More logs can take only some lines, such as mentions from everywhere in one file. Log files that nothing was written to for some days can be deleted by themselves.
 
 ## Exporting
 
-`/export` writes the history of a buffer to a text file and says where it is. `/export cats.txt` puts it in your own folder. `-days 7` takes only the last week, `-messages` only what people said, `-nohosts` leaves out where they connect from, and `-all` writes every buffer of the network. `-network Example -conversation #cats` takes one from another network.
+`/export` writes the history of a buffer to a text file and says where it is. `/export cats.txt` puts it in your own folder. `-days 7` takes only the last week, `-messages` only what people said, `-nohosts` leaves out where they connect from, and `-all` writes every buffer of the network. `-network Example -buffer #cats` takes one from another network.
 
 ## Backup
 
-Back up, in the Tools menu, puts your settings, scripts and history in one file. Passwords are only in it if you protect the file with a password. `/backup create` makes one without a window, and `/backup restore FILE` says what it would replace and how to go on.
+Back up, in the Tools menu, puts your settings, scripts and history in one file. Passwords are only in it if you protect the file with a password. `/backup create` makes one without a window, and `/backup restore FILE` says what it would replace and how to go on. Restore a backup, in the same menu, does that in a window. What was there before is kept in the folder `before-restore`, beside your settings.
