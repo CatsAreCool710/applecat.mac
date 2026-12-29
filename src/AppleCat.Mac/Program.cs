@@ -81,6 +81,7 @@ internal static class Program
             (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Usual) = (("Command", "Option"), KeyNames.Taken, KeyNames.Usual);
             KeyStyle.HasAltGr = false;
             NSApplication.Init();
+            FontLoader.Load();
             AppDomain.CurrentDomain.UnhandledException += static (_, e) => Crash(e.ExceptionObject);
 
             // What goes wrong in something that AppKit called. AppKit goes on after it, and so does AppleCat.

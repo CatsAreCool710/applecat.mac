@@ -819,7 +819,7 @@ public sealed class SettingsPages
 
     /// <summary>The fonts there are, after the usual one. One that is set stays, also when it isn't here.</summary>
     private string[] FontsWith(string now) =>
-        ["Default", .. _host.Fonts.Append(now).Where(n => n.Length > 0).Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)];
+        ["Default", .. _host.Fonts.Concat(OwnFonts.All).Append(now).Where(n => n.Length > 0).Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)];
 
     /// <summary>What only some people want, and what can make text harder to read.</summary>
     private Form Effects()
@@ -874,6 +874,7 @@ public sealed class SettingsPages
         Tick(f, "Space before nicks without a status in the channel, when others have a sign", _p.ShowsEmptyMode, (p, v) => p.ShowsEmptyMode = v);
         var fonts = FontsWith(_p.Font);
         Pick(f, "_Font", fonts, Array.FindIndex(fonts, n => n.Equals(_p.Font, StringComparison.OrdinalIgnoreCase)), (p, v) => p.Font = v == 0 ? "" : fonts[v]);
+        f.Note($"{OwnFonts.LowVision}, made for people with low vision, and {OwnFonts.Dyslexia}, for people with dyslexia, come with AppleCat.");
         _spacing = Pick(f, "_Spacing", ["Tight", "Normal", "Relaxed"], (int)_p.Spacing, (p, v) => p.Spacing = (MessageSpacing)v);
         _lineHeight = Percent(f, "Line _height", _lineHeights, _p.LineHeight, (p, v) => p.LineHeight = v);
         f.Number("Longest line of a message, in characters (0 for the width of the list)", _p.MessageWidth, 0, 500, v => _p.MessageWidth = v is > 0 and < 20 ? 20 : v);

@@ -65,14 +65,18 @@
     <!-- For NFloat, the numbers of AppKit's sizes. -->
     <Using Include="System.Runtime.InteropServices" />
     <None Include="../../LICENSE" CopyToOutputDirectory="PreserveNewest" Link="Licenses/GPL-3.0.txt" />
+    <!-- The fonts that come with AppleCat. -->
+    <None Include="../../applecat.core/src/AppleCat.Core/Fonts/**/*.?tf" CopyToOutputDirectory="PreserveNewest" LinkBase="Fonts" />
+    <None Include="../../applecat.core/src/AppleCat.Core/Fonts/AtkinsonHyperlegible/OFL.txt" CopyToOutputDirectory="PreserveNewest" Link="Licenses/OFL-1.1-Atkinson-Hyperlegible.txt" />
+    <None Include="../../applecat.core/src/AppleCat.Core/Fonts/OpenDyslexic/OFL.txt" CopyToOutputDirectory="PreserveNewest" Link="Licenses/OFL-1.1-OpenDyslexic.txt" />
     <None Include="Licenses/*.txt" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../AppleCat.Forms/AppleCat.Forms.csproj" />
     <InternalsVisibleTo Include="AppleCat.Tests" />
   </ItemGroup>
-  <!-- Files of other projects, such as the sounds, get into the app only when their place in it is given. -->
+  <!-- Files of other projects, such as the sounds and fonts, get into the app only when their place in it is given. -->
   <Target Name="PlaceFiles" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(IsOnMac)' == 'true'">
     <ItemGroup>
-      <ResolvedFileToPublish Condition="'%(ResolvedFileToPublish.PublishFolderType)' == '' And ('%(Extension)' == '.wav' Or '%(Extension)' == '.txt' Or '%(Filename)' == 'LICENSE')">
+      <ResolvedFileToPublish Condition="'%(ResolvedFileToPublish.PublishFolderType)' == '' And ('%(Extension)' == '.wav' Or '%(Extension)' == '.ttf' Or '%(Extension)' == '.otf' Or '%(Extension)' == '.txt' Or '%(Filename)' == 'LICENSE')">
         <PublishFolderType>Resource</PublishFolderType>
       </ResolvedFileToPublish>
     </ItemGroup>

@@ -28,6 +28,9 @@
     <Compile Include="../../src/AppleCat.Mac/Updater.cs" Link="Updater.cs" />
     <None Include="../../LICENSE" CopyToOutputDirectory="PreserveNewest" Link="Licenses/GPL-3.0.txt" />
     <None Include="../../src/AppleCat.Mac/Licenses/*.txt" CopyToOutputDirectory="PreserveNewest" LinkBase="Licenses" />
+    <None Include="../../applecat.core/src/AppleCat.Core/Fonts/**/*.?tf" CopyToOutputDirectory="PreserveNewest" LinkBase="Fonts" />
+    <None Include="../../applecat.core/src/AppleCat.Core/Fonts/AtkinsonHyperlegible/OFL.txt" CopyToOutputDirectory="PreserveNewest" Link="Licenses/OFL-1.1-Atkinson-Hyperlegible.txt" />
+    <None Include="../../applecat.core/src/AppleCat.Core/Fonts/OpenDyslexic/OFL.txt" CopyToOutputDirectory="PreserveNewest" Link="Licenses/OFL-1.1-OpenDyslexic.txt" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

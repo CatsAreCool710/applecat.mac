@@ -26,6 +26,9 @@ namespace AppleCat.Forms;
 /// <param name="IsOfSystem">It comes with the system, and so does its license.</param>
 public sealed record MadeWith(string Name, string By, string License, bool IsOfSystem = false)
 {
+    /// <summary>The name of the file with its license, where the license alone isn't enough: that of a font names whoever made it.</summary>
+    public string File { get; init; } = License;
+
     public override string ToString() => $"{Name}, {License}{(IsOfSystem ? ", comes with the system" : "")}";
 }
 
@@ -38,6 +41,7 @@ public static class AboutPages
         new(".NET", "Copyright © .NET Foundation and Contributors", "MIT"),
         new("Acornima", "Copyright © Adam Simon", "BSD-3-Clause"),
         new("AngleSharp", "Copyright © 2013-2027 AngleSharp", "MIT"),
+        new(OwnFonts.LowVision, "Copyright © 2020 Braille Institute of America, Inc.", "OFL-1.1") { File = "OFL-1.1-Atkinson-Hyperlegible" },
         new("BouncyCastle.Cryptography", "Copyright © 2000-2026 Legion of the Bouncy Castle Inc.", "MIT"),
         new("CommunityToolkit.Mvvm", "Copyright © .NET Foundation and Contributors", "MIT"),
         new("Emoji names", "Copyright © Unicode, Inc.", "Unicode-3.0"),
@@ -50,6 +54,7 @@ public static class AboutPages
         new("MimeMapping", "Copyright © Matthew Little", "MIT"),
         new("NuGet.Versioning", "Copyright © Microsoft Corporation", "Apache-2.0"),
         new("Sounds", "By Jeremiah Ticket and Storm Dragon. Those that aren't under this license are under AppleCat's own.", "WTFPL"),
+        new(OwnFonts.Dyslexia, "Copyright © 2019 Abbie Gonzalez, with Reserved Font Name OpenDyslexic", "OFL-1.1") { File = "OFL-1.1-OpenDyslexic" },
         new("SQLitePCLRaw", "Copyright © 2014-2025 SourceGear, LLC. The SQLite library itself is in the public domain.", "Apache-2.0"),
         new("XmpCore", "Copyright © Adobe Systems Incorporated, and Drew Noakes for .NET", "BSD-3-Clause"),
     ];
@@ -82,7 +87,7 @@ public static class AboutPages
             }
             else
             {
-                await dialogs.TellAsync($"The file {part.License}.txt is missing in {licenses}.");
+                await dialogs.TellAsync($"The file {part.File}.txt is missing in {licenses}.");
             }
         }
 
@@ -112,7 +117,7 @@ public static class AboutPages
     /// <summary>Who made something, and its license, or null when that file is gone.</summary>
     private static string? TextOf(MadeWith part, string licenses)
     {
-        var file = Path.Combine(licenses, part.License + ".txt");
+        var file = Path.Combine(licenses, part.File + ".txt");
         var about = $"{part.Name}\n{part.By}\n\n";
         return part.IsOfSystem ? $"{about}It is under the license {part.License}. It comes with the system, and so does the text of its license."
             : File.Exists(file) ? about + File.ReadAllText(file) : null;

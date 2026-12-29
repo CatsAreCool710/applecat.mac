@@ -38,7 +38,7 @@ public sealed record PageLook(WindowColors Colors, string Font, double Scale)
             // A name in quotes can't end them, or the style sheet.
             var font = string.Concat(Font.Where(c => c is not ('"' or '\\' or '<' or '>') && !char.IsControl(c)));
             var size = (16 * Scale).ToString("0.##", CultureInfo.InvariantCulture);
-            return $$"""
+            return FontFiles.Faces(Font) + $$"""
                 html{color-scheme:{{(Colors.IsDark ? "dark" : "light")}};background:{{back}}}
                 body{background:{{back}};color:{{text}};font:{{size}}px/1.5 {{(font.Length > 0 ? $"\"{font}\"," : "")}}system-ui,-apple-system,sans-serif;margin:.5em 1em 1em;max-width:50em;overflow-wrap:break-word}
                 a{color:{{text}}}
@@ -72,7 +72,7 @@ public sealed class WebField(string title, string body, Action<string> open) : F
     /// <summary>Only what is written in the page itself is shown, whatever gets into it.</summary>
     private const string Policy = """
         <head>
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:">
         <meta http-equiv="x-dns-prefetch-control" content="off">
         """;
 

@@ -6,8 +6,8 @@ Under Appearance in Settings:
 - **Color theme:** a set of colors that go together, also on the Colors tab. See Colors below.
 - **Zoom:** Command+Plus, Command+Minus, or Command with the mouse wheel. The View menu has the default zoom.
 - **Text sizes:** messages, the message box, the buffer list and the nick list each have their own, in percent of the zoom. 150% for messages makes only those larger. The first three are under Appearance, Window, and the last under Nick list. By command: `/set message_size 150`, `box_size`, `tree_size` and `nicklist_size`. `/set zoom 150` changes everything.
-- **Font:** any that is on your Mac, on the Message list tab.
-- **Font of the window:** another one for lists, dialogs, the message box and the status bar. By command, `/set window_font Verdana`.
+- **Font:** any that is on your Mac, on the Message list tab. Two more come with AppleCat: OpenDyslexic, made for people with dyslexia, and Atkinson Hyperlegible, for people with low vision. By command, `/set font OpenDyslexic`.
+- **Font of the window:** another one for lists, dialogs, the message box and the status bar. By command, `/set window_font Verdana` or `/set window_font OpenDyslexic`.
 - **Title bar:** with a color theme or colors of your own, it has those too. `/set color_title_bar off` leaves it to macOS.
 - **Space:** compact, normal or relaxed. It sets how far apart messages and lines are, and how much room lists and bars take. Each of these has a setting of its own too.
 - **Layout:** four ways to show messages, one of them your own, with a format for each part. `/format list` lists presets for that, for speech and for reading the list, and `/format messages 2` takes one.
