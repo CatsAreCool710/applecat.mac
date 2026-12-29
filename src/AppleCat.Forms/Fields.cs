@@ -558,6 +558,9 @@ public sealed class Pages(string title)
     /// </summary>
     public Func<Task<bool>>? MayAccept { get; set; }
 
+    /// <summary>Files and folders were dropped on the window. Without it, the window doesn't take any.</summary>
+    public Action<IReadOnlyList<string>>? Dropped { get; init; }
+
     /// <summary>The window is in front again.</summary>
     public Action? Activated { get; set; }
 

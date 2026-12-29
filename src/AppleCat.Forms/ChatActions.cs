@@ -197,7 +197,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         (BufferMenuTitle, BufferIds),
         ("_Go", ["go_to", "next", "previous", "next_network", "previous_network", "last_window", "last_query", "next_channel", "activity", "previous_activity", "", "first_unread", "mentions_window", "links_window", "bookmarks", "", "messages", "next_area", "previous_area"]),
         ("_Speech", ["speech", "speech_background", "do_not_disturb", "", "repeat", "status", "lag"]),
-        (ToolsMenu, ["files", "scripts", "ignored", "message_requests", "timers", "saved_history", "operator", "capabilities", "raw", "", "backup", "restore"]),
+        (ToolsMenu, ["files", "scripts", "ignored", "message_requests", "timers", "saved_history", "import_logs", "operator", "capabilities", "raw", "", "backup", "restore"]),
         (ExtrasMenu, []),
         ("_Help", ["help", "commands", "shortcuts", "setup", "", "update", "whats_new", "about"]),
     ];
@@ -933,6 +933,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("message_requests", "Message re_quests…", "", () => Command("/requests"), HasShown);
         Add("timers", "_Timers…", "", () => TimerPages.Open(_window, _app, Shown!), HasShown);
         Add("saved_history", "Closed buffers and _history…", "", () => HistoryPages.Open(_window, _app));
+        Add("import_logs", "Import old _logs…", "", () => ImportLogPages.Open(_window, _app));
         Add("operator", "_IRCop tools…", "", () => OperatorPages.Open(_window, Shown!), IsConnected);
         Add("capabilities", "Ser_ver features", "", () => Command("/cap info"), HasShown);
         Add("raw", "Ra_w log", "", () => RawPages.Open(_window, _app));

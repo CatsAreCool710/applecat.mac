@@ -145,6 +145,11 @@ internal sealed class DialogWindow
         var heading = Views.Heading(_pages.Title);
         var hasTitle = _isApart || _pages.All[0].Tabs[0].Fields.FirstOrDefault() is WebField;
         heading.Hidden = hasTitle;
+        if (_pages.Dropped is { } dropped)
+        {
+            _window.ContentView = new DropView { Dropped = (files, _) => dropped(files) };
+        }
+
         var content = _window.ContentView!;
         foreach (var view in new NSView[] { heading, middle, buttons })
         {

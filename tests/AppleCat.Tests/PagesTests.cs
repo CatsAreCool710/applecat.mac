@@ -35,6 +35,7 @@ public sealed class PagesTests
     [InlineData("ignored", null)]
     [InlineData("timers", "Timers")]
     [InlineData("saved_history", "Saved history")]
+    [InlineData("import_logs", "Import old logs")]
     [InlineData("raw", "Raw log")]
     [InlineData("layouts", "Layouts")]
     public void Each_tool_opens_a_window_with_a_list(string action, string? title) => OneThread.Run(async () =>
@@ -512,5 +513,87 @@ public sealed class PagesTests
         answers.Next.Enqueue(_ => true);
         await MorePages.ShowSettingsAsync(answers, host, "");
         Assert.Equal(["Settings"], answers.Asked);
+    });
+
+    [Fact]
+    public void Old_logs_say_where_they_belong_and_go_into_the_history() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var cats = app.Network.Open("#cats", ConversationKind.Channel);
+        var folder = Directory.CreateTempSubdirectory("applecat-tests-").FullName;
+        await File.WriteAllTextAsync(Path.Combine(folder, "#cats.log"), "[2024-05-01 10:00:00] <ann> purr\n[2024-05-01 10:01:00] <bob> meow\n", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, "old.txt"), "[2023-05-01 10:00:00] <ann> an old cat\n", TestContext.Current.CancellationToken);
+        var answers = new Answers { Folder = folder };
+        ImportLogPages.Open(answers, app.App);
+        var pages = Assert.Single(answers.Opened);
+        var list = FieldsOf(pages).OfType<ListField>().Single();
+        ButtonAction Button(string name) => FieldsOf(pages).OfType<ButtonsField>().SelectMany(b => b.Buttons).Single(b => Field.Plain(b.Label) == name);
+        bool Can(string name) => Button(name).CanRun!();
+        Assert.False(Can("Change…") || Can("Remove") || Can("Import") || Can("Stop"));
+
+        await Button("Add folder…").Run();
+        await app.Until(() => answers.Said.Count == 1, "they were read");
+        Assert.Equal(2, list.Rows.Count);
+
+        // Each belongs to the network, and the second to the channel too.
+        void Fill(Pages asked, string? name)
+        {
+            FieldsOf(asked).OfType<ChoiceField>().Single().Value = 1;
+            if (name is not null)
+            {
+                FieldsOf(asked).OfType<TextField>().First().Value = name;
+            }
+        }
+
+        list.Select(0, [0, 1]);
+        answers.Next.Enqueue(asked =>
+        {
+            Assert.Equal("Where 2 logs belong", asked.Title);
+            Assert.Single(FieldsOf(asked).OfType<TextField>());
+            Fill(asked, null);
+            return true;
+        });
+        await Button("Change…").Run();
+        Assert.Equal([0, 1], list.AllSelected);
+        list.Selected = 1;
+        answers.Next.Enqueue(asked =>
+        {
+            Assert.Equal("Where old.txt belongs", asked.Title);
+            Fill(asked, "#cats");
+            return true;
+        });
+        await list.Chosen!();
+        Assert.All(list.Rows, row => Assert.Contains("#cats on ", row, StringComparison.Ordinal));
+        Assert.True(Can("Import"));
+
+        await Button("Import").Run();
+        Assert.Equal("3 lines added to the history", answers.Said[^1]);
+        Assert.Contains("2 lines added", list.Rows[0], StringComparison.Ordinal);
+        Assert.False(Can("Import") || Can("Stop"));
+        Assert.Single(await app.App.Finding.SearchAsync("\"old cat\" in:#cats", null, null, null, false));
+        Assert.Equal(0, cats.Unread);
+
+        // The same again, dropped on the window this time, is no news.
+        Button("Remove").Run().GetAwaiter().GetResult();
+        Assert.Single(list.Rows);
+        pages.Dropped!([Path.Combine(folder, "#cats.log")]);
+        await app.Until(() => answers.Said[^1] == "In the list already", "it is there");
+        pages.OnClosed();
+    });
+
+    [Fact]
+    public void A_search_that_cant_be_read_says_why() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var cats = app.Network.Open("#cats", ConversationKind.Channel);
+        var answers = new Answers();
+        answers.Next.Enqueue(pages =>
+        {
+            FieldsOf(pages).OfType<TextField>().First().Value = "before:whenever";
+            FieldsOf(pages).OfType<ButtonsField>().SelectMany(b => b.Buttons).First(b => b.Label == "_Search").Run();
+            return false;
+        });
+        await MorePages.SearchAsync(answers, app.App, cats, "");
+        Assert.Contains("before:", Assert.Single(answers.Said), StringComparison.Ordinal);
     });
 }

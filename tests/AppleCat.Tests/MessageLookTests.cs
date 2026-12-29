@@ -34,7 +34,7 @@ public sealed class MessageLookTests
         Text = text,
     };
 
-    private static FoundWords Words(string words) => new("", words, StringComparer.OrdinalIgnoreCase);
+    private static FoundWords Words(string words) => new(SearchWords.Read(words, DateTimeOffset.UtcNow), StringComparer.OrdinalIgnoreCase);
 
     [Fact]
     public void Found_words_stand_out_in_messages_and_links() => OneThread.Run(async () =>

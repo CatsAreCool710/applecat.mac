@@ -186,7 +186,7 @@ public static partial class MorePages
         {
             var text = f.Text("Search _for", start);
             var sender = f.Text("_Nick (blank for all)", "");
-            string[] places = where.IsTalk ? [Field.Escape(where.Name), Field.Escape(where.Network.Title), "Everywhere"] : [Field.Escape(where.Network.Title), "Everywhere"];
+            string[] places = where.IsTalk ? [where.Name, where.Network.Title, "Everywhere"] : [where.Network.Title, "Everywhere"];
             var place = f.Choice("_In", places, 0);
             var asks = f.Check("What the _bouncer keeps, too", false);
             asks.IsShown = app.Finding.CanAskBouncer(null);
@@ -203,6 +203,12 @@ public static partial class MorePages
                 if (text.Trimmed.Length + sender.Trimmed.Length == 0)
                 {
                     own.Say("Type what to search for");
+                    return;
+                }
+
+                if (app.Finding.Read(text.Trimmed).Problem is { } problem)
+                {
+                    Tell(problem);
                     return;
                 }
 

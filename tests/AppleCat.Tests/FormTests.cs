@@ -121,7 +121,10 @@ internal class Answers : IDialogs
 
     public Task<string?> SaveFileAsync(string title, string name) => Task.FromResult(SavesTo(name));
 
-    public Task<string?> OpenFolderAsync(string title) => Task.FromResult<string?>(null);
+    /// <summary>The folder that is chosen the next time.</summary>
+    public string? Folder { get; set; }
+
+    public Task<string?> OpenFolderAsync(string title) => Task.FromResult(Folder);
 
     public Task<KeyChord?> AskKeysAsync(string title) => Task.FromResult<KeyChord?>(null);
 

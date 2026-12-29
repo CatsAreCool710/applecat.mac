@@ -50,6 +50,7 @@ key go_to
 key help
 key history
 key ignored
+key import_logs
 key italic
 key join
 key lag
