@@ -1033,6 +1033,7 @@ public sealed class NetworkPages
         f.Text("_Part message (blank for default)", c.PartMessage, v => c.PartMessage = v);
         f.Text("_Kick message (blank for default)", c.KickMessage, v => c.KickMessage = v);
         f.Text("_Away message (blank for default)", c.AwayMessage, v => c.AwayMessage = v);
+        f.Text("_Nick while I'm away, such as $N|away (blank for default)", c.AwayNick, v => c.AwayNick = string.Concat(v.Where(x => !char.IsWhiteSpace(x))));
         f.Variables(_dialogs, _app.AllVariables, hasPlace: true);
         return f;
     }

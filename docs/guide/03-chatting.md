@@ -134,8 +134,9 @@ You are told when a friend goes away or comes back, or someone you have a privat
 
 `/away -time 30m Lunch`, or `/awayfor 30m Lunch`, sets you away for half an hour. In Settings, Default messages, Away, AppleCat can also mark you away when you haven't used the computer for a while or have locked it.
 
-The Away tab has two more, which are off at first:
+The Away tab has more, which is off at first:
 
+- **Nick while I'm away:** with `$N|away`, ann is ann|away while she is away, and ann again when she is back. `$N` stands for your usual nick. Each network can have its own in its settings (`$N` alone keeps your nick there). When someone writes your usual nick, it is still a mention. Many channels don't welcome nicks that change often. On networks where your nick is registered, add this one to your account too, or services may take it away. The command is `/set away_nick $N|away`.
 - **Mark me back when I send a message:** messages and actions that you send yourself count. Notices, messages to services such as NickServ, and what scripts say don't.
 - **Answer private messages while I'm away:** each person who writes to you gets one answer, such as "I'm away: Lunch", until you are back. Bots, services, people you ignore and encrypted OTR chats get none. The server tells people that you are away too, but not every program shows that. If another of your devices on the same bouncer answers too, people get both.
 

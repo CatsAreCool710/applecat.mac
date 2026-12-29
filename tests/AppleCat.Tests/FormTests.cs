@@ -614,6 +614,24 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void The_nick_for_while_away_has_no_spaces() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var pages = SettingsPages.Make(new(app.App, []), new Answers());
+        Find<TextField>(pages, "Nick while I'm away").Value = " $N |away ";
+        pages.Accept();
+        Assert.Equal("$N|away", app.App.Preferences.AwayNick);
+        var answers = new Answers();
+        answers.Next.Enqueue(network =>
+        {
+            Find<TextField>(network, "Nick while I'm away").Value = "$N _afk";
+            return true;
+        });
+        await NetworkPages.EditAsync(answers, app.App, app.Network);
+        Assert.Equal("$N_afk", app.Network.Config.AwayNick);
+    });
+
+    [Fact]
     public void A_network_that_is_only_looked_at_stays_the_same() => OneThread.Run(async () =>
     {
         await using var app = new TestApp(new NetworkConfig

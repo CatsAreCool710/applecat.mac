@@ -1915,6 +1915,7 @@ public sealed class SettingsPages
         var f = new Form("Away");
         f.Text("_Away message", _p.AwayMessage, v => _p.AwayMessage = v);
         f.Text("Away m_essage when AppleCat marks me away (blank for the same)", _p.AutoAwayMessage, v => _p.AutoAwayMessage = v);
+        f.Text("_Nick while I'm away, such as $N|away (blank to keep mine)", _p.AwayNick, v => _p.AwayNick = string.Concat(v.Where(x => !char.IsWhiteSpace(x))));
         f.Number("Mark me away after (_minutes without keyboard or mouse, 0 for never)", _p.AutoAwayMinutes, 0, 1440, v => _p.AutoAwayMinutes = v);
         f.Check("Mark me away while the computer is _locked", _p.IsAwayWhenLocked, v => _p.IsAwayWhenLocked = v);
         f.Check("Do _both on bouncers too", _p.AutoAwayOnBouncers, v => _p.AutoAwayOnBouncers = v);
