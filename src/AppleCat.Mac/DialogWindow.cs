@@ -296,8 +296,9 @@ internal sealed class DialogWindow
 
     private bool OnKey(KeyChord keys) => _pages.Pressed?.Invoke(keys) == true || keys.ToString() switch
     {
-        "Ctrl+Tab" => MoveTab(1),
-        "Ctrl+Shift+Tab" => MoveTab(-1),
+        // Control+Tab, and Command+Shift with a bracket: both are for tabs in other programs.
+        "Ctrl+Tab" or "Ctrl+Shift+Right bracket" => MoveTab(1),
+        "Ctrl+Shift+Tab" or "Ctrl+Shift+Left bracket" => MoveTab(-1),
         "Ctrl+Page down" => _categories is null ? MoveTab(1) : MovePage(1),
         "Ctrl+Page up" => _categories is null ? MoveTab(-1) : MovePage(-1),
         "Ctrl+W" when _isApart => Leave(),

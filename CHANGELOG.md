@@ -123,7 +123,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
-- Control+Tab in Settings, and in other windows with pages, goes round the tabs of the open page. After the last tab it went on to the next page. That is Control+Page down.
+- Control+Tab in Settings, and in other windows with pages, goes round the tabs of the open page. After the last tab it went on to the next page. That is Command+Page down. Command+Shift+[ and Command+Shift+] go through the tabs too.
 - When more than two people are typing, their number is shown, such as "3 people are typing". The Typing tab of the Writing page in Settings has how many to name, or everyone, and so does `/set typing_names`.
 - An import takes over more about networks, servers and channels: which connect at the start, which channels are joined, commands on connecting and joining, modes, sending speed and certificates. Commands that start programs or scripts stay behind, and AppleCat says so.
 - Command+D goes to the last private chat, and Command+Shift+K to the next channel of a buffer that shows several. Shortcuts of your own stay as they are.
@@ -141,7 +141,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - There are more presets for speech: the word "mention" before or after a message, a short form, only the message, or the time last. The message list has more too, such as without the word "mention".
 - What is added after a message that ends a sentence no longer makes screen readers say its period.
 - Speech in the background is on Option+F5. Command+F5 turns VoiceOver on and off.
-- In windows with categories, such as Settings, Command+Page down and Command+Page up go to the next and previous category, past its other tabs. Control+Tab still goes through all the tabs.
+- In windows with categories, such as Settings, Command+Page down and Command+Page up go to the next and previous category, past its other tabs.
 - Down goes from a field to search in to what was found.
 - The channel list has all the channels, and no longer only the first 500. How many there are is shown below it, and said once you pause typing.
 - Searching history shows below the list what came of it, and leaves you where you are when you went on to something else meanwhile.

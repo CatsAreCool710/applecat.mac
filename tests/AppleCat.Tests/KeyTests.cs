@@ -29,6 +29,7 @@ public sealed class KeyTests
     [InlineData(24, "=", "=", KeyModifiers.Ctrl, "Ctrl+Plus")]
     [InlineData(24, "=", "+", KeyModifiers.Ctrl | KeyModifiers.Shift, "Ctrl+Plus")]
     [InlineData(30, "+", "+", KeyModifiers.Ctrl, "Ctrl+Plus")]
+    [InlineData(33, "[", "{", KeyModifiers.Ctrl | KeyModifiers.Shift, "Ctrl+Shift+Left bracket")]
     [InlineData(126, "\uF700", "\uF700", KeyModifiers.Alt, "Alt+Up")]
     [InlineData(97, "\uF709", "\uF709", KeyModifiers.Shift, "Shift+F6")]
     [InlineData(12, "q", "œ", KeyModifiers.Alt, "Alt+Q")]
