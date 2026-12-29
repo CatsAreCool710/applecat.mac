@@ -136,7 +136,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _panes = [_active = NewPane()];
         _area = new SplitArea(_app, Say);
         _sides = new SideArea(_app, Say, _area, (_conversations.Scroll, () => _conversations.Widest()), (_peopleBox, () => _people.Widest()));
-        _actions = new ChatActions(_app, this) { IdleTime = static () => TimeSpan.FromSeconds(CGEventSource.GetSecondsSinceLastEventType(CGEventSourceStateID.CombinedSession, AnyInput)) };
+        _actions = new ChatActions(_app, this) { IdleTime = static () => TimeSpan.FromSeconds(CGEventSource.GetSecondsSinceLastEventType(CGEventSourceStateID.CombinedSession, AnyInput)), Notified = () => _outside.Describe() };
         _bar = Views.Row(8, _status, _caption, _sound);
         BuildPane();
         _caption.Tell("");

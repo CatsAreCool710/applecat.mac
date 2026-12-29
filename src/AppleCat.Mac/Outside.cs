@@ -68,9 +68,24 @@ internal sealed class Outside : IDisposable
         Player.Dispose();
     }
 
+    /// <summary>What is known here about notifications.</summary>
+    public string Describe() => _notifications.IsAllowed switch
+    {
+        true => "macOS lets AppleCat show notifications",
+        false => "macOS doesn't let AppleCat show notifications. System Settings, Notifications, AppleCat changes that",
+        _ => "macOS hasn't been asked yet whether AppleCat may show notifications. It asks with the first one",
+    };
+
     private void OnAlert(Alert alert)
     {
         var p = _app.Preferences;
+        if (alert.Kind == AlertKind.Test)
+        {
+            // The user waits for it, wherever they are.
+            _ = _notifications.ShowAsync(alert, hasSeveralNetworks: false);
+            return;
+        }
+
         if (p.FlashesTaskbar && !_app.IsActive)
         {
             // It bounces once. The other way goes on until the user comes.

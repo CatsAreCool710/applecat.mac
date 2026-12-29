@@ -51,7 +51,7 @@ While VoiceOver is off, nothing is spoken unless the Mac's own voice is on, unde
 
 **There are no sounds.** Sounds has a switch, a volume and a profile. Many sounds in a short time are held back; Flood protection there says how many. Under When playing, the sounds can go to another device than you hear. A sound of your own plays for 15 seconds at most.
 
-**There are no notifications.** They come only while AppleCat isn't in front, unless you change that. macOS has a switch for AppleCat as well, under Notifications in System Settings, and a Do Not Disturb of its own.
+**There are no notifications.** `/notifications status` says what holds them back, and `/notifications test` sends one. They come only while AppleCat isn't in front, unless you change that. macOS has a switch for AppleCat as well, under Notifications in System Settings, and a Do Not Disturb of its own.
 
 **The window is gone, but AppleCat still runs.** It keeps running when you close it, if you turned that on under General. Click its icon in the Dock to bring the window back.
 

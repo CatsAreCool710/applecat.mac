@@ -92,12 +92,20 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
         }
     }
 
+    /// <summary>The system lets us show them. Null until it was asked.</summary>
+    public bool? IsAllowed { get; private set; }
+
     /// <summary>Takes away those about what was read since.</summary>
     public void Clean(bool isActive)
     {
         foreach (var (where, id) in _shown.ToList())
         {
             var alert = _alerts[id];
+            if (alert.Kind == AlertKind.Test)
+            {
+                continue;
+            }
+
             if (where.IsTalk ? (where.Unread == 0 && alert.Kind != AlertKind.Reaction) || (isActive && where == where.Network.App.Current) : isActive)
             {
                 _shown.Remove(where);
@@ -152,6 +160,7 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
     private async Task<bool> AskAsync()
     {
         var (isAllowed, _) = await _center.RequestAuthorizationAsync(UNAuthorizationOptions.Alert);
+        IsAllowed = isAllowed;
         return isAllowed;
     }
 }

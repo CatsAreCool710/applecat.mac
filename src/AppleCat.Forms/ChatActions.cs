@@ -239,6 +239,9 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     /// <summary>How long the user has done nothing, where the system tells.</summary>
     public Func<TimeSpan?> IdleTime { get; set; } = static () => null;
 
+    /// <summary>What this system knows of its notifications, one thing on each line.</summary>
+    public Func<string?> Notified { get; set; } = static () => null;
+
     /// <summary>
     /// The menu bar. Null is a line between others. The one with the title <see cref="BufferMenuTitle"/>
     /// has all that can ever be in it, and is shown as <see cref="BufferMenu"/> has it now.
@@ -522,6 +525,8 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     };
 
     TimeSpan? IClientActions.IdleTime => IdleTime();
+
+    string? IClientActions.DescribeNotifications() => Notified();
 
     string IClientActions.Input
     {

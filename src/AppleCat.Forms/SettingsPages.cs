@@ -72,6 +72,9 @@ public sealed record SettingsHost(ChatApp App, IReadOnlyList<AppAction> Actions)
     /// <summary>What only this system has for sounds.</summary>
     public IReadOnlyList<SystemField> SoundFields { get; init; } = [];
 
+    /// <summary>What only this system has for notifications.</summary>
+    public IReadOnlyList<SystemField> NotifyFields { get; init; } = [];
+
     /// <summary>AppleCat gets newer versions of itself. Otherwise the system, or whoever installed it, does.</summary>
     public bool UpdatesItself { get; init; }
 
@@ -1897,6 +1900,10 @@ public sealed class SettingsPages
         f.Check("_Reactions to your messages", _p.NotifiesReactions, v => _p.NotifiesReactions = v);
         f.Check("Pop up even if a _screen reader has read the message", _p.PopsUpSpoken, v => _p.PopsUpSpoken = v);
         f.Check("While AppleCat is in front too, for _buffers that aren't open", _p.NotifiesInFront, v => _p.NotifiesInFront = v);
+        AddOfSystem(f, _host.NotifyFields);
+        f.Buttons(new ButtonAction("Send a test notification", () => _dialogs.Say((_app.Current?.Network ?? _app.Networks.FirstOrDefault()) is not { } network ? "Add a network first"
+            : _app.TryNotification(network) ? "A test notification comes in 5 seconds, with the settings as they were saved last. You can go to another program first"
+            : "Notifications are off in the settings as they were saved last")));
         f.Rest(shows);
         if (_host.Attention is { } attention)
         {
