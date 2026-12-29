@@ -106,6 +106,8 @@ F4 opens the selected message by itself, in a box where you can read it by lette
 
 ### Message requests
 
+When someone writes to you, their chat opens by itself, and you stay where you are. "Go to a private chat when it opens", under Messages, Private chats in Settings, or `/set autofocus_query on`, takes you there, unless there is something in the message box.
+
 Private messages from strangers can wait until you accept them. Turn that on under Messages, Private chats in Settings. You hear once that someone wrote. Message requests in the Tools menu, or `/requests`, shows who is waiting, and there you accept, refuse or ignore them. Friends, people you wrote to and people in your channels aren't strangers. A setting in the same place makes those in your channels strangers too.
 
 ### Spam and scams

@@ -1239,6 +1239,7 @@ public sealed class SettingsPages
     {
         var f = new Form("Private chats");
         f.Check("_Open a private chat when you use /msg", _p.OpensOwnChats, v => _p.OpensOwnChats = v);
+        f.Check("_Go to a private chat when it opens", _p.GoesToNewChats, v => _p.GoesToNewChats = v);
         f.Levels(_dialogs, "Levels that open a _private chat", _p.ChatLevels, v => _p.ChatLevels = v);
         f.Check("_Keep the chat when someone writes from another nick, but the same address", _p.FollowsChats, v => _p.FollowsChats = v);
         f.Number("_Close inactive private chats after (minutes, 0 for never)", _p.ChatsCloseAfter, 0, 525600, v => _p.ChatsCloseAfter = v);

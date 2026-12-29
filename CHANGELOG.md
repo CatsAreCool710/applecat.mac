@@ -6,6 +6,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- You can go to a private chat as soon as it opens, such as when someone writes to you, with `/set autofocus_query on` or under Messages, Private chats in Settings. It is off at first, and leaves you where you are while there is something in the message box.
 - Narrowing a search down: `from:ann`, `in:#cats`, `on:Example`, `before:`, `after:` and `during:` with a year, month or day, `has:link`, `mentions:me` and `"exact words"` work wherever you search.
 - Import old logs, in the Tools menu, puts text logs from other chat programs into the history, single ones or whole folders, and says for each which channel it is for. `/import_log` does it for one.
 - Reopen closed buffer, in the Buffer menu or with Command+Shift+T, opens the last one again and joins its channel, as in a browser, and pressed again, the one before. It is `/reopen` too. Read as text has moved from that key to Shift+F4. If you chose keys of your own, those stay.
