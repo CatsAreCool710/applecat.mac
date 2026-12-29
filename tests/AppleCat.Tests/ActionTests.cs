@@ -244,6 +244,26 @@ public sealed class ActionTests
     });
 
     [Fact]
+    public void No_menu_shows_an_underscore() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var actions = new ChatActions(app.App, new TestWindow(app.App) { Editing = new Editor() });
+        var ann = app.Network.OpenChat("ann");
+        ann.Lines.Add(new(app.App.Wording) { Time = DateTimeOffset.UtcNow, Kind = LineKind.Message, Level = Levels.Public, Sender = "ann", Text = "see https://example.org/cats" });
+        static IEnumerable<string> All(IEnumerable<MenuEntry> menu) => menu.SelectMany(m => (m.Entries is { } its ? All(its) : []).Prepend(m.Title));
+        List<string> titles = [.. actions.Menus.Select(m => m.Title), .. actions.All.SelectMany(a => new[] { a.Title, a.Group, actions.TitleOf(a) })];
+        foreach (var open in new[] { ann, app.Network.Server })
+        {
+            app.App.Current = open;
+            titles.AddRange(All([.. actions.BufferMenu(), .. actions.ConversationMenu(open), .. actions.PersonMenu(open, "ann"), .. actions.PeopleMenu(open, ["ann", "bob"]), .. actions.MessageMenu(ann.Lines[^1])]));
+        }
+
+        // One is before the access key, and more than one would be to see.
+        Assert.True(titles.Count > 300);
+        Assert.Empty(titles.Where(t => t.Count(c => c == '_') > 1).Distinct());
+    });
+
+    [Fact]
     public void No_usual_keys_are_given_twice() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

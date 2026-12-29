@@ -71,6 +71,15 @@ public sealed class SecretsTests : IDisposable
         Assert.DoesNotContain("secret", File.ReadAllText(SavedFile).Replace("secrets", "", StringComparison.Ordinal), StringComparison.Ordinal);
     }
 
+    /// <summary>A key for Off-the-Record has any byte in it, each as a character.</summary>
+    [Fact]
+    public void Every_character_comes_back()
+    {
+        var bytes = string.Concat(Enumerable.Range(0, 256).Select(i => (char)i));
+        Open().Keep("otr/key", bytes);
+        Assert.Equal(bytes, Open().Find("otr/key"));
+    }
+
     [Fact]
     public void The_key_of_before_is_moved_once()
     {

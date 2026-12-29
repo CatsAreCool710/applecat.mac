@@ -192,6 +192,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- About one Off-the-Record key in 200 was saved wrongly, and nobody could start an encrypted chat with whoever had it. A damaged one is replaced with a new one, and AppleCat tells you. Others have to verify you again then.
 - In Get more, the list of scripts and plugins was only a few lines high or less.
 - With `autofocus_query` on, AppleCat also goes to a private chat that opens a moment after you typed `/msg`.
 - When AppleCat shows a new version, Update and restart, Skip this version and Open web page are beside Close, and VoiceOver no longer has to go into the page to get to them.
