@@ -123,6 +123,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- Control+Tab in Settings, and in other windows with pages, goes round the tabs of the open page. After the last tab it went on to the next page. That is Control+Page down.
 - When more than two people are typing, their number is shown, such as "3 people are typing". The Typing tab of the Writing page in Settings has how many to name, or everyone, and so does `/set typing_names`.
 - An import takes over more about networks, servers and channels: which connect at the start, which channels are joined, commands on connecting and joining, modes, sending speed and certificates. Commands that start programs or scripts stay behind, and AppleCat says so.
 - Command+D goes to the last private chat, and Command+Shift+K to the next channel of a buffer that shows several. Shortcuts of your own stay as they are.
