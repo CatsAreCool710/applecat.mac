@@ -148,6 +148,7 @@ public sealed class SettingsPages
     private CheckField? _soundNames;
     private int[] _volumes = [];
     private ChoiceField? _keeping;
+    private ChoiceField? _closing;
     private int[] _days = [];
     private TextField? _eventDays;
     private TextField? _megabytes;
@@ -880,6 +881,8 @@ public sealed class SettingsPages
     {
         var f = new Form("Reading");
         f.Check("Open buffers at the first _unread message", _p.OpensAtUnread, v => _p.OpensAtUnread = v);
+        f.Choice("Closing a channel that you are _in", ["Leaves and closes it", "Asks first", "Leaves it but keeps it open, and closes it the next time"], (int)_p.JoinedClosing, v => _p.JoinedClosing = (JoinedClosing)v);
+        _closing = f.Choice(KeyStyle.In("Ctrl+_W closes"), ["The buffer", "The window"], (int)_p.CloseKey);
         f.Choice("_Closing a buffer goes to", ["The one you used last", "The next in the list"], (int)_p.AfterClosing, v => _p.AfterClosing = (AfterClosing)v);
         f.Choice("_Return to the list at", ["Last position", "Newest message"], _p.ListStartsAtNewest ? 1 : 0, v => _p.ListStartsAtNewest = v == 1);
         f.Number("Show only the start of messages _longer than (characters, 0 for never)", _p.FoldsMessagesAt, 0, 100000, v => _p.FoldsMessagesAt = v is > 0 and < 100 ? 100 : v);
@@ -2208,7 +2211,17 @@ public sealed class SettingsPages
         list.Filled += _ => buttons.Refresh();
         list.Changed += buttons.Refresh;
         Fill(null);
-        f.Keep(() => (_p.Keys, _p.CommandKeys) = (edits.OfActions, edits.OfCommands));
+        var closed = _closing!.Value;
+        f.Keep(() =>
+        {
+            (_p.Keys, _p.CommandKeys) = (edits.OfActions, edits.OfCommands);
+
+            // It is another way to change two of them, so it comes after what was done in the list.
+            if (_closing.Value != closed)
+            {
+                _p.CloseKey = (CloseKey)_closing.Value;
+            }
+        });
         return f;
     }
 

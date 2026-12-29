@@ -21,6 +21,7 @@ key chat
 key clear
 key close
 key close_split
+key close_window
 key color
 key commands
 key connect
@@ -102,6 +103,7 @@ key react
 key read_as_text
 key reconnect
 key register
+key reopen
 key repeat
 key reply
 key restore

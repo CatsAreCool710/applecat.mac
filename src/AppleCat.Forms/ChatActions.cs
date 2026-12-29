@@ -149,6 +149,9 @@ public interface IChatWindow : IDialogs
 
     Task InstallAsync(string package);
 
+    /// <summary>Does what the window's own button to close it does.</summary>
+    void CloseWindow();
+
     /// <summary>Ends AppleCat.</summary>
     Task ExitAsync();
 }
@@ -188,7 +191,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     private static readonly (string Title, string[] Ids)[] MenuBar =
     [
-        ("Apple_Cat", ["networks", "network_settings", "connect", "reconnect", "disconnect", "log_in", "bouncer", "", "change_nick", "own_profile", "away", "register", "", "settings", "", "exit"]),
+        ("Apple_Cat", ["networks", "network_settings", "connect", "reconnect", "disconnect", "log_in", "bouncer", "", "change_nick", "own_profile", "away", "register", "", "settings", "", "close_window", "exit"]),
         ("E_dit", ["undo", "redo", "", "cut", "copy_text", "copy_link", "paste", "select_all", "", "search", "find_older", "find_newer", "", "view_message", "read_as_text", "show_picture", "bookmark", "", "emoji", "bold", "italic", "underline", "strikethrough", "monospace", "reverse", "color", "plain"]),
         ("_View", ["full_screen", "own_window", "split_beside", "split_below", "next_split", "previous_split", "swap_splits", "close_split", "", "nick_list", "conversation_list", "topic_bar", "status_bar", "always_on_top", "", "zoom_in", "zoom_out", "default_zoom"]),
         (BufferMenuTitle, BufferIds),
@@ -823,7 +826,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("find_older", "Find ol_der", "F3", () => _ = FindAgainAsync(isNewer: false), HasShown);
         Add("find_newer", "Find ne_wer", "Shift+F3", () => _ = FindAgainAsync(isNewer: true), HasShown);
         Add("view_message", "_View message", "F4", () => View(Message!), HasMessage);
-        Add("read_as_text", "Read as te_xt", "Ctrl+Shift+T", ReadAsText, HasShown);
+        Add("read_as_text", "Read as te_xt", "Ctrl+Shift+Y", ReadAsText, HasShown);
         Add("show_picture", "Show pictu_re", "", () => _ = ShowPictureAsync(Message!), () => Message is { } line && PicturePages.Has(line));
         Add("bookmark", "Book_mark message", "", () => AddBookmark(Message!), HasMessage);
         Add("bold", "_Bold", "Ctrl+B", () => _window.Format('\u0002', "Bold"), HasShown, group: FormatMenu);
@@ -893,7 +896,9 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("conversation_settings", "Buffer s_ettings…", "Alt+Enter", () => _ = ConversationPages.ShowAsync(_window, Shown!), HasShown);
         Add("leave", "Lea_ve but keep open", "", () => _ = Shown!.Network.LeaveAsync(Shown, staysOpen: true), () => IsChannel() && Shown!.IsIn);
         Add("detach_channel", "Detach", "", () => _ = DetachAsync(Shown!), () => CanDetach(Shown));
-        Add("close", "_Close", "Ctrl+W", () => _ = Shown!.Buffer.Network.CloseAsync(Shown.Buffer), () => Shown is { Kind: not ConversationKind.Server });
+        Add("close", "_Close", "Ctrl+W", () => _ = Shown!.Buffer.Network.CloseByHandAsync(Shown.Buffer), () => Shown is { Kind: not ConversationKind.Server });
+        Add("reopen", "Reopen close_d buffer", "Ctrl+Shift+T", () => _ = _app.ReopenBufferAsync(), () => _app.CanReopen);
+        Add("close_window", "Close _window", "", _window.CloseWindow);
 
         Add("go_to", "_Go to buffer…", "Ctrl+G", () => _ = GoToAsync(), HasShown);
         Add("next", "_Next buffer", "Ctrl+Tab", () => _window.Go(_app.Neighbor(1)), HasShown);
@@ -1033,7 +1038,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         switch (_app.Preferences.MiddleClick)
         {
             case Core.MiddleClick.Close when conversation.Kind != ConversationKind.Server:
-                _ = conversation.Network.CloseAsync(conversation);
+                _ = conversation.Network.CloseByHandAsync(conversation);
                 break;
             case Core.MiddleClick.OwnWindow when _window.CanOwnWindow:
                 _window.ToggleOwnWindow(conversation);

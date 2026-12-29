@@ -681,7 +681,8 @@ public interface IDialogs
     Task<bool> ShowApartAsync(Func<IDialogs, Pages> make) => ShowAsync(make);
 
     /// <param name="isRisky">Enter alone doesn't agree.</param>
-    Task<bool> AgreesAsync(string question, bool isRisky = false);
+    /// <param name="yes">What the button that agrees is called, with Cancel beside it. Without it, they are Yes and No.</param>
+    Task<bool> AgreesAsync(string question, bool isRisky = false, string yes = "");
 
     /// <summary>Asks whether to save something. Null when the user goes back to it instead.</summary>
     Task<bool?> AskToSaveAsync(string question) => ChooseAsync("Save changes", question, "_Save", "_Don't save");

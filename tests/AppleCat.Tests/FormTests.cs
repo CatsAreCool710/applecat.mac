@@ -80,7 +80,7 @@ internal class Answers : IDialogs
 
     public void OpenPath(string folder) => Asked.Add(folder);
 
-    public Task<bool> AgreesAsync(string question, bool isRisky = false)
+    public Task<bool> AgreesAsync(string question, bool isRisky = false, string yes = "")
     {
         Asked.Add(question);
         return Task.FromResult(Agrees.Count > 0 && Agrees.Dequeue());

@@ -38,15 +38,15 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
 
     private NSWindow Front => Views.FrontOf(owner());
 
-    public async Task<bool> AgreesAsync(string question, bool isRisky = false)
+    public async Task<bool> AgreesAsync(string question, bool isRisky = false, string yes = "")
     {
         using var alert = Make(question);
-        var yes = alert.AddButton("Yes");
-        var no = alert.AddButton("No");
+        var agree = alert.AddButton(yes.Length > 0 ? Field.Plain(yes) : "Yes");
+        var no = alert.AddButton(yes.Length > 0 ? "Cancel" : "No");
         if (isRisky)
         {
             alert.AlertStyle = NSAlertStyle.Critical;
-            (yes.KeyEquivalent, no.KeyEquivalent) = ("", "\r");
+            (agree.KeyEquivalent, no.KeyEquivalent) = ("", "\r");
         }
         else
         {

@@ -54,6 +54,8 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public Conversation? Chosen { get; set; }
 
+    public void CloseWindow() => Did.Add("close window");
+
     public void ToggleOwnWindow(Conversation conversation) => Did.Add("own window " + conversation.Name);
 
     public string Input { get; set; } = "";

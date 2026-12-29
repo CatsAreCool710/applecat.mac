@@ -6,6 +6,10 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- Reopen closed buffer, in the Buffer menu or with Command+Shift+T, opens the last one again and joins its channel, as in a browser, and pressed again, the one before. It is `/reopen` too. Read as text has moved from that key to Shift+F4. If you chose keys of your own, those stay.
+- Closing a channel that you are in can ask first, or only leave it and close it the next time. Command+W can also close the window instead of the buffer. Both are in Settings, under Messages, on the Reading tab.
+- Close window is in the Window menu, and can have a shortcut.
+- A question from AppleCat or a script says on its button what it does, such as Join.
 - When AppleCat asks about the history of a buffer that you close, you can also export it first, and your answer can count from then on.
 - Closed buffers and history, in the Tools menu, lists the channels and chats that you closed and whose history is still there. Open one again to read it without joining, export it, or delete it with the Delete key.
 - Exporting history has more choices: some days, some kinds of lines, text, a web page, a table or JSON, any format for the time, files by day, month or year, and a zip file with a password. The nicks can be replaced with nick1, nick2 and so on. Export asks for it in a window, and `/export` has all of it too.

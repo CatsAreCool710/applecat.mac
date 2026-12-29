@@ -42,7 +42,7 @@ public sealed partial class ChatActions
     [
         "new_window", "join", "chat", "channels", "look_up", "", .. ConnectionIds, "capabilities", "", .. TalkIds, "",
         "mark_read", "mark_all_read", "history", "clear", "", .. HereIds, "pinned", "move_up", "move_down", "layouts", "",
-        "change_window", "conversation_settings", "network_settings", "", "leave", "detach_channel", "close",
+        "change_window", "conversation_settings", "network_settings", "", "leave", "detach_channel", "close", "reopen",
     ];
 
     /// <summary>
@@ -97,7 +97,7 @@ public sealed partial class ChatActions
                 var title = id switch
                 {
                     "conversation_settings" => SettingsTitle(shown?.Kind),
-                    "close" when own is null && shown is { Kind: ConversationKind.Channel, IsIn: true } => "Leave and _close",
+                    "close" when own is null && shown is { Kind: ConversationKind.Channel, IsIn: true } && _app.Preferences.JoinedClosing == JoinedClosing.Leave => "Leave and _close",
                     _ => action.Title,
                 };
 
@@ -162,7 +162,7 @@ public sealed partial class ChatActions
             Put(menu, ["conversation_settings", "network_settings"]);
         }
 
-        Put(menu, ["", "leave", "detach_channel", "close"]);
+        Put(menu, ["", "leave", "detach_channel", "close", "reopen"]);
         Put(menu, ["", .. _all.Where(a => a.IsAdded && MenuOf(a.Place) == BufferMenuTitle).Select(a => a.Id)]);
         if (menu[^1] == MenuEntry.Line)
         {

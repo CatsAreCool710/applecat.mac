@@ -51,7 +51,7 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 - **F3**: Find older
 - **Shift+F3**: Find newer
 - **F4**: View message
-- **Command+Shift+T**: Read as text
+- **Shift+F4**: Read as text
 - **Command+Shift+J**: Emoji
 - **Command+B**: Bold
 - **Command+Shift+I**: Italic
@@ -86,6 +86,7 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 - **Command+Shift+Page down**: Move down
 - **Option+Enter**: Buffer settings
 - **Command+W**: Close
+- **Command+Shift+T**: Reopen closed buffer
 
 ## Go menu
 

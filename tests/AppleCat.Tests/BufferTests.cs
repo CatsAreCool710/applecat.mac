@@ -47,6 +47,8 @@ public sealed class BufferTests
             ("chat", app.Network.OpenChat("bob"), ["Encryption…", "Chat settings…", "Close"], ["Connection", "Say topic", "Channel tools…", "Leave but keep open", "Change buffer…"]),
             ("own buffer", own, ["New buffer…", "Change buffer…", "Buffer settings…", "Close"], ["Connection", "Say topic", "Encryption…", "Whois", "Channel settings…"]),
         ];
+        // So that there is something to open again, and its letter is looked at too.
+        await app.Network.CloseAsync(app.Network.OpenChat("ann"));
         foreach (var (name, where, has, lacks) in all)
         {
             app.App.Current = where;
@@ -58,6 +60,7 @@ public sealed class BufferTests
             Assert.NotEqual(MenuEntry.Line, menu[0]);
             Assert.NotEqual(MenuEntry.Line, menu[^1]);
             Assert.DoesNotContain(menu.Zip(menu.Skip(1)), pair => pair.First == MenuEntry.Line && pair.Second == MenuEntry.Line);
+            Assert.Contains("Reopen closed buffer", there);
             Assert.Equal("", Doubled(menu));
         }
     });
@@ -195,5 +198,80 @@ public sealed class BufferTests
         app.App.CloseWindow(app.App.Windows[0]);
         Assert.Equal((dogs, true), (app.App.Current, told > 0));
         Assert.Same(dogs, app.App.Splits.Here.Shown);
+    });
+
+    [Fact]
+    public void What_was_closed_comes_back_and_closing_by_hand_can_ask() => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var app = new TestApp(server.Config("#cats")) { Server = server };
+        _ = app.Network.ConnectAsync();
+        await server.Accept();
+        await server.Expect("JOIN #cats");
+        await server.Send(":me!u@h JOIN #cats", ":s 353 me = #cats :me @ann", ":s 366 me #cats :End");
+        await app.Until(() => app.Network.Find("#cats") is { IsIn: true }, "we are in it");
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        app.App.Client = actions;
+        AppAction Of(string id) => actions.All.First(a => a.Id == id);
+        string[] Menu() => [.. actions.BufferMenu().Select(e => Field.Plain(e.Title))];
+        var cats = app.Conversation("#cats");
+        app.App.Current = cats;
+        Assert.False(Of("reopen").CanRun());
+        Assert.DoesNotContain("Reopen closed buffer", Menu());
+        Assert.Contains("Leave and close", Menu());
+
+        // Asked first, nothing happens after no.
+        app.App.Preferences.JoinedClosing = JoinedClosing.Ask;
+        Assert.Contains("Close", Menu());
+        Of("close").Run();
+        await app.Until(() => window.Asked.Count == 1, "it is asked");
+        Assert.Equal("Leave #cats?\n\nYou are in #cats. Closing it leaves the channel.", window.Asked[0]);
+        Assert.Same(cats, app.Network.Find("#cats"));
+
+        window.Agrees.Enqueue(true);
+        Of("close").Run();
+        Assert.StartsWith("PART #cats", await server.Expect("PART #cats"), StringComparison.Ordinal);
+        await server.Send(":me!u@h PART #cats");
+        await app.Until(() => app.Network.Find("#cats") is null, "it is closed");
+        Assert.Contains("Reopen closed buffer", Menu());
+        Of("reopen").Run();
+        await server.Expect("JOIN #cats");
+        Assert.Equal("#cats", app.App.Current?.Name);
+        Assert.False(Of("reopen").CanRun());
+
+        Of("close_window").Run();
+        Assert.Equal("close window", window.Did[^1]);
+    });
+
+    [Fact]
+    public void What_the_key_for_closing_closes_is_a_setting() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        var answers = new Answers();
+        string?[] Keys() => [.. new[] { "close", "close_window" }.Select(id => actions.KeysOf(actions.All.First(a => a.Id == id))?.ToString())];
+        Assert.Equal(["Ctrl+W", null], Keys());
+        async Task ChooseAsync(int value)
+        {
+            answers.Next.Enqueue(pages =>
+            {
+                pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields).OfType<ChoiceField>().Single(f => f.Name == "Ctrl+W closes").Value = value;
+                return true;
+            });
+            await MorePages.ShowSettingsAsync(answers, new SettingsHost(app.App, actions.All) { Menus = actions.Menus }, "");
+        }
+
+        await ChooseAsync(1);
+        Assert.Equal([null, "Ctrl+W"], Keys());
+
+        // Keys that the user chose stay as long as this isn't changed.
+        app.App.Preferences.Keys["close"] = "Ctrl+F9";
+        app.App.ApplyPreferences();
+        await ChooseAsync(1);
+        Assert.Equal(["Ctrl+F9", "Ctrl+W"], Keys());
+        await ChooseAsync(0);
+        Assert.Equal(["Ctrl+W", null], Keys());
     });
 }

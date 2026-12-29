@@ -47,7 +47,7 @@ internal static class Menus
                 continue;
             }
 
-            var own = entries.Where(e => e?.Id is not ("exit" or "about" or "copy_link")).ToList();
+            var own = entries.Where(e => e?.Id is not ("exit" or "about" or "copy_link" or "close_window")).ToList();
             if (isFirst)
             {
                 AddProgram(menu, actions, Items(own, actions, isUsable));
@@ -68,7 +68,7 @@ internal static class Menus
 
         // Before the last, which is Help.
         var windows = new NSMenu("Window");
-        AddAll(windows, [System("Minimize", "performMiniaturize:", "m"), System("Zoom", "performZoom:"), null, System("Bring All to Front", "arrangeInFront:")]);
+        AddAll(windows, [Item(actions.All.First(a => a.Id == "close_window"), actions, isUsable), null, System("Minimize", "performMiniaturize:", "m"), System("Zoom", "performZoom:"), null, System("Bring All to Front", "arrangeInFront:")]);
         bar.InsertItem(new NSMenuItem(windows.Title) { Submenu = windows }, bar.Count - 1);
         NSApplication.SharedApplication.WindowsMenu = windows;
         return bar;

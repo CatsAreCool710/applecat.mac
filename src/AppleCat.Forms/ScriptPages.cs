@@ -195,7 +195,7 @@ public static class ScriptPages
         if (question.Fields.Count == 0)
         {
             // It may come while the user is typing, so Enter alone doesn't agree.
-            return await dialogs.AgreesAsync(question.Text.Length > 0 ? question.Text : question.Title, isRisky: true) ? [] : null;
+            return await dialogs.AgreesAsync(WordsOf(question), isRisky: true, question.Yes == "OK" ? "" : question.Yes) ? [] : null;
         }
 
         string[] answers = [.. question.Fields.Select(f => f.Usual)];
@@ -213,6 +213,13 @@ public static class ScriptPages
                 SettingsPages.AddSetting(f, app, field, letters, field.Usual, t => Question.WhyNot(field, t), v => answers[at] = v);
             }
         }, question.Yes)) ? answers : null;
+    }
+
+    /// <summary>What to read of a question that is answered with yes or no. The title can be what is asked.</summary>
+    public static string WordsOf(Question question)
+    {
+        ArgumentNullException.ThrowIfNull(question);
+        return question.Text.Length == 0 ? question.Title : question.Title.EndsWith('?') ? $"{question.Title}\n\n{question.Text}" : question.Text;
     }
 
     private static List<ButtonsField> Rows(Form form, IEnumerable<ButtonAction> buttons) => [.. buttons.Chunk(InRow).Select(row => form.Buttons(row))];

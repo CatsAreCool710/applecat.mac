@@ -47,6 +47,7 @@ internal static partial class KeyNames
         ["channel_modes"] = "Ctrl+Alt+M",
         ["files"] = "Ctrl+Alt+F",
         ["commands"] = "Shift+F1",
+        ["read_as_text"] = "Shift+F4", // Stickies makes a note with Command+Shift+Y.
         ["speech_background"] = "Alt+F5",
     };
 
