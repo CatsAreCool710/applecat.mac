@@ -36,9 +36,11 @@ Nicks, logins, channels and passwords come along if the file has them. Networks 
 
 A network that you have already isn't added a second time. The list says what it would get, such as "adds 2 channels to Libera.Chat". What you set yourself stays.
 
-If you use ZNC or soju there, on this computer or anywhere else, AppleCat uses it too and doesn't go around it. A network that you reached directly before goes through the bouncer from then on, with its channels and history. AppleCat asks once whether to trust the bouncer's own certificate, if it has one.
+If you use ZNC or soju there, on this computer or anywhere else, AppleCat uses it too and doesn't go around it. A network that you reached directly before goes through the bouncer from then on, with its channels and history. This also works when your bouncer is listed as a server of the network itself, as long as it has your login. AppleCat asks once whether to trust the bouncer's own certificate, if it has one.
 
-Some things don't come along, and AppleCat says so each time. A server whose address has nothing in common with the network isn't added to it. Passwords for an encrypted server aren't used for one without encryption, and an encrypted network never goes through a bouncer without encryption by itself, unless that is on your computer or at home.
+When AppleCat can't tell what a server is, it asks before anything is imported: whether it's your bouncer, one of the network's own servers, or something to leave out. It also asks before an encrypted network goes through a bouncer without encryption. `/import` tells you what to type for each answer.
+
+Some things don't come along, and AppleCat says so each time. A server whose address has nothing in common with the network isn't added to it, unless you say that it's one of its own. Passwords for an encrypted server aren't used for one without encryption, and an encrypted network never goes through a bouncer without encryption by itself, unless that is on your computer or at home.
 
 From a file that has `servers = (` and `chatnets = {` in it, everything about networks, servers and channels comes along. That is also commands on connecting and after joining, bots to wait for, channels that aren't joined by themselves, your modes, how fast to send, the IP version and your certificate, which AppleCat copies. Only commands that tell the network something come along, such as `/msg` and `/mode`, as such a file could be from someone else and others could start programs. AppleCat tells you when it left some out. From other files, commands on connecting stay behind too.
 

@@ -61,7 +61,7 @@ public static class ImportPages
         List<ImportedNetwork> found = [.. read.Where(n => Importing.Known(app, n) is null).OrderByDescending(n => n.IsOwn)];
         HashSet<ImportedNetwork> chosen = [.. found.Where(n => n.IsOwn)];
         var connects = ImportConnect.Starting;
-        if (!await dialogs.ShowAsync(own =>
+        while (await dialogs.ShowAsync(own =>
         {
             ListField? list = null;
             var pages = Pages.Of(Title, f =>
@@ -107,13 +107,43 @@ public static class ImportPages
             return pages;
         }))
         {
-            return [];
+            List<ImportedNetwork> wanted = [.. found.Where(chosen.Contains)];
+            if (!await IsSettledAsync(dialogs, app, wanted))
+            {
+                // Nothing is imported yet, and the list is there to choose others.
+                continue;
+            }
+
+            // Together, since several networks of one bouncer have the same address.
+            var result = Importing.AddAll(app, wanted, connects);
+            dialogs.Say(result.Text);
+            _ = result.ConnectAsync(connects);
+            return result.Networks;
         }
 
-        // Together, since several networks of one bouncer have the same address.
-        var result = Importing.AddAll(app, [.. found.Where(chosen.Contains)], connects);
-        dialogs.Say(result.Text);
-        _ = result.ConnectAsync(connects);
-        return result.Networks;
+        return [];
+    }
+
+    /// <summary>Asks what only the user can know. False when they go back instead.</summary>
+    private static async Task<bool> IsSettledAsync(IDialogs dialogs, ChatApp app, IReadOnlyList<ImportedNetwork> networks)
+    {
+        foreach (var network in networks)
+        {
+            while (Importing.Doubt(app, network) is { } doubt)
+            {
+                if (!await dialogs.ShowAsync(_ => Pages.Of(Title, f =>
+                {
+                    f.Note(Field.Escape(doubt.Question));
+
+                    // The last one is the careful one, for who only presses Enter.
+                    f.Choice("_Answer", [.. doubt.Answers.Select(ImportDoubt.Say)], doubt.Answers.Count - 1, v => doubt.Answer(doubt.Answers[v]));
+                })))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 }

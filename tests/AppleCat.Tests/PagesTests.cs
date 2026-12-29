@@ -99,6 +99,79 @@ public sealed class PagesTests
     });
 
     [Fact]
+    public void Importing_asks_about_a_server_that_nothing_tells_about() => OneThread.Run(async () =>
+    {
+        var file = Path.Combine(Directory.CreateTempSubdirectory("applecat-import-").FullName, "config");
+        await File.WriteAllTextAsync(file, """
+            servers = ( { address = "irc.example.org"; chatnet = "Libera"; port = "6697"; use_tls = "yes"; autoconnect = "yes"; } );
+            chatnets = { Libera = { type = "IRC"; }; };
+            channels = ( { name = "#cats"; chatnet = "Libera"; autojoin = "yes"; } );
+            """, TestContext.Current.CancellationToken);
+        await using var app = new TestApp(new NetworkConfig { Name = "Libera.Chat", Host = "irc.libera.chat", Nick = "me" });
+        var answers = new Answers { Files = [file] };
+        static IEnumerable<Field> FieldsOf(Pages all) => all.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields);
+        bool Choose(Pages pages)
+        {
+            FieldsOf(pages).OfType<ChoiceField>().Single().Value = 2;
+            return true;
+        }
+
+        // Going back from the question goes to the list, and nothing is imported.
+        answers.Next.Enqueue(Choose);
+        answers.Next.Enqueue(pages =>
+        {
+            Assert.Contains(FieldsOf(pages).OfType<NoteField>(), n => n.Text.Contains("irc.example.org", StringComparison.Ordinal));
+            var answer = FieldsOf(pages).OfType<ChoiceField>().Single();
+            Assert.Equal("Keep it apart", answer.Choices[answer.Value]);
+            return false;
+        });
+        answers.Next.Enqueue(_ => false);
+        Assert.Empty(await ImportPages.AskAsync(answers, app.App));
+        Assert.Equal(3, answers.Asked.Count);
+        Assert.Single(app.App.Networks);
+
+        // Enter alone keeps them apart.
+        answers.Next.Enqueue(Choose);
+        answers.Next.Enqueue(_ => true);
+        Assert.Equal("irc.example.org", Assert.Single(await ImportPages.AskAsync(answers, app.App)).Config.Host);
+        Assert.Equal(["irc.libera.chat"], app.Network.Config.Servers.Select(s => s.Host));
+        Directory.Delete(Path.GetDirectoryName(file)!, recursive: true);
+    });
+
+    [Fact]
+    public void A_closed_buffer_opens_from_the_saved_history() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.History.Add(app.Network.Config.Id, "#old", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", "long ago"));
+        app.App.History.Add("gone", "#lost", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", "lost"));
+        var answers = new Answers();
+        HistoryPages.Open(answers, app.App);
+        var pages = Assert.Single(answers.Opened);
+        pages.Closing += pages.OnClosed;
+        var fields = pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields).ToList();
+        var list = fields.OfType<ListField>().Single();
+        await WaitAsync(() => list.Rows.Count == 2);
+        var open = fields.OfType<ButtonsField>().SelectMany(b => b.Buttons).Single(b => b.Label == "_Open");
+
+        // One of a network that is gone can only be exported.
+        list.Selected = list.Rows.ToList().FindIndex(r => r.StartsWith("#lost", StringComparison.Ordinal));
+        Assert.False(open.CanRun!());
+        await list.Chosen!();
+        Assert.False(pages.IsClosed);
+        list.Selected = list.Rows.ToList().FindIndex(r => r.StartsWith("#old", StringComparison.Ordinal));
+        Assert.True(open.CanRun!());
+        await open.Run();
+        Assert.True(pages.IsClosed);
+        Assert.Equal(("#old", false), (app.App.Current!.Title, app.App.Current.IsIn));
+
+        // Deleting says so once it is gone.
+        answers.Agrees.Enqueue(true);
+        Assert.True(await HistoryPages.DeleteAsync(answers, app.App, app.Network.Config.Id, "#old", "#old"));
+        Assert.Equal("gone", Assert.Single(await app.App.KeptAsync()).NetworkId);
+        Assert.Equal("History of #old deleted", answers.Said[^1]);
+    });
+
+    [Fact]
     public void A_certificate_that_was_trusted_meanwhile_is_not_asked_about() => OneThread.Run(async () =>
     {
         // Nothing listens there, on this computer.

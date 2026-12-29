@@ -36,8 +36,10 @@ public sealed class HistoryPages
         var f = new Form();
         _list = f.Add(new ListField("_Buffers"));
         _buttons = f.Buttons(
+            new ButtonAction("_Open", OpenAsync) { CanRun = () => Selected is { IsRemoved: false } },
             new ButtonAction("_Export…", () => Selected is { } row ? ExportAsync(dialogs, app, row.Saved.NetworkId, row.Saved.Name, row.Network, row.Name) : Task.CompletedTask) { CanRun = () => Selected is not null },
             new ButtonAction("_Delete…", DeleteAsync) { CanRun = () => Selected is not null });
+        _list.Chosen = OpenAsync;
         _list.Removed = () => _ = DeleteAsync();
         _pages = new("Saved history") { IsReading = true };
         _pages.Add("", f);
@@ -61,13 +63,30 @@ public sealed class HistoryPages
             return;
         }
 
-        _rows = [.. saved.Select(s => new Row(s, _app.NetworkOf(s) ?? ChatApp.RemovedNetwork, _app.NameOf(s), _app.Describe(s)))];
+        _rows = [.. saved.Select(s => new Row(s, _app.NetworkOf(s) ?? ChatApp.RemovedNetwork, _app.NameOf(s), _app.Describe(s), _app.NetworkOf(s) is null))];
         _list.Fill(_rows.Select(r => r.ToString()), Math.Max(0, _list.Selected), focuses);
         _buttons.Refresh();
         if (_rows.Count == 0)
         {
             _dialogs.Say("No history is saved");
         }
+    }
+
+    /// <summary>Goes to the buffer. A closed one opens to be read, without joining the channel.</summary>
+    private Task OpenAsync()
+    {
+        if (Selected is not { } row)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (row.IsRemoved || _app.OpenKept(row.Saved) is null)
+        {
+            return _dialogs.TellAsync($"{row.Name} is of a network that you removed. To read it, export it.");
+        }
+
+        _pages.Close();
+        return Task.CompletedTask;
     }
 
     private async Task DeleteAsync()
@@ -109,12 +128,17 @@ public sealed class HistoryPages
             return false;
         }
 
-        app.DeleteHistory(networkId, key);
+        if (await app.DeleteHistoryAsync(networkId, key) is null)
+        {
+            await dialogs.TellAsync($"The history of {name} couldn't be deleted{(app.History.Problem is { } why ? ": " + why.TrimEnd('.') : "")}.");
+            return false;
+        }
+
         dialogs.Say($"History of {name} deleted");
         return true;
     }
 
-    private sealed record Row(SavedConversation Saved, string Network, string Name, string About)
+    private sealed record Row(SavedConversation Saved, string Network, string Name, string About, bool IsRemoved)
     {
         public override string ToString() => About;
     }

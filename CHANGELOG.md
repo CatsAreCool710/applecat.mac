@@ -6,6 +6,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- Importing finds your bouncer also when the other program lists it as a server of the network itself. AppleCat only asks when it can't tell what a server is, or when an encrypted network would go through a bouncer without encryption.
+- A channel or chat that you closed can be opened again to read it, without joining: with Open in Saved history, or with `/history open #cats`. `/history list -closed` lists them.
 - More sounds for what you do yourself: opening and closing a buffer, joining and leaving a channel, a command that didn't work, and an upload that is done. Off at first, and in Settings under Sounds: going to another buffer, copying, the first or last message, and a reminder that isn't the sound of a mention.
 - Who goes away in channels, and why, can be shown and spoken. `/set show_away on` turns it on, and `/chanset show_away on` for one channel. `speech_away` and `speech_away_background` say whether it is spoken. There was only a sound before. Your own `/away lunch` repeats your message too.
 - Hide picture, in the menu of a message, puts a picture away again.
@@ -166,6 +168,13 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- Deleting history says that it's done only when it is, and says so when it couldn't be done.
+- `/part #cats,Bob` never closes a private chat, and a channel stays in the list when the server couldn't be told that you leave it.
+- A message and an action with the same words at the same moment are both kept in the history. Catching up on a server that gives few messages at a time goes on until everything is there.
+- Two bouncers on one computer with different ports are two, and networks with one name of two bouncer users are kept apart.
+- A ban for a time ends also when the server doesn't answer at first, and `/unmute` and `/quiets` tell mutes from bans where a server keeps both in one list.
+- Before a backup is restored, AppleCat tells everything that it replaces, such as sounds and color themes.
+- Text logs of older versions are never deleted.
 - The link of an upload stays with the channel that it was for, when several channels share a buffer. It comes into the message when you type to that channel.
 - Script changes that you haven't saved are safe when the disk is full. If AppleCat can't keep them for the next time, it asks before it exits.
 - What a certificate says about itself stays in one line of the question whether to trust it.

@@ -12,7 +12,7 @@ AppleCat keeps what was said on this computer, and starts where you left off. Go
 
 How long it is kept, how large it can get and how much is fetched from the server after you were away are under History and logs in Settings. Encrypted buffers are left out unless you choose otherwise.
 
-Saved history, in the Tools menu, lists every buffer with history, also those that are closed. You can export one to a text file or delete it. `/history list` lists them too, and `/deletehistory #cats` says how much there is of one and how to delete it.
+Saved history, in the Tools menu, lists every buffer with history, also those that are closed. Open shows one again to read it, without joining the channel. You can also export one to a text file or delete it. `/history list` lists them too, `/history open #cats` opens one, and `/deletehistory #cats` says how much there is of one and how to delete it.
 
 `/gsearch -nick ann dinner` searches all of it from the message box. `-network`, `-channel` and `-server` choose where, the last for what your bouncer keeps.
 
