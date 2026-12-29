@@ -325,16 +325,18 @@ internal static class MessageText
         {
             var (front, back) = look.IsReversed ? (look.Back ?? Back, look.Front ?? Text) : (look.Front ?? Text, look.Back);
             var font = look.IsBold ? Fonts.Bold : Fonts.Plain;
+            font = look.IsLarge ? NSFontManager.SharedFontManager.ConvertFont(font, font.PointSize * 2) ?? font : font;
+            var italic = look.IsItalic ? Theme.Italic(font) : null;
             return new()
             {
-                Font = look.IsLarge ? NSFontManager.SharedFontManager.ConvertFont(font, font.PointSize * 2) ?? font : font,
+                Font = italic ?? font,
                 ForegroundColor = front.ToColor(),
                 BackgroundColor = back?.ToColor(),
                 UnderlineStyle = look.IsUnderlined || look.Link is not null ? (int)NSUnderlineStyle.Single : null,
                 StrikethroughStyle = look.IsStruck ? (int)NSUnderlineStyle.Single : null,
 
                 // Not every font has an italic, but every one can lean.
-                Obliqueness = look.IsItalic ? 0.2f : null,
+                Obliqueness = look.IsItalic && italic is null ? 0.2f : null,
             };
         }
     }

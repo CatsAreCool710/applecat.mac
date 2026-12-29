@@ -173,5 +173,9 @@ internal static partial class Theme
     /// <summary>The same font in bold, or as it is when it has no bold.</summary>
     public static NSFont Bold(NSFont font) => NSFontManager.SharedFontManager.ConvertFont(font, NSFontTraitMask.Bold) ?? font;
 
+    /// <summary>The same font in italics, or null when it has none.</summary>
+    public static NSFont? Italic(NSFont font) =>
+        NSFontManager.SharedFontManager.ConvertFont(font, NSFontTraitMask.Italic) is { } italic && NSFontManager.SharedFontManager.TraitsOfFont(italic).HasFlag(NSFontTraitMask.Italic) ? italic : null;
+
     public static NSColor ToColor(this Rgb color) => NSColor.FromSrgb(color.R / (NFloat)255, color.G / (NFloat)255, color.B / (NFloat)255, 1);
 }
