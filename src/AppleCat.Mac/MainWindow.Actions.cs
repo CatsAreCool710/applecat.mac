@@ -514,6 +514,9 @@ internal sealed partial class MainWindow
     /// <summary>The user wants to be asked before AppleCat ends, and it is connected.</summary>
     public bool HasToAsk => _leaving is null && _app.Preferences.AsksBeforeExit && _app.Networks.Any(n => n.IsConnected);
 
+    /// <summary>The menu of the icon in the Dock.</summary>
+    public NSMenu? DockMenu() => Menus.Of([.. _actions.IconMenu(Present).Select(e => e.Entry)]);
+
     /// <summary>For Quit in the menu of the Dock, where another program can be in front.</summary>
     public void AskToExit()
     {

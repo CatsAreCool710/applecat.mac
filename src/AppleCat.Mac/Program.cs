@@ -259,6 +259,12 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
         return false;
     }
 
+    /// <summary>What the menu of the icon in the Dock has besides what macOS puts there. It is asked for whenever that opens.</summary>
+    public override NSMenu ApplicationDockMenu(NSApplication sender) => _dockMenu = (_window is { IsLeaving: false } window ? window.DockMenu() : null) ?? new NSMenu();
+
+    /// <summary>Kept for as long as macOS shows it.</summary>
+    private NSMenu? _dockMenu;
+
     /// <summary>From the Dock, or because the user logs out. It waits until everything is saved.</summary>
     public override NSApplicationTerminateReply ApplicationShouldTerminate(NSApplication sender)
     {

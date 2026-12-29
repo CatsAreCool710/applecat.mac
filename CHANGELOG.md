@@ -7,6 +7,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 ### Added
 
 - **Changes of modes are shown with their letters,** such as Modes: +nt by irc.example.org. `/set show_modes_in_words on` tells them in words. After you join, the modes of a channel are told once.
+- **The menu of the icon in the Dock** has the buffers you used last, with what is unread in them, and Do not disturb.
 - **`/notifications status`** says what you are notified of and whether macOS lets AppleCat show it, and **`/notifications test`** sends one after five seconds. The Notifications page of Settings has a button for that.
 - **Arranging the window,** in Settings, Appearance, Arrangement: the buffer list and the nick list at either side, only unread buffers in the list, how many lines the topic and the message box have, and dialogs that keep the size you give them.
 - **Widths of the lists by keyboard:** as numbers in Settings, Appearance, Arrangement. Fit lists to their names in the View menu, or a double click on the edge of a list, makes them as wide as their longest name.

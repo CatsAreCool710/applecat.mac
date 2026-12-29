@@ -72,6 +72,37 @@ public sealed class BufferTests
         .Concat(menu.Where(e => e.Entries is not null).Select(e => Doubled(e.Entries!)).Where(d => d.Length > 0)));
 
     [Fact]
+    public void The_icon_has_the_buffers_used_last_and_do_not_disturb() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        var ann = app.Network.OpenChat("ann_b");
+        var cats = app.Network.Open("#cats", ConversationKind.Channel);
+        app.App.Current = ann;
+        app.App.Current = cats;
+        app.App.Current = app.Network.Server;
+        var came = 0;
+        var menu = actions.IconMenu(() => came++);
+        var chat = menu.Single(e => e.Key == ann).Entry;
+        Assert.Equal("ann__b", chat.Title);
+        Assert.Equal((MenuEntry.Line, false), (menu[^2].Entry, menu[^1].Entry.IsOn));
+        chat.Run!();
+        Assert.Equal((1, ann), (came, app.App.Current));
+
+        // It goes nowhere when that was closed while the menu was open.
+        var gone = actions.IconMenu(() => came++).Single(e => e.Key == cats).Entry;
+        await app.Network.CloseAsync(cats);
+        gone.Run!();
+        Assert.Equal((2, ann), (came, app.App.Current));
+
+        menu[^1].Entry.Run!();
+        Assert.True(app.App.Quiet.IsOn);
+        Assert.True(actions.IconMenu(() => { })[^1].Entry.IsOn);
+        Assert.Equal(menu[^1].Key, actions.IconMenu(() => { })[^1].Key);
+    });
+
+    [Fact]
     public void Without_a_network_the_menu_can_still_open() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
