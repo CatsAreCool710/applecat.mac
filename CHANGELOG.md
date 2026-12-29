@@ -201,6 +201,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- With `/set speech_background_personal on`, connecting, losing the connection and friends who come and go are not spoken in the background any more.
 - About one Off-the-Record key in 200 was saved wrongly, and nobody could start an encrypted chat with whoever had it. A damaged one is replaced with a new one, and AppleCat tells you. Others have to verify you again then.
 - In Get more, the list of scripts and plugins was only a few lines high or less.
 - With `autofocus_query` on, AppleCat also goes to a private chat that opens a moment after you typed `/msg`.
