@@ -6,6 +6,10 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- **Get more** shows one category at a time, such as Channel games or Notes and reminders. `/script find -category` lists them.
+- Scripts can use libraries. AppleCat installs them along with a script, and tells you which.
+- **Test in a pretend channel,** in the menu of a script, and `/script test` try out a script before others have it.
+- Guides for writing games and plugins.
 - **Sounds for where you go:** one for a private chat, one for a channel, and one for going back to where you were. They are off at first. Turn them on in Settings, Sounds, Events, under Buffers and commands.
 - **Help for everything that can be set:** `/help` and the name of a setting tells what it can be, what it is now and how to change it, with examples. `/help timestamps`, `/help speech` and other subjects tell how things work and which settings they have. The Commands window has the settings by subject too.
 - **Help for scripts and plugins:** `/help plugin NowPlaying` tells its commands, settings, texts and variables, with examples, and `/help np` tells about one command. For a script it is `/help script` and its name. How to use it, in the window for scripts and plugins, shows the same as a page. `/set -preset NowPlaying.format` lists the texts that it offers and takes one of them, and `/set -add` and `-remove` work for its lists.
@@ -188,6 +192,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- In Get more, the list of scripts and plugins was only a few lines high or less.
 - With `autofocus_query` on, AppleCat also goes to a private chat that opens a moment after you typed `/msg`.
 - When AppleCat shows a new version, Update and restart, Skip this version and Open web page are beside Close, and VoiceOver no longer has to go into the page to get to them.
 - VoiceOver finds the page of the guide, What's new and other windows that show one directly, without a scroll area around it.

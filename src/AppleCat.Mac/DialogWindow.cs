@@ -129,6 +129,8 @@ internal sealed class DialogWindow
             middle = row;
         }
 
+        // What is above and below the tabs takes its room from the window, and not from the tabs.
+        NFloat beside = 0;
         FormView? Beside(Form? form)
         {
             if (form is null)
@@ -137,7 +139,9 @@ internal sealed class DialogWindow
             }
 
             var view = new FormView(form, Accept, RunAsync);
-            view.View.HeightAnchor.ConstraintEqualTo(NFloat.Min(view.Height + 8, 200)).Active = true;
+            var height = NFloat.Min(view.Height + 8, 200);
+            view.View.HeightAnchor.ConstraintEqualTo(height).Active = true;
+            beside += height;
             view.View.AccessibilityElement = view.Height + 8 > 200;
             return view;
         }
@@ -193,7 +197,7 @@ internal sealed class DialogWindow
 
         bool Has(Func<Field, bool> what) => _pages.All.Any(p => p.Tabs.Any(t => t.Fields.Any(what)));
         _window.SetContentSize(isLarge || Has(f => f is CodeField or PictureField or WebField) ? new CGSize(780, 600)
-            : new CGSize(Has(f => f is TextField { Fills: true }) ? 640 : 540, NFloat.Clamp(_views[0].Forms[0].Height + 90, 160, 640)));
+            : new CGSize(Has(f => f is TextField { Fills: true }) ? 640 : 540, NFloat.Min(NFloat.Clamp(_views[0].Forms[0].Height + 90, 160, 640) + beside, 740)));
         _keys = Views.OnKey(_window, e => KeyNames.From(e) is { } keys && OnKey(keys));
         Theme.Changed += Paint;
         Paint();

@@ -61,7 +61,7 @@ public sealed class ExtensionPages
             {
                 if (await dialogs.OpenFileAsync("Install a script or plugin", ExtensionPackage.Ending.TrimStart('.')) is { } file)
                 {
-                    await InstallAsync(dialogs, app, file);
+                    await InstallAsync(dialogs, app, file, () => _pages.IsClosed);
                 }
             }),
             new("Open _folder", () =>
@@ -238,7 +238,7 @@ public sealed class ExtensionPages
             var before = Selected?.Name;
             List<Row> rows = [.. App.Extensions.Available(_isPlugin).Select(n => new Row(n, App.Extensions.InfoOf(n, _isPlugin).Version,
                 App.Extensions.Find(n) is { } found && found.IsPlugin == _isPlugin,
-                App.Catalog.Find(n, _isPlugin) is { } item && App.Catalog.IsUpdate(item) ? item.Info.Version : null))];
+                App.Catalog.Find(n, _isPlugin) is { } item && App.Catalog.IsUpdate(item) ? item.Info.Version : null, App.Extensions.InfoOf(n, _isPlugin).IsLibrary))];
             Form.Title = (_isPlugin ? "Plugins" : "Scripts") + (rows.Count(r => r.Update is not null) is > 0 and var updates ? $" ({Wording.Count(updates, "update", "updates")})" : "");
             if (!rows.SequenceEqual(Rows))
             {
@@ -324,6 +324,11 @@ public sealed class ExtensionPages
             }
 
             menu.Add(new("Chec_k for mistakes…", () => Check(row)));
+            if (!_isPlugin)
+            {
+                menu.Add(new("_Test in a pretend channel…", () => _ = TestAsync(row)));
+            }
+
             var isWatched = App.Extensions.Watched(_isPlugin).Contains(row.Name);
             menu.Add(new("Reload when sa_ved", () => _ = WatchAsync(row, !isWatched), isWatched));
             menu.Add(new("Re_move…", () => _ = RemoveAsync()));
@@ -370,6 +375,37 @@ public sealed class ExtensionPages
         {
             var found = App.Extensions.Check(row.Name, _isPlugin);
             Dialogs.ShowText($"Check of {row.Name}", found.Count == 0 ? "Nothing to mend." : string.Join('\n', found.Select(f => f + ".")));
+        }
+
+        /// <summary>Tries it out where nobody else is, on another thread, and shows what went wrong.</summary>
+        private async Task TestAsync(Row row)
+        {
+            if (App.Extensions.WhyNoTrial(row.Name) is { } why)
+            {
+                Dialogs.Say(why);
+                return;
+            }
+
+            Dialogs.Say($"Trying out {row.Name}. This can take a minute");
+            string text;
+            try
+            {
+                text = string.Join('\n', (await App.Extensions.TryOutAsync(row.Name)).Select(l => l + "."));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                text = $"{row.Name} couldn't be tried out: {e.Message}";
+            }
+
+            // Without the window that asked for it, the answer is only spoken.
+            if (_all._pages.IsClosed)
+            {
+                App.Announcer.Answer(text);
+            }
+            else
+            {
+                Dialogs.ShowText($"Test of {row.Name}", text);
+            }
         }
 
         private async Task WatchAsync(Row row, bool isOn)
@@ -428,26 +464,28 @@ public sealed class ExtensionPages
                 return;
             }
 
+            var gone = App.Extensions.InfoOf(row.Name, _isPlugin);
             if (App.Extensions.Remove(row.Name, _isPlugin) is { } problem)
             {
                 await Dialogs.TellAsync(problem);
             }
             else
             {
-                Dialogs.Say($"{row.Name} removed");
+                Dialogs.Say(App.Extensions.Farewell(gone));
             }
         }
     }
 
-    private sealed record Row(string Name, string Version, bool IsLoaded, string? Update)
+    private sealed record Row(string Name, string Version, bool IsLoaded, string? Update, bool IsLibrary)
     {
-        public override string ToString() => $"{Name}{(Version.Length > 0 ? " " + Version : "")}, {(IsLoaded ? "loaded" : "not loaded")}{(Update is null ? "" : $", update to {Update} available")}";
+        public override string ToString() => $"{Name}{(Version.Length > 0 ? " " + Version : "")}, {(IsLibrary ? "library" : IsLoaded ? "loaded" : "not loaded")}{(Update is null ? "" : $", update to {Update} available")}";
     }
 
     // ---- A package.
 
     /// <summary>Opens a package and asks about it. Says so when it can't be read or installed.</summary>
-    public static async Task InstallAsync(IDialogs dialogs, ChatApp app, string path)
+    /// <param name="isClosed">The window that asks is closed by now. What is left to say is only spoken then.</param>
+    public static async Task InstallAsync(IDialogs dialogs, ChatApp app, string path, Func<bool>? isClosed = null)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(app);
@@ -473,7 +511,7 @@ public sealed class ExtensionPages
         if (!await dialogs.ShowAsync(_ => Pages.Of($"Install {info.Name}", f =>
         {
             f.Reading("_Details", TextOf(app, package), fills: true);
-            if (app.Extensions.Find(info.Name) is null)
+            if (app.Extensions.Find(info.Name) is null && !info.IsLibrary)
             {
                 f.Check("_Load it now and each time AppleCat starts", true, v => loads = v);
             }
@@ -482,7 +520,13 @@ public sealed class ExtensionPages
             return;
         }
 
-        if (app.Extensions.Install(package, loads) is { } failure)
+        // Libraries that it needs can have to come from the site first.
+        var failure = await app.Catalog.InstallAsync(package, loads);
+        if (isClosed?.Invoke() == true)
+        {
+            app.Announcer.Answer(failure ?? $"{info.Name} installed");
+        }
+        else if (failure is not null)
         {
             await dialogs.TellAsync(failure);
         }
@@ -509,6 +553,12 @@ public sealed class ExtensionPages
         }
 
         lines.Add("Uses: " + (info.IsPlugin ? "anything, as every plugin can" : package.Uses.Count == 0 ? "nothing outside AppleCat" : string.Join(", ", package.Uses)));
+        if (info.Places.Length > 0)
+        {
+            lines.Add(info.Places);
+        }
+
+        lines.AddRange(info.Libraries.Where(l => all.WhyNoLibrary(l) is not null).Select(l => $"Gets the library {l.Name} from AppleCat's site, which it needs"));
         lines.AddRange(info.Files.Select(f => $"Comes with {f}"));
         if (all.Has(package))
         {
@@ -533,6 +583,7 @@ public sealed class CatalogPages
     private readonly Pages _pages;
     private readonly Group[] _groups;
     private readonly TextField _search;
+    private readonly ChoiceField _category;
     private readonly TextField _about;
     private readonly ButtonsField _buttons;
     private string _state = "Getting the list…";
@@ -544,6 +595,7 @@ public sealed class CatalogPages
         _groups = [new("Plugins", new("_Plugins")), new("Scripts", new("_Scripts"))];
         var (top, f) = (new Form(), new Form());
         _search = top.Text("_Find", "");
+        _category = top.Choice("Cate_gory", ["All", .. Categories.All], 0);
         _about = f.Reading("_Details", _state);
         _buttons = f.Buttons(
             new ButtonAction("_Install", InstallAsync) { CanRun = () => Selected is not null, LabelNow = InstallLabel },
@@ -559,6 +611,11 @@ public sealed class CatalogPages
         }
 
         _search.Changed += Refresh;
+        _category.Changed += () =>
+        {
+            Refresh();
+            dialogs.Say(Found());
+        };
         _pages.Closed += Pause.Saying(_search, dialogs, Found).Stop;
         Refresh();
         _ = LoadAsync();
@@ -604,8 +661,9 @@ public sealed class CatalogPages
     private void Refresh()
     {
         var text = _search.Trimmed;
-        bool Has(string where) => where.Contains(text, StringComparison.CurrentCultureIgnoreCase);
-        List<Row> all = [.. _app.Catalog.Items.Where(i => Has(i.Info.Name) || Has(i.Info.About) || Has(i.Info.Group))
+        var category = _category.Value > 0 ? Categories.All[_category.Value - 1] : null;
+        var isNarrowed = text.Length > 0 || category is not null;
+        List<Row> all = [.. _app.Catalog.Items.Where(i => Categories.IsListed(i.Info, category, text, _app.Catalog.IsUpdate(i)))
             .Select(i => new Row(i, _app.Catalog.VersionHere(i), _app.Catalog.IsUpdate(i))).OrderByDescending(r => r.IsUpdate)];
         foreach (var group in _groups)
         {
@@ -614,10 +672,10 @@ public sealed class CatalogPages
             group.List.Fill(group.Rows.Select(r => r.ToString()), Math.Max(0, group.Rows.FindIndex(r => r.Item.Info.Name == before)));
             group.List.Empty = _state.Length > 0 ? _state : "Nothing found";
             var updates = group.Rows.Count(r => r.IsUpdate);
-            group.Form.Title = group.Name + (updates > 0 ? $" ({Wording.Count(updates, "update", "updates")})" : text.Length > 0 ? $" ({group.Rows.Count} found)" : "");
+            group.Form.Title = group.Name + (updates > 0 ? $" ({Wording.Count(updates, "update", "updates")})" : isNarrowed ? $" ({group.Rows.Count} found)" : "");
         }
 
-        if (text.Length > 0 && Here.Rows.Count == 0 && _groups.FirstOrDefault(g => g.Rows.Count > 0) is { } other)
+        if (isNarrowed && Here.Rows.Count == 0 && _groups.FirstOrDefault(g => g.Rows.Count > 0) is { } other)
         {
             // What was looked for is on the other tab only.
             _pages.Open(other.Form);
@@ -647,7 +705,7 @@ public sealed class CatalogPages
         List<string> lines =
         [
             info.About, "", $"Version: {info.Version}{(row.Here is { Length: > 0 } here && here != info.Version ? $" (you have {here})" : "")}",
-            "Author: " + info.Author, "License: " + info.License,
+            "Category: " + (info.Group.Length > 0 ? info.Group : "none"), "Author: " + info.Author, "License: " + info.License,
             "Uses: " + (info.IsPlugin ? "anything, as every plugin can" : row.Item.Uses.IsEmpty ? "nothing outside AppleCat" : string.Join(", ", row.Item.Uses)),
         ];
         if (info.Needs.Length > 0)
@@ -660,6 +718,12 @@ public sealed class CatalogPages
             lines.Add(info.Places);
         }
 
+        if (info.IsLibrary)
+        {
+            lines.Add("A library: it does nothing by itself, and comes along with the scripts that need it");
+        }
+
+        lines.AddRange(info.Libraries.Select(l => $"Comes with the library {l.Name}"));
         lines.AddRange(info.Files.Select(f => $"Comes with {f}"));
 
         // Before an update only what it brings.

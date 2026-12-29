@@ -505,6 +505,84 @@ public sealed class OpenWindowTests : IDisposable
     });
 
     [Fact]
+    public void Scripts_are_shown_by_category_and_bring_their_libraries() => OneThread.Run(async () =>
+    {
+        using var site = new Site();
+        List<CatalogItem> items = [];
+        async Task<string> MakeAsync(string name, string source)
+        {
+            var file = Path.Combine(_folder, name + ".js");
+            await File.WriteAllTextAsync(file, source, TestContext.Current.CancellationToken);
+            var package = ExtensionPackage.OfScript(file);
+            package.Save(file + ".zip");
+            var bytes = await File.ReadAllBytesAsync(file + ".zip", TestContext.Current.CancellationToken);
+            items.Add(new(package.Info, [.. package.Uses], bytes.Length, Convert.ToHexString(SHA256.HashData(bytes))));
+            site.Files[$"scripts/packages/{name}{ExtensionPackage.Ending}"] = bytes;
+            return file + ".zip";
+        }
+
+        await MakeAsync("tally", "// Counts things.\n// @kind library\n// @version 1.0.0\n// @group For script writers\napplecat.provide({ add: (a, b) => a + b });\n");
+        await MakeAsync("later", "// Says it later.\n// @version 1.0.0\n// @group Notes and reminders\n");
+        var quiz = await MakeAsync("quiz", "// Asks things.\n// @version 1.0.0\n// @group Channel games\n// @uses tally 1.0.0\nconst { add } = applecat.use(\"tally\");\n");
+        site.Files["scripts/index.json"] = Encoding.UTF8.GetBytes(new CatalogIndex([.. items]).Write());
+        await using var app = new TestApp(folder: Path.Combine(_folder, "data"), web: site);
+
+        // A library is only there for whoever asks for it.
+        var held = new Held();
+        _ = CatalogPages.ShowAsync(held, app.App, isAtScripts: true);
+        await app.Until(() => held.Said.Count > 0, "they are there");
+        var scripts = held.Find<ListField>("Scripts");
+        Assert.Equal(2, scripts.Rows.Count);
+        var category = held.Find<ChoiceField>("Category");
+        Assert.Equal(["All", .. Categories.All], category.Choices);
+        category.Value = 1 + Categories.All.IndexOf("Channel games");
+        Assert.StartsWith("quiz", Assert.Single(scripts.Rows), StringComparison.Ordinal);
+        Assert.Equal(("1 script", "Scripts (1 found)"), (held.Said[^1], held.Pages.All[0].Tabs[1].Title));
+        var details = held.Find<TextField>("Details");
+        Assert.Contains("Category: Channel games\n", details.Value, StringComparison.Ordinal);
+        Assert.Contains("Comes with the library tally\n", details.Value + "\n", StringComparison.Ordinal);
+        category.Value = 1 + Categories.All.IndexOf(Categories.Libraries);
+        Assert.StartsWith("tally", Assert.Single(scripts.Rows), StringComparison.Ordinal);
+        Assert.Contains("A library: it does nothing by itself", details.Value, StringComparison.Ordinal);
+        held.End(false);
+
+        // From a file too, with a word about it before.
+        var dialogs = new Answers();
+        dialogs.Next.Enqueue(asked =>
+        {
+            Assert.Contains("Gets the library tally from AppleCat's site, which it needs\n", asked.All.Single().Tabs.Single().Fields.OfType<TextField>().Single().Value, StringComparison.Ordinal);
+            return true;
+        });
+        await ExtensionPages.InstallAsync(dialogs, app.App, quiz);
+        Assert.Equal("quiz installed and loaded", dialogs.Said[^1]);
+        ExtensionPages.Open(dialogs, app.App);
+        var pages = dialogs.Opened[^1];
+        var own = pages.All[0].Tabs[1];
+        var list = own.Fields.OfType<ListField>().Single();
+        Assert.Equal(["quiz 1.0.0, loaded", "tally 1.0.0, library"], list.Rows);
+        void Choose(string title) => list.Menu!().Single(m => m.Title.StartsWith(title, StringComparison.Ordinal)).Run!();
+
+        // The library has nothing to try out, and the script has.
+        const string Test = "_Test in a pretend channel";
+        list.Selected = 1;
+        Choose(Test);
+        Assert.StartsWith("tally is a library", dialogs.Said[^1], StringComparison.Ordinal);
+        list.Selected = 0;
+        var opened = dialogs.Opened.Count;
+        Choose(Test);
+        Assert.StartsWith("Trying out quiz", dialogs.Said[^1], StringComparison.Ordinal);
+        await app.Until(() => dialogs.Opened.Count > opened, "it was tried out");
+        Assert.Equal("Test of quiz", dialogs.Opened[^1].Title);
+        Assert.StartsWith("quiz: ", dialogs.Opened[^1].All.Single().Tabs.Single().Fields.OfType<TextField>().Single().Value, StringComparison.Ordinal);
+
+        dialogs.Agrees.Enqueue(true);
+        Choose("Re_move");
+        await app.Until(() => dialogs.Said[^1].StartsWith("quiz removed", StringComparison.Ordinal), "it is gone");
+        Assert.Contains("No other script needs tally", dialogs.Said[^1], StringComparison.Ordinal);
+        dialogs.Opened.ForEach(p => p.OnClosed());
+    });
+
+    [Fact]
     public void A_package_that_does_not_fit_shows_its_details_and_why() => OneThread.Run(async () =>
     {
         var file = Path.Combine(_folder, "later.js");

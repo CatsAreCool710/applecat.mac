@@ -216,7 +216,7 @@ public static partial class GuidePages
         };
     }
 
-    [GeneratedRegex(@"\]\((commands|settings|variables|scripting)\)")]
+    [GeneratedRegex(@"\]\((commands|settings|variables|scripting|games|plugins)\)")]
     private static partial Regex OnTheWeb();
 
     private static void Write(StringBuilder text, Block block, string indent)
