@@ -525,6 +525,40 @@ public sealed class ActionTests
         Assert.Contains("ann", app.Network.Config.Friends);
         Assert.True(actions.PersonMenu(chat, "ann").First(m => m.Title == "_Friend").IsOn);
     });
+
+    [Fact]
+    public void Going_back_to_the_last_buffer_has_a_sound_of_its_own() => OneThread.Run(async () =>
+    {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var app = new TestApp(clock: clock);
+        using var actions = new ChatActions(app.App, new TestWindow(app.App));
+        app.App.Preferences.LimitsSounds = false;
+        app.App.IsActive = true;
+        foreach (var sound in new[] { "switched_private", "switched_back" })
+        {
+            Assert.True(await Commands.TypedAsync(app.App, app.Network.Server, $"/set sound.{sound} on"));
+        }
+
+        var ann = app.Network.OpenChat("ann");
+        SoundEvent[] Heard(Action does)
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            app.Sounds.Clear();
+            does();
+            return [.. app.Sounds];
+        }
+
+        void Do(string id) => actions.All.Single(a => a.Id == id).Run();
+        app.App.Current = ann;
+        app.App.Current = app.Network.Server;
+        Assert.Equal([SoundEvent.SwitchedPrivate], Heard(() => Do("last_query")));
+        Assert.Same(ann, app.App.Current);
+        Assert.Equal([SoundEvent.SwitchedBack], Heard(() => Do("last_window")));
+        Assert.Same(app.Network.Server, app.App.Current);
+        Do("last_query");
+        Assert.Equal([SoundEvent.SwitchedBack], Heard(() => Do("last_query")));
+        Assert.Same(app.Network.Server, app.App.Current);
+    });
 }
 
 /// <summary>By itself, because it changes what the keys are called for the whole program.</summary>

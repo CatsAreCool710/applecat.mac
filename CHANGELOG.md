@@ -6,6 +6,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- **Sounds for where you go:** one for a private chat, one for a channel, and one for going back to where you were. They are off at first. Turn them on in Settings, Sounds, Events, under Buffers and commands.
 - **Help for everything that can be set:** `/help` and the name of a setting tells what it can be, what it is now and how to change it, with examples. `/help timestamps`, `/help speech` and other subjects tell how things work and which settings they have. The Commands window has the settings by subject too.
 - **Help for scripts and plugins:** `/help plugin NowPlaying` tells its commands, settings, texts and variables, with examples, and `/help np` tells about one command. For a script it is `/help script` and its name. How to use it, in the window for scripts and plugins, shows the same as a page. `/set -preset NowPlaying.format` lists the texts that it offers and takes one of them, and `/set -add` and `-remove` work for its lists.
 - You can go to a private chat as soon as it opens, such as when someone writes to you, with `/set autofocus_query on` or under Messages, Private chats in Settings. It is off at first, and leaves you where you are while there is something in the message box.

@@ -905,7 +905,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("previous", "Pre_vious buffer", "Ctrl+Shift+Tab", () => _window.Go(_app.Neighbor(-1)), HasShown);
         Add("next_network", "Next _server", "Ctrl+Page down", () => GoToNetwork(1), HasShown);
         Add("previous_network", "Previous serve_r", "Ctrl+Page up", () => GoToNetwork(-1), HasShown);
-        Add("last_window", "L_ast viewed buffer", "Ctrl+Shift+Q", () => _window.Go(_app.Previous), () => _app.Previous is not null);
+        Add("last_window", "L_ast viewed buffer", "Ctrl+Shift+Q", () => _window.Go(_app.GoingBack()), () => _app.Previous is not null);
         Add("last_query", "Last private c_hat", "Ctrl+D", () => GoOrSay(_app.NextQuery(), "No private chats"));
         Add("next_channel", "Type to ne_xt channel", "Ctrl+Shift+K", TypeToNext, HasShown);
         Add("activity", "Next _unread", "Ctrl+Shift+A", () => GoOrSay(_app.NextWithActivity(), "Nothing unread"), HasShown);

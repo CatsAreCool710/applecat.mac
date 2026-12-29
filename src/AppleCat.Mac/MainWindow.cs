@@ -783,7 +783,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         };
         if (_main is null)
         {
-            _listeners.Add(Views.OnBackButton(_window, () => Go(_app.Previous)));
+            _listeners.Add(Views.OnBackButton(_window, () => Go(_app.GoingBack())));
         }
 
         // Without the keyboard, it shows which conversation is open.
