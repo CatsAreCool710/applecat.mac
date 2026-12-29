@@ -17,6 +17,8 @@
 
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
+using AppleCat.Core.Extensions;
 using Markdig;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
@@ -27,7 +29,7 @@ namespace AppleCat.Forms;
 /// The guide that comes with AppleCat. Each chapter is a web page, or where there are none, one text to read
 /// with its links below it.
 /// </summary>
-public static class GuidePages
+public static partial class GuidePages
 {
     private const string Folder = "Guide/";
 
@@ -36,8 +38,9 @@ public static class GuidePages
 
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().UseAutoLinks().Build();
 
-    /// <summary>The chapters in their order.</summary>
-    public static IReadOnlyList<GuideChapter> Chapters => field ??= ReadAll(Assembly.GetExecutingAssembly());
+    /// <summary>The chapters in their order. The lists of commands, settings and the like are pages that only the website makes.</summary>
+    public static IReadOnlyList<GuideChapter> Chapters => field ??= ReadAll(Assembly.GetExecutingAssembly(),
+        t => OnTheWeb().Replace(t, $"]({Catalog.Site}{(OperatingSystem.IsMacOS() ? "mac" : "linux")}/$1/)"));
 
     /// <param name="open">Opens an address on the web or on IRC.</param>
     public static Pages Of(IDialogs dialogs, Action<string> open) => Of(dialogs, Chapters, open);
@@ -212,6 +215,9 @@ public static class GuidePages
             Body = WebPages.HtmlOf(markdown, link => link.Length > 0 && link.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') ? Scheme + link : null, hasTitle: true),
         };
     }
+
+    [GeneratedRegex(@"\]\((commands|settings|variables|scripting)\)")]
+    private static partial Regex OnTheWeb();
 
     private static void Write(StringBuilder text, Block block, string indent)
     {

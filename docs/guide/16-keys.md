@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Most of these can be changed on the Keyboard shortcuts page of Settings, which can also give a key to a command. Command+Slash shows the keys as they are now.
+Most of these can be changed on the Keyboard shortcuts page of Settings, which can also give a key to a [command](commands). Command+Slash shows the keys as they are now.
 
 ## Message box
 

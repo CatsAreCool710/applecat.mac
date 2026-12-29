@@ -2,7 +2,7 @@
 
 ## Writing
 
-Enter sends, and Shift+Enter starts a new line. To send with Command+Enter instead, change "Send messages with" under Writing, Typing in Settings. Text that starts with a / is a command, and Commands in the Help menu has all of them. Start with // to send a / as text. A command leaves the message box when you press Enter, also when it can't be done. Up brings it back to change it. What you typed and didn't send is kept when AppleCat closes.
+Enter sends, and Shift+Enter starts a new line. To send with Command+Enter instead, change "Send messages with" under Writing, Typing in Settings. Text that starts with a / is a command. Commands in the Help menu has all of them, and so does the [commands](commands) page. Start with // to send a / as text. A command leaves the message box when you press Enter, also when it can't be done. Up brings it back to change it. What you typed and didn't send is kept when AppleCat closes.
 
 Tab finishes what you began: a nick, a channel, a command, one of its options, or an emoji's name such as `:cat`. Press it again for the next one. After `/topic `, it puts in the topic there is, so that you can change a part of it.
 

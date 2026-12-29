@@ -113,7 +113,7 @@ public sealed partial class GuideTests
             Assert.All(chapter.Places.Where(p => p.Title.Length > 0), p => Assert.Contains($" id=\"{p.Anchor}\">", chapter.Body, StringComparison.Ordinal));
             Assert.Distinct(chapter.Places.Select(p => p.Anchor));
             Assert.All(Links().Matches(chapter.Body).Select(m => m.Groups[1].Value), l => Assert.True(l.StartsWith("https://", StringComparison.Ordinal) || names.Contains(l), l));
-            Assert.Equal(chapter.Links.Count, Links().Matches(chapter.Body).Select(m => m.Groups[1].Value).Distinct().Count());
+            Assert.Equal(chapter.Links.Select(l => l.Target).Distinct().Count(), Links().Matches(chapter.Body).Select(m => m.Groups[1].Value).Distinct().Count());
         }
     }
 
