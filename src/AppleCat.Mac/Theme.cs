@@ -53,10 +53,19 @@ internal static partial class Theme
     public static NFloat MessageSpace { get; private set; } = 3;
 
     /// <summary>How high a row of a list is at least.</summary>
-    public static NFloat RowHeight => NFloat.Max(Control.PointSize + (_isCompact ? 5 : 11), _hasLargeTargets ? 44 : 0);
+    public static NFloat RowHeight => NFloat.Max(RowWith(1), _hasLargeTargets ? 44 : 0);
 
     /// <summary>The same, for a list whose text has a size of its own in percent.</summary>
-    public static NFloat RowHeightOf(int percent) => NFloat.Max(RowHeight, (Control.PointSize * percent / 100) + (_isCompact ? 5 : 11));
+    public static NFloat RowHeightOf(int percent) => NFloat.Max(RowHeight, RowWith(percent / (NFloat)100));
+
+    /// <summary>The space above and below the text of a row.</summary>
+    public static NFloat RowSpace => _isCompact ? 1 : 3;
+
+    /// <summary>How high a line of the font of lists is. Some fonts are far higher than their size says.</summary>
+    public static NFloat LineHeight { get; private set; } = 16;
+
+    private static NFloat RowWith(NFloat scale) =>
+        NFloat.Max((Control.PointSize * scale) + (_isCompact ? 5 : 11), NFloat.Ceiling(LineHeight * scale) + (2 * RowSpace));
 
     public static NSControlSize ButtonSize => _hasLargeTargets ? NSControlSize.Large : NSControlSize.Regular;
 
@@ -126,6 +135,11 @@ internal static partial class Theme
 
         var size = NSFont.SystemFontSize * (NFloat)p.TextScale;
         Control = FontOf(p.WindowFont, size);
+        using (var layout = new NSLayoutManager())
+        {
+            LineHeight = layout.GetDefaultLineHeight(Control);
+        }
+
         Box = FontOf(p.WindowFont, size * p.BoxSize / 100);
         Messages = FontsOf(p);
         Page = new(Colors, p.WindowFont, p.TextScale);

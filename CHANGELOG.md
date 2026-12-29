@@ -210,6 +210,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- With a high font, the lists cut off the lower ends of letters and the underscores in nicks. Rows are as high as the font needs now.
 - Italic text in messages is in the font's own italics. It was the upright letters, slanted, also where a font has italics.
 - With a clock that is fast, answers from just after one of your own messages could be left out when AppleCat connected again, on servers that keep a history but don't confirm your messages. Your own messages aren't there twice any more either.
 - Lines from the history are no longer shown twice when the clock of this computer and that of the server differ.

@@ -282,7 +282,7 @@ internal sealed class RowCell : NSTableCellView
     public NFloat Wanted => NFloat.Max((_left?.Constant ?? 0) + _text.AttributedStringValue.Size.Width, _heading is var (label, _) && !label.Hidden ? 3 + label.AttributedStringValue.Size.Width : 0) + 8;
 
     /// <summary>How high a heading is with such a style, or 0 without one.</summary>
-    public static NFloat HeadingHeight(double scale) => NFloat.Ceiling((NFloat)(Theme.Control.PointSize * scale) + 9);
+    public static NFloat HeadingHeight(double scale) => NFloat.Ceiling(NFloat.Max((NFloat)(Theme.Control.PointSize * scale) + 9, (NFloat)(Theme.LineHeight * scale * 0.9) + 6));
 
     /// <summary>How much of the row the heading above has.</summary>
     public NFloat Above => _heading is var (label, _) && !label.Hidden ? HeadingHeight(_style.Scale) : 0;
@@ -290,9 +290,9 @@ internal sealed class RowCell : NSTableCellView
     private void ShowHeading(RowStyle style)
     {
         var height = style.Heading.Length > 0 ? HeadingHeight(style.Scale) : 0;
-        if (_top is not null)
+        if (_top is not null && _bottom is not null)
         {
-            _top.Constant = 3 + height;
+            (_top.Constant, _bottom.Constant) = (Theme.RowSpace + height, -Theme.RowSpace);
         }
 
         if (_heading is null)
