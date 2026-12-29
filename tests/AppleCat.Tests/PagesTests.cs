@@ -15,9 +15,12 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Reflection;
 using AppleCat.Core;
 using AppleCat.Core.Tests;
 using AppleCat.Forms;
+using AppleCat.Irc.Net;
+using AppleCat.Irc.Session;
 
 namespace AppleCat.Tests;
 
@@ -48,6 +51,67 @@ public sealed class PagesTests
         Assert.NotEmpty(FieldsOf(pages).OfType<ListField>());
         pages.OnClosed();
         Assert.True(pages.IsClosed);
+    });
+
+    [Fact]
+    public void Each_network_of_a_bouncer_is_imported_and_the_list_says_what_an_own_one_gets() => OneThread.Run(async () =>
+    {
+        var file = Path.Combine(Directory.CreateTempSubdirectory("applecat-tests-").FullName, "config");
+        await File.WriteAllTextAsync(file, """
+            servers = (
+              { address = "znc.example.org"; chatnet = "one"; port = "6697"; password = "ann/libera:pw"; use_tls = "yes"; autoconnect = "yes"; },
+              { address = "znc.example.org"; chatnet = "two"; port = "6697"; password = "ann/oftc:pw"; use_tls = "yes"; },
+              { address = "znc.example.org"; chatnet = "three"; port = "6697"; password = "ann/tilde:pw"; use_tls = "yes"; }
+            );
+            chatnets = { one = { type = "IRC"; }; two = { type = "IRC"; }; three = { type = "IRC"; }; };
+            channels = ( { name = "#cats"; chatnet = "two"; autojoin = "yes"; } );
+            """, TestContext.Current.CancellationToken);
+        await using var app = new TestApp();
+        var before = app.App.Networks.Count;
+        var answers = new Answers { Files = [file] };
+        static IEnumerable<Field> FieldsOf(Pages all) => all.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields);
+        answers.Next.Enqueue(pages =>
+        {
+            var list = FieldsOf(pages).OfType<ListField>().Single();
+            Assert.Equal(3, list.Rows.Count);
+            Assert.All(list.Rows, r => Assert.EndsWith(", on", r, StringComparison.Ordinal));
+            var connects = FieldsOf(pages).OfType<ChoiceField>().Single();
+            Assert.Equal(("Connect now", 0), (connects.Name, connects.Value));
+            connects.Value = 2;
+            return true;
+        });
+        var added = await ImportPages.AskAsync(answers, app.App);
+        Assert.Equal(["one", "two", "three"], added.Select(n => n.Title));
+        Assert.Equal(before + 3, app.App.Networks.Count);
+        Assert.All(added, n => Assert.Equal(ConnectionState.Disconnected, n.State));
+        Assert.StartsWith("3 networks imported", Assert.Single(answers.Said), StringComparison.Ordinal);
+
+        // The same file again has something only for the one that lost its channel.
+        added[1].Config.Channels.Clear();
+        answers.Next.Enqueue(pages =>
+        {
+            Assert.EndsWith(", adds 1 channel to two, on", Assert.Single(FieldsOf(pages).OfType<ListField>().Single().Rows), StringComparison.Ordinal);
+            return false;
+        });
+        Assert.Empty(await ImportPages.AskAsync(answers, app.App));
+        Assert.Equal(before + 3, app.App.Networks.Count);
+        Directory.Delete(Path.GetDirectoryName(file)!, recursive: true);
+    });
+
+    [Fact]
+    public void A_certificate_that_was_trusted_meanwhile_is_not_asked_about() => OneThread.Run(async () =>
+    {
+        // Nothing listens there, on this computer.
+        await using var app = new TestApp(new NetworkConfig { Name = "Net", Host = "127.0.0.1", Port = 1, UseTls = false, Nick = "me" });
+        var network = app.App.Networks[0];
+        var refused = typeof(CertificateRefusedException).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single();
+        var question = new CertificateQuestion(network, (CertificateRefusedException)refused.Invoke(["AA11", "znc.example.org", "it isn't from a known authority", true]));
+        var answers = new Answers();
+        await MorePages.AskAsync(answers, question);
+        Assert.Single(answers.Asked);
+        network.Config.AcceptedCertificates = [question.Certificate.Fingerprint];
+        await MorePages.AskAsync(answers, question);
+        Assert.Single(answers.Asked);
     });
 
     [Fact]

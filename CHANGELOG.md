@@ -125,6 +125,10 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 - Control+Tab in Settings, and in other windows with pages, goes round the tabs of the open page. After the last tab it went on to the next page. That is Command+Page down. Command+Shift+[ and Command+Shift+] go through the tabs too.
 - When more than two people are typing, their number is shown, such as "3 people are typing". The Typing tab of the Writing page in Settings has how many to name, or everyone, and so does `/set typing_names`.
+- An import keeps every network that goes through your ZNC or soju, and goes through it here too. Only the last of them was left before. If you imported such networks earlier, import the file again, and AppleCat puts them right.
+- An import doesn't add a network twice that you have already. It keeps what you set and gets what it lacks. Older files, and files with small mistakes in them, can be read too.
+- After an import, networks that connected by themselves in the other program connect right away. You can choose all or none instead. For `/import`, that is `-connect` and `-noconnect`.
+- One question about a certificate is enough for all networks of your bouncer.
 - An import takes over more about networks, servers and channels: which connect at the start, which channels are joined, commands on connecting and joining, modes, sending speed and certificates. Commands that start programs or scripts stay behind, and AppleCat says so.
 - Command+D goes to the last private chat, and Command+Shift+K to the next channel of a buffer that shows several. Shortcuts of your own stay as they are.
 - Keys that begin a longer shortcut, or the other way round, aren't taken from it any more. AppleCat says which shortcut is in the way and how to free it.

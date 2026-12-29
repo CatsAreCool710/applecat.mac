@@ -18,6 +18,7 @@
 using System.Text.RegularExpressions;
 using AppleCat.Core;
 using AppleCat.Core.Extensions;
+using AppleCat.Irc.Net;
 using AppleCat.Irc.Protocol;
 using AppleCat.Irc.Session;
 using AppleCat.Irc.Text;
@@ -491,7 +492,23 @@ public static partial class MorePages
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(question);
         var (network, certificate) = question;
-        if (network.App.Networks.Contains(network) && !network.IsConnected && await dialogs.AgreesAsync(
+        if (!network.App.Networks.Contains(network) || network.IsConnected)
+        {
+            return;
+        }
+
+        if (network.Config.AcceptedCertificates.Contains(certificate.Fingerprint))
+        {
+            // Trusted meanwhile, with another network at the same place.
+            if (network.State == ConnectionState.Disconnected)
+            {
+                await network.ConnectAsync();
+            }
+
+            return;
+        }
+
+        if (await dialogs.AgreesAsync(
             $"The certificate of {network.Title} can't be trusted: {certificate.Problems}\n\n"
             + $"Someone could be listening in, or the server made its own certificate. It says it is for {certificate.Subject}.\n\n"
             + $"SHA-256 fingerprint: {certificate.Fingerprint}\n\nTrust this certificate from now on?", isRisky: true))

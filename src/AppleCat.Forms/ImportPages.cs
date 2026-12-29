@@ -60,13 +60,14 @@ public static class ImportPages
         // The user's own first, as many programs come with a long list.
         List<ImportedNetwork> found = [.. read.Where(n => Importing.Known(app, n) is null).OrderByDescending(n => n.IsOwn)];
         HashSet<ImportedNetwork> chosen = [.. found.Where(n => n.IsOwn)];
+        var connects = ImportConnect.Starting;
         if (!await dialogs.ShowAsync(own =>
         {
             ListField? list = null;
             var pages = Pages.Of(Title, f =>
             {
                 list = f.Add(new ListField("Networks to _import"));
-                void Fill(bool focuses) => list.Fill(found.Select(n => $"{n}, {(chosen.Contains(n) ? "on" : "off")}"), Math.Max(0, list.Selected), focuses);
+                void Fill(bool focuses) => list.Fill(found.Select(n => $"{n}{(Importing.Fate(app, n) is { Length: > 0 } fate ? ", " + fate : "")}, {(chosen.Contains(n) ? "on" : "off")}"), Math.Max(0, list.Selected), focuses);
                 void Turn()
                 {
                     if (list.Selected >= 0)
@@ -96,6 +97,7 @@ public static class ImportPages
                     return Task.CompletedTask;
                 };
                 f.Buttons(new ButtonAction("_Turn on or off", Turn), new ButtonAction("_All on", () => TurnAll(true)), new ButtonAction("All _off", () => TurnAll(false)));
+                f.Choice("_Connect now", ["To those that connected by themselves there", "To all that are on", "To none"], (int)connects, v => connects = (ImportConnect)v);
                 if (read.Count > found.Count)
                 {
                     f.Note($"{Wording.Count(read.Count - found.Count, "network is", "networks are")} in your list already.");
@@ -108,9 +110,10 @@ public static class ImportPages
             return [];
         }
 
-        List<ImportedNetwork> wanted = [.. found.Where(chosen.Contains)];
-        List<ChatNetwork> added = [.. wanted.Select(n => Importing.Add(app, n))];
-        dialogs.Say(Importing.Told(wanted));
-        return added;
+        // Together, since several networks of one bouncer have the same address.
+        var result = Importing.AddAll(app, [.. found.Where(chosen.Contains)], connects);
+        dialogs.Say(result.Text);
+        _ = result.ConnectAsync(connects);
+        return result.Networks;
     }
 }
