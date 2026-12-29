@@ -582,6 +582,7 @@ public sealed class SettingsPages
         f.Check("Show how formatted text looks, abo_ve the message box", _p.ShowsFormatPreview, v => _p.ShowsFormatPreview = v);
         f.Check("Show buttons for formattin_g, color and emoji", _p.ShowsFormatBar, v => _p.ShowsFormatBar = v);
         f.Check("Sh_ow who is typing", _p.ShowsTyping, v => _p.ShowsTyping = v);
+        Amount(f, "How many _people who are typing are named", [1, 2, 3, 4, 5, 10, 0], static n => n == 0 ? "Everyone" : $"Up to {n}, and with more only their number", _p.MostTypingNames, v => _p.MostTypingNames = v, out _);
         f.Check("Ask about _Caps Lock after a message in capitals", _p.ChecksCapsLock, v => _p.ChecksCapsLock = v);
         return f;
     }

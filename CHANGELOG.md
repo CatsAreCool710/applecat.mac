@@ -123,6 +123,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- When more than two people are typing, their number is shown, such as "3 people are typing". The Typing tab of the Writing page in Settings has how many to name, or everyone, and so does `/set typing_names`.
+- An import takes over more about networks, servers and channels: which connect at the start, which channels are joined, commands on connecting and joining, modes, sending speed and certificates. Commands that start programs or scripts stay behind, and AppleCat says so.
 - Command+D goes to the last private chat, and Command+Shift+K to the next channel of a buffer that shows several. Shortcuts of your own stay as they are.
 - Keys that begin a longer shortcut, or the other way round, aren't taken from it any more. AppleCat says which shortcut is in the way and how to free it.
 - Menus show shortcuts of several keys, such as Command+S, C.
@@ -158,6 +160,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- An imported server without encryption is tried without it, also when the other servers of its network have it. It never answered.
 - The sound of disconnecting is heard to its end when you close AppleCat.
 - Go to buffer and the channel list stay open when nothing is selected, and say so.
 - Jump to latest goes to the newest message when it is pressed with the keyboard.
