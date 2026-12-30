@@ -58,10 +58,10 @@ internal static partial class Start
         }
 
         var store = new SettingsStore(folder);
-        var settings = store.Load();
+        var (settings, promises) = store.LoadForStartAsync().GetAwaiter().GetResult();
         Closing.Start(settings.Preferences, store.IsNew);
         var secrets = Secrets(folder);
-        var app = new ChatApp(settings, store, secrets, new PromiseStore(folder), new HistoryStore(Path.Combine(folder, "history.db")), speaker)
+        var app = new ChatApp(settings, store, secrets, promises, new HistoryStore(Path.Combine(folder, "history.db")), speaker)
         {
             DataFolder = folder,
             UsualLogFolder = Path.Combine(Home, "Documents", "AppleCat logs"),
@@ -72,10 +72,9 @@ internal static partial class Start
         app.Files.UsualFolder = Path.Combine(Home, "Downloads");
         app.Files.Received += Quarantine.Mark;
         app.Failed += ErrorLog.Write;
-        if (store.Problem is { } unread)
+        if (store.ReadingProblem is { } unread)
         {
-            problem = $"Your settings couldn't be read\n\nAppleCat starts with {(store.IsOlder ? "the ones saved before" : "the defaults")}. A copy of the file is in {folder}. {unread}"
-                + (problem is null ? "" : "\n" + problem);
+            problem = unread + (problem is null ? "" : "\n" + problem);
         }
 
         return new(app, problem);
