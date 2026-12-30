@@ -45,7 +45,12 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say, Action<st
         var no = alert.AddButton(yes.Length > 0 ? "Cancel" : "No");
         if (isRisky)
         {
-            alert.AlertStyle = NSAlertStyle.Critical;
+            agree.HasDestructiveAction = true;
+            if (agree.Title is "Delete" or "Remove" or "Replace" or "Reset" or "Quit anyway")
+            {
+                alert.AlertStyle = NSAlertStyle.Critical;
+            }
+
             (agree.KeyEquivalent, no.KeyEquivalent) = ("", "\r");
         }
         else
@@ -72,7 +77,7 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say, Action<st
         using var alert = Make(question);
         alert.AddButton("Save");
         alert.AddButton("Cancel").KeyEquivalent = "\u001b";
-        alert.AddButton("Don't Save");
+        alert.AddButton("Don't Save").HasDestructiveAction = true;
         return await AskAsync(alert) switch
         {
             (nint)(long)NSAlertButtonReturn.First => true,

@@ -31,6 +31,15 @@ public sealed class DialogTests
         Assert.Contains("AgreesAsync(\"Quit AppleCat?\", yes: \"Quit\")", quit, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Return_does_not_confirm_a_destructive_action()
+    {
+        var questions = MessageActionTests.Read("WindowDialogs.cs");
+        Assert.Contains("agree.HasDestructiveAction = true", questions, StringComparison.Ordinal);
+        Assert.Contains("(agree.KeyEquivalent, no.KeyEquivalent) = (\"\", \"\\r\")", questions, StringComparison.Ordinal);
+        Assert.Contains("alert.AddButton(\"Don't Save\").HasDestructiveAction = true", questions, StringComparison.Ordinal);
+    }
+
     private static IEnumerable<Field> FieldsOf(Pages pages) => pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields);
 
     private static T Find<T>(Pages pages, string name)
