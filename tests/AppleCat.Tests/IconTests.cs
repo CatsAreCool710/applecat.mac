@@ -121,6 +121,20 @@ public sealed class IconTests
         Assert.Single(composer.TitleBelow(line));
     });
 
+    [Fact]
+    public void A_second_link_can_have_a_picture_when_the_first_has_nothing() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var line = new ChatLine(app.App.Wording) { Time = DateTimeOffset.UtcNow, Kind = LineKind.Info, Text = "Cats" };
+        var second = new LinkPreview("https://example.org/b", "") { Image = new byte[] { 2 } };
+        line.MorePictures = [second, new("https://example.org/c", "")];
+        Assert.Equal(second, Assert.Single(PicturePages.Below(line)));
+        Assert.True(PicturePages.Has(line));
+        LinkPreviews.Hide(line);
+        Assert.Empty(PicturePages.Below(line));
+        Assert.False(PicturePages.Has(line));
+    });
+
     [Theory]
     [InlineData(100, 50, 320, 0, 100, 50)]
     [InlineData(640, 320, 320, 0, 320, 160)]

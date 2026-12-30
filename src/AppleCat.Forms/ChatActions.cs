@@ -1583,9 +1583,25 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         if (pictures.Count > 1)
         {
             var names = pictures.Select(p => $"{PicturePages.Shown(p).Title}, {Uploads.Size(p.Image.Length)}").ToList();
+            foreach (var same in names.Index().GroupBy(n => n.Item).Where(g => g.Count() > 1))
+            {
+                foreach (var (at, name) in same)
+                {
+                    var picture = pictures[at];
+                    names[at] = $"{name}, {(picture.PictureText.Length > 0 ? picture.PictureText + ", " : "")}{picture.Target}";
+                }
+            }
+
             if (await _window.PickAsync("Pictures", "_Pictures", names) is { } picked && !line.IsDeleted)
             {
-                Enlarge(pictures[picked]);
+                if (PicturePages.Below(line).Contains(pictures[picked]))
+                {
+                    Enlarge(pictures[picked]);
+                }
+                else
+                {
+                    _window.Say("The picture is no longer there");
+                }
             }
 
             return;
@@ -1963,7 +1979,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         if (PicturePages.Has(line))
         {
             menu.Add(new("Show pictu_re", () => _ = ShowPictureAsync(line, home)));
-            if (line.Preview is { Image.IsEmpty: false })
+            if (PicturePages.Below(line).Any())
             {
                 menu.Add(new("_Hide picture", () => LinkPreviews.Hide(line)));
             }

@@ -665,6 +665,42 @@ public sealed class ActionTests
     });
 
     [Fact]
+    public void Pictures_of_later_links_can_be_hidden_without_opening_an_old_choice() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        app.App.Client = actions;
+        var chat = app.Network.OpenChat("ann");
+        app.App.Current = chat;
+        var line = Line(app, "ann", "pictures");
+        line.MorePictures =
+        [
+            new("https://example.org/left", "", PictureText: "Sleeping cat") { Image = new byte[] { 1 } },
+            new("https://example.org/right", "") { Image = new byte[] { 2 } },
+        ];
+        chat.Lines.Add(window.Selected = line);
+        var menu = actions.MessageMenu(line);
+        var hide = Assert.Single(menu, m => m.Title == "_Hide picture");
+        List<string> rows = [];
+        window.Next.Enqueue(p =>
+        {
+            var list = p.All[0].Tabs[0].Fields.OfType<ListField>().Single();
+            rows.AddRange(list.Rows);
+            list.Selected = 1;
+            hide.Run!();
+            return true;
+        });
+        menu.Single(m => m.Title == "Show pictu_re").Run!();
+        Assert.Equal(2, rows.Count);
+        Assert.Contains("Sleeping cat", rows[0], StringComparison.Ordinal);
+        Assert.Contains("https://example.org/right", rows[1], StringComparison.Ordinal);
+        Assert.Null(window.LastPages);
+        Assert.Contains("The picture is no longer there", window.Said);
+        Assert.Empty(PicturePages.Below(line));
+    });
+
+    [Fact]
     public void Enter_opens_the_link_of_a_message_and_never_joins() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
