@@ -322,7 +322,7 @@ internal sealed partial class MainWindow
 
     public async Task RestoreAsync()
     {
-        if (await ScriptEditor.MayCloseAllAsync(this, static () => { }) && await MorePages.RestoreAsync(this, _folder, ready => Start.Secrets(_folder, ready), _app.Settings.AgreedLimits))
+        if (await ScriptEditor.MayCloseAllAsync(this, static () => { }, _app) && await MorePages.RestoreAsync(this, _folder, ready => Start.Secrets(_folder, ready), _app.Settings.AgreedLimits))
         {
             Main.StartsAgain = true;
             await LeaveAsync();
@@ -457,7 +457,7 @@ internal sealed partial class MainWindow
     /// <summary>Ends AppleCat, so that the version that was downloaded takes its place.</summary>
     private async Task UpdateNowAsync()
     {
-        // Both the command and the update window have already asked about the editor.
+        // Both the command and the update window have already asked about the editor and long texts.
         IsUpdating = true;
         await LeaveAsync();
     }
@@ -481,7 +481,7 @@ internal sealed partial class MainWindow
                     Present();
                 }
 
-                if ((logout || !HasToAsk || await AgreesAsync("Exit AppleCat?")) && await ScriptEditor.MayCloseAllAsync(this, Present))
+                if ((logout || !HasToAsk || await AgreesAsync("Exit AppleCat?")) && await ScriptEditor.MayCloseAllAsync(this, Present, _app))
                 {
                     await LeaveAsync();
                 }
@@ -498,6 +498,9 @@ internal sealed partial class MainWindow
 
     /// <summary>The user wants to be asked before AppleCat ends, and it is connected.</summary>
     public bool HasToAsk => _leaving is null && _app.Preferences.AsksBeforeExit && _app.Networks.Any(n => n.IsConnected);
+
+    /// <summary>A reason to ask even when the user is logging out.</summary>
+    public bool LosesChanges => ScriptEditor.NotKept().Count > 0 || _app.Uploads.UnsavedTexts.Count > 0;
 
     /// <summary>The menu of the icon in the Dock.</summary>
     public NSMenu? DockMenu() => Menus.Of([.. _actions.IconMenu(Present).Select(e => e.Entry)]);

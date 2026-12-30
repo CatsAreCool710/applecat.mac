@@ -57,7 +57,7 @@ public interface IProgramUpdates
 public static class UpdatePages
 {
     /// <summary>Looks for a newer AppleCat because the user asked, and shows it or says that there is none.</summary>
-    public static async Task CheckAsync(IDialogs dialogs, IProgramUpdates updates)
+    public static async Task CheckAsync(IDialogs dialogs, IProgramUpdates updates, ChatApp? app = null)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(updates);
@@ -68,7 +68,7 @@ public static class UpdatePages
         }
         else if (updates.Found is { } found)
         {
-            Show(dialogs, updates, found);
+            Show(dialogs, updates, found, app);
         }
         else
         {
@@ -76,10 +76,10 @@ public static class UpdatePages
         }
     }
 
-    public static void Show(IDialogs dialogs, IProgramUpdates updates, ProgramRelease release)
+    public static void Show(IDialogs dialogs, IProgramUpdates updates, ProgramRelease release, ChatApp? app = null)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
-        dialogs.Open(own => Make(own, updates, release));
+        dialogs.Open(own => Make(own, updates, release, app));
     }
 
     /// <summary>What is known of a version before it is installed, as Markdown.</summary>
@@ -87,18 +87,18 @@ public static class UpdatePages
         $"You have {updates.Version}." + (release.IsDev ? " This is a development build, which may have bugs." : "")
         + (updates.WhyNot is { } reason ? $" {reason}." : "") + $"\n\n{(release.Notes.Length > 0 ? release.Notes : "Nobody has written what is new.")}";
 
-    internal static async Task<string?> BeforeInstallingAsync(IDialogs dialogs, IProgramUpdates updates)
+    internal static async Task<string?> BeforeInstallingAsync(IDialogs dialogs, IProgramUpdates updates, ChatApp? app)
     {
         if (updates.WhyNotInstall is { } reason)
         {
             return reason;
         }
 
-        return await ScriptEditor.MayCloseAllAsync(dialogs, static () => { })
+        return await ScriptEditor.MayCloseAllAsync(dialogs, static () => { }, app)
             ? updates.WhyNotInstall : "AppleCat isn't updated yet. The new version is ready";
     }
 
-    private static Pages Make(IDialogs own, IProgramUpdates updates, ProgramRelease release)
+    private static Pages Make(IDialogs own, IProgramUpdates updates, ProgramRelease release, ChatApp? app)
     {
         ArgumentNullException.ThrowIfNull(own);
         ArgumentNullException.ThrowIfNull(updates);
@@ -163,7 +163,7 @@ public static class UpdatePages
                 await updates.GetAsync(release, report, token);
                 downloading = false;
                 token.ThrowIfCancellationRequested();
-                var reason = await BeforeInstallingAsync(own, updates);
+                var reason = await BeforeInstallingAsync(own, updates, app);
                 token.ThrowIfCancellationRequested();
                 if (reason is not null)
                 {

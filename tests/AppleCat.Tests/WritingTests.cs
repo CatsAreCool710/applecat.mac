@@ -25,6 +25,90 @@ namespace AppleCat.Tests;
 
 public sealed class WritingTests
 {
+    [Fact]
+    public void A_long_message_being_sent_returns_in_the_box_after_a_restart() => Reopen(terminal: false);
+
+    internal static void Reopen(bool terminal) => OneThread.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("applecat-test-");
+        using var server = new ScriptedServer();
+        using var web = new MorePagesTests.SlowPlace();
+        var store = new SettingsStore(folder.FullName);
+        var config = server.Config();
+        ChatApp Open(Settings settings) =>
+            new(settings, store, new MemorySecretStore(), new Irc.Net.MemorySecurePromiseStore(), new HistoryStore(null), new Listener())
+            {
+                DataFolder = folder.FullName,
+                UsualLogFolder = folder.FullName,
+                MayCheckForUpdates = false,
+                WebHandler = web,
+                Pace = Irc.Net.SendPace.None,
+            };
+
+        const string Text = "one\ntwo\nthree\nfour";
+        try
+        {
+            Task? sending = null;
+            try
+            {
+                await using var app = Open(new Settings { Networks = [config] });
+                app.Preferences.UserModes = "+i";
+                app.Preferences.UploadSite = "https://files.example.org/";
+                app.Preferences.LongPaste = LongPaste.Upload;
+                app.Preferences.PasteAsksFrom = 3;
+                app.Uploads.Finished += (_, _) => { };
+                var network = app.Networks.Single();
+                try
+                {
+                    await network.ConnectAsync();
+                    await server.Accept();
+                    await server.Expect("MODE me +i");
+                    var ann = network.OpenChat("ann");
+                    if (terminal)
+                    {
+                        sending = Writing.SendLongAsync(ann, Text, PasteChoice.Upload, () => { });
+                    }
+                    else
+                    {
+                        var box = new TestBox();
+                        var writing = new Writing(app, new Answers(), box);
+                        writing.Show(ann);
+                        writing.Put(Text);
+                        sending = writing.SendAsync();
+                        Assert.Empty(box.Text);
+                    }
+
+                    Assert.Equal(Text, Assert.Single(app.Uploads.Running).Text);
+                    Assert.True(await Writing.MayLeaveAsync(app, _ => Task.FromResult(false)));
+                    Assert.Null(await app.SaveNowAsync());
+                }
+                finally
+                {
+                    server.Hang();
+                }
+            }
+            finally
+            {
+                web.Answer.SetResult(new HttpResponseMessage { Content = new StringContent("https://files.example.org/a") });
+                if (sending is not null)
+                {
+                    await sending.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+                }
+            }
+
+            await using var next = Open(store.Load());
+            var chat = next.Networks.Single(n => n.Config.Id == config.Id).OpenChat("ann");
+            Assert.Equal(Text, chat.Draft);
+            var again = new TestBox();
+            new Writing(next, new Answers(), again).Show(chat);
+            Assert.Equal(Text, again.Text);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    });
+
     [Theory]
     [InlineData(true, "")]
     [InlineData(true, "hello")]
@@ -817,7 +901,7 @@ public sealed class MorePagesTests
     });
 
     /// <summary>A place for files that answers when the test says so.</summary>
-    private sealed class SlowPlace : HttpMessageHandler
+    internal sealed class SlowPlace : HttpMessageHandler
     {
         public TaskCompletionSource<HttpResponseMessage> Answer { get; } = new();
 
@@ -932,6 +1016,48 @@ public sealed class MorePagesTests
         Assert.StartsWith($"Send {description} to ann through files.example.org?", Assert.Single(window.Asked), StringComparison.Ordinal);
         await app.Until(() => received is not null, "the upload is done");
         Assert.Same(first, received);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_failure_after_uploading_returns_the_text_or_the_link(bool closed) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        using var web = new SlowPlace();
+        await using var app = new TestApp(server.Config(), web: web) { Server = server };
+        app.App.Preferences.UploadSite = "https://files.example.org/";
+        app.App.Preferences.LongPaste = LongPaste.Upload;
+        app.App.Preferences.PasteAsksFrom = 3;
+        _ = app.Network.ConnectAsync();
+        await server.Accept();
+        await app.Until(() => app.Network.IsConnected, "connected");
+        var ann = app.Network.OpenChat("ann");
+        var box = new WritingTests.TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        writing.Show(ann);
+        const string Text = "one\ntwo\nthree\nfour";
+        const string Link = "https://files.example.org/new";
+        writing.Put(Text);
+        app.App.Uploads.Finished += (_, _) => throw new IOException("box is gone");
+        var sending = writing.SendAsync();
+        Assert.Empty(box.Text);
+        if (closed)
+        {
+            await app.Network.CloseAsync(ann);
+        }
+
+        web.Answer.SetResult(new HttpResponseMessage { Content = new StringContent(Link) });
+        if (closed)
+        {
+            await sending;
+            Assert.Contains(app.Network.Server.Lines, l => l.Text.Contains(Link, StringComparison.Ordinal));
+        }
+        else
+        {
+            await Assert.ThrowsAsync<IOException>(() => sending);
+            Assert.Equal(Text, box.Text);
+        }
     });
 
     [Theory]

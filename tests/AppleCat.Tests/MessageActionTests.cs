@@ -176,6 +176,17 @@ public sealed class MessageActionTests
     }
 
     [Fact]
+    public void Logging_out_and_restarting_ask_about_text_still_on_its_way()
+    {
+        var actions = Read("MainWindow.Actions.cs");
+        Assert.Contains("_app.Uploads.UnsavedTexts.Count > 0", actions, StringComparison.Ordinal);
+        Assert.Contains("Closing.Asks(logout, _window.HasToAsk, _window.LosesChanges)", Read("Program.cs"), StringComparison.Ordinal);
+        Assert.Contains("ScriptEditor.MayCloseAllAsync(this, Present, _app)", actions, StringComparison.Ordinal);
+        Assert.Contains("ScriptEditor.MayCloseAllAsync(this, static () => { }, _app)", actions, StringComparison.Ordinal);
+        Assert.Contains("UpdatePages.Show(Front, _updates, found, _app)", Read("MainWindow.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Only_releasing_the_mouse_on_the_same_mark_moves_there()
     {
         var pane = Read("MessagePane.cs");

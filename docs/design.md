@@ -71,7 +71,7 @@ Only one AppleCat can have a data folder open, because it keeps the settings and
 
 For new users, closing the main window leaves AppleCat in the Dock, still connected. Command+Q quits. Existing settings keep the choice made there.
 
-When you log out, AppleCat leaves without asking about the connections. Only if it can't keep unsaved changes in the script editor does it stop the logout and ask about those changes. After you answer, log out again.
+When you log out, AppleCat leaves without asking about the connections. It stops the logout to ask about unsaved changes in the script editor or a long text still being uploaded only when it can't keep a draft. After you answer, log out again.
 
 ## Updates
 

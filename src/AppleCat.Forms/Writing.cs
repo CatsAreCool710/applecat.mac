@@ -496,16 +496,52 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
             Leave(here, "", PastedText.Kept.Nothing);
         }
 
-        if (await (where == PasteChoice.Site ? app.Uploads.PasteAsync(here, text) : app.Uploads.SendTextAsync(here, text)))
+        await SendLongAsync(here, text, where, () => Restore(here, text, kept));
+    }
+
+    /// <summary>The text comes back after a failure, even one while handling the answer.</summary>
+    public static async Task SendLongAsync(Conversation here, string text, PasteChoice where, Action restore)
+    {
+        ArgumentNullException.ThrowIfNull(here);
+        ArgumentNullException.ThrowIfNull(restore);
+        var uploads = here.Network.App.Uploads;
+        var sent = false;
+        try
         {
-            return;
+            sent = await (where == PasteChoice.Site ? uploads.PasteAsync(here, text) : uploads.SendTextAsync(here, text));
+        }
+        finally
+        {
+            if (!sent)
+            {
+                restore();
+            }
+        }
+    }
+
+    /// <summary>A text still on its way normally becomes a draft. Ask only when that isn't possible.</summary>
+    public static async Task<bool> MayLeaveAsync(ChatApp app, Func<string, Task<bool>> ask)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(ask);
+        foreach (var upload in app.Uploads.UnsavedTexts)
+        {
+            if (app.Uploads.UnsavedTexts.Contains(upload) && !await ask($"A long text for {upload.Where.TalkName} is still on its way. It is lost if AppleCat closes now. Close anyway?"))
+            {
+                return false;
+            }
         }
 
+        return true;
+    }
+
+    private void Restore(Conversation here, string text, PastedText.Kept kept)
+    {
         if (IsAt(here) && box.Text.Length == 0)
         {
             PutBack(text, kept);
         }
-        else if (!IsAt(here) && here.Draft.Length == 0)
+        else if (!IsAt(here) && !here.IsClosed && here.Draft.Length == 0)
         {
             Leave(here, text, kept);
         }

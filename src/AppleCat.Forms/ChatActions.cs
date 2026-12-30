@@ -771,7 +771,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             return new(false, $"AppleCat couldn't be updated: {Download.WordsOf(e)}");
         }
 
-        if (await UpdatePages.BeforeInstallingAsync(_window, updates) is { } wait)
+        if (await UpdatePages.BeforeInstallingAsync(_window, updates, _app) is { } wait)
         {
             return new(false, wait);
         }
@@ -788,6 +788,11 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     async Task<ClientAnswer> IClientActions.RestoreBackupAsync(string path, string password)
     {
+        if (!await Writing.MayLeaveAsync(_app, question => _window.AgreesAsync(question, isRisky: true)))
+        {
+            return new(false, "AppleCat stays open");
+        }
+
         if (!await ScriptEditor.MayCloseAllAsync(_window, static () => { }))
         {
             return new(false, "AppleCat stays open for the changes in the script editor");
@@ -997,7 +1002,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("setup", "_Setup…", "", () => _ = _window.SetUpAsync());
         if (_window.Updates is { } updates)
         {
-            Add("update", "Check for _updates…", "", () => _ = UpdatePages.CheckAsync(_window, updates));
+            Add("update", "Check for _updates…", "", () => _ = UpdatePages.CheckAsync(_window, updates, _app));
         }
 
         Add("whats_new", "What's _new", "", () => ShowNews(MorePages.AllNews(_app)));

@@ -119,10 +119,19 @@ public sealed class ScriptEditor
     /// the next time, so only when that can't be is there a question. False to stay open.
     /// </summary>
     /// <param name="present">Brings up the window that the question belongs to.</param>
-    public static async Task<bool> MayCloseAllAsync(IDialogs dialogs, Action present)
+    public static async Task<bool> MayCloseAllAsync(IDialogs dialogs, Action present, ChatApp? app = null)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(present);
+        if (app is not null && !await Writing.MayLeaveAsync(app, question =>
+        {
+            present();
+            return dialogs.AgreesAsync(question, isRisky: true);
+        }))
+        {
+            return false;
+        }
+
         if (NotKept() is not { Count: > 0 } lost)
         {
             return true;
