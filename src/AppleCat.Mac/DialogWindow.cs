@@ -71,8 +71,25 @@ internal sealed class DialogWindow
 
             var tabs = new NSTabView { TranslatesAutoresizingMaskIntoConstraints = false };
 
-            // The user's font, in the size that the system's tabs are made for.
-            tabs.Font = NSFontManager.SharedFontManager.ConvertFont(Theme.Control, NSFont.SystemFontSize) ?? Theme.Control;
+            NSView group = tabs;
+            NSPopUpButton? choice = null;
+            if (Theme.Page.Scale > 1)
+            {
+                // AppKit's tab labels have room only for the system size. Keep the tabs for navigation.
+                tabs.TabViewType = NSTabViewType.NSNoTabsNoBorder;
+                choice = new NSPopUpButton(CGRect.Empty, false) { Font = Theme.Control, TranslatesAutoresizingMaskIntoConstraints = false };
+                choice.Name(title);
+                choice.Activated += (_, _) => tabs.SelectAt(choice.IndexOfSelectedItem);
+                var column = Views.Column(8);
+                column.AddWide(choice);
+                column.AddWide(tabs);
+                group = column;
+            }
+            else
+            {
+                tabs.Font = NSFontManager.SharedFontManager.ConvertFont(Theme.Control, NSFont.SystemFontSize) ?? Theme.Control;
+            }
+
             tabs.Name(title);
             foreach (var (form, view) in forms.Zip(views))
             {
@@ -80,11 +97,31 @@ internal sealed class DialogWindow
                 page.Fill(view.View);
                 var its = new NSTabViewItem { Label = form.Title, View = page };
                 form.Retitled += () => its.Label = form.Title;
+                if (choice is not null)
+                {
+                    var item = new NSMenuItem(form.Title);
+                    choice.Menu!.AddItem(item);
+                    form.Retitled += () => item.Title = form.Title;
+                }
+
                 tabs.Add(its);
             }
 
-            tabs.DidSelect += (_, _) => FindOpenForm();
-            _views.Add((tabs, tabs, views));
+            void ShowChoice()
+            {
+                if (choice is not null && tabs.Selected is { } open)
+                {
+                    choice.SelectItem(tabs.IndexOf(open));
+                }
+            }
+
+            ShowChoice();
+            tabs.DidSelect += (_, _) =>
+            {
+                ShowChoice();
+                FindOpenForm();
+            };
+            _views.Add((group, tabs, views));
         }
 
         var cancel = Views.Button(_pages.IsReading ? "Close" : "Cancel", () => _ = CloseAsync());

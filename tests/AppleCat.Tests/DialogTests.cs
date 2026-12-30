@@ -74,6 +74,19 @@ public sealed class DialogTests
         Assert.Contains("box.ContentType = NSTextContentType.EmailAddress", form, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Larger_type_reaches_the_tabs_and_questions()
+    {
+        var tabs = MessageActionTests.Read("DialogWindow.cs");
+        Assert.Contains("Theme.Page.Scale > 1", tabs, StringComparison.Ordinal);
+        Assert.Contains("NSTabViewType.NSNoTabsNoBorder", tabs, StringComparison.Ordinal);
+        Assert.Contains("tabs.SelectAt(choice.IndexOfSelectedItem)", tabs, StringComparison.Ordinal);
+        Assert.Contains("choice.SelectItem(tabs.IndexOf(open))", tabs, StringComparison.Ordinal);
+        var questions = MessageActionTests.Read("WindowDialogs.cs");
+        Assert.Contains("LargeQuestionAsync(alert, cancel)", questions, StringComparison.Ordinal);
+        Assert.Contains("button.HasDestructiveAction = original.HasDestructiveAction", questions, StringComparison.Ordinal);
+    }
+
     private static IEnumerable<Field> FieldsOf(Pages pages) => pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields);
 
     private static T Find<T>(Pages pages, string name)

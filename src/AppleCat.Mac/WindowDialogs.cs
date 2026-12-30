@@ -69,7 +69,7 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say, Action<st
             no.PerformClick(alert);
             return true;
         });
-        return await AskAsync(alert) == (nint)(long)NSAlertButtonReturn.First;
+        return await AskAsync(alert, cancel: 1) == (nint)(long)NSAlertButtonReturn.First;
     }
 
     public async Task<bool?> AskToSaveAsync(string question)
@@ -78,7 +78,7 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say, Action<st
         alert.AddButton("Save");
         alert.AddButton("Cancel").KeyEquivalent = "\u001b";
         alert.AddButton("Don't Save").HasDestructiveAction = true;
-        return await AskAsync(alert) switch
+        return await AskAsync(alert, cancel: 1) switch
         {
             (nint)(long)NSAlertButtonReturn.First => true,
             (nint)(long)NSAlertButtonReturn.Third => false,
@@ -311,11 +311,75 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say, Action<st
         return new NSAlert { MessageText = end < 0 ? text : text[..end], InformativeText = end < 0 ? "" : text[(end + 2)..] };
     }
 
-    private Task<nint> AskAsync(NSAlert alert)
+    private Task<nint> AskAsync(NSAlert alert, int cancel = 0)
     {
+        if (Theme.Page.Scale > 1 && (alert.InformativeText.Length > 0 || alert.MessageText.Contains('\n')
+            || Views.Label(alert.MessageText, wraps: false).FittingSize.Width > 520))
+        {
+            return LargeQuestionAsync(alert, cancel);
+        }
+
         var answer = new TaskCompletionSource<nint>(TaskCreationOptions.RunContinuationsAsynchronously);
         alert.BeginSheetForResponse(Front, answer.SetResult);
         return answer.Task;
+    }
+
+    private async Task<nint> LargeQuestionAsync(NSAlert alert, int cancel)
+    {
+        var parent = Front;
+        var window = Views.Window(alert.MessageText, 560, 360, isResizable: false);
+        var answer = new TaskCompletionSource<nint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void End(int index) => answer.TrySetResult((nint)(long)NSAlertButtonReturn.First + index);
+
+        var text = Views.Column(10);
+        if (alert.AlertStyle == NSAlertStyle.Critical)
+        {
+            text.AddWide(Views.Heading("Caution"));
+        }
+
+        text.AddWide(Views.Heading(alert.MessageText));
+        if (alert.InformativeText.Length > 0)
+        {
+            text.AddWide(Views.Label(alert.InformativeText));
+        }
+
+        var body = Views.Column(12);
+        body.AddWide(Views.ScrolledStack(text));
+        foreach (var (index, original) in alert.Buttons.Index())
+        {
+            var button = Views.Button(original.Title, () => End(index));
+            button.KeyEquivalent = original.KeyEquivalent;
+            button.HasDestructiveAction = original.HasDestructiveAction;
+            body.AddWide(button);
+        }
+
+        window.ContentView!.Fill(body, 20);
+        using var escape = Views.OnKey(window, e =>
+        {
+            if (KeyNames.From(e) != new KeyChord("Escape", KeyModifiers.None))
+            {
+                return false;
+            }
+
+            End(cancel);
+            return true;
+        });
+        window.WindowShouldClose = _ =>
+        {
+            End(cancel);
+            return false;
+        };
+        Views.Keep(window);
+        parent.BeginSheet(window, static _ => { });
+        try
+        {
+            return await answer.Task;
+        }
+        finally
+        {
+            parent.EndSheet(window);
+            window.Close();
+        }
     }
 
     private Task<string?> PickAsync(NSSavePanel panel, string title)
