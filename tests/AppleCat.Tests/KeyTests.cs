@@ -42,6 +42,7 @@ public sealed class KeyTests
     }
 
     [Theory]
+    [InlineData("In the Shift+F4 window", "Command+F")]
     [InlineData("Buffers 11 to 20", "Command+Option+1 to Command+Option+0")]
     public void The_guide_names_the_keys_that_work_on_a_mac(string action, string shortcut)
     {

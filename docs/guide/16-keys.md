@@ -64,6 +64,8 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 - **Command+K**: Color
 - **Command+O**: Plain text
 
+In the Shift+F4 window, Command+F finds words, Command+G goes to the next match and Command+Shift+G goes back.
+
 ## View menu
 
 - **Control+Command+F**: Enter or exit full screen
