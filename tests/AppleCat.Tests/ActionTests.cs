@@ -794,6 +794,81 @@ public sealed class KeyStyleTests
         }
     });
 
+    [Fact]
+    public void F3_still_finds_on_the_mac_unless_someone_chose_something_else() => OneThread.Run(async () =>
+    {
+        var before = (KeyStyle.Names, KeyStyle.Usual);
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            KeyStyle.Usual = new Dictionary<string, string>
+            {
+                ["find_older"] = "Ctrl+G",
+                ["find_newer"] = "Ctrl+Shift+G",
+                ["go_to"] = "Ctrl+Alt+G",
+                ["lag"] = "",
+            };
+            await using var app = new TestApp();
+            app.App.Current = app.Network.Server;
+            var window = new TestWindow(app.App);
+            using var actions = new ChatActions(app.App, window);
+            foreach (var key in new[] { "Command+G", "Command+Shift+G", "F3", "Shift+F3" })
+            {
+                window.Asked.Clear();
+                Assert.True(actions.Press(KeyChord.Parse(key)!.Value));
+                Assert.StartsWith("Find in ", Assert.Single(window.Asked), StringComparison.Ordinal);
+            }
+
+            app.App.Preferences.Keys["bold"] = "F3";
+            app.App.Preferences.Keys["italic"] = "Ctrl+G";
+            app.App.ApplyPreferences();
+            Assert.True(actions.Press(KeyChord.Parse("F3")!.Value));
+            Assert.True(actions.Press(KeyChord.Parse("Command+G")!.Value));
+            Assert.Equal(["format Bold", "format Italic"], window.Did);
+        }
+        finally
+        {
+            (KeyStyle.Names, KeyStyle.Usual) = before;
+        }
+    });
+
+    [Fact]
+    public void Command_l_goes_to_a_line_and_command_g_finds_in_a_script() => OneThread.Run(async () =>
+    {
+        var before = KeyStyle.Names;
+        var folder = Directory.CreateTempSubdirectory("applecat-editor-");
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            await using var app = new TestApp(folder: folder.FullName);
+            Directory.CreateDirectory(app.App.Extensions.ScriptFolder);
+            File.WriteAllText(app.App.Extensions.ScriptPath("own"), "// cat\n// dog\n");
+            var dialogs = new Answers();
+            ScriptEditor.Open(dialogs, app.App, "own");
+            var pages = Assert.Single(dialogs.Opened);
+            try
+            {
+                var fields = pages.All.Single().Tabs.Single().Fields;
+                var go = fields.OfType<ButtonsField>().Single().Buttons.Single(b => b.Label.StartsWith("_Go", StringComparison.Ordinal));
+                Assert.Equal("Command+L", go.Keys?.Shown);
+                foreach (var key in new[] { "Command+L", "Command+G", "Command+Shift+G", "F3", "Shift+F3" })
+                {
+                    Assert.True(pages.Pressed!(KeyChord.Parse(key)!.Value));
+                    Assert.Equal(key == "Command+L" ? "Go to line" : "Find in the script", dialogs.Asked[^1]);
+                }
+            }
+            finally
+            {
+                pages.OnClosed();
+            }
+        }
+        finally
+        {
+            KeyStyle.Names = before;
+            folder.Delete(recursive: true);
+        }
+    });
+
     [Theory]
     [InlineData("Enter", "Return")]
     [InlineData("Backspace", "Delete")]

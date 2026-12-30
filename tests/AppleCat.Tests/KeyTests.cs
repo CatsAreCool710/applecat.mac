@@ -87,6 +87,15 @@ public sealed class KeyTests
         Assert.Equal("Ctrl+Shift+Tab", KeyNames.From(48, "\t", "\t", KeyModifiers.Shift, hasControl: true)?.ToString());
     }
 
+    [Fact]
+    public void Command_g_finds_more_results_and_option_g_with_it_goes_to_a_buffer()
+    {
+        Assert.Equal("Ctrl+G", KeyNames.Usual["find_older"]);
+        Assert.Equal("Ctrl+Shift+G", KeyNames.Usual["find_newer"]);
+        Assert.Equal("Ctrl+Alt+G", KeyNames.Usual["go_to"]);
+        Assert.Equal("", KeyNames.Usual["lag"]);
+    }
+
     [Theory]
     [InlineData(36, "Return", "Enter")]
     [InlineData(51, "Delete", "Backspace")]
@@ -122,7 +131,7 @@ public sealed class KeyTests
             Assert.All(all, keys => Assert.DoesNotContain(keys.ToString(), KeyNames.Taken));
             Assert.All(all, keys => Assert.NotEmpty(KeyNames.Letter(keys.Key)));
             Assert.Equal("", string.Join('\n', GuideTests.WrongKeys(actions)));
-            Assert.All(KeyNames.Usual, usual => Assert.Contains(actions.All, a => a.Id == usual.Key && actions.KeysOf(a)?.ToString() == usual.Value));
+            Assert.All(KeyNames.Usual, usual => Assert.Contains(actions.All, a => a.Id == usual.Key && (actions.KeysOf(a)?.ToString() ?? "") == usual.Value));
         }
         finally
         {

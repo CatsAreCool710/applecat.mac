@@ -48,6 +48,8 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 - **Command+V**: Paste
 - **Command+A**: Select all
 - **Command+F**: Search history
+- **Command+G**: Find older
+- **Command+Shift+G**: Find newer
 - **F3**: Find older
 - **Shift+F3**: Find newer
 - **F4**: View message
@@ -91,7 +93,7 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 
 ## Go menu
 
-- **Command+G**: Go to buffer
+- **Command+Option+G**: Go to buffer
 - **Control+Tab**: Next buffer
 - **Control+Shift+Tab**: Previous buffer
 - **Command+Page down**: Next server
@@ -115,7 +117,6 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 - **F12**: Repeat last speech
 - **Shift+F12**: Repeat earlier speech
 - **Command+I**: Say status
-- **Command+Shift+G**: Say lag
 
 ## Tools menu
 

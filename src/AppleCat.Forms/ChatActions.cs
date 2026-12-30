@@ -299,6 +299,19 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     // ---- Keys.
 
+    /// <summary>On the Mac F3 still finds the next result, unless the user put something else on it.</summary>
+    private AppAction? AlsoFind(KeyChord keys)
+    {
+        if (!KeyStyle.OnMac || keys.Key != "F3" || keys.Modifiers is not (KeyModifiers.None or KeyModifiers.Shift)
+            || _keys.Find(keys) is not null || CommandOf(keys.ToString()) is not null || IsStart(keys.ToString()))
+        {
+            return null;
+        }
+
+        var id = keys.Modifiers == KeyModifiers.Shift ? "find_newer" : "find_older";
+        return _app.Preferences.Keys.ContainsKey(id) ? null : _all.Find(a => a.Id == id);
+    }
+
     /// <summary>Does what keys are for. False when they are for nothing.</summary>
     /// <param name="isRepeat">They are held down.</param>
     public bool Press(KeyChord keys, bool isRepeat = false)
@@ -321,7 +334,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
 
         // What the user put on keys goes before the numbers.
-        if (_keys.Find(keys) is { } action)
+        if ((_keys.Find(keys) ?? AlsoFind(keys)) is { } action)
         {
             if (action.CanRun())
             {
@@ -1674,7 +1687,26 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             numbers.Add((others, "The same messages. " + MessageActions.About(p, isOther: true)));
         }
 
-        IEnumerable<(string, string)> Entries(IEnumerable<AppAction> some) => some.Where(a => KeysOf(a) is not null).Select(a => (KeysOf(a)!.Value.Shown, a.Name));
+        IEnumerable<(string, string)> Entries(IEnumerable<AppAction> some)
+        {
+            foreach (var action in some)
+            {
+                if (KeysOf(action) is { } keys)
+                {
+                    yield return (keys.Shown, action.Name);
+                }
+
+                if (action.Id is "find_older" or "find_newer")
+                {
+                    var other = new KeyChord("F3", action.Id == "find_newer" ? KeyModifiers.Shift : KeyModifiers.None);
+                    if (AlsoFind(other) == action)
+                    {
+                        yield return (other.Shown, action.Name);
+                    }
+                }
+            }
+        }
+
         return
         [
             ("Message box",

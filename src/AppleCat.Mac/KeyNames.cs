@@ -51,6 +51,10 @@ internal static partial class KeyNames
         ["commands"] = "Shift+F1",
         ["read_as_text"] = "Shift+F4", // Stickies makes a note with Command+Shift+Y.
         ["speech_background"] = "Alt+F5",
+        ["find_older"] = "Ctrl+G",
+        ["find_newer"] = "Ctrl+Shift+G",
+        ["go_to"] = "Ctrl+Alt+G",
+        ["lag"] = "",
     };
 
     /// <summary>The keys, or null for what no shortcut has.</summary>

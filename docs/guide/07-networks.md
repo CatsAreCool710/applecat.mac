@@ -71,7 +71,7 @@ Changes count from the next connection. `/help connecting` has the commands.
 
 ## Several networks
 
-They can all be connected at once. Command+Page down and Command+Page up go from network to network. Command+Shift+G says the lag of the one you are in. The status bar shows it when it is more than a second.
+They can all be connected at once. Command+Page down and Command+Page up go from network to network. Say lag in the Speech menu, or `/lag`, says the lag of the one you are in. The status bar shows it when it is more than a second.
 
 ## Bouncers
 

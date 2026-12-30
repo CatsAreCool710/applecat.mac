@@ -6,7 +6,7 @@ AppleCat keeps what was said on this computer, and starts where you left off. Go
 
 - Command+F searches the open buffer, its network or everywhere, as you choose under In. What the bouncer keeps, too asks your bouncer as well, if it can search.
 - Some words narrow a search down, alone or with others: `from:ann` for who wrote it, `in:#cats` and `on:Example` for the channel and network, `before:2026-12-24`, `after:2026-12` and `during:2025` for when, `has:link`, and `mentions:me`. Words in quotes, such as `"see you there"`, are looked for as they are. That works in `/search`, `/gsearch`, `/find` and `/lastlog` too.
-- F3 goes on to the next older message with the same words, and Shift+F3 to the next newer one.
+- Command+G goes on to the next older message with the same words. Command+Shift+G goes to the next newer one. F3 and Shift+F3 still do the same unless you gave them other shortcuts.
 - Command+Shift+N goes to the first message you haven't read.
 - `/lastlog word` lists the messages here with a word in them.
 - `/scrollback goto yesterday` goes to a day, and `/scrollback goto 14:05` to a time.

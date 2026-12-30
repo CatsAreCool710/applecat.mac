@@ -86,5 +86,5 @@ New script and Edit, on the Scripts tab, open an editor. So do `/script new hell
 
 - Command+S saves. F5 saves the script and loads it again, so that you can try it at once.
 - If something is wrong with it, AppleCat says what and in which line, and puts the caret there. Problems keeps the message.
-- Command+G goes to a line, Command+F finds a text, and F3 and Shift+F3 go to the next and previous place with it.
+- Command+L goes to a line. Command+F finds a text. Command+G and Command+Shift+G go to the next and previous place with it, as do F3 and Shift+F3.
 - A new line begins as far in as the one before. Tab goes to the buttons.

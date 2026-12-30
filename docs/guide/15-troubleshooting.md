@@ -10,7 +10,7 @@
 
 **You are banned.** AppleCat stops trying. The message usually says whom to write to. Behind a bouncer, AppleCat stays connected to the bouncer.
 
-**The connection is lost again and again.** AppleCat comes back by itself, more slowly each time. Command+Shift+G says the lag, which shows whether the connection is slow. The status bar has it when it is more than a second.
+**The connection is lost again and again.** AppleCat comes back by itself, more slowly each time. Say lag in the Speech menu, or `/lag`, says the lag, which shows whether the connection is slow. The status bar has it when it is more than a second.
 
 **It breaks every few minutes, always after the same time.** That is often IPv6: some routers give out addresses that run out too soon. AppleCat goes over to IPv4 by itself after the first time. To begin with IPv4, choose Prefer IPv4 under Connection in Settings, or type `/set ip_version prefer_ipv4`. If the server has only IPv6, look for a newer version of your router's software.
 

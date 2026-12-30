@@ -26,8 +26,8 @@ public sealed class ScriptEditor
 {
     private static readonly List<ScriptEditor> _open = [];
 
-    private static readonly (KeyChord Save, KeyChord Load, KeyChord Line, KeyChord Find, KeyChord Next, KeyChord Before) Keys =
-        (new("S", KeyModifiers.Ctrl), new("F5", KeyModifiers.None), new("G", KeyModifiers.Ctrl), new("F", KeyModifiers.Ctrl), new("F3", KeyModifiers.None), new("F3", KeyModifiers.Shift));
+    private static (KeyChord Save, KeyChord Load, KeyChord Line, KeyChord Find, KeyChord Next, KeyChord Before) Keys =>
+        (new("S", KeyModifiers.Ctrl), new("F5", KeyModifiers.None), new(KeyStyle.OnMac ? "L" : "G", KeyModifiers.Ctrl), new("F", KeyModifiers.Ctrl), new("F3", KeyModifiers.None), new("F3", KeyModifiers.Shift));
 
     private readonly IDialogs _dialogs;
     private readonly ChatApp _app;
@@ -315,6 +315,16 @@ public sealed class ScriptEditor
 
     private bool OnKey(KeyChord keys)
     {
+        if (KeyStyle.OnMac && keys.Key == "G")
+        {
+            keys = keys.Modifiers switch
+            {
+                KeyModifiers.Ctrl => Keys.Next,
+                KeyModifiers.Ctrl | KeyModifiers.Shift => Keys.Before,
+                _ => keys,
+            };
+        }
+
         Func<Task>? run = keys == Keys.Save ? () => SaveAsync() : keys == Keys.Load ? SaveAndLoadAsync : keys == Keys.Line ? GoToLineAsync : keys == Keys.Find ? FindAsync
             : keys == Keys.Next ? () => FindNextAsync(1) : keys == Keys.Before ? () => FindNextAsync(-1) : null;
         if (run is null)

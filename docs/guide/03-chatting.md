@@ -75,7 +75,7 @@ Bookmark message, in the menu of a message, keeps it for later, also when the hi
 
 Send again, in the menu of a message that didn't go out, sends it once more, and so does `/resend`.
 
-Find their messages, in the same menu, goes to the message before that one from the same person. F3 and Shift+F3 go on from there.
+Find their messages, in the same menu, goes to the message before that one from the same person. Command+G and Command+Shift+G go on from there, as do F3 and Shift+F3.
 
 ## What you missed
 
