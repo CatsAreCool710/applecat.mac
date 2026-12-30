@@ -579,6 +579,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         if (place == TabPlace.None)
         {
             Hide(_tabs.View);
+            FillTabs();
             return;
         }
 
@@ -590,8 +591,15 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             _whole.InsertArrangedSubview(_tabs.View, at);
         }
 
-        _tabs.View.Hidden = false;
-        _tabs.Refresh();
+        if (_tabs.View.Hidden)
+        {
+            _tabs.View.Hidden = false;
+            FillTabs();
+        }
+        else
+        {
+            _tabs.Refresh();
+        }
     }
 
     /// <summary>
@@ -747,6 +755,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         // A click opens a conversation at once. The arrow keys only look through the list.
         _conversations.Clicked += c => Go(c);
         _conversations.MiddleClicked += c => Views.Later(() => _actions.MiddleClick(c));
+        _tabs.LeftTabs += FocusBox;
         _tabs.Chosen += c => Go(c, focusesBox: true);
         _tabs.MiddleClicked += c => Views.Later(() => _actions.MiddleClick(c));
         _tabs.MenuWanted = c => Menus.Of(_actions.ConversationMenu(c));
@@ -1136,9 +1145,10 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             SelectShown();
         }
 
-        _tabs.Fill([.. _app.Conversations]);
-        _tabs.Open(_shown?.Buffer);
+        FillTabs();
     }
+
+    private void FillTabs() => _tabs.Fill(_tabs.View.Hidden ? [] : [.. _app.Conversations], _shown?.Buffer);
 
     private void SelectShown() => _conversations.Select(_shown is null ? null : _tree.RowOf(_shown.Buffer));
 
