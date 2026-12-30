@@ -109,7 +109,7 @@ public static class BookmarkPages
 
         ButtonAction[] actions =
         [
-            new("_Go to message", Go), new("_Note…", NoteAsync), new("_Copy message", () => With(b => dialogs.Copy(b.ToString(), "Copied"))), new("_Remove", RemoveAsync),
+            new("_Go to message", Go), new("_Note…", NoteAsync), new("Co_py message", () => With(b => dialogs.Copy(b.ToString(), "Copied"))), new("_Remove", RemoveAsync),
         ];
         filter.Changed += Fill;
         filter.Finds = list;

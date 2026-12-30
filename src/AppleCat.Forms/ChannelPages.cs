@@ -116,7 +116,7 @@ public sealed class ChannelPages
     {
         var f = new Form();
         _knownTopic = _channel.FormattedTopic;
-        _topic = f.Add(new TextField("Topi_c", _knownTopic) { HasLines = true });
+        _topic = f.Add(new TextField("_Topic", _knownTopic) { HasLines = true });
 
         // Anyone may change the topic of a channel without +t.
         f.Buttons(new ButtonAction("Set to_pic", SetTopicAsync));
@@ -288,7 +288,7 @@ public sealed class ChannelPages
         var nick = f.Text("_Nick or mask", who ?? "");
         var reason = f.Text("_Reason (blank for default)", "");
         var by = f.Choice("Ban b_y", Parts.BanKinds, (int)_channel.Network.Preferences.BanType);
-        var time = f.Text("T_ime, such as 30 for minutes, 2h or 1d (blank for good)", "");
+        var time = f.Text("Time, _such as 30 for minutes, 2h or 1d (blank for good)", "");
         string[] kinds = ["-host", "-nick", "-user", "-domain", "-account", "-normal", "-custom"];
         ButtonAction Do(string label, string command, bool hasOptions = false, bool hasReason = false, bool canBeMask = false) => new(label, async () =>
         {
@@ -313,7 +313,7 @@ public sealed class ChannelPages
             Do("_Kick", "kick", hasReason: true), Do("_Ban", "ban", hasOptions: true, canBeMask: true), Do("Kick _and ban", "kickban", hasOptions: true, hasReason: true),
             Do("_Mute", "mute", hasOptions: true, canBeMask: true), Do("_Unban", "unban", canBeMask: true), Do("Unmut_e", "unmute", canBeMask: true)));
         _actions = f.Buttons(
-            Do("_Op", "op"), Do("_Deop", "deop"), Do("_Voice", "voice"), Do("Devoi_ce", "devoice"), Do("Invi_te", "invite"));
+            Do("_Op", "op"), Do("_Deop", "deop"), Do("_Voice", "voice"), Do("Devo_ice", "devoice"), Do("Invi_te", "invite"));
         _forOps.Add(_actions);
         return f;
     }

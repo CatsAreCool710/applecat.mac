@@ -181,7 +181,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private const string ToolsMenu = "Too_ls";
 
     /// <summary>What goes from person to person, past the server.</summary>
-    private const string DirectMenu = "_DCC";
+    private const string DirectMenu = "DCC ch_at and files";
 
     /// <summary>Where the open conversation is among the others.</summary>
     private const string OrderMenu = "_Buffer order";
@@ -2067,10 +2067,10 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
         if (PicturePages.Has(line))
         {
-            menu.Add(new("Show pictu_re", () => _ = ShowPictureAsync(line, home)));
+            menu.Add(new("Show _picture", () => _ = ShowPictureAsync(line, home)));
             if (PicturePages.Below(line).Any())
             {
-                menu.Add(new("_Hide picture", () => LinkPreviews.Hide(line)));
+                menu.Add(new("Hide pict_ure", () => LinkPreviews.Hide(line)));
             }
         }
 

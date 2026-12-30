@@ -232,7 +232,7 @@ public sealed class OperatorPages
         f.Buttons(Run("Who _runs it", "admin"), Run("_Program", "info"), Run("_Uptime", "uptime"), Run("_Links", "links"), Run("_Map", "map"));
         var letter = f.Text("_Statistics letter, such as u or k", "");
         f.Buttons(
-            new ButtonAction("Show statisti_cs", async () =>
+            new ButtonAction("Show s_tatistics", async () =>
             {
                 if (await WordAsync(letter, "Type a letter.") is { } which)
                 {

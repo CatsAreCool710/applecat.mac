@@ -211,7 +211,8 @@ public sealed class SettingsPages
         _pages.Extras.Add(new ButtonAction("Find a setting…", FindAsync));
         if (reset is not null)
         {
-            _pages.Extras.Add(new ButtonAction("Reset settings…", () => ResetSectionAsync(reset)));
+            // Every letter of this button is already used on one page or another.
+            _pages.Extras.Add(new ButtonAction(KeyStyle.OnMac ? "Reset settings…" : "Reset settings… (Alt+_1)", () => ResetSectionAsync(reset)));
         }
 
         _pages.Pressed = keys =>
@@ -817,7 +818,7 @@ public sealed class SettingsPages
             f.Check("Title bar in the colors of the th_eme", _p.ColorsTitleBar, v => _p.ColorsTitleBar = v);
         }
 
-        f.Number("Lag in the status bar only above, in hundredths of a second (0 for always)", _p.LeastLag, 0, 6000, v => _p.LeastLag = v);
+        f.Number("Lag in the _status bar only above, in hundredths of a second (0 for always)", _p.LeastLag, 0, 6000, v => _p.LeastLag = v);
         if (Has(WindowTraits.OnTop))
         {
             f.Check("_Always on top of other programs", _p.StaysOnTop, v => _p.StaysOnTop = v);
@@ -998,36 +999,36 @@ public sealed class SettingsPages
         layout.Changed += ShowLayout;
         ShowLayout();
         Pick(f, "Roles (op, bot _and so on)", ["None", "Signs, @ann", "Words, op ann", "Icons"], (int)_p.MessageRoles, (p, v) => p.MessageRoles = (RoleStyle)v);
-        Tick(f, "Space before nicks without a status in the channel, when others have a sign", _p.ShowsEmptyMode, (p, v) => p.ShowsEmptyMode = v);
+        Tick(f, "Spa_ce before nicks without a status in the channel, when others have a sign", _p.ShowsEmptyMode, (p, v) => p.ShowsEmptyMode = v);
         var fonts = FontsWith(_p.Font);
         Pick(f, "_Font", fonts, Math.Max(0, Array.FindIndex(fonts, 1, n => n.Equals(_p.Font, StringComparison.OrdinalIgnoreCase))), (p, v) => p.Font = v == 0 ? "" : fonts[v]);
         f.Note($"{OwnFonts.LowVision}, made for people with low vision, and {OwnFonts.Dyslexia}, for people with dyslexia, come with AppleCat.");
         _spacing = Pick(f, "_Spacing", ["Tight", "Normal", "Relaxed"], (int)_p.Spacing, (p, v) => p.Spacing = (MessageSpacing)v);
         _lineHeights = WithValue([100, 115, 125, 150, 175, 200, 250], _p.LineHeight);
         _lineHeight = Percent(f, "Line _height", _lineHeights, _p.LineHeight, (p, v) => p.LineHeight = v);
-        f.Number("Longest line of a message, in characters (0 for the width of the list)", _p.MessageWidth, 0, 500, v => _p.MessageWidth = v is > 0 and < 20 ? 20 : v);
+        f.Number("Longest line of a message, in characters (_0 for the width of the list)", _p.MessageWidth, 0, 500, v => _p.MessageWidth = v is > 0 and < 20 ? 20 : v);
         Tick(f, "_Dividers between messages", _p.HasDividers, (p, v) => p.HasDividers = v);
         Tick(f, "Shade e_very other message", _p.ShadesRows, (p, v) => p.ShadesRows = v);
-        Tick(f, "Emoji in color", _p.ColorsEmoji, (p, v) => p.ColorsEmoji = v);
+        Tick(f, "_Emoji in color", _p.ColorsEmoji, (p, v) => p.ColorsEmoji = v);
         if (_host.EmojiProblem is { } problem)
         {
             f.Note(problem);
         }
 
-        Tick(f, "Larger emoji in messages of only emoji", _p.EnlargesEmoji, (p, v) => p.EnlargesEmoji = v);
-        f.Check("Mark the words that you search for", _p.MarksFound, v => _p.MarksFound = v);
-        f.Check("Marks beside the scroll bar", _p.ShowsScrollMarks, v => _p.ShowsScrollMarks = v);
+        Tick(f, "Larger emo_ji in messages of only emoji", _p.EnlargesEmoji, (p, v) => p.EnlargesEmoji = v);
+        f.Check("_Mark the words that you search for", _p.MarksFound, v => _p.MarksFound = v);
+        f.Check("Mar_ks beside the scroll bar", _p.ShowsScrollMarks, v => _p.ShowsScrollMarks = v);
         f.Note("They show where mentions, bookmarks, found messages and the first unread one are. A click goes there.");
-        f.Check("Buttons on the message under the mouse", _p.HasMessageButtons, v => _p.HasMessageButtons = v);
+        f.Check("Butto_ns on the message under the mouse", _p.HasMessageButtons, v => _p.HasMessageButtons = v);
         Tick(f, "Ic_ons for events, encrypted messages and buffers", _p.ShowsIcons, (p, v) => p.ShowsIcons = v);
-        Tick(f, "_Keep text art whole, and make it smaller when it doesn't fit", _p.FitsArt, (p, v) => p.FitsArt = v);
+        Tick(f, "Keep te_xt art whole, and make it smaller when it doesn't fit", _p.FitsArt, (p, v) => p.FitsArt = v);
         Tick(f, "Show forma_tting (bold, italics, underline)", _p.ShowsFormatting, (p, v) => p.ShowsFormatting = v);
         var emphasis = Tick(f, "Show typed *_bold* and underscores as bold and underlined", _p.ShowsEmphasis, (p, v) => p.ShowsEmphasis = v);
         CheckField[] more =
         [
             Tick(f, "Also slashes as _italics, as in /cat/", _p.HasEmphasisItalics, (p, v) => p.HasEmphasisItalics = v),
             Tick(f, "Also for several words to_gether", _p.HasEmphasisOfWords, (p, v) => p.HasEmphasisOfWords = v),
-            Tick(f, "Leave out the signs, also when messages are read", _p.ReplacesEmphasis, (p, v) => p.ReplacesEmphasis = v),
+            Tick(f, "Leave out the signs, also when messages are _read", _p.ReplacesEmphasis, (p, v) => p.ReplacesEmphasis = v),
         ];
         void ShowMore() => Array.ForEach(more, m => m.IsShown = emphasis.Value);
         emphasis.Changed += ShowMore;
@@ -1368,9 +1369,9 @@ public sealed class SettingsPages
         f.Levels(_dialogs, "_Unread levels", _p.ActivityLevels, v => _p.ActivityLevels = v);
         f.Check("Hide _joins, parts, quits and nick changes from inactive nicks", _p.HidesIdleTraffic, v => _p.HidesIdleTraffic = v);
         f.Check("_Group joins, parts and quits in a row into one line", _p.GroupsTraffic, v => _p.GroupsTraffic = v);
-        f.Check("Show a quit in only one channel, with the names of all of them", _p.ShowsQuitOnce, v => _p.ShowsQuitOnce = v);
-        f.Number("Name at most so many who quit in a netsplit (0 for all)", _p.MostSplitNicks, 0, 1000, v => _p.MostSplitNicks = v);
-        f.Number("And so many who are back (0 for all)", _p.MostNetjoinNicks, 0, 1000, v => _p.MostNetjoinNicks = v);
+        f.Check("Show a _quit in only one channel, with the names of all of them", _p.ShowsQuitOnce, v => _p.ShowsQuitOnce = v);
+        f.Number("Name at mo_st so many who quit in a netsplit (0 for all)", _p.MostSplitNicks, 0, 1000, v => _p.MostSplitNicks = v);
+        f.Number("And so many who are bac_k (0 for all)", _p.MostNetjoinNicks, 0, 1000, v => _p.MostNetjoinNicks = v);
         f.Check("Combine netspli_ts into one line", _p.FoldsNetsplits, v => _p.FoldsNetsplits = v);
         f.Number("Inactive after (_minutes)", _p.IdleMinutes, 1, 1440, v => _p.IdleMinutes = v);
         return f;
@@ -2131,7 +2132,7 @@ public sealed class SettingsPages
         f.Check("Pop up even if a _screen reader has read the message", _p.PopsUpSpoken, v => _p.PopsUpSpoken = v);
         f.Check("While AppleCat is in front too, for _buffers that aren't open", _p.NotifiesInFront, v => _p.NotifiesInFront = v);
         AddOfSystem(f, _host.NotifyFields);
-        f.Buttons(new ButtonAction("Send a test notification", () => _dialogs.Say((_app.Current?.Network ?? _app.Networks.FirstOrDefault()) is not { } network ? "Add a network first"
+        f.Buttons(new ButtonAction("Send a test not_ification", () => _dialogs.Say((_app.Current?.Network ?? _app.Networks.FirstOrDefault()) is not { } network ? "Add a network first"
             : _app.TryNotification(network) ? "A test notification comes in 5 seconds, with the settings as they were saved last. You can go to another program first"
             : "Notifications are off in the settings as they were saved last")));
         f.Rest(shows);
@@ -2148,7 +2149,7 @@ public sealed class SettingsPages
         }
 
         f.Number("Repeat the so_und until read, every (minutes, 0 for never)", _p.RemindMinutes, 0, 1440, v => _p.RemindMinutes = v);
-        f.Number("Repeat it at most this many t_imes (0 for until read)", _p.RemindTimes, 0, 100, v => _p.RemindTimes = v);
+        f.Number("Repeat it at most this many times (_0 for until read)", _p.RemindTimes, 0, 100, v => _p.RemindTimes = v);
         return f;
     }
 

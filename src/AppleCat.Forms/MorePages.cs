@@ -100,7 +100,7 @@ public static partial class MorePages
         dialogs.Open(own => Pages.Reading("Debug report", f =>
         {
             f.Reading("_Report", report, fills: true);
-            f.Buttons(new ButtonAction("_Copy", () => own.Copy(report, "Copied")));
+            f.Buttons(new ButtonAction("Co_py", () => own.Copy(report, "Copied")));
         }));
     }
 

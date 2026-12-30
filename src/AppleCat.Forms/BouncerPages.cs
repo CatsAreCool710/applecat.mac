@@ -435,7 +435,7 @@ public sealed class BouncerPages
     private Form Channels()
     {
         var f = new Form();
-        var channel = f.Text("_Channel", _app.Current is { Kind: ConversationKind.Channel } open && open.Network == _network ? open.Name : "");
+        var channel = f.Text("Chann_el", _app.Current is { Kind: ConversationKind.Channel } open && open.Network == _network ? open.Name : "");
         async Task OnAsync(Func<string, Task> act)
         {
             var name = _network.Rules.ReadChannelName(channel.Trimmed);
@@ -550,7 +550,7 @@ public sealed class BouncerPages
                 }
             }),
         ];
-        List<ButtonAction> others = [Ask("Send a noti_ce…", "Notice to all users", "_Message", text => RunAsync("notice " + text), Parts.Needed), Run("Sho_w status", "status")];
+        List<ButtonAction> others = [Ask("Sen_d a notice…", "Notice to all users", "_Message", text => RunAsync("notice " + text), Parts.Needed), Run("Sho_w status", "status")];
         if (_isZnc)
         {
             others.AddRange([Tell("Connected c_lients", "ListClients"), Tell("_Version", "Version"), Tell("_Uptime", "Uptime"), Tell("Save ZNC's se_ttings", "SaveConfig")]);

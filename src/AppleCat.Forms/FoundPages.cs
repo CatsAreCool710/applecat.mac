@@ -97,8 +97,8 @@ public sealed class FoundPages
     }
 
     private IEnumerable<ButtonAction> Actions() => _isLinks
-        ? [new("_Open link", () => Use(isOpened: true)), new("_Go to message", () => Use(isOpened: false)), new("_Copy link", Copy)]
-        : [new("_Go to message", () => Use(isOpened: false)), new("_Copy message", Copy)];
+        ? [new("_Open link", () => Use(isOpened: true)), new("_Go to message", () => Use(isOpened: false)), new("Co_py link", Copy)]
+        : [new("_Go to message", () => Use(isOpened: false)), new("Co_py message", Copy)];
 
     private async Task LoadAsync()
     {
@@ -191,7 +191,7 @@ public static class RawPages
             {
                 f.Add(list);
                 f.Buttons(
-                    new ButtonAction("_Copy all", () => own.Copy(string.Join('\n', lines), "Copied")),
+                    new ButtonAction("Co_py all", () => own.Copy(string.Join('\n', lines), "Copied")),
                     new ButtonAction("C_lear", () =>
                     {
                         lines.Clear();

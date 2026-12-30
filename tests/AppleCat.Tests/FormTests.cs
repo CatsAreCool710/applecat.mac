@@ -2403,6 +2403,26 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void The_long_pages_and_the_test_and_reset_buttons_have_letters() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var pages = SettingsPages.Make(new(app.App, []), new Answers(), reset: _ => { });
+        var fields = pages.All.SelectMany(x => x.Tabs).SelectMany(t => t.Fields);
+        string[] expected =
+        [
+            "Lag in the status", "Space before nicks", "Longest line", "Emoji in color", "Larger emoji", "Mark the words",
+            "Marks beside", "Buttons on the message", "Leave out the signs", "Show a quit", "Name at most", "And so many who are back",
+            "Send a test notification", "Reset settings",
+        ];
+        var labels = fields.SelectMany(f => f is ButtonsField b ? b.Buttons.Select(x => x.Label) : [f.Label]).Concat(pages.Extras.Select(b => b.Label)).ToList();
+        var missing = expected.Where(e => !labels.Exists(l => Field.Plain(l).StartsWith(e, StringComparison.Ordinal) && l.Contains('_', StringComparison.Ordinal)));
+        Assert.Empty(missing);
+        Assert.Contains(pages.Extras, e => e.Label == "Reset settings… (Alt+_1)");
+        Assert.False(pages.Pressed!(new("1", KeyModifiers.Alt)));
+        pages.OnClosed();
+    });
+
+    [Fact]
     public void No_two_things_in_a_form_have_the_same_access_key() => OneThread.Run(async () =>
     {
         await using var app = new TestApp(checksForUpdates: true);
@@ -2413,7 +2433,8 @@ public sealed class FormTests
         }
 
         var answers = new Answers();
-        List<Pages> all = [SettingsPages.Make(new(app.App, []), answers), SettingsPages.FirstSteps(new(app.App, []), answers), ConversationPages.Make(answers, app.Network.Server)];
+        var host = new SettingsHost(app.App, []) { Attention = "Show the _dock", Waiting = "Count _on the icon" };
+        List<Pages> all = [SettingsPages.Make(host, answers, reset: _ => { }), SettingsPages.FirstSteps(new(app.App, []), answers), ConversationPages.Make(answers, app.Network.Server)];
         answers.Next.Enqueue(p =>
         {
             all.Add(p);
@@ -2437,13 +2458,43 @@ public sealed class FormTests
         }
 
         PeoplePages.Open(answers, app.Network);
+        var chat = app.Network.OpenChat("ann");
+        var channel = app.Network.Open("#cats", ConversationKind.Channel);
+        var line = new ChatLine(app.App.Wording) { Kind = LineKind.Message, Sender = "ann", Text = "see https://example.org/cats", Time = DateTimeOffset.UtcNow };
+        Assert.Null(app.App.Bookmarks.Add(chat, line, "later"));
+        await BookmarkPages.ShowAsync(answers, app.App, _ => { });
+        await FoundPages.ShowAsync(answers, app.App, chat, isLinks: true, _ => { }, _ => { });
+        await FoundPages.ShowAsync(answers, app.App, chat, isLinks: false, _ => { }, _ => { });
+        LayoutPages.Open(answers, app.App);
+        FilePages.Open(answers, app.App);
+        HistoryPages.Open(answers, app.App);
+        RawPages.Open(answers, app.App);
+        LaterPages.Open(answers, app.App);
+        TimerPages.Open(answers, app.App, chat);
+        MorePages.ShowDebugReport(answers, app.App);
+        ChannelPages.Open(answers, channel);
+        OperatorPages.Open(answers, chat);
+        BouncerPages.Open(answers, app.Network, () => { });
+        app.Network.Config.Bouncer = BouncerKind.Znc;
+        BouncerPages.Open(answers, app.Network, () => { });
         all.AddRange(answers.Opened);
+        all.Add(MorePages.CommandHelp(app.App));
         List<string> twice = [];
-        foreach (var (isReading, form) in all.SelectMany(p => p.All.SelectMany(x => x.Tabs).Select(t => (p.IsReading, t))))
+        foreach (var pages in all)
         {
-            // What is only read has a button to close it besides.
-            var labels = form.Fields.SelectMany(f => f is ButtonsField b ? b.Buttons.Select(x => x.Label) : [f.Label]).Concat(isReading ? ["_Close"] : []);
-            twice.AddRange(labels.Where(l => KeyOf(l) is not null).GroupBy(KeyOf).Where(g => g.Count() > 1).Select(g => $"{form.Title}: {string.Join(" / ", g)}"));
+            foreach (var (title, tabs) in pages.All)
+            {
+                foreach (var form in tabs)
+                {
+                    IEnumerable<Field> fields = [.. pages.Above?.Fields ?? [], .. form.Fields, .. pages.Below?.Fields ?? []];
+                    var labels = fields.SelectMany(f => f is ButtonsField b ? b.Buttons.Select(x => x.Label) : [f.Label])
+                        .Concat(pages.Extras.Select(e => e.Label)).Append(pages.IsReading ? "_Close" : pages.Ok);
+                    twice.AddRange(labels.Where(l => KeyOf(l) is not null).GroupBy(KeyOf).Where(g => g.Count() > 1)
+                        .Select(g => $"{pages.Title}, {title}, {form.Title}: {string.Join(" / ", g)}"));
+                }
+            }
+
+            pages.OnClosed();
         }
 
         Assert.True(twice.Count == 0, string.Join("\n", twice));

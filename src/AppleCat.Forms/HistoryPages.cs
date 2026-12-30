@@ -36,7 +36,7 @@ public sealed class HistoryPages
     {
         (_dialogs, _app) = (dialogs, app);
         var f = new Form();
-        _onlyClosed = f.Check("Only _closed buffers", true);
+        _onlyClosed = f.Check("Only c_losed buffers", true);
         _list = f.Add(new ListField("_Buffers") { Empty = "Loading saved history" });
         _buttons = f.Buttons(
             new ButtonAction("_Open", OpenAsync) { CanRun = () => Selected is { IsRemoved: false } },

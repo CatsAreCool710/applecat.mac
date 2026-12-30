@@ -404,6 +404,47 @@ public sealed class ActionTests
     });
 
     [Fact]
+    public void Each_menu_uses_its_letters_once() => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var t = new TestApp(server.Config()) { Server = server };
+        _ = t.Network.ConnectAsync();
+        await server.Accept();
+        await t.Until(() => t.Network.IsConnected, "connected");
+        var window = new TestWindow(t.App) { Editing = new Editor() };
+        using var actions = new ChatActions(t.App, window);
+        var chat = t.Network.OpenChat("ann");
+        var channel = t.Network.Open("#cats", ConversationKind.Channel);
+        await t.Network.CloseAsync(t.Network.OpenChat("bob"));
+        t.App.Preferences.FoldsMessagesAt = 100;
+        var line = Line(t, "ann", "see https://example.org/cats " + new string('a', 120));
+        line.Preview = new("https://example.org/cats", "Cat") { Image = new byte[] { 1 } };
+        chat.Lines.Add(line);
+        Assert.True(line.IsFolded);
+        List<string> twice = [];
+        void Inspect(IReadOnlyList<MenuEntry> entries)
+        {
+            if (BufferTests.Doubled(entries) is { Length: > 0 } duplicates)
+            {
+                twice.Add(duplicates);
+            }
+        }
+
+        Inspect([.. actions.Menus.Select(m => new MenuEntry(m.Title))]);
+        foreach (var current in new[] { chat, channel, t.Network.Server })
+        {
+            t.App.Current = current;
+            Inspect(actions.BufferMenu());
+            Inspect(actions.ConversationMenu(current));
+            Inspect(actions.PersonMenu(current, "ann"));
+            Inspect(actions.PeopleMenu(current, ["ann", "bob"]));
+            Inspect(actions.MessageMenu(line));
+        }
+
+        Assert.True(twice.Count == 0, string.Join('\n', twice.Distinct()));
+    });
+
+    [Fact]
     public void No_usual_keys_are_given_twice() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
@@ -865,7 +906,7 @@ public sealed class ActionTests
             list.Selected = 2;
             return agrees;
         });
-        actions.MessageMenu(line).Single(m => m.Title == "Show pictu_re").Run!();
+        actions.MessageMenu(line).Single(m => m.Title == "Show _picture").Run!();
         Assert.Equal(3, rows.Count);
         Assert.Equal("Picture 3, 1 byte", rows[2]);
         Assert.Equal(agrees ? "Picture 3" : null, window.LastPages?.Title);
@@ -888,7 +929,7 @@ public sealed class ActionTests
         ];
         chat.Lines.Add(window.Selected = line);
         var menu = actions.MessageMenu(line);
-        var hide = Assert.Single(menu, m => m.Title == "_Hide picture");
+        var hide = Assert.Single(menu, m => m.Title == "Hide pict_ure");
         List<string> rows = [];
         window.Next.Enqueue(p =>
         {
@@ -898,7 +939,7 @@ public sealed class ActionTests
             hide.Run!();
             return true;
         });
-        menu.Single(m => m.Title == "Show pictu_re").Run!();
+        menu.Single(m => m.Title == "Show _picture").Run!();
         Assert.Equal(2, rows.Count);
         Assert.Contains("Sleeping cat", rows[0], StringComparison.Ordinal);
         Assert.Contains("https://example.org/right", rows[1], StringComparison.Ordinal);

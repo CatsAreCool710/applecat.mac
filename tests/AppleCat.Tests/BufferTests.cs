@@ -66,7 +66,7 @@ public sealed class BufferTests
     });
 
     /// <summary>The letters that two entries of a menu have.</summary>
-    private static string Doubled(IReadOnlyList<MenuEntry> menu) => string.Join('\n', menu
+    internal static string Doubled(IReadOnlyList<MenuEntry> menu) => string.Join('\n', menu
         .Select(e => (e.Title, At: e.Title.Replace("__", "  ", StringComparison.Ordinal).IndexOf('_', StringComparison.Ordinal))).Where(e => e.At >= 0)
         .GroupBy(e => char.ToUpperInvariant(e.Title[e.At + 1])).Where(g => g.Count() > 1).Select(g => string.Join(" / ", g.Select(e => e.Title)))
         .Concat(menu.Where(e => e.Entries is not null).Select(e => Doubled(e.Entries!)).Where(d => d.Length > 0)));
