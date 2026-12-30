@@ -303,6 +303,7 @@ internal sealed class ChatPane
         {
             Called = called;
             Topic.Name(SplitLook.Name("Topic", called));
+            Closer.Name(SplitLook.Name("Close split", called));
             FormatBar.Called = called;
             Messages.Called = called;
         }

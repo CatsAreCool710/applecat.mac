@@ -118,7 +118,7 @@ internal static class Check
             foreach (var pane in panes)
             {
                 Require(pane.Nick.RefusesFirstResponder && pane.Closer.RefusesFirstResponder, "Tab must pass both buttons by.");
-                Require(pane.Closer.AccessibilityLabel == "Close split", "The close button needs a name.");
+                Require(pane.Closer.AccessibilityLabel == SplitLook.Name("Close split", pane.Called), "The close button must say which split it closes.");
                 var messages = pane.Around;
                 var box = pane.Box.Scroll;
                 Require(messages.Superview is NSStackView column && box.Superview is NSStackView row && row.Superview == column
@@ -171,9 +171,12 @@ internal static class Check
     {
         var nick = pane.Nick;
         int found = 0;
+        int closers = 0;
         HashSet<NSObject> seen = [];
         Visit(window);
         Require(found == (nick.Hidden ? 0 : 1), "The nick should be found exactly once while shown, and never while hidden.");
+
+        Require(closers == (pane.Called.Length == 0 ? 0 : 1), "Only visible splits need a close button.");
 
         void Visit(NSObject parent)
         {
@@ -187,18 +190,32 @@ internal static class Check
                 return;
             }
 
-            if (children.Any(c => c == nick || c == nick.Cell))
+            var hasNick = children.Any(c => c == nick || c == nick.Cell);
+            var hasCloser = children.Any(c => c == pane.Closer || c == pane.Closer.Cell);
+            if (hasNick || hasCloser)
             {
-                found++;
-                Require(nick.AccessibilityRole == NSAccessibilityRoles.MenuButtonRole && nick.AccessibilityLabel == $"Your nick, {nick.Title}",
-                    "The nick must be a named menu button.");
                 using var array = parent.ValueForKey(OrderedWindow.OrderKey) as NSArray;
                 var order = array is null ? [] : NSArray.ArrayFromHandle<NSObject>(array.Handle)!;
                 Require(order.Length == children.Length && order.Distinct().Count() == children.Length && order.ToHashSet().SetEquals(children),
                     "Navigation must keep all the children exactly once.");
-                var at = Array.FindIndex(order, c => c == nick || c == nick.Cell);
-                Require(at > 0 && order[at - 1] is NSView box && (box == pane.Box.Scroll || box.IsDescendantOf(pane.Box.Scroll)),
-                    "VoiceOver must reach the nick immediately after the message box.");
+                if (hasNick)
+                {
+                    found++;
+                    Require(nick.AccessibilityRole == NSAccessibilityRoles.MenuButtonRole && nick.AccessibilityLabel == $"Your nick, {nick.Title}",
+                        "The nick must be a named menu button.");
+                    var at = Array.FindIndex(order, c => c == nick || c == nick.Cell);
+                    Require(at > 0 && order[at - 1] is NSView box && (box == pane.Box.Scroll || box.IsDescendantOf(pane.Box.Scroll)),
+                        "VoiceOver must reach the nick immediately after the message box.");
+                }
+
+                if (hasCloser)
+                {
+                    closers++;
+                    var at = Array.FindIndex(order, c => c == pane.Closer || c == pane.Closer.Cell);
+                    bool InPane(NSObject? part) => (part is NSCell cell ? cell.ControlView : part as NSView)?.IsDescendantOf(pane.View) == true;
+                    Require(at > 0 && InPane(order[at - 1]) && !order.Skip(at + 1).Any(InPane),
+                        "VoiceOver must reach Close split after the last part of its split.");
+                }
             }
 
             foreach (var child in children)

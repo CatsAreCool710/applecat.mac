@@ -581,11 +581,16 @@ internal sealed class OrderedWindow(CGRect place, NSWindowStyle style) : NSWindo
         Dictionary<NSObject, List<NSObject>> orders = [];
         foreach (var pane in Panes?.Invoke() ?? [])
         {
-            var nick = pane.Nick;
-            if (nick.IsHiddenOrHasHiddenAncestor || nick.Superview is not { } row
+            MoveAfter(pane.Nick, pane.Box.Scroll);
+            MoveAfter(pane.Closer, pane.View);
+        }
+
+        void MoveAfter(NSButton button, NSView part)
+        {
+            if (button.IsHiddenOrHasHiddenAncestor || button.Superview is not { } row
                 || NSAccessibility.GetUnignoredAncestor(row) is not { } parent)
             {
-                continue;
+                return;
             }
 
             // The row itself is usually ignored. Several splits can share the same parent.
@@ -593,19 +598,20 @@ internal sealed class OrderedWindow(CGRect place, NSWindowStyle style) : NSWindo
             {
                 if (parent is not INSAccessibility { AccessibilityChildren: { } children })
                 {
-                    continue;
+                    return;
                 }
 
                 order = [.. children];
             }
 
-            var button = order.FindIndex(o => o == nick || o == nick.Cell);
-            var box = order.FindLastIndex(o => o is NSView v && (v == pane.Box.Scroll || v.IsDescendantOf(pane.Box.Scroll)));
-            if (button >= 0 && box >= 0)
+            var at = order.FindIndex(o => o == button || o == button.Cell);
+            var last = order.FindLastIndex(o => (o is NSCell cell ? cell.ControlView : o as NSView) is { } view
+                && view != button && (view == part || view.IsDescendantOf(part)));
+            if (at >= 0 && last >= 0)
             {
-                var item = order[button];
-                order.RemoveAt(button);
-                order.Insert(button < box ? box : box + 1, item);
+                var item = order[at];
+                order.RemoveAt(at);
+                order.Insert(at < last ? last : last + 1, item);
                 orders[parent] = order;
             }
         }

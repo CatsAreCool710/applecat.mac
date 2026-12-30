@@ -59,6 +59,18 @@ public sealed class MessageActionTests
     }
 
     [Fact]
+    public void Each_split_names_its_close_button()
+    {
+        Assert.Contains("Closer.Name(SplitLook.Name(\"Close split\", called))", Read("ChatPane.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_split_ends_with_its_close_button_even_without_a_nick()
+    {
+        Assert.Contains("MoveAfter(pane.Closer, pane.View)", Read("Views.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void An_answer_waits_for_both_typing_and_ten_seconds()
     {
         var answer = new AnswerCaption();
