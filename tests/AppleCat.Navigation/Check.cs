@@ -152,11 +152,18 @@ internal static class Check
 
     private static void CheckLongText()
     {
-        var (view, scroll) = TextWindow.ForReading("Text", "One two");
+        const string words = "\U0001F408 five six";
+        var (view, scroll) = TextWindow.ForReading("Text", words);
         using (view)
         using (scroll)
         {
             Require(view.UsesFindBar && view.IsIncrementalSearchingEnabled && view.Editable, "Long text needs a caret and a find bar.");
+            view.SetSelectedRange(new NSRange(3, 4));
+            view.Format(words, AppleCat.Irc.Text.FormattedText.Parse("\U0001F408 \u001efive\u001e six"));
+            var marks = view.TextStorage!;
+            bool Struck(int at) => marks.GetAttribute(NSStringAttributeKey.StrikethroughStyle, at, out _) is NSNumber { Int32Value: > 0 };
+            Require(!Struck(2) && Struck(3) && Struck(6) && !Struck(7), "Only five should be struck out after the emoji.");
+            Require(view.SelectedRange is { Location: 3, Length: 4 } && view.Value == words && !view.RichText, "Formatting must keep the selected plain text.");
         }
     }
 

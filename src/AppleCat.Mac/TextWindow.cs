@@ -16,6 +16,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using AppleCat.Forms;
+using AppleCat.Irc.Text;
 
 namespace AppleCat.Mac;
 
@@ -31,6 +32,14 @@ internal static class TextWindow
         {
             get => base.Editable && !_finding && (EnclosingScrollView?.FindBarVisible != true || Window?.FirstResponder == this);
             set => base.Editable = value;
+        }
+
+        public void Format(string text, IReadOnlyList<TextSpan>? parts)
+        {
+            if (parts is { Count: > 0 } && TextStorage is { } storage && Value == text)
+            {
+                MessageText.ForReading(storage, parts);
+            }
         }
 
         public void Find(NSTextFinderAction action)
@@ -63,7 +72,7 @@ internal static class TextWindow
         return (view, scroll);
     }
 
-    public static void Show(string title, string text, bool startsAtEnd)
+    public static void Show(string title, string text, bool startsAtEnd, IReadOnlyList<TextSpan>? parts = null)
     {
         var window = Views.Window(title, 640, 480);
         var (view, scroll) = ForReading(title, text);
@@ -109,7 +118,12 @@ internal static class TextWindow
 
             return true;
         });
-        void Paint() => Painting.Paint(window);
+        void Paint()
+        {
+            Painting.Paint(window);
+            view.Format(text, parts);
+        }
+
         Theme.Changed += Paint;
         window.WillClose += (_, _) =>
         {

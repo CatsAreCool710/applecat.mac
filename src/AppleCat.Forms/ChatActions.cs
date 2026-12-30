@@ -21,6 +21,7 @@ using AppleCat.Core.Extensions;
 using AppleCat.Irc.Net;
 using AppleCat.Irc.Protocol;
 using AppleCat.Irc.Session;
+using AppleCat.Irc.Text;
 
 namespace AppleCat.Forms;
 
@@ -133,7 +134,7 @@ public interface IChatWindow : IDialogs
     void ToggleOwnWindow(Conversation conversation);
 
     /// <summary>Shows a text to read.</summary>
-    void ShowText(string title, string text, bool startsAtEnd = false);
+    void ShowText(string title, string text, bool startsAtEnd = false, IReadOnlyList<TextSpan>? parts = null);
 
     /// <summary>Shows something to read, which can stay open beside the conversation.</summary>
     void ShowPages(Pages pages);
@@ -1719,7 +1720,22 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         _window.Say(isSent ? "Profile sent" : "Nothing changed");
     }
 
-    private void ReadAsText() => _window.ShowText(Shown!.Buffer.Title, string.Join('\n', Shown.Buffer.Lines.Select(l => _app.Wording.Line(l, TimePlace.Before))), startsAtEnd: true);
+    private void ReadAsText()
+    {
+        var buffer = Shown!.Buffer;
+        var parts = new List<TextSpan>();
+        for (var i = 0; i < buffer.Lines.Count; i++)
+        {
+            if (i > 0)
+            {
+                parts.Add(new("\n", default));
+            }
+
+            parts.AddRange(_app.Wording.MarkedLine(buffer.Lines[i], TimePlace.Before));
+        }
+
+        _window.ShowText(buffer.Title, string.Concat(parts.Select(p => p.Text)), startsAtEnd: true, parts);
+    }
 
     private void ShowKeys() => ShowHelp("Keyboard shortcuts", own =>
     {

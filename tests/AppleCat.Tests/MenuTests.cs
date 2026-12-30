@@ -131,6 +131,15 @@ public sealed class MenuTests
     }
 
     [Fact]
+    public void Reading_all_the_messages_keeps_their_formatting_when_the_colors_change()
+    {
+        Assert.Contains("TextWindow.Show(title, text, startsAtEnd, parts)", Source("MainWindow.Actions"), StringComparison.Ordinal);
+        var paint = Source("TextWindow").Split("Painting.Paint(window);", StringSplitOptions.None);
+        Assert.Contains("view.Format(text, parts)", paint[1], StringComparison.Ordinal);
+        Assert.Contains("Theme.Changed += Paint", paint[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Long_text_has_its_own_find_bar()
     {
         var text = Source("TextWindow");

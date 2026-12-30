@@ -302,7 +302,8 @@ internal sealed partial class MainWindow
 
     // ---- Other windows.
 
-    public void ShowText(string title, string text, bool startsAtEnd = false) => TextWindow.Show(title, text, startsAtEnd);
+    public void ShowText(string title, string text, bool startsAtEnd = false, IReadOnlyList<AppleCat.Irc.Text.TextSpan>? parts = null) =>
+        TextWindow.Show(title, text, startsAtEnd, parts);
 
     public void ShowPages(Pages pages) => _ = new DialogWindow(_window, Say, _ => pages, isApart: true).ShowAsync();
 

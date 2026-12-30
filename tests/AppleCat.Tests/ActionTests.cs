@@ -30,6 +30,8 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     string? IDialogs.WhyNotPicture(string file) => ReadPicture is { } read ? read(file) : Backdrop.WhyNot(file);
 
+    public IReadOnlyList<AppleCat.Irc.Text.TextSpan> Parts { get; private set; } = [];
+
     public List<string> Did { get; } = [];
 
     public Conversation? Shown => app.Current;
@@ -109,7 +111,11 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public void ShowMessageMenu() => Did.Add("menu");
 
-    public void ShowText(string title, string text, bool startsAtEnd = false) => Did.Add($"{title}: {text}");
+    public void ShowText(string title, string text, bool startsAtEnd = false, IReadOnlyList<AppleCat.Irc.Text.TextSpan>? parts = null)
+    {
+        Parts = parts ?? [];
+        Did.Add($"{title}: {text}");
+    }
 
     /// <summary>The last window that nothing waits for.</summary>
     public Pages? LastPages { get; private set; }
@@ -234,6 +240,27 @@ public sealed class ActionTests
         Text = text,
         MessageId = id,
     };
+
+    [Fact]
+    public void Reading_as_text_keeps_the_words_and_their_marks_even_if_speech_leaves_them_out() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.Preferences.SpokenEmoji = SpokenEmoji.None;
+        app.App.Preferences.SpokenLinks = SpokenLinks.Site;
+        var chat = app.App.Current = app.Network.OpenChat("ann");
+        const string words = "hello \U0001F408 https://example.org/path";
+        chat.Lines.Add(Line(app, "ann", "\u0002" + words));
+        chat.Lines.Add(Line(app, "bob", "\u001efive\u001e six"));
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        Assert.Single(actions.All, a => a.Id == "read_as_text").Run();
+        var lines = Assert.Single(window.Did);
+        Assert.Contains(words + "\n", lines, StringComparison.Ordinal);
+        Assert.EndsWith("five six", lines, StringComparison.Ordinal);
+        Assert.Equal(words, Assert.Single(window.Parts, p => p.Style.Bold).Text);
+        Assert.Equal("five", Assert.Single(window.Parts, p => p.Style.Strikethrough).Text);
+        Assert.Equal($"{chat.Title}: " + string.Concat(window.Parts.Select(p => p.Text)), lines);
+    });
 
     [Fact]
     public void The_number_of_a_buffer_that_is_open_says_its_name() => OneThread.Run(async () =>
