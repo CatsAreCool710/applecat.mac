@@ -15,6 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using AppleCat.Core;
 using AppleCat.Forms;
 
 namespace AppleCat.Mac;
@@ -35,8 +36,18 @@ internal static partial class KeyNames
         (106, "F16"), (64, "F17"), (79, "F18"), (80, "F19"), (90, "F20"),
     }.ToDictionary(p => p.Place, p => p.Name);
 
+    // The row from 1 to 0, including keyboards where a key on its own gives a sign.
+    private static ReadOnlySpan<int> NumberRow => [18, 19, 20, 21, 23, 22, 26, 28, 25, 29];
+
+    /// <summary>Reserved on the Mac now, but shortcuts saved before this change still work.</summary>
+    public static IReadOnlySet<string> Kept { get; } = new HashSet<string>
+    {
+        "Ctrl+Semicolon", "Ctrl+Shift+Semicolon",
+        "Ctrl+Grave", "Ctrl+Shift+Grave", "Ctrl+Alt+H", "Ctrl+Alt+D", "Ctrl+Alt+F5", "Ctrl+Alt+Space",
+    };
+
     /// <summary>What belongs to the system, besides what is reserved everywhere. With Shift, 3, 4 and 5 take pictures of the screen. F5 turns VoiceOver on and off.</summary>
-    public static IReadOnlySet<string> Taken { get; } = new HashSet<string> { "Ctrl+Q", "Ctrl+H", "Ctrl+M", "Ctrl+Space", "Ctrl+Alt+Escape", "Ctrl+Shift+Q", "Ctrl+Shift+Slash", "Ctrl+F5", "Ctrl+Shift+3", "Ctrl+Shift+4", "Ctrl+Shift+5" };
+    public static IReadOnlySet<string> Taken { get; } = new HashSet<string>(Kept) { "Ctrl+Q", "Ctrl+H", "Ctrl+M", "Ctrl+Space", "Ctrl+Alt+Escape", "Ctrl+Shift+Q", "Ctrl+Shift+Slash", "Ctrl+F5", "Ctrl+Shift+3", "Ctrl+Shift+4", "Ctrl+Shift+5" };
 
     public static string FullScreenTitle(bool isOn) => isOn ? "Exit Full Screen" : "Enter Full Screen";
 
@@ -51,6 +62,10 @@ internal static partial class KeyNames
         ["commands"] = "Shift+F1",
         ["read_as_text"] = "Shift+F4", // Stickies makes a note with Command+Shift+Y.
         ["speech_background"] = "Alt+F5",
+        ["find_older"] = "Ctrl+G",
+        ["find_newer"] = "Ctrl+Shift+G",
+        ["go_to"] = "Ctrl+Alt+G",
+        ["lag"] = "",
     };
 
     /// <summary>The keys, or null for what no shortcut has.</summary>
@@ -77,6 +92,12 @@ internal static partial class KeyNames
             return null;
         }
 
+        var number = NumberRow.IndexOf(place);
+        if (number >= 0 && (modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt)) != 0)
+        {
+            return new("1234567890"[number].ToString(), modifiers);
+        }
+
         // Plus is with Shift on some keyboards and without on others.
         return letter is "=" or "+" ? new("Plus", modifiers & ~KeyModifiers.Shift)
             : letter.Length == 1 && KeyChord.Parse(letter) is { } key ? new(key.Key, modifiers) : null;
@@ -90,6 +111,15 @@ internal static partial class KeyNames
     public static bool CanType(KeyChord keys, string typed) =>
         (keys.Modifiers & ~KeyModifiers.Shift) == KeyModifiers.Alt && keys.Key.Length == 1 && char.IsAsciiLetter(keys.Key[0])
         && (typed.Length == 0 || typed[0] is > ' ' and not '\u007f' and not (>= '\uF700' and <= '\uF8FF'));
+
+    /// <summary>Only a shortcut chosen for the window can take a letter from the message box.</summary>
+    public static bool IsChosen(Preferences p, KeyChord keys)
+    {
+        var first = keys.ToString();
+        bool Begins(string text) => text == first || Shortcuts.IsStart(first, text);
+        return p.Keys.Any(k => !k.Key.StartsWith(Shortcuts.TerminalPrefix, StringComparison.Ordinal) && Begins(k.Value))
+            || p.CommandKeys.Keys.Any(Begins);
+    }
 
     /// <summary>AppKit has a letter of its own for every key.</summary>
     internal static string Letter(string key) => key switch

@@ -30,18 +30,20 @@ public sealed class HistoryPages
     private readonly ListField _list;
     private readonly ButtonsField _buttons;
     private List<Row> _rows = [];
+    private bool _repairing;
 
     private HistoryPages(IDialogs dialogs, ChatApp app)
     {
         (_dialogs, _app) = (dialogs, app);
         var f = new Form();
-        _onlyClosed = f.Check("Only _closed buffers", true);
-        _list = f.Add(new ListField("_Buffers"));
+        _onlyClosed = f.Check("Only c_losed buffers", true);
+        _list = f.Add(new ListField("_Buffers") { Empty = "Loading saved history" });
         _buttons = f.Buttons(
             new ButtonAction("_Open", OpenAsync) { CanRun = () => Selected is { IsRemoved: false } },
             new ButtonAction("_Export…", () => Selected is { } row ? ExportPages.ShowAsync(dialogs, app, [row.Saved], row.Name) : Task.CompletedTask) { CanRun = () => Selected is not null },
             new ButtonAction("_Delete…", DeleteAsync) { CanRun = () => Selected is not null },
-            new ButtonAction("Export _all…", () => ExportPages.ShowAsync(dialogs, app, [.. _rows.Select(r => r.Saved)], Wording.Count(_rows.Count, "buffer", "buffers"))) { CanRun = () => _rows.Count > 0 });
+            new ButtonAction("Export _all…", () => ExportPages.ShowAsync(dialogs, app, [.. _rows.Select(r => r.Saved)], Wording.Count(_rows.Count, "buffer", "buffers"))) { CanRun = () => _rows.Count > 0 },
+            new ButtonAction("_Repair history", RepairAsync) { CanRun = () => !_repairing });
         _list.Chosen = OpenAsync;
         _list.Removed = () => _ = DeleteAsync();
         _onlyClosed.Changed += () => _ = RefreshAsync(focuses: false, tellsCount: true);
@@ -61,7 +63,7 @@ public sealed class HistoryPages
 
     private async Task RefreshAsync(bool focuses, bool tellsCount = false)
     {
-        var saved = await _app.KeptAsync();
+        var (saved, problem) = await _app.TryKeptAsync();
         if (_pages.IsClosed)
         {
             return;
@@ -70,7 +72,7 @@ public sealed class HistoryPages
         // The row that was selected stays it, wherever it is by now.
         var before = Selected?.Saved;
         _rows = [.. saved.Where(s => !_onlyClosed.Value || !_app.IsOpen(s)).Select(s => new Row(s, _app.NameOf(s), _app.Describe(s), _app.NetworkOf(s) is null))];
-        _list.Empty = saved.Count == 0 ? "No history is saved" : "No closed buffer has history";
+        _list.Empty = problem ?? (saved.Count == 0 ? "No history is saved" : "No closed buffer has history");
         var at = _rows.FindIndex(r => (r.Saved.NetworkId, r.Saved.Name) == (before?.NetworkId, before?.Name));
         _list.Fill(_rows.Select(r => r.ToString()), at >= 0 ? at : Math.Max(0, _list.Selected), focuses);
         _buttons.Refresh();
@@ -101,9 +103,36 @@ public sealed class HistoryPages
         return Task.CompletedTask;
     }
 
+    private async Task RepairAsync()
+    {
+        if (_repairing)
+        {
+            return;
+        }
+
+        _repairing = true;
+        _buttons.Refresh();
+        var (worked, answer) = await _app.History.RepairAsync();
+        _repairing = false;
+        if (worked && !_pages.IsClosed)
+        {
+            await RefreshAsync(focuses: true);
+        }
+
+        if (_pages.IsClosed)
+        {
+            _app.Announcer.Answer(answer);
+        }
+        else
+        {
+            _buttons.Refresh();
+            _dialogs.Say(answer);
+        }
+    }
+
     private async Task DeleteAsync()
     {
-        if (Selected is { } row && await DeleteAsync(_dialogs, _app, row.Saved.NetworkId, row.Saved.Name, row.Name))
+        if (Selected is { } row && await DeleteAsync(_dialogs, _app, row.Saved, row.Name))
         {
             await RefreshAsync(focuses: true);
         }
@@ -114,18 +143,30 @@ public sealed class HistoryPages
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(app);
-        if (!await dialogs.AgreesAsync($"Delete all saved history of {name}?\n\nThis can't be undone. Text logs, bookmarks, and what a server or bouncer keeps, aren't deleted.", isRisky: true))
+        var (rows, problem) = await app.TryKeptAsync();
+        if (rows.FirstOrDefault(r => r.NetworkId == networkId && r.Name == key) is not { } saved)
+        {
+            dialogs.Say(problem ?? $"No history is saved for {name}");
+            return false;
+        }
+
+        return await DeleteAsync(dialogs, app, saved, name);
+    }
+
+    private static async Task<bool> DeleteAsync(IDialogs dialogs, ChatApp app, SavedConversation saved, string name)
+    {
+        if (!await dialogs.AgreesAsync($"Delete {Wording.Count(saved.Count, "line", "lines")} of saved history for {name}?\n\nThis can't be undone. Text logs, bookmarks, and what a server or bouncer keeps, aren't deleted.", isRisky: true, yes: "Delete"))
         {
             return false;
         }
 
-        if (await app.DeleteHistoryAsync(networkId, key) is null)
+        if (await app.DeleteHistoryAsync(saved) is null)
         {
             await dialogs.TellAsync($"The history of {name} couldn't be deleted{(app.History.Problem is { } why ? ": " + why.TrimEnd('.') : "")}.");
             return false;
         }
 
-        dialogs.Say($"History of {name} deleted");
+        dialogs.Say($"History of {name} deleted" + await app.NewerLinesAsync(saved));
         return true;
     }
 

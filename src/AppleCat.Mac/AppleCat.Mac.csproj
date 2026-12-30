@@ -78,6 +78,7 @@
     <PackageReference Include="NVorbis" />
     <ProjectReference Include="../AppleCat.Forms/AppleCat.Forms.csproj" />
     <InternalsVisibleTo Include="AppleCat.Tests" />
+    <InternalsVisibleTo Include="AppleCat.Navigation" />
   </ItemGroup>
   <!-- Files of other projects, such as the sounds and fonts, get into the app only when their place in it is given. -->
   <Target Name="PlaceFiles" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(IsOnMac)' == 'true'">
@@ -86,5 +87,16 @@
         <PublishFolderType>Resource</PublishFolderType>
       </ResolvedFileToPublish>
     </ItemGroup>
+  </Target>
+  <Target Name="IncludeRuntimeNotices" BeforeTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="ResolveFrameworkReferences"
+          Condition="'$(IsOnMac)' == 'true' and '$(RuntimeIdentifier)' != ''">
+    <ItemGroup>
+      <DotNetRuntime Include="@(ResolvedRuntimePack)" Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
+      <DotNetNotice Include="@(DotNetRuntime->'%(PackageDirectory)/LICENSE.TXT')" />
+      <DotNetNotice Include="@(DotNetRuntime->'%(PackageDirectory)/THIRD-PARTY-NOTICES.TXT')" />
+      <ResolvedFileToPublish Include="@(DotNetNotice)" RelativePath="Licenses/dotnet-%(DotNetNotice.Filename).txt" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+    <Error Condition="'@(DotNetRuntime)' == ''" Text="The .NET runtime for this download is missing." />
+    <Error Condition="!Exists('%(DotNetNotice.Identity)')" Text="Missing .NET notice: %(DotNetNotice.Identity)" />
   </Target>
 </Project>

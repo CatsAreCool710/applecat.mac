@@ -14,13 +14,15 @@ Without a Mac, the same code is built against Apple's interfaces, which come fro
 
 ## Where things go
 
-Three repositories, each with the next as a submodule:
+The repositories, each with the next as a submodule:
 
 - **`applecat.mac`**: what only the Mac has.
   - `src/AppleCat.Mac`: the app. It only shows what the others decide.
   - `src/AppleCat.Forms`: what the windows of every system have in common, without any toolkit. **It is a copy:** the original is in `applecat.linux`. Change it there, with its tests, and copy it.
 - **`applecat.core`**: everything AppleCat does apart from its windows: conversations, settings, history, commands, sounds, what is spoken and in what words. No interface code and no code for only one system. The other versions use it too.
 - **`applecat.irc`**: IRC itself. It knows nothing about AppleCat.
+
+The plugins, scripts and website have their own repositories, `applecat-plugins`, `applecat-scripts` and `applecat-site`.
 
 If it can be tested without a window, it belongs in the core. If any IRC program could use it, it belongs in the IRC library.
 
@@ -62,8 +64,8 @@ Every push to `dev` that changes the program becomes a development build, `X.Y.Z
 `CHANGELOG.md` is where every version's notes come from. `scripts/release.py check` says whether it is in order.
 
 1. On `dev`: `python3 scripts/release.py X.Y.Z` dates the newest section and commits it.
-2. `git switch main && git merge --no-ff dev && git push origin main`. GitHub tests it, builds it and publishes it with that section as its notes.
-3. `git switch dev && git merge main`, then `python3 scripts/release.py next X.Y.Z` with the version after it.
+2. `git switch main && git merge --no-ff dev && git switch dev && git merge --ff-only main && git push origin main dev`. The hook checks that `dev` has the merge before `main` goes up. GitHub tests it, builds it and publishes it with that section as its notes. For 0.1.0, also set the plugins and scripts in the site workflow of [applecat-site](https://github.com/CatsAreCool710/applecat-site) to `main`.
+3. On `dev`, run `python3 scripts/release.py next X.Y.Z` with the version after it.
 
 ### Building a release again
 

@@ -66,6 +66,107 @@ public sealed class OpenWindowTests : IDisposable
         public string Notes => string.Join('|', All.OfType<NoteField>().Select(n => n.Text));
     }
 
+    // Keep the history reader on an earlier request while the user types or changes a choice.
+    private static async Task WhileReadingAsync(TestApp t, Action change)
+    {
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var token = TestContext.Current.CancellationToken;
+        var limit = TimeSpan.FromSeconds(10);
+        var reading = t.App.History.FindAsync(t.Network.Config.Id, "ann", _ =>
+        {
+            entered.TrySetResult();
+            return release.Wait(limit, token);
+        }, null, 0, 0, 1);
+        try
+        {
+            await entered.Task.WaitAsync(limit, token);
+            change();
+        }
+        finally
+        {
+            release.Set();
+            await reading.WaitAsync(limit, token);
+        }
+    }
+
+    [Fact]
+    public void Finding_the_earlier_words_leaves_the_keyboard_on_the_new_ones() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        t.App.History.Add(t.Network.Config.Id, "ann", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", "cat"));
+        var held = new Held();
+        var done = MorePages.SearchAsync(held, t.App, t.Network.OpenChat("ann"), "");
+        var words = held.Find<TextField>("Search for");
+        var list = held.Find<ListField>("Messages");
+        var focused = new List<bool>();
+        list.Filled += focused.Add;
+        held.Focus = words;
+        words.Value = "cat";
+        Task search = Task.CompletedTask;
+        await WhileReadingAsync(t, () =>
+        {
+            search = words.Entered!();
+            words.Value = "dog";
+        });
+        await search.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Single(list.Rows);
+        Assert.Equal([false], focused);
+        held.End(false);
+        Assert.Null(await done.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    });
+
+    [Fact]
+    public void Changing_the_place_twice_only_counts_the_latest_links() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        foreach (var nick in new[] { "ann", "bob" })
+        {
+            t.App.History.Add(t.Network.Config.Id, nick, new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, nick, $"https://example.org/{nick}"));
+        }
+
+        var dialogs = new Answers();
+        await FoundPages.ShowAsync(dialogs, t.App, t.Network.OpenChat("ann"), true, _ => { }, _ => { })
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var pages = Assert.Single(dialogs.Opened);
+        var fields = pages.All[0].Tabs[0].Fields;
+        var place = Assert.Single(fields.OfType<ChoiceField>());
+        var list = Assert.Single(fields.OfType<ListField>());
+        Assert.Single(list.Rows);
+        var results = new List<int>();
+        list.Filled += _ => results.Add(list.Rows.Count);
+        await WhileReadingAsync(t, () =>
+        {
+            place.Value = 1;
+            place.Value = 0;
+        });
+        await t.Until(() => dialogs.Said.Contains("1 link"), "the latest links");
+        Assert.DoesNotContain(2, results);
+        Assert.Equal(["1 link"], dialogs.Said);
+        Assert.Contains("/ann", Assert.Single(list.Rows), StringComparison.Ordinal);
+        pages.OnClosed();
+    });
+
+    [Fact]
+    public void Keeping_a_timer_leaves_it_selected() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        t.App.StartTimer("tea", "/echo tea", TimeSpan.FromHours(1), 1, t.Network.Server);
+        var dialogs = new Answers();
+        TimerPages.Open(dialogs, t.App, t.Network.Server);
+        var pages = Assert.Single(dialogs.Opened);
+        var list = Assert.Single(pages.All[0].Tabs[0].Fields.OfType<ListField>());
+        dialogs.Agrees.Enqueue(false);
+        list.Removed!();
+        Assert.Single(t.App.Timers);
+        Assert.Equal(0, list.Selected);
+        Assert.Contains("tea", Assert.Single(dialogs.Asked), StringComparison.Ordinal);
+        dialogs.Agrees.Enqueue(true);
+        list.Removed!();
+        Assert.Empty(t.App.Timers);
+        pages.OnClosed();
+    });
+
     [Fact]
     public void Only_the_newest_search_counts_and_the_keyboard_stays_with_the_user() => OneThread.Run(async () =>
     {
@@ -110,6 +211,39 @@ public sealed class OpenWindowTests : IDisposable
         Assert.EndsWith("Nothing found", held.Notes, StringComparison.Ordinal);
         held.End(false);
         Assert.Null(await done);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_channel_list_drops_old_rows_while_refreshing(bool matches) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var app = new TestApp(server.Config()) { Server = server };
+        _ = app.Network.ConnectAsync();
+        await server.Accept();
+        await app.Until(() => app.Network.IsConnected, "connected");
+        var held = new Held();
+        var done = MorePages.ListChannelsAsync(held, app.Network, "");
+        var list = held.Find<ListField>("Channels");
+        await server.Expect("LIST");
+        await server.Send(":s 322 me #cats 7 :Cats", ":s 322 me #birds 4 :Birds", ":s 323 me :End");
+        await app.Until(() => list.Rows.Count == 2, "first list");
+        list.Selected = 1;
+        Assert.StartsWith("#birds,", list.Rows[list.Selected], StringComparison.Ordinal);
+        await held.Press("Refresh");
+        await server.Expect("LIST");
+        held.Find<TextField>("Text").Value = matches ? "#" : "#cats";
+        Assert.Equal("No channel selected", held.Pages.Check()?.Text);
+        Assert.Empty(list.Rows);
+
+        await server.Send(":s 322 me #cats 8 :Cats", ":s 322 me #dogs 6 :Dogs", ":s 322 me #birds 2 :Birds", ":s 323 me :End");
+        await app.Until(() => list.Rows.Count > 0, "next list");
+        Assert.StartsWith(matches ? "#birds," : "#cats,", list.Rows[list.Selected], StringComparison.Ordinal);
+        Assert.Null(held.Pages.Check());
+        held.End(true);
+        await done.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await server.Expect(matches ? "JOIN #birds" : "JOIN #cats");
     });
 
     [Fact]
@@ -202,6 +336,23 @@ public sealed class OpenWindowTests : IDisposable
         Assert.Equal((500, "two"), (list.Rows.Count, list.Rows[list.Selected]));
         pages.OnClosed();
     });
+
+    [Fact]
+    public void The_description_of_an_open_list_can_appear_change_and_go_away()
+    {
+        var list = new ListContent("Files");
+        var pages = ScriptPages.Of(list);
+        var fields = pages.All.Single().Tabs.Single().Fields;
+        list.Explain("First 2,000 files_on_server");
+        var about = Assert.Single(fields.OfType<NoteField>(), f => f.Text == list.About && f.IsShown);
+        list.Explain("All files");
+        Assert.Equal(list.About, about.Text);
+        list.Explain("");
+        Assert.False(about.IsShown);
+        pages.OnClosed();
+        list.Explain("More");
+        Assert.False(about.IsShown);
+    }
 
     [Fact]
     public void Several_rows_of_a_list_are_used_together()
@@ -343,6 +494,271 @@ public sealed class OpenWindowTests : IDisposable
         pages.OnClosed();
     });
 
+    private static (Pages Pages, CodeField Text, TextField Problems) Edit(TestApp app, Answers dialogs)
+    {
+        ScriptEditor.Open(dialogs, app.App, "own");
+        var pages = dialogs.Opened[^1];
+        var fields = pages.All.Single().Tabs.Single().Fields;
+        return (pages, fields.OfType<CodeField>().Single(), fields.OfType<TextField>().Single());
+    }
+
+    [Theory]
+    [InlineData(false, "\n")]
+    [InlineData(false, "\r\n")]
+    [InlineData(true, "\n")]
+    public void An_unreadable_script_does_not_cost_the_draft(bool save, string ending) => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// script\n");
+        var path = app.App.Extensions.ScriptPath("own");
+        var draft = path + ".unsaved";
+        File.WriteAllText(draft, "// kept" + ending);
+        var dialogs = new Answers();
+        using var locked = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+        var (pages, text, problems) = Edit(app, dialogs);
+        locked.Dispose();
+        try
+        {
+            if (save)
+            {
+                text.Value = "// new\n";
+                dialogs.Agrees.Enqueue(false);
+                Assert.True(pages.Pressed!(new("S", KeyModifiers.Ctrl)));
+                Assert.Contains("couldn't be read", Assert.Single(dialogs.Asked), StringComparison.Ordinal);
+                Assert.Equal("// script\n", File.ReadAllText(path));
+            }
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+
+        if (!save)
+        {
+            Assert.True(File.Exists(draft));
+            Assert.Equal("// kept" + ending, File.ReadAllText(draft));
+            Assert.Contains("couldn't be read", problems.Value, StringComparison.Ordinal);
+        }
+    });
+
+    [Fact]
+    public void An_unreadable_draft_stays_beside_the_new_changes() => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// script\n");
+        var draft = app.App.Extensions.ScriptPath("own") + ".unsaved";
+        File.WriteAllText(draft, "// kept\n");
+        var dialogs = new Answers();
+        using var locked = File.Open(draft, FileMode.Open, FileAccess.Read, FileShare.None);
+        var (pages, text, problems) = Edit(app, dialogs);
+        try
+        {
+            Assert.Equal("// script\n", text.Value);
+            text.Value = "// new\n";
+            Assert.Contains("couldn't be read", problems.Value, StringComparison.Ordinal);
+            Assert.Contains("own.js.unsaved", problems.Value, StringComparison.Ordinal);
+            var problem = Assert.Throws<IOException>(() => File.ReadAllText(draft));
+            Assert.Contains(problem.Message, problems.Value, StringComparison.Ordinal);
+            await app.Until(() => File.Exists(draft + ".1"), "the new draft was kept separately");
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+
+        locked.Dispose();
+        Assert.Equal("// kept\n", File.ReadAllText(draft));
+        Assert.Equal("// new\n", File.ReadAllText(draft + ".1"));
+    });
+
+    [Fact]
+    public void Saving_while_an_older_draft_becomes_readable_keeps_the_two_apart() => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// script\r\n");
+        var path = app.App.Extensions.ScriptPath("own");
+        var other = new ScriptDraft(path);
+        other.Keep("// mine\r\n");
+        var dialogs = new Answers();
+        using var locked = File.Open(other.FileName, FileMode.Open, FileAccess.Read, FileShare.None);
+        var (pages, text, problems) = Edit(app, dialogs);
+        locked.Dispose();
+        try
+        {
+            Assert.Contains("couldn't be read", problems.Value, StringComparison.Ordinal);
+            Assert.True(pages.Pressed!(new("S", KeyModifiers.Ctrl)));
+            Assert.Equal("// script\r\n", File.ReadAllText(path));
+            text.Value = "// latest\n";
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+
+        Assert.Equal("// mine\r\n", File.ReadAllText(other.FileName));
+        Assert.Equal("// latest\r\n", new ScriptDraft(path).Text);
+        (pages, text, _) = Edit(app, dialogs);
+        try
+        {
+            pages.Activated?.Invoke();
+            Assert.Empty(dialogs.Asked);
+            Assert.Equal("// latest\n", text.Value);
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+    });
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void An_older_draft_leaves_the_choice_of_what_to_edit(bool old, bool mine) => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// before\n");
+        var path = app.App.Extensions.ScriptPath("own");
+        var draft = path + ".unsaved";
+        if (old)
+        {
+            File.WriteAllText(draft, "// mine\n");
+            File.SetLastWriteTimeUtc(draft, DateTime.UtcNow.AddDays(-1));
+        }
+        else
+        {
+            new ScriptDraft(path).Keep("// mine\n");
+        }
+
+        File.WriteAllText(path, "// newer\n");
+        if (!old)
+        {
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-1));
+        }
+
+        var dialogs = new Answers();
+        dialogs.Chooses.Enqueue(mine);
+        var (pages, text, _) = Edit(app, dialogs);
+        try
+        {
+            pages.Activated?.Invoke();
+            Assert.Contains("changed", Assert.Single(dialogs.Asked), StringComparison.Ordinal);
+            Assert.Equal(mine ? "// mine\n" : "// newer\n", text.Value);
+            Assert.Equal("// newer\n", File.ReadAllText(path));
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_newer_script_has_its_own_changes_next_time(bool save) => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// original\n");
+        var path = app.App.Extensions.ScriptPath("own");
+        var old = new ScriptDraft(path);
+        old.Keep("// old change\n");
+        File.WriteAllText(path, "// newer\n");
+        var dialogs = new Answers();
+        dialogs.Chooses.Enqueue(false);
+        var (pages, text, _) = Edit(app, dialogs);
+        try
+        {
+            pages.Activated?.Invoke();
+            Assert.Equal("// newer\n", text.Value);
+            if (save)
+            {
+                text.Value = "// saved\n";
+                Assert.True(pages.Pressed!(new("S", KeyModifiers.Ctrl)));
+                Assert.Equal("// saved\n", File.ReadAllText(path));
+            }
+
+            text.Value = "// latest\n";
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+
+        Assert.Equal("// old change\n", File.ReadAllText(old.FileName));
+        dialogs.Asked.Clear();
+        (pages, text, _) = Edit(app, dialogs);
+        try
+        {
+            pages.Activated?.Invoke();
+            Assert.Empty(dialogs.Asked);
+            Assert.Equal("// latest\n", text.Value);
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+    });
+
+    [Fact]
+    public void A_draft_that_went_away_is_kept_again_on_exit() => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// script\n");
+        var path = app.App.Extensions.ScriptPath("own");
+        var draft = path + ".unsaved";
+        new ScriptDraft(path).Keep("// kept\n");
+        var (pages, text, _) = Edit(app, new Answers());
+        try
+        {
+            Assert.Equal("// kept\n", text.Value);
+            File.Delete(draft);
+            Assert.Empty(ScriptEditor.KeepAll());
+            Assert.Equal("// kept\n", new ScriptDraft(path).Text);
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+    });
+
+    [Fact]
+    public void When_there_is_no_time_to_ask_another_folder_can_keep_the_changes() => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// one\n");
+        var (pages, text, _) = Edit(app, new Answers());
+        try
+        {
+            var folder = app.App.Extensions.ScriptFolder;
+            var elsewhere = Directory.CreateDirectory(Path.Combine(_folder, "elsewhere"));
+            Directory.Move(folder, folder + "-aside");
+            text.Value = "// two\n";
+            Assert.Equal("own", Assert.Single(ScriptEditor.KeepAll()));
+            ScriptEditor.KeepElsewhere(elsewhere.FullName);
+            Assert.Equal("// two\n", File.ReadAllText(Assert.Single(elsewhere.GetFiles()).FullName));
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+    });
+
+    [Fact]
+    public void Ending_a_session_keeps_the_editor_open_if_the_disk_cannot_keep_its_changes() => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// script\n");
+        var dialogs = new Answers();
+        var (pages, text, _) = Edit(app, dialogs);
+        try
+        {
+            var folder = app.App.Extensions.ScriptFolder;
+            Directory.Move(folder, folder + "-aside");
+            text.Value = "// mine\n";
+            Assert.Equal("own", Assert.Single(ScriptEditor.KeepAll()));
+            Assert.False(await pages.MayClose!());
+            Assert.Equal("Save the changes to own?", Assert.Single(dialogs.Asked));
+            Assert.Equal("// mine\n", text.Value);
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+    });
+
     [Fact]
     public void Changes_that_cannot_be_kept_are_asked_about_and_the_older_copy_stays() => OneThread.Run(async () =>
     {
@@ -356,8 +772,10 @@ public sealed class OpenWindowTests : IDisposable
         Assert.True(await ScriptEditor.MayCloseAllAsync(dialogs, () => shown++));
         Assert.Equal((0, "// two\n"), (shown, await File.ReadAllTextAsync(draft, TestContext.Current.CancellationToken)));
 
-        // A folder is in the way, as a full disk would be.
-        Directory.CreateDirectory(draft + ".new");
+        // Take away the folder, so that neither the draft nor another file beside it can be written.
+        var away = app.App.Extensions.ScriptFolder + "-aside";
+        Directory.Move(app.App.Extensions.ScriptFolder, away);
+        draft = Path.Combine(away, Path.GetFileName(draft));
         text.Value = "// three\n";
         dialogs.Agrees.Enqueue(false);
         Assert.False(await ScriptEditor.MayCloseAllAsync(dialogs, () => shown++));
@@ -439,10 +857,202 @@ public sealed class OpenWindowTests : IDisposable
     {
         public Dictionary<string, byte[]> Files { get; } = new() { ["plugins/index.json"] = """{ "items": [] }"""u8.ToArray() };
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(Files.TryGetValue(Catalog.Site.MakeRelativeUri(request.RequestUri!).ToString(), out var file)
-                ? new HttpResponseMessage { Content = new ByteArrayContent(file) } : new HttpResponseMessage(HttpStatusCode.NotFound));
+        public Func<Task>? BeforePackage { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = Catalog.Site.MakeRelativeUri(request.RequestUri!).ToString();
+            if (path.EndsWith(ExtensionPackage.Ending, StringComparison.Ordinal) && BeforePackage is not null)
+            {
+                await BeforePackage().WaitAsync(cancellationToken);
+            }
+
+            return Files.TryGetValue(path, out var file)
+                ? new HttpResponseMessage { Content = new ByteArrayContent(file) } : new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
     }
+
+    [Fact]
+    public void Watching_without_a_buffer_explains_what_is_missing() => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// own");
+        app.App.Preferences.ExtensionCheck = UpdateCheck.Never;
+        app.App.Current = null;
+        var dialogs = new Answers();
+        ExtensionPages.Open(dialogs, app.App);
+        var pages = Assert.Single(dialogs.Opened);
+        var list = pages.All[0].Tabs[1].Fields.OfType<ListField>().Single();
+        list.Menu!().Single(m => Field.Plain(m.Title) == "Reload when saved").Run!();
+        Assert.Equal("Open a buffer first", Assert.Single(dialogs.Said));
+        Assert.Empty(app.App.Extensions.Watched(false));
+        pages.OnClosed();
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Reload_when_saved_says_what_happened_and_marks_the_row(bool missing) => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// own");
+        app.App.Preferences.ExtensionCheck = UpdateCheck.Never;
+        app.App.Current = app.Network.OpenChat("ann");
+        var dialogs = new Answers();
+        ExtensionPages.Open(dialogs, app.App);
+        var pages = Assert.Single(dialogs.Opened);
+        var list = pages.All[0].Tabs[1].Fields.OfType<ListField>().Single();
+        MenuEntry Watch() => list.Menu!().Single(m => Field.Plain(m.Title) == "Reload when saved");
+        var choice = Watch();
+        Assert.False(choice.IsOn);
+        if (missing)
+        {
+            File.Delete(app.App.Extensions.ScriptPath("own"));
+        }
+
+        choice.Run!();
+        if (missing)
+        {
+            Assert.Equal("There is no script own", Assert.Single(dialogs.Said));
+            Assert.Empty(app.App.Extensions.Watched(false));
+        }
+        else
+        {
+            Assert.StartsWith("own is loaded again", Assert.Single(dialogs.Said), StringComparison.Ordinal);
+            Assert.True(Watch().IsOn);
+            Assert.Contains("reload when saved", Assert.Single(list.Rows), StringComparison.OrdinalIgnoreCase);
+            Watch().Run!();
+            Assert.False(Watch().IsOn);
+            Assert.DoesNotContain("reload when saved", Assert.Single(list.Rows), StringComparison.OrdinalIgnoreCase);
+            Assert.Equal("own isn't watched any more", dialogs.Said[^1]);
+        }
+
+        pages.OnClosed();
+    });
+
+    [Fact]
+    public void A_broken_script_can_be_turned_off_without_trying_to_load_it() => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("let = ;");
+        app.App.Preferences.ExtensionCheck = UpdateCheck.Never;
+        app.App.Settings.Extensions["own"] = new() { IsOn = true };
+        var dialogs = new Answers();
+        ExtensionPages.Open(dialogs, app.App);
+        var pages = Assert.Single(dialogs.Opened);
+        var tab = pages.All[0].Tabs[1];
+        var list = tab.Fields.OfType<ListField>().Single();
+        var menu = list.Menu!();
+        Assert.Contains(menu, m => Field.Plain(m.Title) == "Load");
+        Assert.Contains(menu, m => Field.Plain(m.Title) == "Turn off");
+        var button = tab.Fields.OfType<ButtonsField>().SelectMany(f => f.Buttons).Single(b => Field.Plain(b.LabelNow?.Invoke() ?? b.Label) == "Turn off");
+        Assert.True(button.CanRun!());
+        await button.Run();
+        Assert.False(app.App.Settings.Extensions["own"].IsOn);
+        Assert.DoesNotContain(list.Menu!(), m => Field.Plain(m.Title) == "Turn off");
+        Assert.Equal("own turned off", Assert.Single(dialogs.Said));
+        pages.OnClosed();
+        app.App.Extensions.Start();
+        Assert.Empty(app.Failures);
+    });
+
+    [Fact]
+    public void Closing_the_log_import_still_says_how_far_it_got() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp(folder: _folder);
+        app.Network.Open("#cats", ConversationKind.Channel);
+        var path = Path.Combine(_folder, "#cats.log");
+        File.WriteAllText(path, "[2024-05-01 10:00:00] <ann> purr\n");
+        var dialogs = new Answers();
+        ImportLogPages.Open(dialogs, app.App);
+        var pages = Assert.Single(dialogs.Opened);
+        var form = pages.All[0].Tabs[0];
+        ButtonAction Button(string name) => form.Fields.OfType<ButtonsField>().SelectMany(f => f.Buttons).Single(b => Field.Plain(b.Label) == name);
+        pages.Dropped!([path]);
+        await app.Until(() => dialogs.Said.Count == 1, "the file was read");
+        form.Fields.OfType<ListField>().Single().Selected = 0;
+        dialogs.Next.Enqueue(asked =>
+        {
+            asked.All[0].Tabs[0].Fields.OfType<ChoiceField>().Single().Value = 1;
+            return true;
+        });
+        await Button("Change…").Run();
+        Assert.True(Button("Import").CanRun!());
+        var answers = new List<string>();
+        app.App.Announcer.Answered += answers.Add;
+        var importing = Button("Import").Run();
+        Assert.False(importing.IsCompleted);
+        pages.OnClosed();
+        await importing.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Contains("added to the history", Assert.Single(answers), StringComparison.Ordinal);
+        Assert.DoesNotContain(dialogs.Said, text => text.Contains("added to the history", StringComparison.Ordinal));
+    });
+
+    private sealed class MainDialogs : Answers, IDialogs
+    {
+        public Held Child { get; } = new();
+
+        void IDialogs.Open(Func<IDialogs, Pages> make) => Opened.Add(make(Child));
+
+        Task<bool> IDialogs.ShowAsync(Func<IDialogs, Pages> make) => ((IDialogs)Child).ShowAsync(make);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Closing_the_window_stops_an_update_and_says_so_once(bool catalog) => OneThread.Run(async () =>
+    {
+        using var site = new Site();
+        void Offer(string version)
+        {
+            var file = Path.Combine(_folder, "purr.js");
+            File.WriteAllText(file, $"// Purrs.\n// @version {version}\n");
+            var package = ExtensionPackage.OfScript(file);
+            package.Save(file + ".zip");
+            var bytes = File.ReadAllBytes(file + ".zip");
+            CatalogItem item = new(package.Info, [.. package.Uses], bytes.Length, Convert.ToHexString(SHA256.HashData(bytes)));
+            site.Files["scripts/index.json"] = Encoding.UTF8.GetBytes(new CatalogIndex([item]).Write());
+            site.Files[$"scripts/packages/purr{ExtensionPackage.Ending}"] = bytes;
+        }
+
+        await using var app = new TestApp(folder: Path.Combine(_folder, "data"), web: site);
+        Offer("1.0.0");
+        Assert.Null(await app.App.Catalog.RefreshAsync());
+        Assert.Null(await app.App.Catalog.InstallAsync(Assert.Single(app.App.Catalog.Items), loads: false, stop: TestContext.Current.CancellationToken));
+        Offer("2.0.0");
+        Assert.Null(await app.App.Catalog.RefreshAsync());
+        app.App.Preferences.ExtensionCheck = UpdateCheck.Never;
+        var dialogs = new MainDialogs();
+        var child = dialogs.Child;
+        var answers = new List<string>();
+        app.App.Announcer.Answered += answers.Add;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        site.BeforePackage = () => done.Task;
+        Task work;
+        int before;
+        if (catalog)
+        {
+            _ = CatalogPages.ShowAsync(dialogs, app.App, isAtScripts: true);
+            await app.Until(() => child.Said.Count > 0, "the update is listed");
+            work = child.Press("Update all");
+            Assert.False(work.IsCompleted);
+            before = child.Said.Count;
+            child.End(false);
+        }
+        else
+        {
+            ExtensionPages.Open(dialogs, app.App);
+            var pages = Assert.Single(dialogs.Opened);
+            work = pages.Extras.Single(b => Field.Plain(b.Label) == "Update all").Run();
+            Assert.False(work.IsCompleted);
+            before = child.Said.Count;
+            pages.OnClosed();
+        }
+
+        done.SetResult();
+        await work.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(before, child.Said.Count);
+        Assert.Empty(dialogs.Said);
+        Assert.NotEmpty(Assert.Single(answers));
+        Assert.Equal("1.0.0", app.App.Extensions.InfoOf("purr", isPlugin: false).Version);
+    });
 
     [Fact]
     public void The_tabs_say_how_many_updates_and_finds_there_are() => OneThread.Run(async () =>

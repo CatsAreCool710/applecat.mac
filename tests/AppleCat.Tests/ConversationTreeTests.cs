@@ -50,6 +50,27 @@ public sealed class ConversationTreeTests
     });
 
     [Fact]
+    public void The_menu_can_collapse_a_network_and_expand_it_again() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        using var actions = new ChatActions(app.App, new TestWindow(app.App));
+        var tree = new ConversationTree();
+        var server = app.Network.Server;
+        IReadOnlyList<MenuEntry> Menu() => actions.ConversationMenu(server, tree, (c, open) => tree.Open(c.Network, open));
+
+        Assert.DoesNotContain(Menu(), e => Field.Plain(e.Title) is "Expand" or "Collapse");
+        var chat = app.Network.OpenChat("ann");
+        var menu = Menu();
+        Assert.Equal("", BufferTests.Doubled(menu));
+        menu.Single(e => Field.Plain(e.Title) == "Collapse").Run!();
+        Assert.Equal([server], tree.Rows(app.App.Conversations));
+        menu = Menu();
+        Assert.Equal("", BufferTests.Doubled(menu));
+        menu.Single(e => Field.Plain(e.Title) == "Expand").Run!();
+        Assert.Equal([server, chat], tree.Rows(app.App.Conversations));
+    });
+
+    [Fact]
     public void A_network_that_is_put_away_has_the_color_of_what_is_new_in_it() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

@@ -40,7 +40,10 @@ public static partial class GuidePages
 
     /// <summary>The chapters in their order. The lists of commands, settings and the like are pages that only the website makes.</summary>
     public static IReadOnlyList<GuideChapter> Chapters => field ??= ReadAll(Assembly.GetExecutingAssembly(),
-        t => OnTheWeb().Replace(t, $"]({Catalog.Site}{(OperatingSystem.IsMacOS() ? "mac" : "linux")}/$1/)"));
+        t => OnTheWeb(t, OperatingSystem.IsMacOS() ? "mac" : "linux"));
+
+    /// <summary>Give the pages that are only on the website their addresses for this version.</summary>
+    public static string OnTheWeb(string text, string version) => OnTheWeb().Replace(text, $"]({Catalog.Site}{version}/$1/)");
 
     /// <param name="open">Opens an address on the web or on IRC.</param>
     public static Pages Of(IDialogs dialogs, Action<string> open) => Of(dialogs, Chapters, open);

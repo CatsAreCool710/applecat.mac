@@ -32,6 +32,7 @@ internal sealed class MessagePane : NSView
     private readonly MessageList _list;
     private readonly Func<ChatActions> _actions;
     private readonly Func<MessageLook> _look;
+    private readonly Action<Action> _use;
     private readonly BehindView _behind = new();
     private readonly MarkStrip _strip;
     private readonly ButtonStrip _buttons;
@@ -44,10 +45,11 @@ internal sealed class MessagePane : NSView
     /// <summary>The message that has the buttons.</summary>
     private ChatLine? _on;
 
+    /// <param name="use">Does something in the pane that the message belongs to.</param>
     /// <param name="tell">Tells the user what went wrong.</param>
-    public MessagePane(MessageList list, Func<ChatActions> actions, Func<MessageLook> look, Action<string> tell)
+    public MessagePane(MessageList list, Func<ChatActions> actions, Func<MessageLook> look, Action<Action> use, Action<string> tell)
     {
-        (_list, _actions, _look) = (list, actions, look);
+        (_list, _actions, _look, _use) = (list, actions, look, use);
         TranslatesAutoresizingMaskIntoConstraints = false;
         ClipsToBounds = true;
         _strip = new MarkStrip(this);
@@ -67,6 +69,7 @@ internal sealed class MessagePane : NSView
             _strip.TrailingAnchor.ConstraintEqualTo(TrailingAnchor), _strip.TopAnchor.ConstraintEqualTo(TopAnchor), _strip.BottomAnchor.ConstraintEqualTo(BottomAnchor), _stripWidth,
         ]);
         list.Rows.Table.Moved = Point;
+        list.Rows.Table.ActionsFor = ActionsFor;
         list.Rows.Redrawn += line =>
         {
             if (line == _on)
@@ -113,6 +116,7 @@ internal sealed class MessagePane : NSView
     public void Close()
     {
         Show(null);
+        _list.Rows.Table.ActionsFor = null;
         _marks.Dispose();
         NSNotificationCenter.DefaultCenter.RemoveObservers(_observers);
     }
@@ -216,14 +220,6 @@ internal sealed class MessagePane : NSView
 
     private string? TipAt(NFloat y, NFloat height) => HasBar ? MarkBar.TipOf(_marks.At(y, 0, height)) : null;
 
-    private void ClickMark(NFloat y, NFloat height)
-    {
-        if (HasBar && _marks.ToGoTo(y, 0, height) is { } line)
-        {
-            _list.GoTo(line, focuses: true);
-        }
-    }
-
     // ---- The buttons on the message under the mouse.
 
     /// <summary>The mouse is at a place in the list, or not in it any more. True when that is on a button.</summary>
@@ -276,6 +272,27 @@ internal sealed class MessagePane : NSView
         _buttons.Point(null);
     }
 
+    private NSAccessibilityCustomAction[]? ActionsFor(RowCell cell, int row)
+    {
+        if (_shown is not { } shown || row >= _list.Rows.Items.Count)
+        {
+            return null;
+        }
+
+        var line = _list.Rows.Items[row];
+        return [.. MessageButtons.For(shown, line).Select(button => new NSAccessibilityCustomAction(MessageButtons.NameOf(button), () =>
+        {
+            if (_shown != shown || _list.Rows.Table.RowForView(cell) != row || row >= _list.Rows.Items.Count || _list.Rows.Items[row] != line)
+            {
+                return false;
+            }
+
+            _list.Rows.Select(line);
+            Press(button, line, ConvertPointFromView(CGPoint.Empty, cell));
+            return true;
+        }))];
+    }
+
     private void Press(MessageButton button, CGPoint point)
     {
         if (_on is not { } line)
@@ -283,7 +300,11 @@ internal sealed class MessagePane : NSView
             return;
         }
 
-        var there = ConvertPointFromView(point, _buttons);
+        Press(button, line, ConvertPointFromView(point, _buttons));
+    }
+
+    private void Press(MessageButton button, ChatLine line, CGPoint there)
+    {
         HideButtons();
         if (button == MessageButton.More && !_list.Rows.AllSelected.Contains(line))
         {
@@ -292,7 +313,14 @@ internal sealed class MessagePane : NSView
         }
 
         // Something that asks a question waits until the click is over.
-        Views.Later(() => Menus.Of(_actions().Press(button, line))?.PopUpMenu(null, there, this));
+        var shown = _shown;
+        Views.Later(() =>
+        {
+            if (shown is { IsClosed: false } && shown == _shown && _list.Rows.Items.Contains(line) && MessageButtons.For(shown, line).Contains(button))
+            {
+                _use(() => Menus.Of(_actions().Press(button, line))?.PopUpMenu(null, there, this));
+            }
+        });
     }
 
     /// <summary>What is behind the messages: a color, or a picture that fills it all.</summary>
@@ -331,10 +359,14 @@ internal sealed class MessagePane : NSView
         }
     }
 
-    /// <summary>The marks beside the scroll bar.</summary>
+    /// <summary>
+    /// The marks beside the scroll bar. The commands for bookmarks, mentions and the first unread
+    /// message reach those lines too, so the marks themselves stay out of the accessibility tree.
+    /// </summary>
     private sealed class MarkStrip : NSView
     {
         private readonly MessagePane _pane;
+        private ChatLine? _down;
 
         public MarkStrip(MessagePane pane)
         {
@@ -342,7 +374,7 @@ internal sealed class MessagePane : NSView
             TranslatesAutoresizingMaskIntoConstraints = false;
             AccessibilityElement = false;
             ClipsToBounds = true;
-            AddTrackingArea(new NSTrackingArea(CGRect.Empty, NSTrackingAreaOptions.MouseMoved | NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInKeyWindow | NSTrackingAreaOptions.InVisibleRect, this, null));
+            Views.Track(this, moves: true);
         }
 
         public override bool IsFlipped => true;
@@ -362,7 +394,23 @@ internal sealed class MessagePane : NSView
 
         public override void MouseExited(NSEvent theEvent) => NSCursor.ArrowCursor.Set();
 
-        public override void MouseDown(NSEvent theEvent) => _pane.ClickMark(ConvertPointFromView(theEvent.LocationInWindow, null).Y, Bounds.Height);
+        private ChatLine? At(NSEvent theEvent)
+        {
+            var point = ConvertPointFromView(theEvent.LocationInWindow, null);
+            return _pane.HasBar && Bounds.Contains(point) ? _pane._marks.ToGoTo(point.Y, 0, Bounds.Height) : null;
+        }
+
+        public override void MouseDown(NSEvent theEvent) => _down = At(theEvent);
+
+        public override void MouseUp(NSEvent theEvent)
+        {
+            var line = _down;
+            _down = null;
+            if (line is not null && line == At(theEvent))
+            {
+                _pane._list.GoTo(line, focuses: true);
+            }
+        }
     }
 
     /// <summary>The buttons, which are drawn and no controls, so that nothing but the mouse comes to them.</summary>

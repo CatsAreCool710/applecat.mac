@@ -22,7 +22,7 @@ using UniformTypeIdentifiers;
 namespace AppleCat.Mac;
 
 /// <summary>Questions that belong to a window. They come down from its top, as sheets.</summary>
-internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialogs
+internal class WindowDialogs(Func<NSWindow> owner, Action<string> say, Action<string>? show = null) : IDialogs
 {
     public bool HasWebPages => true;
 
@@ -45,7 +45,12 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
         var no = alert.AddButton(yes.Length > 0 ? "Cancel" : "No");
         if (isRisky)
         {
-            alert.AlertStyle = NSAlertStyle.Critical;
+            agree.HasDestructiveAction = true;
+            if (agree.Title is "Delete" or "Remove" or "Replace" or "Reset" or "Quit anyway")
+            {
+                alert.AlertStyle = NSAlertStyle.Critical;
+            }
+
             (agree.KeyEquivalent, no.KeyEquivalent) = ("", "\r");
         }
         else
@@ -64,7 +69,7 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
             no.PerformClick(alert);
             return true;
         });
-        return await AskAsync(alert) == (nint)(long)NSAlertButtonReturn.First;
+        return await AskAsync(alert, cancel: 1) == (nint)(long)NSAlertButtonReturn.First;
     }
 
     public async Task<bool?> AskToSaveAsync(string question)
@@ -72,8 +77,8 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
         using var alert = Make(question);
         alert.AddButton("Save");
         alert.AddButton("Cancel").KeyEquivalent = "\u001b";
-        alert.AddButton("Don't Save");
-        return await AskAsync(alert) switch
+        alert.AddButton("Don't Save").HasDestructiveAction = true;
+        return await AskAsync(alert, cancel: 1) switch
         {
             (nint)(long)NSAlertButtonReturn.First => true,
             (nint)(long)NSAlertButtonReturn.Third => false,
@@ -159,23 +164,43 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
     {
         var answer = new TaskCompletionSource<KeyChord?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var parent = Front;
-        var window = Views.Window(title, 440, 120, isResizable: false);
+        var window = Views.Window(title, 500, Theme.Page.Scale > 1 ? 290 : 180, isResizable: false);
         var text = Views.Label($"{title}\n\nPress the new keys. Escape cancels.");
-        window.ContentView!.Fill(text, 20);
         IDisposable? listener = null;
         void End(KeyChord? keys)
         {
-            listener?.Dispose();
-            parent.EndSheet(window);
-            window.Close();
-            answer.TrySetResult(keys);
+            if (answer.TrySetResult(keys))
+            {
+                listener?.Dispose();
+                parent.EndSheet(window);
+                window.Close();
+            }
         }
+
+        window.WindowShouldClose = _ =>
+        {
+            End(null);
+            return false;
+        };
+        var cancel = Views.Button("Cancel", () => End(null));
+        cancel.RefusesFirstResponder = true;
+        var body = Views.Column(12);
+        body.AddWide(text);
+        body.AddArrangedSubview(cancel);
+        window.ContentView!.Fill(body, 20);
 
         listener = Views.OnKey(window, e =>
         {
             if (KeyNames.From(e) is not { } keys)
             {
-                // Control belongs to VoiceOver.
+                // Pass VoiceOver's own keys on in silence.
+                const NSEventModifierMask VoiceOver = NSEventModifierMask.ControlKeyMask | NSEventModifierMask.AlternateKeyMask;
+                if ((e.ModifierFlags & VoiceOver) != VoiceOver)
+                {
+                    text.StringValue = "These keys can't be used. Press other keys, or Escape to cancel.";
+                    say(text.StringValue);
+                }
+
                 return false;
             }
 
@@ -205,14 +230,18 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
 
     public Task<Rgb?> AskColorAsync(string title, Rgb now) => ColorPicker.AskAsync(Front, title, now);
 
-    public void Say(string text) => say(text);
+    public void Say(string text)
+    {
+        show?.Invoke(text);
+        say(text);
+    }
 
     public void Copy(string text, string said)
     {
         var board = NSPasteboard.GeneralPasteboard;
         board.ClearContents();
         board.SetStringForType(text, NSPasteboardType.String.GetConstant()!);
-        say(said);
+        Say(said);
         Copied?.Invoke();
     }
 
@@ -230,7 +259,7 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
             return false;
         }
 
-        say(said);
+        Say(said);
         Copied?.Invoke();
         return true;
     }
@@ -253,13 +282,13 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
         // An address comes from others. Only what is on a site or goes to a person is opened, and never a program or a file.
         if (!Uri.TryCreate(address, UriKind.Absolute, out var page) || page.Scheme is not ("http" or "https" or "mailto" or "ftp" or "gemini"))
         {
-            say("That link can't be opened");
+            Say("That link can't be opened");
             return;
         }
 
         if (NSUrl.FromString(page.AbsoluteUri) is not { } url || !NSWorkspace.SharedWorkspace.OpenUrl(url))
         {
-            say(page.Scheme is "http" or "https" ? "The browser didn't open" : "No program on this Mac opened the link");
+            Say(page.Scheme is "http" or "https" ? "The browser didn't open" : "No program on this Mac opened the link");
         }
     }
 
@@ -267,11 +296,11 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
     {
         if (!Directory.Exists(folder))
         {
-            say("That folder isn't there any more");
+            Say("That folder isn't there any more");
         }
         else if (!NSWorkspace.SharedWorkspace.OpenUrl(NSUrl.CreateFileUrl(folder, true, null)))
         {
-            say("The Finder didn't open");
+            Say("The Finder didn't open");
         }
     }
 
@@ -282,11 +311,75 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
         return new NSAlert { MessageText = end < 0 ? text : text[..end], InformativeText = end < 0 ? "" : text[(end + 2)..] };
     }
 
-    private Task<nint> AskAsync(NSAlert alert)
+    private Task<nint> AskAsync(NSAlert alert, int cancel = 0)
     {
+        if (Theme.Page.Scale > 1 && (alert.InformativeText.Length > 0 || alert.MessageText.Contains('\n')
+            || Views.Label(alert.MessageText, wraps: false).FittingSize.Width > 520))
+        {
+            return LargeQuestionAsync(alert, cancel);
+        }
+
         var answer = new TaskCompletionSource<nint>(TaskCreationOptions.RunContinuationsAsynchronously);
         alert.BeginSheetForResponse(Front, answer.SetResult);
         return answer.Task;
+    }
+
+    private async Task<nint> LargeQuestionAsync(NSAlert alert, int cancel)
+    {
+        var parent = Front;
+        var window = Views.Window(alert.MessageText, 560, 360, isResizable: false);
+        var answer = new TaskCompletionSource<nint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void End(int index) => answer.TrySetResult((nint)(long)NSAlertButtonReturn.First + index);
+
+        var text = Views.Column(10);
+        if (alert.AlertStyle == NSAlertStyle.Critical)
+        {
+            text.AddWide(Views.Heading("Caution"));
+        }
+
+        text.AddWide(Views.Heading(alert.MessageText));
+        if (alert.InformativeText.Length > 0)
+        {
+            text.AddWide(Views.Label(alert.InformativeText));
+        }
+
+        var body = Views.Column(12);
+        body.AddWide(Views.ScrolledStack(text));
+        foreach (var (index, original) in alert.Buttons.Index())
+        {
+            var button = Views.Button(original.Title, () => End(index));
+            button.KeyEquivalent = original.KeyEquivalent;
+            button.HasDestructiveAction = original.HasDestructiveAction;
+            body.AddWide(button);
+        }
+
+        window.ContentView!.Fill(body, 20);
+        using var escape = Views.OnKey(window, e =>
+        {
+            if (KeyNames.From(e) != new KeyChord("Escape", KeyModifiers.None))
+            {
+                return false;
+            }
+
+            End(cancel);
+            return true;
+        });
+        window.WindowShouldClose = _ =>
+        {
+            End(cancel);
+            return false;
+        };
+        Views.Keep(window);
+        parent.BeginSheet(window, static _ => { });
+        try
+        {
+            return await answer.Task;
+        }
+        finally
+        {
+            parent.EndSheet(window);
+            window.Close();
+        }
     }
 
     private Task<string?> PickAsync(NSSavePanel panel, string title)

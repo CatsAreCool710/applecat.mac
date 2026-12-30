@@ -15,6 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Runtime.CompilerServices;
 using AppleCat.Core;
 using AppleCat.Forms;
 
@@ -28,6 +29,27 @@ internal static class Views
 
     /// <summary>The windows that are open. Without this, those that nothing else knows would be collected.</summary>
     private static readonly HashSet<NSWindow> Open = [];
+
+    private static readonly ConditionalWeakTable<NSView, NSTrackingArea> Tracking = [];
+
+    /// <summary>Only these areas belong to us. Other ones can be AppKit's.</summary>
+    public static void Track(NSView view, bool moves)
+    {
+        if (Tracking.TryGetValue(view, out _))
+        {
+            return;
+        }
+
+        var when = NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInKeyWindow | NSTrackingAreaOptions.InVisibleRect;
+        if (moves)
+        {
+            when |= NSTrackingAreaOptions.MouseMoved;
+        }
+
+        var area = new NSTrackingArea(CGRect.Empty, when, view, null);
+        Tracking.Add(view, area);
+        view.AddTrackingArea(area);
+    }
 
     public static NSTextField Label(string text, bool wraps = true)
     {
@@ -83,10 +105,8 @@ internal static class Views
     {
         var label = Label(text);
         label.Font = Theme.Bold(Theme.Control);
-        if (OperatingSystem.IsMacOSVersionAtLeast(26))
-        {
-            label.AccessibilityRole = NSAccessibilityRoles.HeadingRole;
-        }
+        // The name of this role was added in macOS 26.
+        label.AccessibilityRole = OperatingSystem.IsMacOSVersionAtLeast(26) ? NSAccessibilityRoles.HeadingRole : new NSString("AXHeading");
 
         return label;
     }
@@ -266,7 +286,111 @@ internal static class Views
     {
         if (Open.Add(window))
         {
-            window.WillClose += (_, _) => Open.Remove(window);
+            window.WillClose += (_, _) =>
+            {
+                Open.Remove(window);
+                // AppKit still has work to do with the window in WillClose.
+                Later(() => LetGo(window));
+            };
+        }
+    }
+
+    private static void LetGo(NSWindow window)
+    {
+        window.MakeFirstResponder(null);
+        window.WeakDelegate = null;
+        if (window is OrderedWindow ordered)
+        {
+            ordered.Parts = null;
+            ordered.Panes = null;
+            ordered.OrderForVoiceOver();
+        }
+
+        if (window.ContentView is { } content)
+        {
+            window.ContentView = new NSView();
+            LetGo(content);
+        }
+    }
+
+    /// <summary>A closed window, a page off the screen, or a split that was taken out.</summary>
+    public static void LetGo(NSView root)
+    {
+        var seen = new HashSet<NSView>();
+        Visit(root);
+
+        void Visit(NSView view)
+        {
+            if (!seen.Add(view))
+            {
+                return;
+            }
+
+            if (Tracking.Remove(view, out var area))
+            {
+                view.RemoveTrackingArea(area);
+                area.Dispose();
+            }
+
+            // Only take apart what we put together. Leave the insides of AppKit's controls alone.
+            switch (view)
+            {
+                case NSScrollView scroll:
+                    if (scroll.DocumentView is { } document)
+                    {
+                        Visit(document);
+                    }
+
+                    break;
+                case NSTabView tabs:
+                    tabs.WeakDelegate = null;
+                    foreach (var item in tabs.Items)
+                    {
+                        if (item.View is { } page)
+                        {
+                            Visit(page);
+                        }
+                    }
+
+                    break;
+                case NSStackView stack:
+                    foreach (var part in stack.ArrangedSubviews.Concat(stack.DetachedViews).ToList())
+                    {
+                        Visit(part);
+                    }
+
+                    break;
+                case KeyTable rows:
+                    rows.LetGo();
+                    break;
+                case NSTextView text:
+                    text.WeakDelegate = null;
+                    text.Menu = null;
+                    break;
+                case NSControl control:
+                    if (control is NSTextField box)
+                    {
+                        box.WeakDelegate = null;
+                    }
+
+                    control.Target = null;
+                    if (control is not NSPopUpButton)
+                    {
+                        control.Menu = null;
+                    }
+
+                    break;
+                default:
+                    if (view.GetType() == typeof(NSView) || view.GetType().Assembly == typeof(Views).Assembly)
+                    {
+                        foreach (var child in view.Subviews)
+                        {
+                            Visit(child);
+                        }
+                    }
+
+                    break;
+            }
         }
     }
 
@@ -450,6 +574,78 @@ internal sealed class OrderedWindow(CGRect place, NSWindowStyle style) : NSWindo
     /// <summary>What is always in this order, wherever it is. The system goes by the place on the screen.</summary>
     public Func<IReadOnlyList<NSView>>? Parts { get; set; }
 
+    public Func<IEnumerable<ChatPane>>? Panes { get; set; }
+
+    private readonly HashSet<NSObject> _ordered = [];
+
+    // The binding types this as NSAccessibilityElement[], but the children include ordinary NSViews.
+    // Use the property by name so the array keeps the objects that AppKit actually gave us.
+    internal static readonly NSString OrderKey = new("accessibilityChildrenInNavigationOrder");
+
+    public void OrderForVoiceOver()
+    {
+        Dictionary<NSObject, List<NSObject>> orders = [];
+        foreach (var pane in Panes?.Invoke() ?? [])
+        {
+            MoveAfter(pane.Nick, pane.Box.Scroll);
+            MoveAfter(pane.Closer, pane.View);
+        }
+
+        void MoveAfter(NSButton button, NSView part)
+        {
+            if (button.IsHiddenOrHasHiddenAncestor || button.Superview is not { } row
+                || NSAccessibility.GetUnignoredAncestor(row) is not { } parent)
+            {
+                return;
+            }
+
+            // The row itself is usually ignored. Several splits can share the same parent.
+            if (!orders.TryGetValue(parent, out var order))
+            {
+                if (parent is not INSAccessibility { AccessibilityChildren: { } children })
+                {
+                    return;
+                }
+
+                order = [.. children];
+            }
+
+            var at = order.FindIndex(o => o == button || o == button.Cell);
+            var last = order.FindLastIndex(o => (o is NSCell cell ? cell.ControlView : o as NSView) is { } view
+                && view != button && (view == part || view.IsDescendantOf(part)));
+            if (at >= 0 && last >= 0)
+            {
+                var item = order[at];
+                order.RemoveAt(at);
+                order.Insert(at < last ? last : last + 1, item);
+                orders[parent] = order;
+            }
+        }
+
+        foreach (var old in _ordered.Except(orders.Keys))
+        {
+            ((INSAccessibility)old).AccessibilityChildrenInNavigationOrder = null;
+        }
+
+        _ordered.Clear();
+        foreach (var (parent, order) in orders)
+        {
+            using var array = NSArray.FromNSObjects(order.ToArray());
+            parent.SetValueForKey(array, OrderKey);
+            _ordered.Add(parent);
+        }
+    }
+
+    /// <summary>What belongs to a part comes after it for VoiceOver, too.</summary>
+    public override void RecalculateKeyViewLoop()
+    {
+        base.RecalculateKeyViewLoop();
+        if (Panes is not null)
+        {
+            OrderForVoiceOver();
+        }
+    }
+
     /// <summary>A web page asks for it, to begin at its first or its last link.</summary>
     public override NSSelectionDirection KeyViewSelectionDirection() => _direction ?? base.KeyViewSelectionDirection();
 
@@ -458,7 +654,7 @@ internal sealed class OrderedWindow(CGRect place, NSWindowStyle style) : NSWindo
     {
         get
         {
-            RecalculateKeyViewLoop();
+            base.RecalculateKeyViewLoop();
             var all = Follow().Where(IsStop).ToList();
             if (Parts?.Invoke() is not { Count: > 1 } parts)
             {

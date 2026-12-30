@@ -21,6 +21,7 @@ using AppleCat.Core.Extensions;
 using AppleCat.Irc.Net;
 using AppleCat.Irc.Protocol;
 using AppleCat.Irc.Session;
+using AppleCat.Irc.Text;
 
 namespace AppleCat.Forms;
 
@@ -64,6 +65,8 @@ public interface IChatWindow : IDialogs
 
     /// <summary>What the system remembers about AppleCat.</summary>
     IReadOnlyList<SystemSwitch> Switches => [];
+
+    Func<string?>? MissingDevice => null;
 
     /// <summary>What does the usual editing in the menus. Null where the system puts that there.</summary>
     IEditing? Editing => null;
@@ -134,7 +137,7 @@ public interface IChatWindow : IDialogs
     void ToggleOwnWindow(Conversation conversation);
 
     /// <summary>Shows a text to read.</summary>
-    void ShowText(string title, string text, bool startsAtEnd = false);
+    void ShowText(string title, string text, bool startsAtEnd = false, IReadOnlyList<TextSpan>? parts = null);
 
     /// <summary>Shows something to read, which can stay open beside the conversation.</summary>
     void ShowPages(Pages pages);
@@ -182,7 +185,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private const string ToolsMenu = "Too_ls";
 
     /// <summary>What goes from person to person, past the server.</summary>
-    private const string DirectMenu = "_DCC";
+    private const string DirectMenu = "DCC ch_at and files";
 
     /// <summary>Where the open conversation is among the others.</summary>
     private const string OrderMenu = "Order and vie_w";
@@ -216,15 +219,15 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private readonly List<AppAction> _all = [];
     private readonly RecentMessages _recent = new(TimeProvider.System);
     private KeyMap _keys;
+    private Dictionary<string, string> _commands = [];
 
     public ChatActions(ChatApp app, IChatWindow window)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(window);
         (_app, _window) = (app, window);
-        KeyStyle.Numbers = (app.Preferences.ConversationKeys, app.Preferences.MessageKeys, app.Preferences.OtherMessageKeys);
         Make();
-        _keys = new KeyMap(_all, app.Preferences.Keys, app.Preferences.CommandKeys.Keys);
+        _keys = new KeyMap(_all, app.Preferences.Keys);
         AddExtensions();
         app.Extensions.Changed += AddExtensions;
         app.PreferencesChanged += ReadKeys;
@@ -261,7 +264,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     /// <summary>What scripts and plugins have for a menu, below what is there.</summary>
     private IEnumerable<AppAction?> AddedTo(string menu, bool hasOthers)
     {
-        List<AppAction?> added = [.. _all.Where(a => a.IsAdded && MenuOf(a.Place) == menu)];
+        List<AppAction?> added = [.. _all.Where(a => a.IsAdded && a.Place is not (ActionPlace.Message or ActionPlace.Nick) && MenuOf(a.Place) == menu)];
         return hasOthers && added.Count > 0 ? added.Prepend(null) : added;
     }
 
@@ -292,7 +295,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     }
 
     private string? SeveralKeysOf(AppAction action) =>
-        _app.Preferences.CommandKeys.Concat(KeyMap.Longer(_app.Preferences.Keys).Select(k => KeyValuePair.Create(k.Keys, k.Command)))
+        _commands.Concat(_longer)
             .Where(k => k.Value == "/" + action.Id).Select(k => k.Key).Order(StringComparer.Ordinal).FirstOrDefault();
 
     private Conversation? Shown => _window.Shown;
@@ -301,6 +304,28 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private ChatLine? Message => _window.Selected ?? Shown?.Buffer.Lines.LastOrDefault(l => l is { IsChat: true, IsOwn: false });
 
     // ---- Keys.
+
+    // Also on the Mac, where Fn may be needed to use the top row of keys.
+    private static readonly Dictionary<KeyChord, string> OtherMacKeys = new()
+    {
+        [new("F3", KeyModifiers.None)] = "find_older",
+        [new("F3", KeyModifiers.Shift)] = "find_newer",
+        [new("N", KeyModifiers.Ctrl | KeyModifiers.Alt)] = "next_area",
+        [new("P", KeyModifiers.Ctrl | KeyModifiers.Alt)] = "previous_area",
+        [new("V", KeyModifiers.Ctrl | KeyModifiers.Alt)] = "view_message",
+        [new("R", KeyModifiers.Ctrl | KeyModifiers.Alt)] = "repeat",
+    };
+
+    private AppAction? AlsoFind(KeyChord keys)
+    {
+        if (!KeyStyle.OnMac || !OtherMacKeys.TryGetValue(keys, out var id) || _app.Preferences.Keys.ContainsKey(id)
+            || _keys.Find(keys) is not null || CommandOf(keys.ToString()) is not null || IsStart(keys.ToString()))
+        {
+            return null;
+        }
+
+        return _all.Find(a => a.Id == id);
+    }
 
     /// <summary>Does what keys are for. False when they are for nothing.</summary>
     /// <param name="isRepeat">They are held down.</param>
@@ -324,7 +349,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
 
         // What the user put on keys goes before the numbers.
-        if (_keys.Find(keys) is { } action)
+        if ((_keys.Find(keys) ?? AlsoFind(keys)) is { } action)
         {
             if (action.CanRun())
             {
@@ -354,14 +379,9 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
                 _window.Go(wanted);
             }
-            else if (number > 10)
-            {
-                // The letter can open a menu then.
-                return false;
-            }
             else
             {
-                _window.Say("There is no window " + number);
+                _window.Say("There is no buffer " + number);
             }
 
             return true;
@@ -401,9 +421,9 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     /// <summary>What was saved for actions with several keys, beside the commands.</summary>
     private Dictionary<string, string> _longer = [];
 
-    private string? CommandOf(string keys) => _app.Preferences.CommandKeys.GetValueOrDefault(keys) ?? _longer.GetValueOrDefault(keys);
+    private string? CommandOf(string keys) => _commands.GetValueOrDefault(keys) ?? _longer.GetValueOrDefault(keys);
 
-    private bool IsStart(string keys) => _app.Preferences.CommandKeys.Keys.Concat(_longer.Keys).Any(k => Shortcuts.IsStart(keys, k));
+    private bool IsStart(string keys) => _commands.Keys.Concat(_longer.Keys).Any(k => Shortcuts.IsStart(keys, k));
 
     private void Begin(string keys)
     {
@@ -481,8 +501,21 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private void ReadKeys()
     {
         var p = _app.Preferences;
-        KeyStyle.Numbers = (p.ConversationKeys, p.MessageKeys, p.OtherMessageKeys);
-        _keys = new KeyMap(_all, p.Keys, p.CommandKeys.Keys);
+        NumberKeyUses.CheckMore(p);
+        KeyStyle.Numbers = (p.ConversationKeys, p.MessageKeys, p.OtherMessageKeys, p.MoreConversationKeys);
+        _commands = Shortcuts.CommandsFor(p, ClientKind.Gui);
+
+        // Earlier versions let one save Shift+Plus. Leave it alone if Plus already has a command.
+        foreach (var name in _commands.Keys.Where(k => k.Contains("Shift+Plus", StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            if (KeyChord.Sequence(name, saved: true, keep: true) is { } keys && _commands.TryAdd(keys, _commands[name]))
+            {
+                _commands.Remove(name);
+                Shortcuts.SetCommands(p, ClientKind.Gui, _commands);
+            }
+        }
+
+        _keys = new KeyMap(_all, p.Keys, _commands.Keys);
         _longer = KeyMap.Longer(p.Keys).GroupBy(k => k.Keys).ToDictionary(k => k.Key, k => k.First().Command);
         Changed?.Invoke();
     }
@@ -492,15 +525,16 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     {
         _all.RemoveAll(a => a.IsAdded);
 
-        // Those of a message or a nick are only in the menus of these.
-        _all.AddRange(_app.Extensions.Actions.Where(a => a.Place is not (ActionPlace.Message or ActionPlace.Nick)
-            && !_all.Exists(o => o.Id.Equals(a.Name, StringComparison.OrdinalIgnoreCase))).ToList().Select(a => new AppAction(
+        // An item in the menu for a message or a nick can still be used by name and by key.
+        _all.AddRange(_app.Extensions.Actions.Where(a => !_all.Exists(o => o.Id.Equals(a.Name, StringComparison.OrdinalIgnoreCase))).ToList()
+            .Select(a => new AppAction(
                 a.Name, Field.Escape(a.About), a.Keys, () => _ = a.RunOn is { } on ? on(Here) : a.Run())
             {
                 IsAdded = true,
                 Place = a.Place,
                 Group = Field.Escape(a.Group),
-                CanRun = () => a.Place == ActionPlace.Conversation ? _app.Extensions.ActionsFor(a.Place, Here).Any(o => o.Name == a.Name) : a.IsFor?.Invoke(Here) != false,
+                CanRun = () => a.Place is ActionPlace.Conversation or ActionPlace.Message or ActionPlace.Nick
+                    ? _app.Extensions.ActionsFor(a.Place, Here).Any(o => o.Name == a.Name) : a.IsFor?.Invoke(Here) != false,
                 IsOn = a.IsOn is { } isOn ? () => isOn(Here) : null,
             }));
         ReadKeys();
@@ -534,6 +568,8 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     string? IClientActions.DescribeNotifications() => Notified();
 
+    Task<string?> IClientActions.CheckBackgroundAsync(string path) => Task.Run(() => _window.WhyNotPicture(path));
+
     string IClientActions.Input
     {
         get => _window.Input;
@@ -545,6 +581,8 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     string? IClientActions.Bind(string action, string? keys)
     {
         var changed = _app.Preferences.Keys;
+        var commands = Shortcuts.CommandsFor(_app.Preferences, ClientKind.Gui);
+        RemoveAction(commands, action);
         if (keys is null)
         {
             changed.Remove(action);
@@ -553,18 +591,18 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         {
             changed[action] = "";
         }
-        else if (Shortcuts.Split(keys).Length > 1 && KeyChord.Sequence(keys) is not null)
+        else if (Shortcuts.Split(keys).Length > 1 && KeyChord.Sequence(keys) is { } several)
         {
-            if (WhyBlocked(keys, action) is { } blocked)
+            if (WhyBlocked(several, action) is { } blocked)
             {
                 return blocked;
             }
 
             // Those of several keys are kept as those of a command, which every action is.
             changed[action] = "";
-            return ((IClientActions)this).BindCommand(keys, "/" + action);
+            commands[several] = "/" + action;
         }
-        else if ((WhyNot(keys, out var chord) ?? WhyBlocked(keys, action)) is { } problem)
+        else if ((WhyNot(keys, out var chord) ?? WhyBlocked(chord.ToString(), action)) is { } problem)
         {
             return problem;
         }
@@ -576,17 +614,18 @@ public sealed partial class ChatActions : IClientActions, IDisposable
                 changed[other.Id] = "";
             }
 
-            _app.Preferences.CommandKeys.Remove(chord.ToString());
+            commands.Remove(chord.ToString());
             changed[action] = chord.ToString();
         }
 
+        Shortcuts.SetCommands(_app.Preferences, ClientKind.Gui, commands);
         _app.ApplyPreferences();
         return null;
     }
 
     string? IClientActions.BindCommand(string keys, string? command)
     {
-        if (KeyChord.Sequence(keys) is not { } known)
+        if (KeyChord.Sequence(keys, saved: true, keep: command is null) is not { } known)
         {
             return WhyNot(keys, out _) ?? $"{keys} {KeyStyle.In(NotAKey)}";
         }
@@ -617,34 +656,53 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     /// <summary>Why keys can't be had beside another shortcut: one of them is only the start of the other.</summary>
     /// <param name="action">What gets them, whose own keys don't count.</param>
-    private string? WhyBlocked(string keys, string? action = null)
+    private string? WhyBlocked(string known, string? action = null)
     {
         var all = new ShortcutEdits(_all, _app.Preferences);
-        var known = KeyChord.Sequence(keys)!;
+        if (action is not null)
+        {
+            RemoveAction(all.OfCommands, action);
+        }
+
         return all.Blocker(known, action is null ? null : all.All.FirstOrDefault(s => s.Action?.Id == action)) is { } other
             ? KeyStyle.In($"{other} is a shortcut, so {known} can't be one. To free it, type /bind -delete {other}") : null;
     }
 
-    string? IClientActions.KeyOf(string text) => KeyChord.Sequence(text);
+    private static void RemoveAction(Dictionary<string, string> commands, string action)
+    {
+        foreach (var key in commands.Where(k => k.Value.Equals("/" + action, StringComparison.OrdinalIgnoreCase)).Select(k => k.Key).ToList())
+        {
+            commands.Remove(key);
+        }
+    }
+
+    // A previously saved command can still be looked up and removed.
+    string? IClientActions.KeyOf(string text) => KeyChord.Sequence(text, saved: false, keep: true);
 
     ClientAction? IClientActions.ActionWith(string keys) =>
         KeyChord.Parse(keys) is { } chord && _keys.Find(chord) is { } action ? ((IClientActions)this).Actions.First(a => a.Name == action.Id) : null;
 
     ClientAction? IClientActions.ResetKeys(string keys)
     {
-        if (KeyChord.Parse(keys) is not { } chord || _all.Find(a => KeyChord.Parse(a.UsualKeys) == chord) is not { } usual)
+        if (KeyChord.Parse(keys) is not { } chord)
         {
             return null;
         }
 
+        var usual = _all.Find(a => KeyChord.Parse(a.UsualKeys) == chord);
         if (_keys.Find(chord) is { } other && other != usual)
         {
-            _app.Preferences.Keys[other.Id] = "";
+            _app.Preferences.Keys.Remove(other.Id);
         }
 
-        _app.Preferences.Keys.Remove(usual.Id);
+        _app.Preferences.CommandKeys.Remove(chord.ToString());
+        if (usual is not null)
+        {
+            _app.Preferences.Keys.Remove(usual.Id);
+        }
+
         _app.ApplyPreferences();
-        return ((IClientActions)this).Actions.First(a => a.Name == usual.Id);
+        return usual is null ? null : ((IClientActions)this).Actions.First(a => a.Name == usual.Id);
     }
 
     async Task<string?> IClientActions.PickFolderAsync(string title)
@@ -696,6 +754,13 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         {
             var pages = make(own);
             _help[title] = (pages, content);
+            pages.Closed += () =>
+            {
+                if (_help.TryGetValue(title, out var current) && current.Pages == pages)
+                {
+                    _help.Remove(title);
+                }
+            };
             return pages;
         });
     }
@@ -752,7 +817,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             return new(false, $"AppleCat couldn't be updated: {Download.WordsOf(e)}");
         }
 
-        if (await UpdatePages.BeforeInstallingAsync(_window, updates) is { } wait)
+        if (await UpdatePages.BeforeInstallingAsync(_window, updates, _app) is { } wait)
         {
             return new(false, wait);
         }
@@ -769,6 +834,11 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     async Task<ClientAnswer> IClientActions.RestoreBackupAsync(string path, string password)
     {
+        if (!await Writing.MayLeaveAsync(_app, question => _window.AgreesAsync(question, isRisky: true, yes: "Quit anyway")))
+        {
+            return new(false, "AppleCat stays open");
+        }
+
         if (!await ScriptEditor.MayCloseAllAsync(_window, static () => { }))
         {
             return new(false, "AppleCat stays open for the changes in the script editor");
@@ -812,7 +882,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         bool IsChannel() => Shown?.Kind == ConversationKind.Channel;
         bool HasMessage() => Message is not null;
         bool IsConnected() => Shown?.Network.IsConnected == true;
-        void Command(string text) => _ = Commands.TypedAsync(_app, Shown!, text);
+        void Command(string name, string rest = "") => _ = Commands.RunOwnAsync(_app, Shown!, name, rest);
 
         if (_window.Editing is { } editing)
         {
@@ -830,16 +900,16 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("network_settings", "Ne_twork settings…", "", () => _ = NetworkPages.EditAsync(_window, _app, Shown!.Network), HasShown);
         Add("connect", "_Connect", "", () => _ = Shown!.Network.ConnectAsync(), () => Shown?.Network.State is ConnectionState.Disconnected or ConnectionState.WaitingToReconnect);
         Add("disconnect", "_Disconnect", "", () => _ = Shown!.Network.DisconnectAsync(), () => Shown is not null && Shown.Network.State != ConnectionState.Disconnected);
-        Add("reconnect", "_Reconnect", "", () => Command("/reconnect"), IsConnected);
+        Add("reconnect", "_Reconnect", "", () => Command("reconnect"), IsConnected);
         Add("change_nick", "Change nic_k…", "", () => _ = ChangeNickAsync(), IsConnected);
         Add("own_profile", "Your _profile…", "", () => _ = ChangeProfileAsync(Shown!.Network), () => Shown?.Network.Profiles.IsOffered == true);
-        Add("away", "_Away", "", () => Command("/away"), IsConnected, () => Shown?.Network.IsAway == true);
+        Add("away", "_Away", "", () => Command("away"), IsConnected, () => Shown?.Network.IsAway == true);
         Add("register", "Re_gister account…", "", () => _ = AccountPages.RegisterAsync(_window, Shown!.Network), () => Shown?.Network is { IsConnected: true, Account: null });
         Add("bouncer", "_Bouncer…", "Ctrl+Shift+B", () => _ = OpenBouncerAsync(),
             () => _app.Bouncers.Count > 0);
         Add("log_in", "_Log in again", "", () => _ = Shown!.Network.LogInAsync(), () => Shown?.Network is { IsConnected: true, HasLogin: true });
         Add("settings", "_Settings…", "Ctrl+,", () => _ = _window.ShowSettingsAsync());
-        Add("exit", "E_xit", "Ctrl+Q", () => _ = _window.ExitAsync());
+        Add("exit", "_Quit", "Ctrl+Q", () => _ = _window.ExitAsync());
 
         Add("send", "Se_nd", "", () => _ = _window.SendAsync(), () => _window.Input.Length > 0);
         Add("search", "_Search history…", "Ctrl+F", () => _window.ShowSearch(Shown!, ""), HasShown);
@@ -901,12 +971,12 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("channel_modes", "Ch_annel tools…", "Ctrl+Shift+M", () => ChannelPages.Open(_window, Shown!), () => IsChannel() && Shown!.IsIn);
         Add("whois", "W_hois", "", () => _ = Shown!.Network.WhoisAsync(Shown.Nick), () => Shown is { IsPrivate: true, Network.IsConnected: true });
         Add("send_to_person", "DCC _send…", "", () => _ = FilePages.SendAsync(_window, Shown!.Network, Shown.Nick), () => Shown is { IsPrivate: true, Network.IsConnected: true }, group: DirectMenu);
-        Add("direct_chat", "DCC _chat", "", () => Command("/dcc chat " + Shown!.Nick),
+        Add("direct_chat", "DCC _chat", "", () => Command("dcc", "chat " + Shown!.Nick),
             () => Shown is { IsPrivate: true, Network.IsConnected: true } and not { Kind: ConversationKind.Direct, IsIn: true }, group: DirectMenu);
-        Add("mark_read", "Mar_k as read", "", () => Command("/markread"), HasShown);
-        Add("mark_all_read", "Mark a_ll as read", "Ctrl+Shift+R", () => Command("/markread all"), HasShown);
+        Add("mark_read", "Mar_k as read", "", () => Command("markread"), HasShown);
+        Add("mark_all_read", "Mark a_ll as read", "Ctrl+Shift+R", () => Command("markread", "all"), HasShown);
         Add("history", "Load _older messages", "Ctrl+Shift+O", _window.LoadOlder, HasShown);
-        Add("clear", "Clea_r", "", () => Command("/clear"), HasShown);
+        Add("clear", "Clea_r", "", () => Command("clear"), HasShown);
         Add("speech_here", "_Speech here", "Shift+F5", () => SwitchSpeech(Shown!), HasShown, () => Shown?.Speaks == true);
         Add("sounds_here", "Mute _sounds here", "", () => SwitchSounds(Shown!), HasShown, () => Shown?.SoundsMutedUntil is not null, MuteMenu);
         Add("notifications_here", "Mute _notifications here", "", () => SwitchNotifications(Shown!), HasShown, () => Shown?.NotificationsMutedUntil is not null, MuteMenu);
@@ -921,9 +991,10 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("conversation_settings", "Buffer s_ettings…", "Alt+Enter", () => _ = ConversationPages.ShowAsync(_window, Shown!), HasShown);
         Add("leave", "Lea_ve but keep open", "", () => _ = Shown!.Network.LeaveAsync(Shown, staysOpen: true), () => IsChannel() && Shown!.IsIn);
         Add("detach_channel", "Detach", "", () => _ = DetachAsync(Shown!), () => CanDetach(Shown));
-        Add("close", "_Close", "Ctrl+W", () => _ = Shown!.Buffer.Network.CloseByHandAsync(Shown.Buffer), HasShown);
+        var closesWindow = KeyStyle.OnMac && _window.IsOwnWindow;
+        Add("close", "_Close", closesWindow ? "" : "Ctrl+W", () => _ = Shown!.Buffer.Network.CloseByHandAsync(Shown.Buffer), HasShown);
         Add("reopen", "Reopen close_d buffer", "Ctrl+Shift+T", () => _ = _app.ReopenBufferAsync(), () => _app.CanReopen);
-        Add("close_window", "Close _window", "", _window.CloseWindow);
+        Add("close_window", "Close _window", closesWindow ? "Ctrl+W" : "", _window.CloseWindow);
 
         Add("go_to", "_Go to buffer…", "Ctrl+G", () => _ = GoToAsync(), HasShown);
         Add("next", "_Next buffer", "Ctrl+Tab", () => _window.Go(_app.Neighbor(1)), HasShown);
@@ -951,19 +1022,19 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("repeat", "_Repeat last speech", "F12", _app.Announcer.Repeat);
         Add("earlier_speech", "Repeat _earlier speech", "Shift+F12", _app.Announcer.Earlier);
         Add("status", "Say s_tatus", "Ctrl+I", () => _window.Say(string.Join(". ",
-            [Shown is null ? "Not connected" : $"{Shown.Spoken}. {Wording.StateOf(Shown.Network)}", .. _app.Extensions.StatusTexts])));
-        Add("lag", "Say _lag", "Ctrl+Shift+G", () => Command("/lag"), HasShown);
+            [Shown is null ? "Not connected" : $"{Shown.Spoken}. {Wording.StateOf(Shown.Network)}", .. _app.Extensions.StatusTexts, .. _window.MissingDevice?.Invoke() is { } missing ? new[] { missing } : Array.Empty<string>()])));
+        Add("lag", "Say _lag", "Ctrl+Shift+G", () => Command("lag"), HasShown);
 
         Add("files", "File trans_fers and direct chats…", "Ctrl+Shift+F", () => FilePages.Open(_window, _app));
         Add("scripts", "_Scripts and plugins…", "", () => ExtensionPages.Open(_window, _app, _window.ShowSettingsAsync, OpenFromPage));
         Add("ignored", "I_gnored, friends, relay bots and nick colors…", "", () => PeoplePages.Open(_window, Shown!.Network), HasShown);
-        Add("message_requests", "Message re_quests…", "", () => Command("/requests"), HasShown);
+        Add("message_requests", "Message re_quests…", "", () => Command("requests"), HasShown);
         Add("timers", "_Timers…", "", () => TimerPages.Open(_window, _app, Shown!), HasShown);
         Add("scheduled", "Sche_duled messages…", "", () => LaterPages.Open(_window, _app));
         Add("saved_history", "Closed buffers and _history…", "", () => HistoryPages.Open(_window, _app));
         Add("import_logs", "Import old _logs…", "", () => ImportLogPages.Open(_window, _app));
         Add("operator", "_IRCop tools…", "", () => OperatorPages.Open(_window, Shown!), IsConnected);
-        Add("capabilities", "Ser_ver features", "", () => Command("/cap info"), HasShown);
+        Add("capabilities", "Ser_ver features", "", () => Command("cap", "info"), HasShown);
         Add("raw", "Ra_w log", "", () => RawPages.Open(_window, _app));
         Add("backup", "Bac_k up…", "", () => _ = _window.BackUpAsync());
         Add("restore", "R_estore a backup…", "", () => _ = _window.RestoreAsync());
@@ -974,12 +1045,12 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
 
         Add("help", "AppleCat _help", "F1", () => ShowHelp("AppleCat help", own => GuidePages.Of(own, OpenFromPage)));
-        Add("commands", "_Commands", "Ctrl+Shift+/", ShowCommands);
-        Add("shortcuts", "_Keyboard shortcuts", "Ctrl+/", ShowKeys);
+        Add("commands", "_Commands", KeyStyle.OnMac ? "Ctrl+Shift+/" : "Ctrl+/", ShowCommands);
+        Add("shortcuts", "_Keyboard shortcuts", KeyStyle.OnMac ? "Ctrl+/" : "Ctrl+Shift+/", ShowKeys);
         Add("setup", "_Setup…", "", () => _ = _window.SetUpAsync());
         if (_window.Updates is { } updates)
         {
-            Add("update", "Check for _updates…", "", () => _ = UpdatePages.CheckAsync(_window, updates, OpenFromPage));
+            Add("update", "Check for _updates…", "", () => _ = UpdatePages.CheckAsync(_window, updates, OpenFromPage, _app));
         }
 
         Add("whats_new", "What's _new", "", () => ShowNews(MorePages.AllNews(_app)));
@@ -1188,7 +1259,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         while (shown.FormattedTopic != before)
         {
             before = shown.FormattedTopic;
-            if (topic == before || !await _window.AgreesAsync($"The topic was changed meanwhile to: {shown.Topic}\n\nReplace it?", isRisky: true))
+            if (topic == before || !await _window.AgreesAsync($"The topic was changed meanwhile to: {shown.Topic}\n\nReplace it?", isRisky: true, yes: "Replace"))
             {
                 return;
             }
@@ -1314,7 +1385,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         async Task AskAsync(Task before)
         {
             await before;
-            if (await _window.AgreesAsync($"Send {name} as it is?\n\n{char.ToUpperInvariant(why[0])}{why[1..]}.", isRisky: true))
+            if (await _window.AgreesAsync($"Send {name} as it is?\n\n{char.ToUpperInvariant(why[0])}{why[1..]}.", isRisky: true, yes: "Send"))
             {
                 _ = ReferenceEquals(_app.Uploads.HeldBack, held) ? _app.Uploads.SendHeldBackAsync(where) : _app.Uploads.SendFileAsync(where, file, keepsHidden: true);
             }
@@ -1352,14 +1423,13 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     private async Task<bool> MaySendAsync(Conversation where, string what) =>
         CanSendTo(where) && await _window.AgreesAsync($"Send {what} to {where.Title} through {_app.Uploads.Place(where.Network)}?\n\nAnyone who has the link can see it.{(Uploads.IsEncryptedChat(where) ? $" {Uploads.NotEncrypted}." : "")}",
-            isRisky: Uploads.IsEncryptedChat(where)) && CanSendTo(where);
-
+            isRisky: Uploads.IsEncryptedChat(where), yes: "Send") && CanSendTo(where);
     private async Task ChangeNickAsync()
     {
         var network = Shown!.Network;
         if (await _window.AskAsync($"Nick on {network.Title}", "_Nick", network.Nick) is { Length: > 0 } nick && nick != network.Nick)
         {
-            await Commands.TypedAsync(_app, network.Server, "/nick " + nick);
+            await Commands.RunOwnAsync(_app, network.Server, "nick", nick);
         }
     }
 
@@ -1374,7 +1444,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         TextField message = new("_Message to them", "");
         if (await _window.AskFieldsAsync("Ask for an invite", "The ops of the channel are asked to let you in. Not every server has this.", channel, message))
         {
-            await Commands.TypedAsync(_app, shown, $"/knock {channel.Trimmed} {message.Trimmed}");
+            await Commands.RunOwnAsync(_app, shown, "knock", $"{channel.Trimmed} {message.Trimmed}".TrimEnd());
         }
     }
 
@@ -1386,7 +1456,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         ChoiceField way = new("_Look for", ["Who has it now", "Who had it before"], 0);
         if (await _window.AskFieldsAsync("Look up someone", null, nick, way))
         {
-            await Commands.TypedAsync(_app, shown, $"/{(way.Value == 0 ? "whois" : "whowas")} {nick.Trimmed}");
+            await Commands.RunOwnAsync(_app, shown, way.Value == 0 ? "whois" : "whowas", nick.Trimmed);
         }
     }
 
@@ -1395,7 +1465,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     /// <summary>The bouncer stays in the channel and keeps what is said there.</summary>
     private async Task DetachAsync(Conversation where)
     {
-        if (await Commands.TypedAsync(_app, where, "/detach " + where.Name))
+        if (await Commands.RunOwnAsync(_app, where, "detach", where.Name))
         {
             _window.Say($"Detached from {where.Name}. The bouncer stays in it. Joining it brings it back");
         }
@@ -1424,7 +1494,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         {
             foreach (var nick in nicks.Where(n => channels[picked].FindPerson(n) is null))
             {
-                await Commands.TypedAsync(_app, channels[picked], $"/invite {nick} {channels[picked].Name}");
+                await Commands.RunOwnAsync(_app, channels[picked], "invite", $"{nick} {channels[picked].Name}");
             }
         }
     }
@@ -1444,13 +1514,14 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     private async Task GoToFoundAsync(FoundLine found)
     {
-        if (await _app.OpenAsync(found) is { } line)
-        {
-            _window.GoToLine(line);
-        }
-        else
+        var place = await _app.OpenAsync(found, _app.Ask());
+        if (place is null)
         {
             _window.Say("That message isn't there any more");
+        }
+        else if (place is { Went: true } opened)
+        {
+            _window.GoToLine(opened.Line);
         }
     }
 
@@ -1545,7 +1616,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     private async Task DeleteAsync(ChatLine line)
     {
-        if (Shown is { } shown && await _window.AgreesAsync($"Ask the server to delete this message for everyone?\n\n{Wording.Shorten(line.PlainText, 200)}", isRisky: true))
+        if (Shown is { } shown && await _window.AgreesAsync($"Ask the server to delete this message for everyone?\n\n{Wording.Shorten(line.PlainText, 200)}", isRisky: true, yes: "Delete"))
         {
             await shown.Network.DeleteAsync(shown, line);
         }
@@ -1560,7 +1631,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private void View(ChatLine line, Conversation? shown)
     {
         ArgumentNullException.ThrowIfNull(line);
-        var (title, text) = Wording.Viewed(line);
+        var (title, text) = Wording.Viewed(line, out var parts);
         List<ButtonAction> buttons = [new("_Copy message", () => Copy(line))];
         if (shown is not null && LinksOf(line, shown) is { Count: > 0 } links)
         {
@@ -1570,7 +1641,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
         _window.Open(_ => Pages.Reading(title, f =>
         {
-            f.Reading("_Message", text, fills: true);
+            f.Reading("_Message", text, fills: true).Parts = parts;
             f.Buttons([.. buttons]);
         }));
     }
@@ -1609,9 +1680,25 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         if (pictures.Count > 1)
         {
             var names = pictures.Select(p => $"{PicturePages.Shown(p).Title}, {Uploads.Size(p.Image.Length)}").ToList();
+            foreach (var same in names.Index().GroupBy(n => n.Item).Where(g => g.Count() > 1))
+            {
+                foreach (var (at, name) in same)
+                {
+                    var picture = pictures[at];
+                    names[at] = $"{name}, {(picture.PictureText.Length > 0 ? picture.PictureText + ", " : "")}{picture.Target}";
+                }
+            }
+
             if (await _window.PickAsync("Pictures", "_Pictures", names) is { } picked && !line.IsDeleted)
             {
-                Enlarge(pictures[picked]);
+                if (PicturePages.Below(line).Contains(pictures[picked]))
+                {
+                    Enlarge(pictures[picked]);
+                }
+                else
+                {
+                    _window.Say("The picture is no longer there");
+                }
             }
 
             return;
@@ -1672,20 +1759,42 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         _window.Say(isSent ? "Profile sent" : "Nothing changed");
     }
 
-    private void ReadAsText() => _window.ShowText(Shown!.Buffer.Title, string.Join('\n', Shown.Buffer.Lines.Select(l => _app.Wording.Line(l, TimePlace.Before))), startsAtEnd: true);
+    private void ReadAsText()
+    {
+        var buffer = Shown!.Buffer;
+        var parts = new List<TextSpan>();
+        for (var i = 0; i < buffer.Lines.Count; i++)
+        {
+            if (i > 0)
+            {
+                parts.Add(new("\n", default));
+            }
+
+            parts.AddRange(_app.Wording.MarkedLine(buffer.Lines[i], TimePlace.Before));
+        }
+
+        _window.ShowText(buffer.Title, string.Concat(parts.Select(p => p.Text)), startsAtEnd: true, parts);
+    }
 
     private void ShowKeys() => ShowHelp("Keyboard shortcuts", own =>
     {
+        const string Fn = "On most Mac keyboards, hold Fn (Globe) with the F keys, or turn on Use F1, F2, etc. keys as standard function keys in System Settings, Keyboard, Keyboard Shortcuts, Function Keys.";
         var all = KeysByMenu().Where(c => c.Entries.Any());
         if (own.HasWebPages)
         {
-            return WebPages.Of("Keyboard shortcuts", HelpPage.Lists("Most of these can be changed on the Keyboard shortcuts page of Settings, which can also give one to anything else, or to a command.", all), OpenFromPage);
+            var intro = (KeyStyle.OnMac ? Fn + " " : "") + "Most of these can be changed on the Keyboard shortcuts page of Settings, which can also give one to anything else, or to a command.";
+            return WebPages.Of("Keyboard shortcuts", HelpPage.Lists(intro, all), OpenFromPage);
         }
 
         var pages = new Pages("Keyboard shortcuts") { IsReading = true };
         foreach (var (category, entries) in all)
         {
             var form = new Form();
+            if (KeyStyle.OnMac && pages.All.Count == 0)
+            {
+                form.Note(Fn);
+            }
+
             form.Add(new ListField(Field.Escape(category))).Fill(entries.Select(e => $"{e.Name}: {e.About}"), 0);
             pages.Add(category, form);
         }
@@ -1703,8 +1812,11 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             numbers.Add((conversations, "Buffers 1 to 10"));
         }
 
-        numbers.Add((KeyStyle.In("Alt+Q to Alt+P"), "Buffers 11 to 20"));
-        numbers.Add((KeyStyle.In("Alt+A to Alt+Semicolon"), "Buffers 21 to 30"));
+        if (KeyStyle.Range(KeyStyle.Numbers.More) is { } more)
+        {
+            numbers.Add((more, "Buffers 11 to 20"));
+        }
+
         if (KeyStyle.Numbers.Messages != KeyStyle.Numbers.Conversations && KeyStyle.Range(KeyStyle.Numbers.Messages) is { } messages)
         {
             numbers.Add((messages, "The last ten messages, the newest first. " + MessageActions.About(p, isOther: false)));
@@ -1715,17 +1827,35 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             numbers.Add((others, "The same messages. " + MessageActions.About(p, isOther: true)));
         }
 
-        IEnumerable<(string, string)> Entries(IEnumerable<AppAction> some) => some.Where(a => KeysOf(a) is not null).Select(a => (KeysOf(a)!.Value.Shown, a.Name));
+        IEnumerable<(string, string)> Entries(IEnumerable<AppAction> some)
+        {
+            foreach (var action in some)
+            {
+                if (KeysOf(action) is { } keys)
+                {
+                    yield return (keys.Shown, action.Name);
+                }
+
+                foreach (var (other, id) in OtherMacKeys)
+                {
+                    if (action.Id == id && AlsoFind(other) == action)
+                    {
+                        yield return (other.Shown, action.Name);
+                    }
+                }
+            }
+        }
+
         return
         [
             ("Message box",
             [
-                (p.SendsOnEnter ? "Enter" : KeyStyle.In("Ctrl+Enter"), "Sends the message"), (p.SendsOnEnter ? "Shift+Enter" : "Enter", "New line in the message"), ("Tab", "Finishes a nick, channel, command or :emoji: name"),
+                (KeyStyle.In(p.SendsOnEnter ? "Enter" : "Ctrl+Enter"), "Sends the message"), (KeyStyle.In(p.SendsOnEnter ? "Shift+Enter" : "Enter"), "New line in the message"), ("Tab", "Finishes a nick, channel, command or :emoji: name"),
                 ("Up and Down", "Messages you sent, from the first and last line"), ("Escape", "Cancels a reply"),
             ]),
             ("Message list",
             [
-                ("Enter", "Opens the link in a message, or its menu when it has none"), ("Up on the first message", "Loads older messages"),
+                (KeyStyle.In("Enter"), "Opens the link in a message, or its menu when it has none"), ("Up on the first message", "Loads older messages"),
                 ("Shift+Up and Shift+Down", KeyStyle.In("Select several messages, which Ctrl+C copies")), (KeyStyle.In("Ctrl+A"), "Selects all messages"), ("Letters", "Go on in the message box"), ("Escape", "Goes to the message box"),
             ]),
             ("By number", numbers),
@@ -1841,7 +1971,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         {
             _window.Say(problem);
         }
-        else if (opening.Question is not { } question || await _window.AgreesAsync(question, isRisky: true))
+        else if (opening.Question is not { } question || await _window.AgreesAsync(question, isRisky: true, "_Open"))
         {
             if (opening.IsHere)
             {
@@ -1854,6 +1984,47 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
     }
 
+    private async Task<bool> IsTrustedAsync(string address) => _app.WarningAbout(address) is not { } warning || await _window.AgreesAsync(warning.Question, isRisky: true, "_Open");
+
+    /// <summary>When the address fits more than one network, let the user choose one.</summary>
+    public static async Task<LinkPlan?> ChooseNetworkAsync(ChatApp app, IrcLink link, Func<string, IReadOnlyList<string>, Task<int?>> pick)
+    {
+        ArgumentNullException.ThrowIfNull(pick);
+        var plan = LinkPlan.For(app, link);
+        if (plan.Choices.Count == 0)
+        {
+            return plan;
+        }
+
+        if (await pick(plan.Question, [.. plan.Choices.Select(n => n.Title)]) is not { } at || at < 0 || at >= plan.Choices.Count)
+        {
+            return null;
+        }
+
+        // A network may have gone or its address may have changed while the question was open.
+        var chosen = plan.Choices[at];
+        return StillMatches(chosen, link) ? LinkPlan.For(chosen, link) : null;
+    }
+
+    /// <summary>Asks whether to follow the link and, if needed, for a nick.</summary>
+    public static async Task<bool> MayFollowAsync(ChatNetwork network, IrcLink link, Func<Task<bool>> agrees, Func<Task<bool>>? hasNick = null)
+    {
+        ArgumentNullException.ThrowIfNull(network);
+        ArgumentNullException.ThrowIfNull(link);
+        ArgumentNullException.ThrowIfNull(agrees);
+        if (!await agrees() || !StillMatches(network, link))
+        {
+            return false;
+        }
+
+        return hasNick is null || (await hasNick() && StillMatches(network, link));
+    }
+
+    private static bool StillMatches(ChatNetwork network, IrcLink link)
+    {
+        var now = LinkPlan.For(network.App, link);
+        return now.Network == network || now.Choices.Contains(network);
+    }
     /// <summary>Opens an irc: link or a package. They can come from anywhere, so nothing is joined or installed unasked.</summary>
     public async Task OpenLinkAsync(string text)
     {
@@ -1869,7 +2040,11 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             return;
         }
 
-        var plan = LinkPlan.For(_app, link);
+        if (await ChooseNetworkAsync(_app, link, (question, choices) => _window.PickAsync(question, "_Network", choices)) is not { } plan)
+        {
+            return;
+        }
+
         if (plan.Place is { } place)
         {
             _window.Go(place);
@@ -1882,7 +2057,9 @@ public sealed partial class ChatActions : IClientActions, IDisposable
                 _window.Go(added.Server, focusesBox: true);
             }
         }
-        else if (plan.Network is { } network && await _window.AgreesAsync(plan.Question) && await NetworkPages.HasNickAsync(_window, _app, network))
+        else if (plan.Network is { } network && await MayFollowAsync(network, link,
+            () => _window.AgreesAsync(plan.Question, yes: network.IsConnected ? "Join" : link.Channel is null ? "Connect" : "Connect and join"),
+            () => NetworkPages.HasNickAsync(_window, _app, network)))
         {
             var wasConnected = network.IsConnected;
             _ = plan.FollowAsync(link);
@@ -1972,10 +2149,10 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
         if (PicturePages.Has(line))
         {
-            menu.Add(new("Show pictu_re", () => _ = ShowPictureAsync(line, home)));
-            if (line.Preview is { Image.IsEmpty: false })
+            menu.Add(new("Show _picture", () => _ = ShowPictureAsync(line, home)));
+            if (PicturePages.Below(line).Any())
             {
-                menu.Add(new("_Hide picture", () => LinkPreviews.Hide(line)));
+                menu.Add(new("Hide pict_ure", () => LinkPreviews.Hide(line)));
             }
         }
 
@@ -2042,7 +2219,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
 
         var network = where.Network;
-        void Run(string command) => _ = Commands.TypedAsync(_app, where, "/" + command);
+        void Run(string command, string rest) => _ = Commands.RunOwnAsync(_app, where, command, rest);
         var menu = new List<MenuEntry>
         {
             new($"_Mention {nicks.Count} nicks", () =>
@@ -2075,17 +2252,17 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         {
             if (await _window.AskAsync($"{what} {nicks.Count} nicks", "_Reason (optional)") is { } reason)
             {
-                Run($"{command} {string.Join(',', nicks)} {reason}".TrimEnd());
+                Run(command, $"{string.Join(',', nicks)} {reason}".TrimEnd());
             }
         }
 
         var all = string.Join(' ', nicks);
         menu.Add(new("_Operator", Entries:
         [
-            new("_Op", () => Run($"op {all}")),
-            new("De_op", () => Run($"deop {all}")),
-            new("_Voice", () => Run($"voice {all}")),
-            new("De_voice", () => Run($"devoice {all}")),
+            new("_Op", () => Run("op", all)),
+            new("De_op", () => Run("deop", all)),
+            new("_Voice", () => Run("voice", all)),
+            new("De_voice", () => Run("devoice", all)),
             new("_Kick…", () => _ = AskAsync("Kick", "kick")),
             new("Kick and _ban…", () => _ = AskAsync("Kick and ban", "kickban")),
         ]));
@@ -2100,7 +2277,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
 
         var network = where.Network;
-        void Run(string command) => _ = Commands.TypedAsync(_app, where, "/" + command);
+        void Run(string command, string rest) => _ = Commands.RunOwnAsync(_app, where, command, rest);
         MenuEntry Switch(string title, bool isOn, Action<bool> set, string on, string off) => new(title, () => Told(() => set(!isOn), () => isOn ? off : on), isOn);
         var menu = new List<MenuEntry>
         {
@@ -2114,7 +2291,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             }),
             new("_Copy nick", () => _window.Copy(nick, "Copied")),
             new("DCC _send…", () => _ = FilePages.SendAsync(_window, network, nick)),
-            new("DCC c_hat", () => _ = Commands.TypedAsync(_app, Shown?.Network == network ? Shown : network.Server, "/dcc chat " + nick)),
+            new("DCC c_hat", () => _ = Commands.RunOwnAsync(_app, Shown?.Network == network ? Shown : network.Server, "dcc", "chat " + nick)),
             Switch("_Friend", network.Config.Friends.Contains(nick, network.Names), v => network.SetFriend(nick, v), $"{nick} is a friend", $"{nick} is no longer a friend"),
             Switch("I_gnore", network.HasIgnored(nick), v => network.SetIgnored(nick, v), $"Ignoring {nick}", $"No longer ignoring {nick}"),
             Switch("_Allow during Do not disturb", _app.Quiet.Lets(nick), v => _app.Quiet.Let(nick, v), $"{nick} allowed during Do not disturb", $"{nick} no longer allowed during Do not disturb"),
@@ -2122,7 +2299,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
                 $"{nick} is marked as a relay bot. Its messages show who wrote them", $"{nick} is no longer marked as a relay bot"),
             new("Sou_nd…", () => _ = ChoosePersonSoundAsync(where.Network, nick)),
             new("Nick co_lor…", () => _ = NickColorPages.AskAsync(_window, network, nick)),
-            new("C_TCP", Entries: [new("_Ping", () => Run($"ping {nick}")), new("_Version", () => Run($"version {nick}")), new("_Time", () => Run($"time {nick}"))]),
+            new("C_TCP", Entries: [new("_Ping", () => Run("ping", nick)), new("_Version", () => Run("version", nick)), new("_Time", () => Run("time", nick))]),
         };
         if (ToInviteTo(network, nick).Count > 0)
         {
@@ -2136,14 +2313,14 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             {
                 if (await _window.AskAsync($"{what} {nick}", "_Reason (optional)") is { } reason)
                 {
-                    Run($"{command} {nick} {reason}".TrimEnd());
+                    Run(command, $"{nick} {reason}".TrimEnd());
                 }
             }
 
             menu.Add(new("_Operator", Entries:
             [
-                status.Contains('@', StringComparison.Ordinal) ? new("De_op", () => Run($"deop {nick}")) : new("_Op", () => Run($"op {nick}")),
-                status.Contains('+', StringComparison.Ordinal) ? new("De_voice", () => Run($"devoice {nick}")) : new("_Voice", () => Run($"voice {nick}")),
+                status.Contains('@', StringComparison.Ordinal) ? new("De_op", () => Run("deop", nick)) : new("_Op", () => Run("op", nick)),
+                status.Contains('+', StringComparison.Ordinal) ? new("De_voice", () => Run("devoice", nick)) : new("_Voice", () => Run("voice", nick)),
                 new("_Kick…", () => _ = AskAsync("Kick", "kick")),
                 new("Kick and _ban…", () => _ = AskAsync("Kick and ban", "kickban")),
                 new("_More…", () => ChannelPages.Open(_window, where, nick)),
@@ -2174,7 +2351,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
     }
 
-    public IReadOnlyList<MenuEntry> ConversationMenu(Conversation? c)
+    public IReadOnlyList<MenuEntry> ConversationMenu(Conversation? c, ConversationTree? tree = null, Action<Conversation, bool>? show = null)
     {
         if (c is null)
         {
@@ -2187,6 +2364,17 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         var menu = new List<MenuEntry> { new("_Open", () => _window.Go(c, focusesBox: true)) };
         if (server is not null)
         {
+            if (tree?.PlaceOf(c).IsOpen is { } open && show is not null)
+            {
+                menu.Add(new(open ? "Coll_apse" : "E_xpand", () =>
+                {
+                    if (tree.PlaceOf(c).IsOpen == open && _app.Networks.Contains(network))
+                    {
+                        show(c, !open);
+                    }
+                }));
+            }
+
             menu.AddRange(ServerEntries(network));
         }
         else if (c is { Kind: ConversationKind.Channel, IsIn: false } && network.IsConnected)
@@ -2274,8 +2462,8 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
 
         menu.Add(new("Protect _from closing", () => SwitchProtection(c), c.IsProtected));
-        menu.Add(new(c is { Kind: ConversationKind.Channel, IsIn: true } ? "Leave and _close" : "_Close",
-            () => _ = c.IsProtected ? network.CloseByHandAsync(c) : network.CloseAsync(c)));
+        menu.Add(new(c is { Kind: ConversationKind.Channel, IsIn: true } && _app.Preferences.JoinedClosing == JoinedClosing.Leave
+            ? "Leave and _close" : "_Close", () => _ = network.CloseByHandAsync(c)));
         AddFromExtensions(menu, ActionPlace.Conversation, new(c));
 
         return menu;

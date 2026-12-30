@@ -223,7 +223,11 @@ public sealed class ExtensionPages
             ButtonAction[] every =
             [
                 new ButtonAction("_Load", ToggleAsync) { CanRun = () => Selected is not null, LabelNow = () => Selected?.IsLoaded == true ? "Un_load" : "_Load" },
-                new ButtonAction("_Reload", LoadAsync) { CanRun = () => Selected?.IsLoaded == true },
+                new ButtonAction("_Reload", ReloadOrTurnOffAsync)
+                {
+                    CanRun = () => Selected?.IsLoaded == true || CanTurnOff(Selected),
+                    LabelNow = () => CanTurnOff(Selected) ? "Turn _off" : "_Reload",
+                },
                 new ButtonAction("_How to use it…", ShowHelp) { CanRun = () => Selected?.IsLoaded == true },
                 new ButtonAction("_Update", UpdateAsync) { CanRun = () => Selected?.Update is not null },
                 new ButtonAction("What's _new…", ShowNewsAsync) { CanRun = HasNews },
@@ -257,11 +261,12 @@ public sealed class ExtensionPages
         public void Refresh()
         {
             var before = Selected?.Name;
+            var watched = App.Extensions.Watched(_isPlugin).ToHashSet(StringComparer.OrdinalIgnoreCase);
             List<CatalogItem> own = [.. App.Catalog.UpdatesToAsk.Where(i => i.Info.IsPlugin == _isPlugin)];
             List<Row> rows = [.. App.Extensions.Available(_isPlugin).Select(n => new Row(n, App.Extensions.InfoOf(n, _isPlugin).Version,
                 App.Extensions.Find(n) is { } found && found.IsPlugin == _isPlugin,
                 App.Catalog.Find(n, _isPlugin) is { } item && App.Catalog.IsUpdate(item) ? item.Info.Version : null, App.Extensions.InfoOf(n, _isPlugin).IsLibrary,
-                own.Any(i => i.Info.Name.Equals(n, StringComparison.OrdinalIgnoreCase))))];
+                own.Any(i => i.Info.Name.Equals(n, StringComparison.OrdinalIgnoreCase)), watched.Contains(n)))];
             Form.Title = (_isPlugin ? "Plugins" : "Scripts") + (rows.Count(r => r.Update is not null) is > 0 and var updates ? $" ({Wording.Count(updates, "update", "updates")})" : "");
             if (!rows.SequenceEqual(Rows))
             {
@@ -331,6 +336,11 @@ public sealed class ExtensionPages
             }
 
             menu.Add(new(row.IsLoaded ? "Un_load" : "_Load", () => _ = ToggleAsync()));
+            if (CanTurnOff(row))
+            {
+                menu.Add(new("Turn _off", () => TurnOff(row)));
+            }
+
             if (row.IsLoaded)
             {
                 menu.Add(new("_Reload", () => _ = LoadAsync()));
@@ -358,7 +368,7 @@ public sealed class ExtensionPages
                 menu.Add(new("_Test in a pretend channel…", () => _ = TestAsync(row)));
             }
 
-            var isWatched = App.Extensions.Watched(_isPlugin).Contains(row.Name);
+            var isWatched = row.IsWatched;
             menu.Add(new("Reload when sa_ved", () => _ = WatchAsync(row, !isWatched), isWatched));
             menu.Add(new("Re_move…", () => _ = RemoveAsync()));
             return menu;
@@ -445,15 +455,41 @@ public sealed class ExtensionPages
             }
             else if (App.Current is not { } where)
             {
+                Dialogs.Say("Open a buffer first");
                 return;
             }
-            else if (App.Extensions.Watch(row.Name, _isPlugin, where) is { } problem)
+            else if (App.Extensions.Watch(row.Name, _isPlugin, where) is null)
             {
-                await Dialogs.TellAsync(problem);
+                Refresh();
+                await Dialogs.TellAsync($"There is no {(_isPlugin ? "plugin" : "script")} {row.Name}");
                 return;
             }
 
+            Refresh();
             Dialogs.Say(isOn ? $"{row.Name} is loaded again each time that its file changes, until AppleCat closes" : $"{row.Name} isn't watched any more");
+        }
+
+        private bool CanTurnOff(Row? row) => row is { IsLoaded: false } && App.Extensions.Find(row.Name) is null
+            && App.Settings.Extensions.GetValueOrDefault(row.Name) is { IsOn: true };
+
+        private Task ReloadOrTurnOffAsync()
+        {
+            if (Selected is { } row && CanTurnOff(row))
+            {
+                TurnOff(row);
+                return Task.CompletedTask;
+            }
+
+            return LoadAsync();
+        }
+
+        private void TurnOff(Row row)
+        {
+            if (CanTurnOff(row))
+            {
+                App.Extensions.TurnOff(row.Name);
+                Dialogs.Say($"{row.Name} turned off");
+            }
         }
 
         private async Task ToggleAsync()
@@ -526,9 +562,9 @@ public sealed class ExtensionPages
         }
     }
 
-    private sealed record Row(string Name, string Version, bool IsLoaded, string? Update, bool IsLibrary, bool IsOwn)
+    private sealed record Row(string Name, string Version, bool IsLoaded, string? Update, bool IsLibrary, bool IsOwn, bool IsWatched)
     {
-        public override string ToString() => $"{Name}{(Version.Length > 0 ? " " + Version : "")}, {(IsLibrary ? "library" : IsLoaded ? "loaded" : "not loaded")}{(Update is null ? "" : $", update to {Update} available")}{(IsOwn ? ", made or changed here" : "")}";
+        public override string ToString() => $"{Name}{(Version.Length > 0 ? " " + Version : "")}, {(IsLibrary ? "library" : IsLoaded ? "loaded" : "not loaded")}{(Update is null ? "" : $", update to {Update} available")}{(IsOwn ? ", made or changed here" : "")}{(IsWatched ? ", reload when saved" : "")}";
     }
 
     // ---- A package.

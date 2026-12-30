@@ -39,9 +39,13 @@ fi
 if has gitleaks; then gitleaks git . --no-banner --redact --log-level warn; fi
 if has shellcheck; then shellcheck scripts/*.sh .githooks/*; fi
 if has actionlint; then actionlint; fi
-if has python3; then python3 scripts/release.py check; fi
+if has python3; then
+    python3 scripts/release.py check
+    python3 scripts/try-notes.py
+fi
 scripts/commit-lint.sh HEAD
 scripts/headers.sh
+scripts/try-release.sh
 
 # Leaves nothing running afterwards. To keep some of the computer free, set how many
 # things are built at once: git config applecat.jobs 4

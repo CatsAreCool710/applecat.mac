@@ -34,6 +34,7 @@ internal sealed partial class MainWindow
         Traits = WindowTraits.ThickFocus | WindowTraits.LargeTargets | WindowTraits.Frame | WindowTraits.OnTop | WindowTraits.TitleBar | WindowTraits.SeeThrough,
         Voice = _speaker.Voices,
         HasSpelling = true,
+        SystemHighContrast = NSWorkspace.SharedWorkspace.AccessibilityDisplayShouldIncreaseContrast,
         UpdatesItself = true,
         Tray = "Dock",
         Attention = "Have the icon in the _Dock bounce for alerts",
@@ -72,6 +73,11 @@ internal sealed partial class MainWindow
         if (KeyNames.From(pressed) is not { } keys)
         {
             return GoOnInBox(pressed);
+        }
+
+        if (keys.ToString() == "Escape" && HoverCard.Hide(_window))
+        {
+            return true;
         }
 
         if (_actions.HasBegun)
@@ -122,12 +128,9 @@ internal sealed partial class MainWindow
                 return ShowMenu();
             default:
                 // Option types letters and signs, which is what it is for in a text. Only keys that the user chose go first.
-                return (!(IsIn(_box.View) && KeyNames.CanType(keys, pressed.Characters ?? "") && !IsChosen(keys)) && _actions.Press(keys, pressed.IsARepeat)) || GoOnInBox(pressed);
+                return (!(IsIn(_box.View) && KeyNames.CanType(keys, pressed.Characters ?? "") && !KeyNames.IsChosen(_app.Preferences, keys)) && _actions.Press(keys, pressed.IsARepeat)) || GoOnInBox(pressed);
         }
     }
-
-    private bool IsChosen(KeyChord keys) => _app.Preferences.Keys.ContainsValue(keys.ToString())
-        || _app.Preferences.CommandKeys.Keys.Any(k => Shortcuts.Split(k)[0] == keys.ToString());
 
     /// <summary>What is typed in the messages is meant for the message box.</summary>
     private bool GoOnInBox(NSEvent pressed)
@@ -278,18 +281,19 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Files and pictures that were copied are sent. Text is for the message box itself.</summary>
-    private bool Paste()
+    private bool Paste(ChatPane pane)
     {
+        var where = pane.Shown;
         var board = NSPasteboard.GeneralPasteboard;
         if (Dropping.FilesOn(board) is { Count: > 0 } files)
         {
-            _ = RunAsync(_actions.OfferAsync(files));
+            _ = RunAsync(_actions.OfferAsync(where, files));
             return true;
         }
 
         if (Dropping.PictureOn(board) is { } picture)
         {
-            _ = RunAsync(_actions.OfferPictureAsync(picture));
+            _ = RunAsync(_actions.OfferPictureAsync(where, picture));
             return true;
         }
 
@@ -306,7 +310,8 @@ internal sealed partial class MainWindow
 
     // ---- Other windows.
 
-    public void ShowText(string title, string text, bool startsAtEnd = false) => TextWindow.Show(title, text, startsAtEnd);
+    public void ShowText(string title, string text, bool startsAtEnd = false, IReadOnlyList<AppleCat.Irc.Text.TextSpan>? parts = null) =>
+        TextWindow.Show(title, text, startsAtEnd, parts);
 
     public void ShowPages(Pages pages) => _ = new DialogWindow(_window, Say, _ => pages, isApart: true).ShowAsync();
 
@@ -314,7 +319,7 @@ internal sealed partial class MainWindow
 
     public void ShowChannels(ChatNetwork network, string text) => _ = RunAsync(MorePages.ListChannelsAsync(this, network, text));
 
-    public Task ShowSettingsAsync(string page = "") => MorePages.ShowSettingsAsync(this, Host, page);
+    public Task ShowSettingsAsync(string page = "") => MorePages.ShowSettingsAsync(this, Host, page, isApart: true);
 
     public Task SetUpAsync() => MorePages.SetUpAsync(this, Host);
 
@@ -324,7 +329,7 @@ internal sealed partial class MainWindow
 
     public async Task RestoreAsync()
     {
-        if (await ScriptEditor.MayCloseAllAsync(this, static () => { }) && await MorePages.RestoreAsync(this, _folder, ready => Start.Secrets(_folder, ready), _app.Settings.AgreedLimits))
+        if (await ScriptEditor.MayCloseAllAsync(this, static () => { }, _app) && await MorePages.RestoreAsync(this, _folder, ready => Start.Secrets(_folder, ready), _app.Settings.AgreedLimits))
         {
             Main.StartsAgain = true;
             await LeaveAsync();
@@ -459,7 +464,7 @@ internal sealed partial class MainWindow
     /// <summary>Ends AppleCat, so that the version that was downloaded takes its place.</summary>
     private async Task UpdateNowAsync()
     {
-        // Both the command and the update window have already asked about the editor.
+        // Both the command and the update window have already asked about the editor and long texts.
         IsUpdating = true;
         await LeaveAsync();
     }
@@ -483,7 +488,7 @@ internal sealed partial class MainWindow
                     Present();
                 }
 
-                if ((logout || !HasToAsk || await AgreesAsync("Exit AppleCat?")) && await ScriptEditor.MayCloseAllAsync(this, Present))
+                if ((logout || !HasToAsk || await AgreesAsync("Quit AppleCat?", yes: "Quit")) && await ScriptEditor.MayCloseAllAsync(this, Present, _app))
                 {
                     await LeaveAsync();
                 }
@@ -500,6 +505,9 @@ internal sealed partial class MainWindow
 
     /// <summary>The user wants to be asked before AppleCat ends, and it is connected.</summary>
     public bool HasToAsk => _leaving is null && _app.Preferences.AsksBeforeExit && _app.Networks.Any(n => n.IsConnected);
+
+    /// <summary>A reason to ask even when the user is logging out.</summary>
+    public bool LosesChanges => ScriptEditor.NotKept().Count > 0 || _app.Uploads.UnsavedTexts.Count > 0;
 
     /// <summary>The menu of the icon in the Dock.</summary>
     public NSMenu? DockMenu() => Menus.Of([.. _actions.IconMenu(Present).Select(e => e.Entry)]);

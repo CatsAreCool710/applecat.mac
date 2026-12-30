@@ -31,7 +31,7 @@ public static class AccountPages
         var isByServer = network.MakesAccounts;
         var title = $"Register an account on {network.Title}";
         TextField account = new("_Account name", network.Nick) { WhyNot = Parts.Word };
-        TextField email = new(isByServer ? "_Email (some networks need one)" : "_Email (most networks need one)", "");
+        TextField email = new(isByServer ? "_Email (some networks need one)" : "_Email (most networks need one)", "") { Purpose = TextPurpose.Email };
         TextField password = new("_Password", "") { IsSecret = true, WhyNot = ChatNetwork.WhyNotPassword };
         if (!isByServer)
         {

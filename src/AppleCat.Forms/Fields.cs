@@ -18,6 +18,7 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using AppleCat.Core;
+using AppleCat.Irc.Text;
 
 namespace AppleCat.Forms;
 
@@ -89,7 +90,13 @@ public sealed class ChoiceField(string label, IReadOnlyList<string> choices, int
     {
         get;
         set => Set(ref field, value);
-    } = Math.Clamp(value, 0, Math.Max(0, choices.Count - 1));
+    } = Initial(choices, value);
+
+    private static int Initial(IReadOnlyList<string> choices, int value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(value);
+        return Math.Min(value, Math.Max(0, choices.Count - 1));
+    }
 
     /// <summary>There are others to choose from.</summary>
     public event Action? Filled;
@@ -97,19 +104,36 @@ public sealed class ChoiceField(string label, IReadOnlyList<string> choices, int
     /// <summary>Gives others to choose from, and the one of them that is chosen.</summary>
     public void Fill(IReadOnlyList<string> choices, int value)
     {
+        var selected = Initial(choices, value);
         Choices = choices;
         Filled?.Invoke();
-        Value = Math.Clamp(value, 0, Math.Max(0, choices.Count - 1));
+        Value = selected;
     }
+}
+
+/// <summary>What the system can offer to help type in this field.</summary>
+public enum TextPurpose
+{
+    Text,
+    UserName,
+    Name,
+    Email,
+    Url,
+    Number,
 }
 
 public sealed class TextField(string label, string value) : Field(label)
 {
+    public TextPurpose Purpose { get; internal set; }
+
     public string Value
     {
         get;
         set => Set(ref field, value);
     } = value;
+
+    /// <summary>For reading a message with its formatting. Together the parts have the same text as Value.</summary>
+    public IReadOnlyList<TextSpan> Parts { get; internal set; } = [];
 
     /// <summary>It can have several lines.</summary>
     public bool HasLines { get; init; }
@@ -436,12 +460,34 @@ public sealed class Form(string title = "", Action<Form>? fill = null)
     /// <summary>Does something with OK.</summary>
     public void Keep(Action keep) => _keep.Add(keep);
 
+    /// <summary>Settings stay open while a command can change the same setting elsewhere.</summary>
+    internal bool KeepsOnlyChanges { get; set; }
+
+    internal void KeepChanged<T>(Func<T> read, Action<T> keep)
+    {
+        var before = read();
+        Keep(() =>
+        {
+            var now = read();
+            if (!EqualityComparer<T>.Default.Equals(before, now))
+            {
+                keep(now);
+            }
+        });
+    }
+
     public CheckField Check(string label, bool value, Action<bool>? keep = null)
     {
         var added = Add(new CheckField(label, value));
         if (keep is not null)
         {
-            Keep(() => keep(added.Value));
+            Keep(() =>
+            {
+                if (!KeepsOnlyChanges || added.Value != value)
+                {
+                    keep(added.Value);
+                }
+            });
         }
 
         return added;
@@ -452,18 +498,47 @@ public sealed class Form(string title = "", Action<Form>? fill = null)
         var added = Add(new ChoiceField(label, choices, value));
         if (keep is not null)
         {
-            Keep(() => keep(added.Value));
+            Keep(() =>
+            {
+                if (!KeepsOnlyChanges || added.Value != value)
+                {
+                    keep(added.Value);
+                }
+            });
         }
 
         return added;
     }
+
+    /// <summary>A saved choice might no longer be offered. Keep it unless the user chooses another.</summary>
+    internal void NamedChoice(string label, IReadOnlyList<string> names, IReadOnlyList<string> values, int at, string value, Action<string> keep)
+    {
+        var shown = at >= 0 ? at : names.Count;
+        Choice(label, at >= 0 ? names : [.. names, value], shown, v =>
+        {
+            if (v != shown)
+            {
+                keep(values[v]);
+            }
+        });
+    }
+
+    // Fields hidden or turned off since they were filled in weren't checked with the rest.
+    private static bool CanKeep(TextField field) =>
+        (field.IsShown && field.IsEnabled) || field.WhyNot?.Invoke(field.Trimmed) is null;
 
     public TextField Text(string label, string value, Action<string>? keep = null, Func<string, string?>? whyNot = null)
     {
         var added = Add(new TextField(label, value) { WhyNot = whyNot });
         if (keep is not null)
         {
-            Keep(() => keep(added.Trimmed));
+            Keep(() =>
+            {
+                if ((!KeepsOnlyChanges || added.Value != value) && CanKeep(added))
+                {
+                    keep(added.Trimmed);
+                }
+            });
         }
 
         return added;
@@ -475,9 +550,16 @@ public sealed class Form(string title = "", Action<Form>? fill = null)
     public TextField Lines(string label, IEnumerable<string> value, Action<List<string>>? keep = null, Func<string, string?>? whyNot = null)
     {
         var added = Add(new TextField(label, string.Join('\n', value)) { HasLines = true, WhyNot = whyNot });
+        var before = added.Value;
         if (keep is not null)
         {
-            Keep(() => keep(added.Lines));
+            Keep(() =>
+            {
+                if ((!KeepsOnlyChanges || added.Value != before) && CanKeep(added))
+                {
+                    keep(added.Lines);
+                }
+            });
         }
 
         return added;
@@ -486,9 +568,16 @@ public sealed class Form(string title = "", Action<Form>? fill = null)
     public TextField Number(string label, int value, int least, int most, Action<int> keep)
     {
         ArgumentNullException.ThrowIfNull(keep);
-        static int? Read(string text) => int.TryParse(text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var number) ? number : null;
-        return Text(label, value.ToString(CultureInfo.CurrentCulture), t => keep(Read(t)!.Value),
-            t => Read(t) is { } number && number >= least && number <= most ? null : $"{Field.Plain(label)}: a number from {least} to {most}");
+        int? Read(string text) => int.TryParse(text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var number) && number >= least && number <= most ? number : null;
+        var field = Text(label, value.ToString(CultureInfo.CurrentCulture), t =>
+        {
+            if (Read(t) is { } number && (!KeepsOnlyChanges || number != value))
+            {
+                keep(number);
+            }
+        }, t => Read(t) is not null ? null : $"{Field.Plain(label)}: a number from {least} to {most}");
+        field.Purpose = TextPurpose.Number;
+        return field;
     }
 
     public void Heading(string text) => Add(new HeadingField(text));

@@ -38,6 +38,7 @@ public sealed class FoundPages
     private IReadOnlyList<FoundLine> _mentions = [];
     private IReadOnlyList<FoundLink> _links = [];
     private List<Row> _rows = [];
+    private int _search;
 
     private FoundPages(IDialogs dialogs, ChatApp app, Conversation? here, bool isLinks, Action<FoundLine> open, Action<FoundLink> openLink)
     {
@@ -47,14 +48,10 @@ public sealed class FoundPages
         if (isLinks && here?.IsTalk == true)
         {
             _where = f.Choice("_In", [here.Title, "Everywhere"], 0);
-            _where.Changed += async () =>
-            {
-                await LoadAsync();
-                _dialogs.Say(Count);
-            };
+            _where.Changed += () => _ = LoadAsync();
         }
 
-        _list = f.Add(new ListField(isLinks ? "_Links" : "_Mentions"));
+        _list = f.Add(new ListField(isLinks ? "_Links" : "_Mentions") { Empty = isLinks ? "No links" : "No mentions" });
         _list.Chosen = () =>
         {
             Use(isOpened: isLinks);
@@ -100,13 +97,25 @@ public sealed class FoundPages
     }
 
     private IEnumerable<ButtonAction> Actions() => _isLinks
-        ? [new("_Open link", () => Use(isOpened: true)), new("_Go to message", () => Use(isOpened: false)), new("_Copy link", Copy)]
-        : [new("_Go to message", () => Use(isOpened: false)), new("_Copy message", Copy)];
+        ? [new("_Open link", () => Use(isOpened: true)), new("_Go to message", () => Use(isOpened: false)), new("Co_py link", Copy)]
+        : [new("_Go to message", () => Use(isOpened: false)), new("Co_py message", Copy)];
 
     private async Task LoadAsync()
     {
-        _links = await _app.Finding.LinksAsync(_where?.Value == 0 ? _here : null);
+        var current = ++_search;
+        _links = [];
+        _list.Empty = "Loading links";
         Refresh();
+        var links = await _app.Finding.LinksAsync(_where?.Value == 0 ? _here : null);
+        if (current != _search || Pages.IsClosed)
+        {
+            return;
+        }
+
+        _links = links;
+        _list.Empty = "No links";
+        Refresh();
+        _dialogs.Say(Count);
     }
 
     private void Refresh(int selected = 0)
@@ -176,13 +185,13 @@ public static class RawPages
         dialogs.Open(own =>
         {
             var lines = new List<string>();
-            var list = new ListField("_Raw log");
+            var list = new ListField("_Raw log") { Empty = "The raw log is empty" };
             var isWaiting = false;
             var pages = Pages.Reading("Raw log", f =>
             {
                 f.Add(list);
                 f.Buttons(
-                    new ButtonAction("_Copy all", () => own.Copy(string.Join('\n', lines), "Copied")),
+                    new ButtonAction("Co_py all", () => own.Copy(string.Join('\n', lines), "Copied")),
                     new ButtonAction("C_lear", () =>
                     {
                         lines.Clear();

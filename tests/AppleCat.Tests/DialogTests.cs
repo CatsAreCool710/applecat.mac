@@ -24,6 +24,77 @@ namespace AppleCat.Tests;
 /// <summary>What the windows with fields refuse, tell and keep, made without showing them.</summary>
 public sealed class DialogTests
 {
+    [Fact]
+    public void The_window_asks_about_quitting()
+    {
+        var quit = MessageActionTests.Read("MainWindow.Actions.cs");
+        Assert.Contains("AgreesAsync(\"Quit AppleCat?\", yes: \"Quit\")", quit, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Return_does_not_confirm_a_destructive_action()
+    {
+        var questions = MessageActionTests.Read("WindowDialogs.cs");
+        Assert.Contains("agree.HasDestructiveAction = true", questions, StringComparison.Ordinal);
+        Assert.Contains("(agree.KeyEquivalent, no.KeyEquivalent) = (\"\", \"\\r\")", questions, StringComparison.Ordinal);
+        Assert.Contains("alert.AddButton(\"Don't Save\").HasDestructiveAction = true", questions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Choosing_a_second_color_keeps_its_own_panel_and_editor()
+    {
+        var color = MessageActionTests.Read("ColorPicker.cs");
+        var editor = color.IndexOf("WeakDelegate", StringComparison.Ordinal);
+        Assert.InRange(editor, 0, color.IndexOf("owner.MakeFirstResponder(null)", StringComparison.Ordinal));
+        var current = color.IndexOf("if (_stop == stop)", StringComparison.Ordinal);
+        Assert.InRange(current, 0, color.IndexOf("panel.OrderOut", StringComparison.Ordinal));
+        Assert.Contains("owner.MakeFirstResponder(before)", color[current..], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Choosing_a_shortcut_has_a_cancel_button_and_leaves_voiceover_alone()
+    {
+        var code = MessageActionTests.Read("WindowDialogs.cs");
+        var keys = code[code.IndexOf("AskKeysAsync", StringComparison.Ordinal)..code.IndexOf("HasColorPicker", StringComparison.Ordinal)];
+        Assert.Contains("Views.Button(\"Cancel\", () => End(null))", keys, StringComparison.Ordinal);
+        Assert.Contains("cancel.RefusesFirstResponder = true", keys, StringComparison.Ordinal);
+        Assert.Contains("window.WindowShouldClose", keys, StringComparison.Ordinal);
+        Assert.DoesNotContain("cancel.KeyEquivalent", keys, StringComparison.Ordinal);
+        Assert.Contains("NSEventModifierMask.ControlKeyMask | NSEventModifierMask.AlternateKeyMask", keys, StringComparison.Ordinal);
+        Assert.Contains("These keys can't be used", keys, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_mac_gets_the_purpose_of_name_and_email_fields()
+    {
+        var form = MessageActionTests.Read("FormView.cs");
+        Assert.Contains("field.Purpose == TextPurpose.UserName", form, StringComparison.Ordinal);
+        Assert.Contains("box.ContentType = NSTextContentType.Username", form, StringComparison.Ordinal);
+        Assert.Contains("field.Purpose == TextPurpose.Email", form, StringComparison.Ordinal);
+        Assert.Contains("box.ContentType = NSTextContentType.EmailAddress", form, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Larger_type_reaches_the_tabs_and_questions()
+    {
+        var tabs = MessageActionTests.Read("DialogWindow.cs");
+        Assert.Contains("Theme.Page.Scale > 1", tabs, StringComparison.Ordinal);
+        Assert.Contains("NSTabViewType.NSNoTabsNoBorder", tabs, StringComparison.Ordinal);
+        Assert.Contains("tabs.SelectAt(choice.IndexOfSelectedItem)", tabs, StringComparison.Ordinal);
+        Assert.Contains("choice.SelectItem(tabs.IndexOf(open))", tabs, StringComparison.Ordinal);
+        var questions = MessageActionTests.Read("WindowDialogs.cs");
+        Assert.Contains("LargeQuestionAsync(alert, cancel)", questions, StringComparison.Ordinal);
+        Assert.Contains("button.HasDestructiveAction = original.HasDestructiveAction", questions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_heading_role_also_has_its_earlier_name()
+    {
+        var heading = MessageActionTests.Read("Views.cs");
+        Assert.Contains("NSAccessibilityRoles.HeadingRole", heading, StringComparison.Ordinal);
+        Assert.Contains("new NSString(\"AXHeading\")", heading, StringComparison.Ordinal);
+    }
+
     private static IEnumerable<Field> FieldsOf(Pages pages) => pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields);
 
     private static T Find<T>(Pages pages, string name)
@@ -35,6 +106,60 @@ public sealed class DialogTests
     /// <summary>A button on the page of a field, as others have the same name.</summary>
     private static Task Press(Pages pages, Field near, string name) => pages.All.SelectMany(p => p.Tabs).First(t => t.Fields.Contains(near))
         .Fields.OfType<ButtonsField>().SelectMany(b => b.Buttons).First(b => Field.Plain(b.LabelNow?.Invoke() ?? b.Label) == name).Run();
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Another_topic_while_the_question_is_open_stays_unless_replaced(bool edits, bool agrees) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var app = new TestApp(server.Config("#cats")) { Server = server };
+        _ = app.Network.ConnectAsync();
+        await server.Accept();
+        await server.Expect("JOIN #cats");
+        await server.Send(":me!u@h JOIN #cats", ":s 332 me #cats :Tea", ":s 353 me = #cats :@me", ":s 366 me #cats :End");
+        await app.Until(() => app.Network.Find("#cats") is { Topic: "Tea", IsOperator: true }, "the topic is there");
+        app.App.Current = app.Conversation("#cats");
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        window.Next.Enqueue(dialog =>
+        {
+            var topic = Find<TextField>(dialog, "Topic");
+            if (edits)
+            {
+                topic.Value = "Fresh coffee";
+            }
+
+            app.Network.Handle(new AppleCat.Irc.Session.TopicEvent("#cats", "Cake", "ann", true));
+            return true;
+        });
+        bool? startsOnNo = null;
+        window.WhenAsked = risky =>
+        {
+            startsOnNo = risky;
+            return Task.CompletedTask;
+        };
+        window.Agrees.Enqueue(agrees);
+        Assert.True(actions.Press(KeyChord.Parse("F2")!.Value));
+        var sent = await server.Rest(app);
+        if (agrees)
+        {
+            Assert.Contains("TOPIC #cats :Fresh coffee", sent);
+        }
+        else
+        {
+            Assert.DoesNotContain(sent, line => line.StartsWith("TOPIC #cats ", StringComparison.Ordinal));
+        }
+
+        Assert.Equal(edits ? 2 : 1, window.Asked.Count);
+        if (edits)
+        {
+            Assert.True(startsOnNo);
+            Assert.Equal("Replace", Assert.Single(window.Agreements));
+            Assert.Contains("Cake", window.Asked[1], StringComparison.Ordinal);
+        }
+    });
 
     [Fact]
     public void A_topic_keeps_its_colors_and_follows_those_that_others_set() => OneThread.Run(async () =>
@@ -140,7 +265,9 @@ public sealed class DialogTests
         var cats = app.Conversation("#cats");
         var dialogs = new Answers();
         var pages = ConversationPages.Make(dialogs, cats);
-        var (number, name) = (Find<TextField>(pages, "Window number"), Find<TextField>(pages, "Log file name pattern"));
+        var (number, name) = (Find<TextField>(pages, "Buffer number"), Find<TextField>(pages, "Log file name pattern"));
+        var notes = pages.All.SelectMany(g => g.Tabs).SelectMany(f => f.Fields).OfType<NoteField>();
+        Assert.Contains(notes, n => n.Text.Contains("/21", StringComparison.Ordinal));
         Assert.Equal("{network}/all", name.Value);
         pages.Accept();
         Assert.Null(cats.Config?.LogName);

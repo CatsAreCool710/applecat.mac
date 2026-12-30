@@ -30,6 +30,7 @@ internal sealed class DialogWindow
     private readonly NSWindow _window;
     private readonly Pages _pages;
     private readonly WindowDialogs _dialogs;
+    private readonly NSTextField _caption = Views.Label("");
 
     /// <summary>Those that were open so far. All of Settings at once would take a while.</summary>
     private readonly Page?[] _views;
@@ -40,6 +41,7 @@ internal sealed class DialogWindow
 
     /// <summary>It stays beside the others. Otherwise it is a sheet, and what it comes down from waits.</summary>
     private readonly bool _isApart;
+    private readonly bool _isSettings;
     private bool _isAsking;
     private bool _isAccepting;
     private readonly IDisposable _keys;
@@ -53,10 +55,18 @@ internal sealed class DialogWindow
     {
         _owner = owner;
         _window = Views.Window("", 520, 360);
-        _dialogs = new WindowDialogs(() => _window, say);
+        _caption.Hidden = true;
+        _caption.HideFromVoiceOver();
+        _dialogs = new WindowDialogs(() => _window, say, ShowAnswer);
         _pages = make(_dialogs);
         _window.Title = _pages.Title;
         _isApart = isApart || _pages.IsReading;
+        _isSettings = _isApart && MenuUse.IsSettings(_pages);
+        if (_isSettings)
+        {
+            _window.StyleMask &= ~NSWindowStyle.Miniaturizable;
+        }
+
         var isLarge = _pages.All.Count > 1;
 
         _views = new Page?[_pages.All.Count];
@@ -149,8 +159,12 @@ internal sealed class DialogWindow
             _window.ContentView = new DropView { Dropped = (files, _) => dropped(files) };
         }
 
+        var foot = Views.Column(8);
+        foot.Alignment = NSLayoutAttribute.Trailing;
+        foot.AddWide(_caption);
+        foot.AddArrangedSubview(buttons);
         var content = _window.ContentView!;
-        foreach (var view in new NSView[] { heading, middle, buttons })
+        foreach (var view in new NSView[] { heading, middle, foot })
         {
             content.AddSubview(view);
         }
@@ -163,9 +177,10 @@ internal sealed class DialogWindow
             middle.TopAnchor.ConstraintEqualTo(hasTitle ? content.TopAnchor : heading.BottomAnchor, hasTitle ? 0 : 8),
             middle.LeadingAnchor.ConstraintEqualTo(content.LeadingAnchor),
             middle.TrailingAnchor.ConstraintEqualTo(content.TrailingAnchor),
-            buttons.TopAnchor.ConstraintEqualTo(middle.BottomAnchor, 12),
-            buttons.TrailingAnchor.ConstraintEqualTo(content.TrailingAnchor, -16),
-            buttons.BottomAnchor.ConstraintEqualTo(content.BottomAnchor, -12),
+            foot.TopAnchor.ConstraintEqualTo(middle.BottomAnchor, 12),
+            foot.LeadingAnchor.ConstraintEqualTo(content.LeadingAnchor, 16),
+            foot.TrailingAnchor.ConstraintEqualTo(content.TrailingAnchor, -16),
+            foot.BottomAnchor.ConstraintEqualTo(content.BottomAnchor, -12),
         ]);
         if (_pages.OpenForm is { } first)
         {
@@ -193,6 +208,14 @@ internal sealed class DialogWindow
 
             Finish(false);
             _pages.OnClosed();
+            // Only the open category is in the window.
+            foreach (var (view, _, _) in _views.OfType<Page>())
+            {
+                if (view.Superview is null)
+                {
+                    Views.Later(() => Views.LetGo(view));
+                }
+            }
         };
         _window.DidBecomeKey += (_, _) =>
         {
@@ -275,18 +298,56 @@ internal sealed class DialogWindow
 
         var tabs = new NSTabView { TranslatesAutoresizingMaskIntoConstraints = false };
 
-        // The user's font, in the size that the system's tabs are made for.
-        tabs.Font = NSFontManager.SharedFontManager.ConvertFont(Theme.Control, NSFont.SystemFontSize) ?? Theme.Control;
+        NSView group = tabs;
+        NSPopUpButton? choice = null;
+        if (Theme.Page.Scale > 1)
+        {
+            // AppKit's tab labels have room only for the system size. Keep the tabs for navigation.
+            tabs.TabViewType = NSTabViewType.NSNoTabsNoBorder;
+            choice = new NSPopUpButton(CGRect.Empty, false) { Font = Theme.Control, TranslatesAutoresizingMaskIntoConstraints = false };
+            choice.Name(title);
+            choice.Activated += (_, _) => tabs.SelectAt(choice.IndexOfSelectedItem);
+            var column = Views.Column(8);
+            column.AddWide(choice);
+            column.AddWide(tabs);
+            group = column;
+        }
+        else
+        {
+            // The user's font, in the size that the system's tabs are made for.
+            tabs.Font = NSFontManager.SharedFontManager.ConvertFont(Theme.Control, NSFont.SystemFontSize) ?? Theme.Control;
+        }
+
         tabs.Name(title);
         foreach (var form in forms)
         {
             var its = new NSTabViewItem { Label = form.Title, View = new NSView() };
             form.Retitled += () => its.Label = form.Title;
+            if (choice is not null)
+            {
+                var item = new NSMenuItem(form.Title);
+                choice.Menu!.AddItem(item);
+                form.Retitled += () => item.Title = form.Title;
+            }
+
             tabs.Add(its);
         }
 
-        tabs.DidSelect += (_, _) => FindOpenForm();
-        return Keep(new(tabs, tabs, new FormView?[forms.Count]));
+        void ShowChoice()
+        {
+            if (choice is not null && tabs.Selected is { } open)
+            {
+                choice.SelectItem(tabs.IndexOf(open));
+            }
+        }
+
+        ShowChoice();
+        tabs.DidSelect += (_, _) =>
+        {
+            ShowChoice();
+            FindOpenForm();
+        };
+        return Keep(new(group, tabs, new FormView?[forms.Count]));
 
         Page Keep(Page page)
         {
@@ -312,15 +373,30 @@ internal sealed class DialogWindow
 
     private (int Width, int Height) SizeNow => _window.ContentView is { Frame.Size: var size } ? ((int)size.Width, (int)size.Height) : default;
 
+    private void ShowAnswer(string text)
+    {
+        if (!_answer.Task.IsCompleted)
+        {
+            _caption.StringValue = text;
+            _caption.ToolTip = text;
+            _caption.Hidden = string.IsNullOrWhiteSpace(text);
+        }
+    }
+
     /// <summary>Those of the other categories aren't in the window.</summary>
     private void Paint()
     {
         Painting.Paint(_window);
+        _above?.ShowFormatting();
+        _below?.ShowFormatting();
         foreach (var page in _views.OfType<Page>())
         {
             Painting.Paint(page.View);
+            foreach (var form in page.Forms)
+            {
+                form?.ShowFormatting();
+            }
         }
-
         _categories?.Refresh();
     }
 
@@ -443,7 +519,12 @@ internal sealed class DialogWindow
 
     private void FindOpenForm()
     {
-        var tabs = _pages.All[_page].Tabs;
+        var (title, tabs) = _pages.All[_page];
+        if (_isSettings)
+        {
+            _window.Title = $"{title} — Settings";
+        }
+
         var tab = PageAt(_page).Tabs is { Selected: { } open } view ? Math.Clamp((int)view.IndexOf(open), 0, tabs.Count - 1) : 0;
         FormAt(_page, tab);
         _pages.OpenForm = tabs[tab];

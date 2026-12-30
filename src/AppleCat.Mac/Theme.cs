@@ -49,6 +49,12 @@ internal static partial class Theme
     /// <summary>How wide the outline is around what has the keyboard, where AppKit draws none.</summary>
     public static NFloat OutlineWidth { get; private set; } = 2;
 
+    /// <summary>The bar on a selected row without the keyboard.</summary>
+    public static NFloat SelectionWidth { get; private set; } = 4;
+
+    /// <summary>Leave room for the wider bar even when no row is selected, so nothing moves.</summary>
+    public const int SelectionSpace = 7;
+
     /// <summary>The space above and below a message.</summary>
     public static NFloat MessageSpace { get; private set; } = 3;
 
@@ -105,6 +111,9 @@ internal static partial class Theme
     /// <summary>The font of messages, plain and bold.</summary>
     public static (NSFont Plain, NSFont Bold) Messages { get; private set; } = (Control, NSFont.BoldSystemFontOfSize(NSFont.SystemFontSize)!);
 
+    /// <summary>A message by itself, on the background of a text box.</summary>
+    public static LineComposer Written { get; private set; } = new(new(), hasColors: true, WindowColors.Light.Back);
+
     public static void Use(Preferences p)
     {
         var app = NSApplication.SharedApplication;
@@ -113,8 +122,11 @@ internal static partial class Theme
         (_hasLargeTargets, _isCompact) = (p.HasLargeTargets, p.IsCompact);
         MessageSpace = p.Spacing switch { MessageSpacing.Tight => _isCompact ? 0 : 1, MessageSpacing.Relaxed => 7, _ => 3 };
         OutlineWidth = (p.HasHighContrast ? 3 : 2) * (p.HasThickFocus ? 2 : 1);
+        SelectionWidth = p.HasThickFocus ? 6 : 4;
         (Colors, IsPainted) = (ColorsOf(p), Follows(p));
-        Rows = RowsOf(Shown(p), Colors, IsPainted);
+        var shown = Shown(p);
+        Rows = RowsOf(shown, Colors, IsPainted);
+        Written = new(shown, hasColors: true, Colors.Back);
 
         // With the colors of the system, the title bar has them already.
         TitleBar = IsPainted ? TitleBarColors.Of(p, Colors, isContrast: false) : null;

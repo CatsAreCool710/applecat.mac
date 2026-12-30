@@ -68,6 +68,45 @@ public sealed class UpdatePagesTests
         return (buttons[0], buttons[1], buttons[2], fields.OfType<NoteField>().Single());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_upload_that_cannot_be_saved_can_stop_a_restart(bool update) => OneThread.Run(async () =>
+    {
+        using var web = new MorePagesTests.SlowPlace();
+        await using var app = new TestApp(web: web);
+        app.App.Preferences.PasteSite = "paste.rs";
+        var ann = app.Network.OpenChat("ann");
+        ann.IsKept = false;
+        var updates = new TestUpdates();
+        var window = new TestWindow(app.App) { Updates = updates };
+        using var actions = new ChatActions(app.App, window);
+        IClientActions client = actions;
+        var sending = app.App.Uploads.PasteAsync(ann, "one\ntwo");
+        try
+        {
+            Assert.Same(ann, Assert.Single(app.App.Uploads.UnsavedTexts).Where);
+            window.Agrees.Enqueue(false);
+            var answer = update ? await client.UpdateAsync()! : await client.RestoreBackupAsync("saved.zip", "")!;
+            Assert.False(answer.IsDone);
+            Assert.Equal(0, updates.Installed);
+            Assert.Contains("A long text for ann", Assert.Single(window.Asked), StringComparison.Ordinal);
+            if (update)
+            {
+                window.Agrees.Enqueue(false);
+                await UpdatePages.CheckAsync(window, updates, static _ => { }, app.App);
+                await Parts(window.Opened[^1]).Update.Run();
+                Assert.Equal(2, window.Asked.Count);
+                Assert.Equal(0, updates.Installed);
+            }
+        }
+        finally
+        {
+            web.Answer.SetException(new HttpRequestException("failed"));
+            await sending;
+        }
+    });
+
     [Fact]
     public async Task What_is_newer_is_shown_and_installed_only_when_the_user_says_so()
     {
@@ -148,9 +187,10 @@ public sealed class UpdatePagesTests
             var window = new TestWindow(app.App) { Updates = updates };
             IClientActions actions = new ChatActions(app.App, window);
             var path = app.App.Extensions.ScriptPath("own");
-            Directory.CreateDirectory(path + ".unsaved.new");
+            Directory.CreateDirectory(app.App.Extensions.ScriptFolder);
             File.WriteAllText(path, "// one\n");
             ScriptEditor.Open(window, app.App, "own");
+            Directory.Move(app.App.Extensions.ScriptFolder, app.App.Extensions.ScriptFolder + "-aside");
             var editor = Assert.Single(window.Opened);
             try
             {

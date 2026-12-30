@@ -4,11 +4,13 @@
     <TargetFramework>net11.0</TargetFramework>
     <IsPackable>false</IsPackable>
     <!-- A dialog knows the file that it is made in, which must not have the folders of whoever builds this. -->
+    <!-- For What's new. scripts/pack.sh has one that tells the development builds apart. -->
+    <AppleCatNews Condition="'$(AppleCatNews)' == ''">../../CHANGELOG.md</AppleCatNews>
     <PathMap>$(MSBuildProjectDirectory)=/Forms</PathMap>
   </PropertyGroup>
   <ItemGroup>
     <!-- What is new, for the Help menu. -->
-    <EmbeddedResource Include="../../CHANGELOG.md" LogicalName="CHANGELOG.md" />
+    <EmbeddedResource Include="$(AppleCatNews)" LogicalName="CHANGELOG.md" />
     <!-- The guide, for AppleCat help. -->
     <EmbeddedResource Include="../../docs/guide/*.md" LogicalName="Guide/%(Filename)" />
     <ProjectReference Include="../../applecat.core/src/AppleCat.Core/AppleCat.Core.csproj" />

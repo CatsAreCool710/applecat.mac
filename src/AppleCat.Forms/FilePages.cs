@@ -34,12 +34,12 @@ public sealed class FilePages
     {
         (_dialogs, _app) = (dialogs, app);
         var f = new Form();
-        _list = f.Add(new ListField("_File transfers and direct chats"));
+        _list = f.Add(new ListField("_File transfers and direct chats") { Empty = "No file transfers or direct chats" });
         _buttons = f.Buttons(
             new ButtonAction("_Accept", Accept) { CanRun = () => IsOffered },
             new ButtonAction("_Decline", Stop) { CanRun = () => IsGoing, LabelNow = () => IsOffered || !IsGoing ? "_Decline" : "_Stop" },
-            new ButtonAction("Show in _folder", ShowFile) { CanRun = () => IsHere },
-            new ButtonAction("_Clear finished", app.Files.Clear) { CanRun = () => app.Files.All.Any(t => t.IsOver) });
+            new ButtonAction("Show in f_older", ShowFile) { CanRun = () => IsHere },
+            new ButtonAction("C_lear finished", app.Files.Clear) { CanRun = () => app.Files.All.Any(t => t.IsOver) });
         _list.Changed += _buttons.Refresh;
         _list.Chosen = ChooseAsync;
         _list.Menu = Menu;

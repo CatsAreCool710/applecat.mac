@@ -104,11 +104,7 @@ internal sealed partial class MainWindow
 
     private ChatPane? PaneOf(Conversation? conversation) => conversation is null ? null : _panes.Find(p => p.Shown?.Buffer == conversation.Buffer);
 
-    private ChatPane NewPane() => new(_app, this, _speaker, RunAsync, Paste, (pane, files) =>
-    {
-        Enter(pane);
-        _ = RunAsync(_actions.OfferAsync(files));
-    });
+    private ChatPane NewPane() => new(_app, this, _speaker, RunAsync, Paste, pane => new FileDrop(_ => pane, Say, Offer));
 
     /// <summary>One more, ready for a conversation.</summary>
     private ChatPane AddPane(Split split)
@@ -163,12 +159,14 @@ internal sealed partial class MainWindow
     private ChatPane? PaneAt(CGPoint place) => On(place) is { } on ? _panes.Find(p => on.IsDescendantOf(p.View)) : null;
 
     /// <summary>Files are for the conversation that they are dropped on.</summary>
-    private void EnterAt(CGPoint place)
+    private void Offer(ChatPane pane, Conversation where, IReadOnlyList<string> files)
     {
-        if (PaneAt(place) is { } pane)
+        if (pane.Shown == where)
         {
             Enter(pane);
         }
+
+        _ = RunAsync(_actions.OfferAsync(where, files));
     }
 
     private void Enter(ChatPane pane)
@@ -268,6 +266,7 @@ internal sealed partial class MainWindow
         {
             In(pane, () => ShowConversation(null, isQuiet: true));
             pane.Close();
+            Views.Later(() => Views.LetGo(pane.View));
         }
     }
 

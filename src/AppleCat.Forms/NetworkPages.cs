@@ -85,15 +85,16 @@ public sealed class NetworkPages
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(network);
-        var config = network.Config.Copy();
+        var before = network.Config.Copy();
+        var config = before.Copy();
         NetworkPages? made = null;
         if (!await dialogs.ShowAsync(own => (made = new(app, config, isNew: false, own, null, network.Names))._pages))
         {
             return;
         }
 
-        var needsConnecting = NetworkEdits.Change(network, config, made!.SecretsTyped(), made.HasNewTrust ? config.AcceptedCertificates : null);
-        if (needsConnecting && await dialogs.AgreesAsync("Reconnect now to use the changes?"))
+        var needsConnecting = NetworkEdits.Change(network, before, config, made!.SecretsTyped(), made.HasNewTrust ? config.AcceptedCertificates : null);
+        if (needsConnecting && await dialogs.AgreesAsync("Reconnect now to use the changes?", yes: "Reconnect"))
         {
             await network.DisconnectAsync();
             await network.ConnectAsync();
@@ -216,7 +217,7 @@ public sealed class NetworkPages
                 }
 
                 var next = app.ListedNetworks.ElementAtOrDefault(list.Selected + 1) ?? app.ListedNetworks.ElementAtOrDefault(list.Selected - 1);
-                var removing = app.RemoveNetworkAsync(network, forgets);
+                var removing = RemoveHereAsync(own, app, network, forgets);
                 Watch();
                 Fill(next, focuses: true);
                 await removing;
@@ -278,8 +279,7 @@ public sealed class NetworkPages
         end?.Invoke();
         if (bouncer is not null)
         {
-            _ = bouncer.ConnectAsync();
-            BouncerPages.Open(dialogs, bouncer);
+            BouncerPages.ConnectAndOpen(dialogs, bouncer);
             return bouncer;
         }
 
@@ -301,6 +301,12 @@ public sealed class NetworkPages
         return chosen;
     }
 
+    internal static async Task RemoveHereAsync(IDialogs dialogs, ChatApp app, ChatNetwork network, bool forgets)
+    {
+        var problem = await app.RemoveNetworkAsync(network, forgets);
+        dialogs.Say(problem ?? (forgets ? $"Removed {network.Title} and its history" : $"Removed {network.Title}"));
+    }
+
     /// <summary>Whether its history goes too, or null when it stays.</summary>
     public static async Task<bool?> AgreesToRemoveAsync(IDialogs dialogs, ChatApp app, ChatNetwork network)
     {
@@ -310,7 +316,7 @@ public sealed class NetworkPages
         var (question, hasHistory) = await app.AskBeforeRemovingAsync(network);
         if (!hasHistory)
         {
-            return await dialogs.AgreesAsync(question, isRisky: true) ? false : null;
+            return await dialogs.AgreesAsync(question, isRisky: true, yes: "Remove") ? false : null;
         }
 
         var forgets = false;
@@ -330,12 +336,12 @@ public sealed class NetworkPages
         {
             f.Choice("_Kind", ["soju", "ZNC"], 0, v => config.Bouncer = v == 0 ? BouncerKind.Soju : BouncerKind.Znc);
             f.Text("Server _address", "", v => config.Host = v, Parts.Word);
-            f.Text("_Port", "6697", v => config.Port = Port(v), Parts.Port);
+            f.Text("_Port", "6697", v => config.Port = Port(v), Parts.Port).Purpose = TextPurpose.Number;
             f.Check("_Encrypt connection (TLS)", true, v => config.UseTls = v);
             f.Text("_Username", "", v => config.BouncerUser = v, Parts.Word);
             password = f.Add(new TextField("Pass_word", "") { IsSecret = true, WhyNot = Parts.Needed });
             f.Text("Client _ID, a name for this computer (optional)", config.Device, v => config.Device = v, static d => d.Length == 0 ? null : Parts.Word(d));
-            f.Text("_Nick", app.UsualNick, v => config.Nick = v, Parts.Word);
+            f.Text("_Nick", app.UsualNick, v => config.Nick = v, Parts.Word).Purpose = TextPurpose.UserName;
         })))
         {
             return null;
@@ -397,6 +403,16 @@ public sealed class NetworkPages
     {
         var c = _config;
         var firstOptions = c.ServerOptions;
+        var options = ServerEntry.Read($"x {firstOptions}");
+        var kind = f.Choice("_First server's IP version", ["As for the network", "IPv4 only", "IPv6 only"], (int)(options?.AddressKind ?? AddressKind.Any));
+        var local = f.Text("First server's local address (_blank for that of the network)", options?.LocalAddress ?? "", null, WhyNotAddress);
+        void Changed() => firstOptions = new ServerEntry("x")
+        {
+            AddressKind = kind.Value == 0 ? null : (AddressKind)kind.Value,
+            LocalAddress = local.Trimmed,
+        }.Options;
+        kind.Changed += Changed;
+        local.Changed += Changed;
         var others = c.Servers.Skip(1).Select(s => new ServerRow(s, Secret(NetworkEdits.PasswordName(c, s)) ?? "")).ToList();
         var list = f.Add(new ListField("_Other servers, tried in turn when that one can't be reached") { IsShort = true });
         void Fill(int selected, bool focuses) => list.Fill(others.Select(o => o.Server.Describe(tls.Value) + (o.Password.Length > 0 ? ", with a password" : "")), selected, focuses);
@@ -454,7 +470,8 @@ public sealed class NetworkPages
         }
 
         // What was in the fields goes into the list.
-        void MakeFirst()
+        var oldPort = port.Value;
+        async Task MakeFirstAsync()
         {
             if (list.Selected < 0)
             {
@@ -463,6 +480,26 @@ public sealed class NetworkPages
 
             var (at, isEncrypted) = (list.Selected, tls.Value);
             var chosen = others[at];
+            if (host.Trimmed.Length > 0)
+            {
+                if (port.Trimmed.Length == 0)
+                {
+                    port.Value = oldPort;
+                }
+
+                if (TypedServer.ReadPort(port.Trimmed) is null)
+                {
+                    await _dialogs.RefuseAsync(_pages, port, "The port is a number from 1 to 65535, usually 6697");
+                    return;
+                }
+            }
+
+            if (host.Trimmed.Length > 0 && WhyNotAddress(local.Trimmed) is { } wrong)
+            {
+                await _dialogs.RefuseAsync(_pages, local, wrong);
+                return;
+            }
+
             if (First() is { } first)
             {
                 others[at] = first;
@@ -474,6 +511,9 @@ public sealed class NetworkPages
 
             (host.Value, port.Value, password.Value) = (chosen.Server.Host, chosen.Server.PortIn(isEncrypted).ToString(CultureInfo.InvariantCulture), chosen.Password);
             (tls.Value, firstOptions) = (chosen.Server.IsEncrypted(isEncrypted), chosen.Server.Options);
+            oldPort = port.Value;
+            kind.Value = (int)(chosen.Server.AddressKind ?? AddressKind.Any);
+            local.Value = chosen.Server.LocalAddress;
             Fill(at, focuses: true);
             _dialogs.Say($"{chosen.Server.Host} is the first server");
         }
@@ -485,7 +525,7 @@ public sealed class NetworkPages
             new ButtonAction("Add ser_ver…", () => ChangeAsync(-1)),
             new ButtonAction("E_dit server…", ChangeSelectedAsync),
             new ButtonAction("_Remove server", Remove),
-            new ButtonAction("Ma_ke it the first", MakeFirst));
+            new ButtonAction("Ma_ke it the first", MakeFirstAsync));
 
         // Before the fields of the first go into the settings, as the old servers have to be known.
         var before = All();
@@ -522,8 +562,7 @@ public sealed class NetworkPages
             tls = f.Check("_Encrypt connection (TLS)", its?.IsEncrypted(isFirstEncrypted) != false);
             var password = f.Secret("Pass_word (if required)", old?.Password);
             var kind = f.Choice("_IP version", ["As for the network", "IPv4 only", "IPv6 only"], (int)(its?.AddressKind ?? AddressKind.Any));
-            var local = f.Text("_Local address (blank for that of the network)", its?.LocalAddress ?? "", null,
-                static t => t.Trim().Length > 0 && !IsAddress(t.Trim()) ? "Type one of this computer's addresses, such as 192.168.1.20" : null);
+            var local = f.Text("_Local address (blank for that of the network)", its?.LocalAddress ?? "", null, WhyNotAddress);
             f.Keep(() =>
             {
                 // An address with its port, or a link, counts more than the field with the usual one.
@@ -539,6 +578,9 @@ public sealed class NetworkPages
             });
         })) ? made : null;
     }
+
+    private static string? WhyNotAddress(string text) =>
+        text.Trim().Length > 0 && !IsAddress(text.Trim()) ? "Type one of this computer's addresses, such as 192.168.1.20" : null;
 
     private Form Reconnecting()
     {
@@ -599,10 +641,10 @@ public sealed class NetworkPages
     {
         var c = _config;
         var identity = new Form("Identity");
-        Text(identity, "Ni_ck", c.Nick.Length > 0 ? c.Nick : _app.UsualNick, nameof(c.Nick), v => c.Nick = v);
+        Text(identity, "Ni_ck", c.Nick.Length > 0 ? c.Nick : _app.UsualNick, nameof(c.Nick), v => c.Nick = v).Purpose = TextPurpose.UserName;
         Text(identity, "_Alternate nicks, separated by spaces", string.Join(' ', c.OtherNicks), nameof(c.OtherNicks), v => c.OtherNicks = [.. Words(v)]);
-        identity.Text("_Real name", c.RealName, v => c.RealName = v);
-        identity.Text("_Username (ident)", c.UserName, v => c.UserName = v);
+        identity.Text("_Real name", c.RealName, v => c.RealName = v).Purpose = TextPurpose.Name;
+        identity.Text("_Username (ident)", c.UserName, v => c.UserName = v).Purpose = TextPurpose.UserName;
         identity.Text("Your _modes, such as +ix", c.UserModes, v => c.UserModes = v);
 
         var login = new Form("Login");
@@ -858,7 +900,13 @@ public sealed class NetworkPages
         }
         else
         {
-            f.Choice(label, choices, option.Choices.IndexOf(value), v => Keep(option.Choices[v]));
+            var at = option.Choices.IndexOf(value);
+            if (at < 0 && value.IndexOf(' ', StringComparison.Ordinal) is > 0 and var space)
+            {
+                at = option.Choices.IndexOf(value[..space]);
+            }
+
+            f.NamedChoice(label, choices, option.Choices, at, value, Keep);
         }
     }
 
@@ -983,6 +1031,15 @@ public sealed class NetworkPages
         var (f, c) = (new Form(), _config);
         var formats = c.SpeechFormats;
         f.Check("_Speech", c.Spoken.IsOn ?? true, v => c.Spoken.IsOn = v ? null : false);
+        var usual = _app.Preferences.SpokenLevels;
+        var spoken = (usual | c.AlsoSpoken) & ~c.Unspoken;
+        f.Levels(_dialogs, "Spo_ken levels", spoken, v =>
+        {
+            if (v != spoken)
+            {
+                (c.AlsoSpoken, c.Unspoken) = (v & ~usual, usual & ~v);
+            }
+        });
         Own(f, "Messages in the _current buffer", "speech_open");
         Maybe(f, "Messages in _other channels", c.Spoken.WhenNotOpen, _app.Preferences.SpeaksOtherChannels, v => c.Spoken.WhenNotOpen = v);
         Own(f, "What ser_vers say while another buffer is open", "speech_servers");

@@ -35,11 +35,11 @@ internal sealed class ChatPane
 
     /// <param name="paste">Pastes files or a picture. False when there are none.</param>
     /// <param name="dropped">Files were dropped on the message box.</param>
-    public ChatPane(ChatApp app, IDialogs dialogs, Speaker speaker, Func<Task, Task> run, Func<bool> paste, Action<ChatPane, IReadOnlyList<string>> dropped)
+    public ChatPane(ChatApp app, IDialogs dialogs, Speaker speaker, Func<Task, Task> run, Func<ChatPane, bool> paste, Func<ChatPane, FileDrop> dropped)
     {
         _app = app;
         Messages = new MessageList(() => Look);
-        Box = new WriteBox(app, dialogs, speaker, run, paste, files => dropped(this, files), step => Messages.Page(step, app.Preferences.ScrollsHalfPages));
+        Box = new WriteBox(app, dialogs, speaker, run, () => paste(this), dropped(this), step => Messages.Page(step, app.Preferences.ScrollsHalfPages));
         (Topic, TopicPart) = Views.TextBox("Topic", "", isReadOnly: true, hasBorder: false);
         Topic.DoCommandBySelector = static (box, command) => FormView.LeavesWithTab(box, command);
         TopicHeight = TopicPart.HeightAnchor.ConstraintEqualTo(24);
@@ -129,12 +129,20 @@ internal sealed class ChatPane
     /// <param name="tell">Tells the user what went wrong.</param>
     public void Build(ChatActions actions, Action<Action> use, Action toLatest, Action<string> tell)
     {
-        Around = new MessagePane(Messages, () => actions, () => Look, tell);
+        Around = new MessagePane(Messages, () => actions, () => Look, use, tell);
         FormatBar = new FormatBar(Box, actions, use);
         ReplyBar = Views.Row(8, ReplyText, Views.Button("Cancel reply", () => use(actions.CancelReply)));
         ReplyBar.EdgeInsets = new NSEdgeInsets(2, 8, 2, 8);
         ReplyBar.Hidden = true;
-        Nick = Views.Button("", () => use(() => Menus.Of(actions.OwnNickMenu())?.PopUpMenu(null, new CGPoint(0, Nick.IsFlipped ? 0 : Nick.Bounds.Height), Nick)));
+        Nick = new NickButton(() => use(() =>
+        {
+            var before = Nick.Window?.FirstResponder;
+            if (Menus.Of(actions.OwnNickMenu())?.PopUpMenu(null, new CGPoint(0, Nick.IsFlipped ? 0 : Nick.Bounds.Height), Nick) == false
+                && before is NSView view && view.Window == Nick.Window && view.Window?.FirstResponder != before)
+            {
+                view.Window?.MakeFirstResponder(before);
+            }
+        }));
         (Nick.RefusesFirstResponder, Nick.Hidden) = (true, true);
         Nick.WidthAnchor.ConstraintLessThanOrEqualTo(160).Active = true;
         Nick.SetContentCompressionResistancePriority(Views.Bends, NSLayoutConstraintOrientation.Horizontal);
@@ -216,17 +224,50 @@ internal sealed class ChatPane
         }
     }
 
-    public void ShowNick()
+    public void ShowNick() => ShowNick(OwnNick.Of(Shown));
+
+    internal void ShowNick(OwnNick? own)
     {
-        var own = OwnNick.Of(Shown);
-        Nick.Hidden = own is null;
+        var hidden = own is null;
+        var moved = hidden != Nick.Hidden;
+        Nick.Hidden = hidden;
         if (own is not null)
         {
+            var changed = Nick.Title != own.Text;
             Nick.Title = own.Text;
             Nick.ToolTip = own.Tip;
             Nick.Name(own.Name);
             Nick.AccessibilityHelp = "";
             Painting.Paint(Nick);
+            if (changed && !moved && Nick.Window?.IsVisible == true)
+            {
+                NSAccessibility.PostNotification(Nick, NSView.TitleChangedNotification);
+            }
+        }
+
+        if (moved)
+        {
+            Nick.Window?.RecalculateKeyViewLoop();
+        }
+    }
+
+    private sealed class NickButton : NSButton
+    {
+        public NickButton(Action show)
+        {
+            SetButtonType(NSButtonType.MomentaryPushIn);
+            BezelStyle = NSBezelStyle.Push;
+            (Font, ControlSize) = (Theme.Control, Theme.ButtonSize);
+            AccessibilityElement = true;
+            Cell.AccessibilityElement = false;
+            AccessibilityRole = NSAccessibilityRoles.MenuButtonRole;
+            Activated += (_, _) => show();
+        }
+
+        public override bool AccessibilityPerformShowMenu()
+        {
+            PerformClick(this);
+            return true;
         }
     }
 
@@ -262,6 +303,7 @@ internal sealed class ChatPane
         {
             Called = called;
             Topic.Name(SplitLook.Name("Topic", called));
+            Closer.Name(SplitLook.Name("Close split", called));
             FormatBar.Called = called;
             Messages.Called = called;
         }

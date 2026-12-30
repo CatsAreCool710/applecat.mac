@@ -45,11 +45,16 @@ internal static class Program
     public static void Fail(Exception problem, string folder)
     {
         ErrorLog.Write(problem);
+        CantStart($"{problem.Message}\n\nMore about it is in errors.log in {folder}.");
+    }
+
+    private static void CantStart(string reason)
+    {
         using var alert = new NSAlert
         {
             AlertStyle = NSAlertStyle.Critical,
             MessageText = "AppleCat can't start",
-            InformativeText = $"{problem.Message}\n\nMore about it is in errors.log in {folder}.",
+            InformativeText = reason,
         };
         NSApplication.SharedApplication.Activate();
         alert.RunModal();
@@ -57,7 +62,21 @@ internal static class Program
 
     private static int Main(string[] args)
     {
-        var folder = Start.Folder(args);
+        string folder;
+        bool isChosen;
+        List<string> links;
+        try
+        {
+            (folder, isChosen, links) = Start.Read(args);
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException)
+        {
+            NSApplication.Init();
+            NSApplication.SharedApplication.ActivationPolicy = NSApplicationActivationPolicy.Regular;
+            CantStart(e.Message);
+            return 1;
+        }
+
         try
         {
             Start.Make(folder);
@@ -65,7 +84,6 @@ internal static class Program
             // From here on, a symbolic link to a folder is the same as the folder.
             folder = DataFolder.Real(folder);
             ErrorLog.Path = Path.Combine(folder, "errors.log");
-            var links = Start.Links(args);
             var instance = SingleInstance.Start(folder, links.FirstOrDefault() ?? "");
             if (instance is null)
             {
@@ -79,6 +97,7 @@ internal static class Program
             }
 
             (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Usual) = (("Command", "Option"), KeyNames.Taken, KeyNames.Usual);
+            KeyStyle.Kept = KeyNames.Kept;
             KeyStyle.HasAltGr = false;
             NSApplication.Init();
             FontLoader.Load();
@@ -93,7 +112,7 @@ internal static class Program
                 SynchronizationContext.SetSynchronizationContext(new MainThread());
             }
 
-            using var program = new AppDelegate(folder, instance, args.Contains("--data")) { Links = links };
+            using var program = new AppDelegate(folder, instance, isChosen) { Items = [.. links.Select(link => (link, false))] };
             _program = program;
             NSApplication.SharedApplication.Delegate = program;
             NSApplication.SharedApplication.Run();
@@ -132,23 +151,34 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
     private bool _hasBegun;
     private bool _isAsked;
 
+    /// <summary>What to open once the window is there.</summary>
+    private readonly List<string> _links = [];
+
     /// <summary>How the system writes an hour, which has the switch for 24 hours in it.</summary>
     public static string Hours => NSDateFormatter.GetDateFormatFromTemplate("j", 0, NSLocale.CurrentLocale) ?? "";
 
     /// <summary>What to open once everything is there.</summary>
-    public List<string> Links { get; init; } = [];
+    public List<(string Text, bool IsFile)> Items { get; init; } = [];
 
     public override void DidFinishLaunching(NSNotification notification)
     {
-        if (Links.Count > 0 && !isChosen && Registration.PlaceOfLinks(folder) is { } other)
+        var other = Items.Count > 0 && !isChosen ? Registration.PlaceOfLinks(folder) : null;
+        var (here, away) = DataFolder.ToOpen(Items, other);
+        Items.Clear();
+        if (away.Count > 0)
         {
-            // The system started this one for a link, and links belong to another folder. The one there takes it.
-            _hasEnded = true;
-            instance.StopListening();
-            instance.Dispose();
-            OpenThere(other, Links);
-            NSApplication.SharedApplication.Terminate(this);
-            return;
+            if (here.Count == 0)
+            {
+                // The system started this copy only for links that belong to another folder.
+                _hasEnded = true;
+                instance.StopListening();
+                instance.Dispose();
+                OpenThere(other!, away);
+                NSApplication.SharedApplication.Terminate(this);
+                return;
+            }
+
+            OpenThere(other!, away);
         }
 
         _ = SystemTime.Follow(Hours);
@@ -164,7 +194,8 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
             BeginInvokeOnMainThread(() => Survived(e.Exception.GetBaseException()));
         };
         _hasBegun = true;
-        if (Links.Count > 0 || !IsLogin)
+        _links.AddRange(here);
+        if (_links.Count > 0 || !IsLogin)
         {
             _waiting.Want();
         }
@@ -198,7 +229,7 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
             return;
         }
 
-        _ = _window.BeginAsync(Links, isQuiet: Links.Count == 0 && !_waiting.IsWanted);
+        _ = _window.BeginAsync(_links, isQuiet: _links.Count == 0 && !_waiting.IsWanted);
     }
 
     /// <summary>AppleCat was opened again while it was running, or a link was.</summary>
@@ -210,9 +241,9 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
             return;
         }
 
-        if (text.Length > 0 && !Links.Contains(text))
+        if (text.Length > 0 && !_links.Contains(text))
         {
-            Links.Add(text);
+            _links.Add(text);
         }
 
         _waiting.Want();
@@ -252,29 +283,25 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
     /// <summary>Links, and packages that were opened in the Finder. It can come before the start is done.</summary>
     public override void OpenUrls(NSApplication application, NSUrl[] urls)
     {
-        // This one can run with another folder than the one that links belong to.
-        var other = _hasBegun ? Registration.PlaceOfLinks(folder) : null;
-        var away = new List<string>();
         foreach (var url in urls)
         {
-            var text = url.IsFileUrl ? url.Path : url.AbsoluteString;
-            if (text is null)
+            if ((url.IsFileUrl ? url.Path : url.AbsoluteString) is { } text)
             {
-                continue;
+                Items.Add((text, url.IsFileUrl));
             }
+        }
 
-            if (!_hasBegun)
-            {
-                Links.Add(text);
-            }
-            else if (other is not null && !url.IsFileUrl)
-            {
-                away.Add(text);
-            }
-            else
-            {
-                Called(text);
-            }
+        if (!_hasBegun)
+        {
+            return;
+        }
+
+        var other = Registration.PlaceOfLinks(folder);
+        var (here, away) = DataFolder.ToOpen(Items, other);
+        Items.Clear();
+        foreach (var text in here)
+        {
+            Called(text);
         }
 
         if (away.Count > 0)
@@ -337,7 +364,7 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
         }
 
         var logout = IsLogout(NSAppleEventManager.SharedAppleEventManager.CurrentAppleEvent);
-        if (Closing.Asks(logout, _window.HasToAsk, ScriptEditor.NotKept().Count > 0))
+        if (Closing.Asks(logout, _window.HasToAsk, _window.LosesChanges))
         {
             // While the system waits for an answer, it lets nothing else happen here. So it is no for now, and
             // after a yes from the user AppleCat ends by itself.

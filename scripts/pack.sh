@@ -38,13 +38,26 @@ zip=artifacts/release/AppleCat-$version-macos.zip
 
 rm -rf "$app" "$zip"
 mkdir -p artifacts/release
+
+# What's new, by development build when this is one and git can tell.
+news=
+case $version in
+    *-dev.*)
+        if git rev-parse --quiet --verify HEAD >/dev/null 2>&1; then
+            news=$PWD/artifacts/news.md
+            python3 scripts/release.py news "$version" >"$news"
+        fi
+        ;;
+esac
 # ContinuousIntegrationBuild leaves out the folder that it is built in, so that anyone who builds the same source gets
 # the same files.
 # shellcheck disable=SC2086 # Several options.
-dotnet build src/AppleCat.Mac --configuration Release "-p:Version=$version" -p:DebugType=none -p:ContinuousIntegrationBuild=true $quiet "$@"
+dotnet build src/AppleCat.Mac --configuration Release "-p:Version=$version" ${news:+"-p:AppleCatNews=$news"} \
+    -p:DebugType=none -p:ContinuousIntegrationBuild=true $quiet "$@"
 
 # The app's own list of packages is off on a Mac, so what it took is compared afterwards.
 python3 scripts/packages.py applecat.core/src/AppleCat.Core src/AppleCat.Forms src/AppleCat.Mac
+sh scripts/check-download.sh "$app/Contents/Resources"
 if [ -n "${APPLECAT_SIGN:-}" ]; then
     codesign --force --deep --options runtime --timestamp --entitlements src/AppleCat.Mac/Entitlements.plist --sign "$APPLECAT_SIGN" "$app"
 fi

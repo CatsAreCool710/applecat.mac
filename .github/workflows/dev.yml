@@ -9,19 +9,20 @@ on:
     branches: [dev]
   workflow_dispatch:
 
-concurrency:
-  # A newer push takes the place of an older one's build.
-  group: dev-build
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
 jobs:
   ci:
+    concurrency:
+      group: dev-ci
+      cancel-in-progress: true
     uses: ./.github/workflows/ci.yml
 
   version:
+    concurrency:
+      group: dev-version
+      cancel-in-progress: true
     name: Whether there is something new
     needs: ci
     # Started by hand, it can be another branch, which is only tested. People get what is on dev.
@@ -29,7 +30,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
-      before: ${{ steps.version.outputs.before }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,10 +52,13 @@ jobs:
           elif git rev-parse --quiet --verify "refs/tags/v$version" >/dev/null; then
             echo "$version is there already."
           else
-            { echo "version=$version"; echo "before=$before"; } >> "$GITHUB_OUTPUT"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
           fi
 
   package:
+    concurrency:
+      group: dev-package
+      cancel-in-progress: true
     needs: version
     if: needs.version.outputs.version != ''
     uses: ./.github/workflows/package.yml
@@ -63,6 +66,9 @@ jobs:
       version: ${{ needs.version.outputs.version }}
 
   publish:
+    concurrency:
+      group: dev-publish
+      cancel-in-progress: false
     name: Publish
     needs: [version, package]
     runs-on: ubuntu-latest
@@ -74,7 +80,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.version.outputs.version }}
-      BEFORE: ${{ needs.version.outputs.before }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,8 +98,7 @@ jobs:
             release/*.dmg
             release/*.zip
       - run: |
-          # shellcheck disable=SC2086 # Nothing when there is none.
-          python3 scripts/release.py dev-notes $BEFORE > notes.md
+          python3 scripts/release.py dev-notes > notes.md
           scripts/tag-fits.sh "v$VERSION" "$GITHUB_SHA"
           # What follows # is the name that the page of the release shows. The app looks for the end of
           # the file's own name, so that has to stay.
@@ -103,8 +107,10 @@ jobs:
             "release/AppleCat-$VERSION.dmg#AppleCat for the Mac (disk image)" \
             "release/AppleCat-$VERSION-macos.zip#AppleCat for the Mac (zip file, which updates use)" \
             "release/SHA256SUMS#Checksums (SHA-256)"
+      # Their tags stay. What's new tells by them what came in which build.
       - name: Keep the newest three
+        shell: bash
         run: |
-          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isPrerelease,createdAt \
-            --jq '[.[] | select(.isPrerelease and (.tagName | test("-dev[.][0-9]+$")))] | sort_by(.createdAt) | reverse | .[3:][].tagName' \
-            | while read -r tag; do gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag; done
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isPrerelease,isDraft \
+            | python3 scripts/release.py old-builds "$VERSION" \
+            | while read -r tag; do gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes; done

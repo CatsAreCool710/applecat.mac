@@ -32,17 +32,18 @@ How it is used here:
 
 - **What is in a window is written once,** in `AppleCat.Forms`, which knows no toolkit: fields, pages, menus and shortcuts. AppKit only shows it, as GTK does on Linux.
 - **Lists are table views** with one column, which only have the rows that are in sight, so thousands of messages stay quick.
-- **Settings and questions are sheets** on the main window. What is only to read has a window of its own, which can stay open.
+- **Questions are sheets** on the window they belong to. Settings and text to read have windows of their own, which can stay open beside the chat.
 - **What is only to read is a web page,** where it has headings and links: the guide, the commands, what is new, pages of scripts. VoiceOver is good at those. The system's WebKit shows them without page scripts and without the network, and a link goes to AppleCat, which opens it as any other.
 - **Tabs are AppKit's,** and Control+Tab says the name of the tab it goes to.
 - **Command stands for Ctrl and Option for Alt.** Settings keep the names of Windows, so a backup works on every system. The window looks at the keys before the menus do, because the user can change them.
+- **A window lets go of its views after it closes.** AppKit still uses them during the close. On the next turn, detach the content view and stop the lists listening to their rows. A removed split and the pages of a dialog that were out of sight do the same. AppKit can still own parts of a control, and other windows can share pictures, colors and fonts, so leave those to their owners.
 - **A buffer can have a window of its own.** The window in front decides which buffer is the open one, and the menu bar belongs to that window.
 - **Text that is only to read can be "edited",** but every change is refused. Otherwise a text view has no caret, and the arrows only scroll.
 - **Whether the screen is locked** comes from a notice that the system sends to all programs, but doesn't document. If it ever stops, nobody is set away by it, and nothing else changes.
 - **The controls have the system's colors** until the user has a color theme, a color of their own or high contrast. Then `Painting` tells each kind of control the user's, as AppKit has no way to say it once for all. Text is always made readable on what it is on: 4.5 to 1, or 7 to 1 with high contrast or the system's Increase contrast.
 - **Which color the system has** comes from the app's own appearance, or from the system's settings while AppleCat has another. That such a setting changed is told to all programs, but isn't documented. If it ever stops, the colors follow at the next start.
 - **The selected message is drawn by us,** with an outline while the list has the keyboard. The system's own selection would cover the colors in it.
-- **Nothing moves or blinks,** so there is nothing to leave out with Reduce motion.
+- **Only pictures move.** Reduce motion stops animated pictures in messages, profiles and the picture window.
 - **How a message will look is above the box and not in it.** The box keeps plain text, which VoiceOver and the undo of the system know. The line can't have the keyboard, and VoiceOver doesn't come across it.
 - **The buttons for formatting are segmented controls,** which have the arrow keys, the states and the names of their parts from the system. One has the styles, which stay on, and one what opens a window.
 - **Tabs of buffers are buttons in a group of tabs.** AppKit's own tabs open what the arrow keys go to, and that would mark each buffer as read on the way.
@@ -68,9 +69,9 @@ An entry goes by the real path of the data folder, whichever way led there, and 
 
 Only one AppleCat can have a data folder open, because it keeps the settings and history in memory. A second one brings the first to the front. The lock is on a file, so it goes away with the program however that ends.
 
-For new users, closing the main window leaves AppleCat in the Dock, still connected. Command+Q quits. Existing settings keep the choice made there.
+With Keep running in the Dock when closed, closing the main window leaves AppleCat connected. Without it, closing the main window quits AppleCat. The setting starts on for new users. Existing settings keep the choice made there. Command+Q always quits.
 
-When you log out, AppleCat leaves without asking about the connections. Only if it can't keep unsaved changes in the script editor does it stop the logout and ask about those changes. After you answer, log out again.
+When you log out, AppleCat leaves without asking about the connections. It stops the logout to ask about unsaved changes in the script editor or a long text still being uploaded only when it can't keep a draft. After you answer, log out again.
 
 ## Updates
 

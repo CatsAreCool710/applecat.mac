@@ -28,6 +28,47 @@ public sealed partial class GuideTests
     private static readonly GuideChapter Dogs = GuidePages.Read("dogs", "# Dogs\n\nThey bark.\n\n## Sleep\n\nLess.");
 
     [Fact]
+    public void Fn_is_explained_before_the_first_function_key()
+    {
+        var first = GuidePages.Chapters.First(c => FunctionKey().IsMatch(c.Text)).Text;
+        Assert.Contains("Fn", first[..FunctionKey().Match(first).Index], StringComparison.Ordinal);
+    }
+
+    [GeneratedRegex(@"\bF(?:[1-9]|1[0-2])\b")]
+    private static partial Regex FunctionKey();
+
+    [Fact]
+    public void The_guide_names_the_tab_that_has_the_buffer_tabs() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var dialogs = new Answers();
+        var settings = SettingsPages.Make(new(app.App, []) { HasSpelling = true, Voice = new(static () => [], static (_, _, _, _) => { }) }, dialogs);
+        var tabs = settings.All.SelectMany(group => group.Tabs.Select(tab => (Path: group.Title + ", " + tab.Title, Tab: tab))).ToList();
+        var where = Assert.Single(tabs, pair => pair.Tab.Fields.Any(f => f.Name == "Buffer tabs"));
+        var paragraph = Assert.Single(GuidePages.Chapters.Single(c => c.Name == "look").Text.Split('\n'), l => l.Contains("/set conversation_tabs top", StringComparison.Ordinal));
+        Assert.Contains("under " + where.Path, paragraph, StringComparison.Ordinal);
+
+        dialogs.Next.Enqueue(network =>
+        {
+            tabs.AddRange(network.All.SelectMany(group => group.Tabs.Select(tab => (group.Title + ", " + tab.Title, tab))));
+            return false;
+        });
+        await NetworkPages.EditAsync(dialogs, app.App, app.Network);
+        foreach (var chapter in GuidePages.Chapters)
+        {
+            foreach (Match m in UnderPage().Matches(chapter.Text))
+            {
+                var words = chapter.Text[(m.Index + "under ".Length)..];
+                Assert.Contains(tabs, tab => words.StartsWith(tab.Path, StringComparison.Ordinal)
+                    && (words.Length == tab.Path.Length || !char.IsLetter(words[tab.Path.Length])));
+            }
+        }
+    });
+
+    [GeneratedRegex(@"\bunder [A-Z][a-zA-Z ]+, [A-Z]")]
+    private static partial Regex UnderPage();
+
+    [Fact]
     public void A_chapter_is_one_text_with_its_parts_and_links()
     {
         Assert.Equal("All about cats", Cats.Title);
@@ -104,6 +145,20 @@ public sealed partial class GuideTests
         WebField PageOf(int chapter) => (WebField)pages.All[chapter].Tabs[0].Fields.Single();
     });
 
+    private const string Channel = "ircs://irc.stormux.org:6697/applecat";
+
+    private static bool IsExternal(string target) => target == Channel || target.StartsWith("https://", StringComparison.Ordinal);
+
+    [Fact]
+    public void The_help_channel_is_a_link_in_the_guide()
+    {
+        var chapter = Assert.Single(GuidePages.Chapters, c => c.Name == "troubleshooting");
+        Assert.Contains(chapter.Links, link => link.Target == Channel);
+        Assert.Contains($"href=\"{Channel}\"", chapter.Body, StringComparison.Ordinal);
+        Assert.False(IsExternal(Channel + "s"));
+        Assert.False(IsExternal("missing"));
+    }
+
     [Fact]
     public void Every_heading_of_the_guide_is_in_its_page()
     {
@@ -112,7 +167,7 @@ public sealed partial class GuideTests
         {
             Assert.All(chapter.Places.Where(p => p.Title.Length > 0), p => Assert.Contains($" id=\"{p.Anchor}\">", chapter.Body, StringComparison.Ordinal));
             Assert.Distinct(chapter.Places.Select(p => p.Anchor));
-            Assert.All(Links().Matches(chapter.Body).Select(m => m.Groups[1].Value), l => Assert.True(l.StartsWith("https://", StringComparison.Ordinal) || names.Contains(l), l));
+            Assert.All(Links().Matches(chapter.Body).Select(m => m.Groups[1].Value), l => Assert.True(IsExternal(l) || names.Contains(l), l));
             Assert.Equal(chapter.Links.Select(l => l.Target).Distinct().Count(), Links().Matches(chapter.Body).Select(m => m.Groups[1].Value).Distinct().Count());
         }
     }
@@ -151,7 +206,7 @@ public sealed partial class GuideTests
         List<string> wrong = [];
         foreach (var chapter in chapters)
         {
-            wrong.AddRange(chapter.Links.Where(l => !l.Target.StartsWith("https://", StringComparison.Ordinal) && chapters.All(c => c.Name != l.Target)).Select(l => $"{chapter.Name}: link {l.Target}"));
+            wrong.AddRange(chapter.Links.Where(l => !IsExternal(l.Target) && chapters.All(c => c.Name != l.Target)).Select(l => $"{chapter.Name}: link {l.Target}"));
             wrong.AddRange(Sets().Matches(chapter.Text).Select(m => m.Groups[1].Value).Where(n => n is not ("NAME" or "alone" or "lists") && !names.Contains(n)).Select(n => $"{chapter.Name}: /set {n}"));
         }
 

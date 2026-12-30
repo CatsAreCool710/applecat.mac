@@ -53,7 +53,7 @@ public static class PicturePages
     public static bool Has(ChatLine line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        return !line.IsDeleted && (line.Preview is { Image.IsEmpty: false } || LinkPreviews.LinkIn(line) is not null);
+        return !line.IsDeleted && (Below(line).Any() || LinkPreviews.LinkIn(line) is not null);
     }
 
     /// <summary>What a screen reader reads for a message, with what its link goes to.</summary>
@@ -70,7 +70,7 @@ public static class PicturePages
     public static IEnumerable<LinkPreview> Below(ChatLine line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        return line is { IsDeleted: false, Preview: { } first } ? line.MorePictures.Insert(0, first).Where(p => !p.Image.IsEmpty) : [];
+        return line.IsDeleted ? [] : (line.Preview is { } first ? line.MorePictures.Insert(0, first) : line.MorePictures).Where(p => !p.Image.IsEmpty);
     }
 
     /// <summary>One of those, for its own window.</summary>
@@ -138,7 +138,7 @@ public static class PicturePages
 
         try
         {
-            await File.WriteAllBytesAsync(path, picture.Image);
+            await Task.Run(() => CompleteFile.Write(path, file => file.Write(picture.Image.Span)));
             dialogs.Say("Saved");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

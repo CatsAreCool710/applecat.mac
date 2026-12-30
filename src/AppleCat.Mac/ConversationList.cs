@@ -230,6 +230,22 @@ internal sealed partial class ConversationList
         _isChanging = false;
     }
 
+    /// <summary>Use the same path as the disclosure arrow, including where the selection goes.</summary>
+    public void Open(Conversation server, bool isOpen)
+    {
+        if (_nodes.TryGetValue(server, out var node) && node.Inside.Count > 0)
+        {
+            if (isOpen)
+            {
+                Table.ExpandItem(node);
+            }
+            else
+            {
+                Table.CollapseItem(node);
+            }
+        }
+    }
+
     public void Select(Conversation? item)
     {
         var row = item is not null && _nodes.TryGetValue(item, out var node) ? Table.RowForItem(node) : -1;

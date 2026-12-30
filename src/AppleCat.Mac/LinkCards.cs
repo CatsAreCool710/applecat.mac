@@ -28,50 +28,16 @@ internal readonly record struct LinkAt(Conversation Where, ChatLine Line, string
 /// </summary>
 internal static class LinkCards
 {
-    /// <summary>How long (in seconds) the mouse has to stay there before anything is looked up.</summary>
-    private const double Wait = 0.7;
     private const int PictureWidth = 320;
 
-    private static LinkAt? _at;
-    private static NSTimer? _timer;
-    private static NSPanel? _card;
-
-    /// <summary>The mouse is at a link now, or at nothing.</summary>
-    /// <param name="point">Where it is in the view.</param>
-    /// <returns>Whether there is a card, which says where the link goes too.</returns>
-    public static bool Point(NSView view, LinkAt? at, CGPoint point)
-    {
-        if (at is not { } its || !its.Where.Network.App.Preferences.ShowsLinkCards)
-        {
-            Drop();
-        }
-        else if (at != _at)
-        {
-            Drop();
-            _at = at;
-            _timer = NSTimer.CreateScheduledTimer(Wait, timer => _ = AskAsync(view, its, point));
-        }
-
-        return _card is not null;
-    }
-
-    public static void Drop()
-    {
-        _timer?.Invalidate();
-        HoverCard.Hide(_card);
-        (_at, _timer, _card) = (null, null, null);
-    }
-
-    private static async Task AskAsync(NSView view, LinkAt at, CGPoint point)
-    {
-        // The mouse may be somewhere else by the time that it is there.
-        if (await at.Where.Network.App.LinkPreviews.CardAsync(at.Where, at.Line, at.Target) is { } found && _at == at && _card is null
-            && view.Window is { IsKeyWindow: true, AttachedSheet: null } window)
-        {
-            view.ToolTip = null;
-            _card = HoverCard.Show(view, window, new CGRect(point.X - 4, point.Y - 14, 8, 28), Make(found, at.Target));
-        }
-    }
+    /// <summary>Whether the card already says where the link goes.</summary>
+    public static bool Point(NSView view, LinkAt? at, CGPoint point) =>
+        HoverCard.Point(view, at is { } its && its.Where.Network.App.Preferences.ShowsLinkCards ? at : null,
+            new CGRect(point.X - 4, point.Y - 14, 8, 28), static async target =>
+            {
+                var found = await target.Where.Network.App.LinkPreviews.CardAsync(target.Where, target.Line, target.Target);
+                return found is null ? null : Make(found, target.Target);
+            });
 
     private static NSStackView Make(LinkPreview found, string target)
     {

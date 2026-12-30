@@ -48,7 +48,7 @@ public sealed partial class EverySettingTests
         return at;
     }
 
-    [GeneratedRegex("""\b(?:Switch|Number|Text|Choice|List|Of)(?:<(?<of>\w+)[^>(]*>)?\(\s*"(?<name>[a-z_]+)"[^\n]*?=> !?(?:\w+\()?[a-z]\.(?<property>\w+(?:\.\w+)?)""")]
+    [GeneratedRegex("""\b(?:Switch|Number|Text|Choice|List|Of)(?:<(?<of>\w+)[^>(]*>)?\(\s*"(?<name>[a-z_]+)"[^\n]*?=> !?(?:(?:\w+\.)?\w+\([a-z],[^\n]*\n\s*\([a-z], [a-z]\) => \(?|\w+\()?[a-z]\.(?<property>\w+(?:\.\w+)?)""")]
     private static partial Regex Setting();
 
     [Fact]
@@ -60,6 +60,7 @@ public sealed partial class EverySettingTests
         string Forms(string files) => string.Concat(Directory.EnumerateFiles(Path.Combine(folder!, "src", "AppleCat.Forms"), files).Select(File.ReadAllText));
         var (forms, network) = (Forms("*.cs"), Forms("NetworkPages.cs"));
         var all = Setting().Matches(File.ReadAllText(core)).Select(m => (Of: m.Groups["of"].Value, Name: m.Groups["name"].Value, Property: m.Groups["property"].Value)).ToList();
+        Assert.Contains(("NetworkConfig", "speech_levels", "AlsoSpoken"), all);
         Assert.True(all.Count > 200, $"Only {all.Count} settings were found");
         var missing = all.Where(s => !Elsewhere.ContainsKey(s.Property) && !Regex.IsMatch(forms, $@"\b{Regex.Escape(s.Property)}\b[^=;\n]*\) = |\b{Regex.Escape(s.Property)} = (?!=)"))
             .Select(s => $"{s.Of} {s.Name} ({s.Property})").Concat(Options.Overridable.Where(o => !network.Contains($"\"{o.Name}\"", StringComparison.Ordinal)

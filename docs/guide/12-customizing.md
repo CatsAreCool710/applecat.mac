@@ -6,7 +6,9 @@ The Keyboard shortcuts page of Settings lists every shortcut there is. Add makes
 
 When you add one, Choose from a list has everything that can have a shortcut, and Press it takes the keys that you press.
 
-`/bind` does the same:
+Delete is the key that erases backwards. To erase forwards, use Forward Delete, or Fn+Delete on a keyboard without it.
+
+`/bind` changes shortcuts too:
 
     /bind Command+F2 /away Lunch
     /bind F8,A /join #cats
@@ -14,9 +16,9 @@ When you add one, Choose from a list has everything that can have a shortcut, an
 
 The second has two keys: F8, and then A. The third runs two commands. An action can have several shortcuts. `/bind` alone lists all shortcuts, and `/bind -list` every action that can have one. `/bind -delete Command+F2` takes one away, and `/bind -reset F9` gives a key back what it usually does. `/bind -reset -all -yes` does so for all of them.
 
-While you press a shortcut of several keys, each step is spoken, and Escape cancels it. macOS keeps a few for itself, such as Command+Q, Command+H, Command+M, Command+Space, and Command+Shift with 3, 4 or 5, so those can't be chosen. F10 can't be a shortcut either.
+While you press a shortcut of several keys, each step is spoken, and Escape cancels it. macOS keeps a few for itself, such as Command+Q, Command+H, Command+M, Command+Space, and Command+Shift with 3, 4 or 5, so those can't be chosen. Command+Grave and Command+Shift+Grave go through the windows of an app. macOS also uses Command+Option with H, D, F5 or Space. You keep any shortcuts you already gave those keys. F10 can't be a shortcut either.
 
-The tab Number keys has what to hold with a number to go to a buffer or to read a recent message. Two of these can't have the same keys: choose what another one has, and they change places. A shortcut of your own goes before the numbers, so you can put something else on Option+Q, for example. In the message box, Option with a letter types the sign that your keyboard has there, unless you chose that shortcut yourself.
+The tab Number keys has what to hold with a number to go to a buffer or to read a recent message. Two of these can't have the same keys: choose what another one has, and they change places. If you already use one of Command+Option+1 to Command+Option+0, you keep your shortcut. Buffers 11 to 20 then have no number keys until you choose others for them. You can also use `/set keys_more_buffers` to see the choices. In the message box, Option with a letter types the sign that your keyboard has there, unless you chose that shortcut yourself.
 
 ## Aliases
 
@@ -32,7 +34,11 @@ An alias is a name of your own for one or more commands. AppleCat comes with som
 
     /exec uptime
 
-`/exec -o` sends it to the open channel or chat instead, and `/exec -msg ann` to ann. Mistakes that the program writes stay with you either way. Up to 20 lines are read to you. Of more, you hear how many there are, and find them in the message list.
+`/exec -o` sends it to the open channel or chat instead, and `/exec -msg ann` to ann. Mistakes that the program writes stay with you either way.
+
+AppleCat treats output in the first two seconds after the program starts as an answer to your command. After that, the speech settings of the buffer apply. You hear up to 20 lines at a time. After three seconds of quiet, or when you type something to the program with `/exec -in`, AppleCat starts counting again. When the program ends, it tells you how many lines it left out of the message list.
+
+`/exec -window %0` moves the output of program 0 to your current buffer. If you close the buffer, new lines go to the server buffer.
 
 `/exec` by itself lists what is still running, and `/exec -close %0` ends number 0. All of them end when AppleCat closes.
 
@@ -62,11 +68,11 @@ Everything in Settings has a name for `/set`. The [settings](settings) page list
 
 Some scripts use a library, which is a script with functions for others. It is installed and updated along with them, and AppleCat tells you so. It isn't removed while a script needs it.
 
-That window has a tab for plugins and one for scripts. Each tab tells how many have updates. What's new says what an update brings before you install it with Update or Update all. Shift+F10 has what you can do with the selected one. Their settings are in Settings, on a page for each. What one has for a single channel or private chat, such as announcing new tracks there, is on its page in Buffer settings, which Option+Enter opens.
+That window has a tab for plugins and one for scripts. Each tab tells how many have updates. What's new says what an update brings before you install it with Update or Update all. Shift+F10 has what you can do with the selected one. Choose Reload when saved to load it again whenever its file changes. The list says which ones you have chosen. Choose it again to stop, or close AppleCat. If one fails to load at startup, choose Load to try again or Turn off to stop trying at each start. Their settings are in Settings, on a page for each. What one has for a single channel or private chat, such as announcing new tracks there, is on its page in Buffer settings, which Option+Return opens.
 
 Update all leaves alone what you wrote yourself or changed, and the list says which ones those are. Update does one of them after a question. Your files are then kept in the folder `before-update`, among your scripts or plugins. While something is on its way, Cancel stops it, and nothing is installed. So does closing the window.
 
-Remove asks what happens to the data of a script or plugin: its settings, shortcuts and files. Keep it if you want to install that one again later. Passwords and keys that it had are always deleted. Clean up data, in the same window, lists what removed ones left behind and how much that is. You can delete it for one, for several or for all of them. That can't be undone, but a [backup](history) from before still has it. `/script cleanup` and `/plugin cleanup` do the same.
+Remove asks what happens to the data of a script or plugin: its settings, shortcuts and files. Keep it if you want to install that one again later. Passwords and keys that it had are always deleted. The script itself goes to the Trash, so you can get it back. Clean up data, in the same window, lists what removed ones left behind and how much that is. You can delete it for one, for several or for all of them. That can't be undone, but a [backup](history) from before still has it. `/script cleanup` and `/plugin cleanup` do the same.
 
 `/help plugin` and the name of a plugin tells how to use it, and `/help script` does that for a script. How to use it, in the window for them, shows the same as a page. All of it can be set by typing:
 
@@ -86,7 +92,9 @@ If you use another editor, `/script watch hello` loads the script again each tim
 
 New script and Edit, on the Scripts tab, open an editor. So do `/script new hello` and `/script edit hello`. What you change there is kept whenever you stop typing for two seconds. If AppleCat or the computer stops before you save, it is there the next time that you open the script.
 
+If the script changed meanwhile, AppleCat asks whether to open your changes or the newer script. Problems says when a draft couldn't be read. AppleCat keeps your new changes in another file then. If it can't keep them, it asks before you quit.
+
 - Command+S saves. F5 saves the script and loads it again, so that you can try it at once.
 - If something is wrong with it, AppleCat says what and in which line, and puts the caret there. Problems keeps the message.
-- Command+G goes to a line, Command+F finds a text, and F3 and Shift+F3 go to the next and previous place with it.
+- Command+L goes to a line. Command+F finds a text. Command+G and Command+Shift+G go to the next and previous place with it, as do F3 and Shift+F3.
 - A new line begins as far in as the one before. Tab goes to the buttons.

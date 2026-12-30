@@ -29,9 +29,9 @@ internal static class Menus
     /// Makes the menu bar. AppleCat's own menus are in it, together with what every Mac program has,
     /// such as copying and hiding.
     /// </summary>
-    /// <param name="isUsable">Whether the user can do something in the main window now, and isn't being asked something.</param>
-    public static NSMenu Bar(ChatActions actions, Func<bool> isUsable)
+    public static NSMenu Bar(ChatActions actions, Func<bool> isFree, Func<bool> isFront, Action present)
     {
+        var use = new MenuUse(isFree, isFront, present);
         var bar = new NSMenu();
         var isFirst = true;
         foreach (var (title, entries) in actions.Menus)
@@ -39,7 +39,7 @@ internal static class Menus
             var menu = new NSMenu(Field.Plain(title));
             if (title == ChatActions.BufferMenuTitle)
             {
-                _filler = new Filler(actions, isUsable);
+                _filler = new Filler(actions, () => use.Allows("close"));
                 menu.AutoEnablesItems = false;
                 menu.Delegate = _filler;
                 _filler.NeedsUpdate(menu);
@@ -50,16 +50,16 @@ internal static class Menus
             var own = entries.Where(e => e?.Id is not ("exit" or "about" or "copy_link" or "close_window")).ToList();
             if (isFirst)
             {
-                AddProgram(menu, actions, Items(own, actions, isUsable));
+                AddProgram(menu, actions, own, use);
             }
             else
             {
                 if (own.Exists(e => e?.Id == "bold"))
                 {
-                    AddEditing(menu, Item(actions.All.First(a => a.Id == "copy_link"), actions, isUsable));
+                    AddEditing(menu, Item(actions.All.First(a => a.Id == "copy_link"), actions, use));
                 }
 
-                AddAll(menu, Items(own, actions, isUsable));
+                AddAll(menu, Items(own, actions, use));
                 if (own.Exists(e => e?.Id == "full_screen"))
                 {
                     // Keep the system's key as well as the one the user can change.
@@ -76,7 +76,14 @@ internal static class Menus
 
         // Before the last, which is Help.
         var windows = new NSMenu("Window");
-        AddAll(windows, [Item(actions.All.First(a => a.Id == "close_window"), actions, isUsable), null, System("Minimize", "performMiniaturize:", "m"), System("Zoom", "performZoom:"), null, System("Bring All to Front", "arrangeInFront:")]);
+        var close = actions.All.First(a => a.Id == "close_window");
+        var item = System(Field.Plain(actions.TitleOf(close)), "performClose:");
+        if (actions.KeysOf(close) is { } keys)
+        {
+            (item.KeyEquivalent, item.KeyEquivalentModifierMask) = KeyNames.ToMenu(keys);
+        }
+
+        AddAll(windows, [item, null, System("Minimize", "performMiniaturize:", "m"), System("Zoom", "performZoom:"), null, System("Bring All to Front", "arrangeInFront:")]);
         bar.InsertItem(new NSMenuItem(windows.Title) { Submenu = windows }, bar.Count - 1);
         NSApplication.SharedApplication.WindowsMenu = windows;
         return bar;
@@ -139,14 +146,17 @@ internal static class Menus
         }
     }
 
-    private static void AddProgram(NSMenu menu, ChatActions actions, IEnumerable<NSMenuItem?> own)
+    private static void AddProgram(NSMenu menu, ChatActions actions, List<AppAction?> entries, MenuUse use)
     {
         var about = actions.All.First(a => a.Id == "about");
+        var settings = entries.First(a => a?.Id == "settings")!;
+        entries.Remove(settings);
+        var own = Items(entries, actions, use);
         var services = new NSMenu("Services");
         NSApplication.SharedApplication.ServicesMenu = services;
         AddAll(menu,
         [
-            new NSMenuItem(Field.Plain(about.Title), (_, _) => about.Run()), null, .. own, null,
+            new NSMenuItem(Field.Plain(about.Title), (_, _) => about.Run()), null, Item(settings, actions, use), null, .. own, null,
             new NSMenuItem("Services") { Submenu = services }, null,
             System("Hide AppleCat", "hide:", "h"), System("Hide Others", "hideOtherApplications:", "h", NSEventModifierMask.CommandKeyMask | NSEventModifierMask.AlternateKeyMask),
             System("Show All", "unhideAllApplications:"), null,
@@ -159,11 +169,33 @@ internal static class Menus
     private static void AddEditing(NSMenu menu, NSMenuItem link) => AddAll(menu,
     [
         System("Undo", "undo:", "z"), System("Redo", "redo:", "z", NSEventModifierMask.CommandKeyMask | NSEventModifierMask.ShiftKeyMask), null,
-        System("Cut", "cut:", "x"), System("Copy", "copy:", "c"), link, System("Paste", "pasteAsPlainText:", "v"), System("Select All", "selectAll:", "a"), null,
+        System("Cut", "cut:", "x"), System("Copy", "copy:", "c"), link, System("Paste", "pasteAsPlainText:", "v"), System("Delete", "delete:"), System("Select All", "selectAll:", "a"), null,
+        Group("Spelling and Grammar",
+            System("Show Spelling and Grammar", "showGuessPanel:", ":"),
+            System("Check Document Now", "checkSpelling:", ";"),
+            System("Check Spelling While Typing", "toggleContinuousSpellChecking:"),
+            System("Check Grammar With Spelling", "toggleGrammarChecking:")),
+        Group("Substitutions",
+            System("Show Substitutions", "orderFrontSubstitutionsPanel:"),
+            System("Text Replacement", "toggleAutomaticTextReplacement:")),
+        Group("Transformations",
+            System("Make Upper Case", "uppercaseWord:"),
+            System("Make Lower Case", "lowercaseWord:"),
+            System("Capitalize", "capitalizeWord:")),
+        Group("Speech",
+            System("Start Speaking", "startSpeaking:"),
+            System("Stop Speaking", "stopSpeaking:")),
     ]);
 
+    private static NSMenuItem Group(string title, params NSMenuItem[] items)
+    {
+        var group = new NSMenu(title);
+        AddAll(group, items);
+        return new NSMenuItem(title) { Submenu = group };
+    }
+
     /// <summary>The entries of a menu. Those of a group are together in one of its own.</summary>
-    private static List<NSMenuItem?> Items(IReadOnlyList<AppAction?> own, ChatActions actions, Func<bool> isUsable)
+    private static List<NSMenuItem?> Items(IReadOnlyList<AppAction?> own, ChatActions actions, MenuUse use)
     {
         List<NSMenuItem?> items = [];
         var (group, inner) = ("", (NSMenu?)null);
@@ -172,7 +204,7 @@ internal static class Menus
             if (action is null || action.Group.Length == 0)
             {
                 (group, inner) = ("", null);
-                items.Add(action is null ? null : Item(action, actions, isUsable));
+                items.Add(action is null ? null : Item(action, actions, use));
                 continue;
             }
 
@@ -182,18 +214,24 @@ internal static class Menus
                 items.Add(new NSMenuItem(inner.Title) { Submenu = inner });
             }
 
-            inner.AddItem(Item(action, actions, isUsable));
+            inner.AddItem(Item(action, actions, use));
         }
 
         return items;
     }
 
-    private static NSMenuItem Item(AppAction action, ChatActions actions, Func<bool> isUsable)
+    private static NSMenuItem Item(AppAction action, ChatActions actions, MenuUse use)
     {
         // The window looks at the keys before the menu does. Here they are mostly to be seen.
         var full = action.Id == "full_screen";
         var title = full ? KeyNames.FullScreenTitle(action.IsOn?.Invoke() == true) : Field.Plain(actions.TitleOf(action));
-        var item = new NSMenuItem(title, "", (_, _) => Views.Later(action.Run), item =>
+        var item = new NSMenuItem(title, "", (_, _) => Views.Later(() => use.Run(action.Id, () =>
+        {
+            if (action.CanRun())
+            {
+                action.Run();
+            }
+        })), item =>
         {
             var isOn = action.IsOn?.Invoke() == true;
             if (full)
@@ -205,7 +243,7 @@ internal static class Menus
                 item.State = isOn ? NSCellStateValue.On : NSCellStateValue.Off;
             }
 
-            var canRun = isUsable() && action.CanRun();
+            var canRun = use.Allows(action.Id) && action.CanRun();
 
             // What a script has for other conversations would only be in the way here.
             item.Hidden = action.IsAdded && !canRun;

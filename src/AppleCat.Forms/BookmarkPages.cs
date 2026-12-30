@@ -46,7 +46,7 @@ public static class BookmarkPages
     {
         var f = new Form();
         var filter = f.Text("_Filter", "");
-        var list = f.Add(new ListField("_Bookmarks"));
+        var list = f.Add(new ListField("_Bookmarks") { Empty = "No bookmarks here. The menu of a message can add one" });
         var pages = new Pages("Bookmarks") { IsReading = true, StartField = list };
         pages.Add("", f);
         List<Bookmark> shown = [];
@@ -82,11 +82,24 @@ public static class BookmarkPages
             }
         }
 
-        void Remove() => With(b =>
+        async Task RemoveAsync()
         {
-            app.Bookmarks.Remove(b);
-            dialogs.Say("Bookmark removed");
-        });
+            if (shown.ElementAtOrDefault(list.Selected) is not { } bookmark)
+            {
+                return;
+            }
+
+            if (bookmark.Note.Length > 0 && !await dialogs.AgreesAsync($"Remove this bookmark and its note?\n\n{bookmark}", isRisky: true, yes: "Remove"))
+            {
+                return;
+            }
+
+            if ((await app.Bookmarks.ListAsync()).Contains(bookmark))
+            {
+                app.Bookmarks.Remove(bookmark);
+                dialogs.Say($"Removed {bookmark}");
+            }
+        }
 
         async void Load()
         {
@@ -96,7 +109,7 @@ public static class BookmarkPages
 
         ButtonAction[] actions =
         [
-            new("_Go to message", Go), new("_Note…", NoteAsync), new("_Copy message", () => With(b => dialogs.Copy(b.ToString(), "Copied"))), new("_Remove", Remove),
+            new("_Go to message", Go), new("_Note…", NoteAsync), new("Co_py message", () => With(b => dialogs.Copy(b.ToString(), "Copied"))), new("_Remove", RemoveAsync),
         ];
         filter.Changed += Fill;
         filter.Finds = list;
@@ -106,7 +119,7 @@ public static class BookmarkPages
             Go();
             return Task.CompletedTask;
         };
-        list.Removed = Remove;
+        list.Removed = () => _ = RemoveAsync();
         list.Menu = () => [.. actions.Select(b => new MenuEntry(b.Label, () => _ = b.Run()))];
         f.Buttons(actions);
         app.Bookmarks.Changed += Load;
@@ -127,12 +140,13 @@ public static class LayoutPages
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(app);
-        dialogs.Open(own => Make(own, app.Layouts));
+        dialogs.Open(own => Make(own, app));
     }
 
-    private static Pages Make(IDialogs dialogs, Layouts layouts)
+    private static Pages Make(IDialogs dialogs, ChatApp app)
     {
-        var list = new ListField("Saved _layouts");
+        var layouts = app.Layouts;
+        var list = new ListField("Saved _layouts") { Empty = "No layouts saved" };
         var pages = Pages.Reading("Layouts", _ => { });
         pages.StartField = list;
         var f = pages.All[0].Tabs[0];
@@ -159,7 +173,7 @@ public static class LayoutPages
         async Task SaveAsync()
         {
             if ((await dialogs.AskAsync("Save layout", "_Name", Selected() ?? "", Parts.Needed))?.Trim() is { Length: > 0 } name
-                && (layouts.Names.FirstOrDefault(n => n.Equals(name, StringComparison.OrdinalIgnoreCase)) is not { } same || await dialogs.AgreesAsync($"There is a layout {same} already. Replace it?", isRisky: true)))
+                && (layouts.Names.FirstOrDefault(n => n.Equals(name, StringComparison.OrdinalIgnoreCase)) is not { } same || await dialogs.AgreesAsync($"There is a layout {same} already. Replace it?", isRisky: true, yes: "Replace")))
             {
                 layouts.Save(name);
                 Fill(name);
@@ -167,9 +181,11 @@ public static class LayoutPages
             }
         }
 
-        void Remove()
+        async Task RemoveAsync()
         {
-            if (Selected() is { } name && layouts.Remove(name))
+            if (Selected() is { } name && app.Settings.Layouts.TryGetValue(name, out var selected)
+                && await dialogs.AgreesAsync($"Remove layout {name}?", isRisky: true, yes: "Remove")
+                && app.Settings.Layouts.GetValueOrDefault(name) == selected && layouts.Remove(name))
             {
                 Fill();
                 dialogs.Say($"Layout {name} removed");
@@ -181,12 +197,12 @@ public static class LayoutPages
             Use();
             return Task.CompletedTask;
         };
-        list.Removed = Remove;
+        list.Removed = () => _ = RemoveAsync();
         f.Add(list);
         buttons = f.Buttons(
             new ButtonAction("_Use", Use) { CanRun = () => Selected() is not null },
             new ButtonAction("_Save as…", SaveAsync),
-            new ButtonAction("_Remove", Remove) { CanRun = () => Selected() is not null },
+            new ButtonAction("_Remove", RemoveAsync) { CanRun = () => Selected() is not null },
             new ButtonAction("_Keep all numbers", () =>
             {
                 layouts.KeepNumbers();

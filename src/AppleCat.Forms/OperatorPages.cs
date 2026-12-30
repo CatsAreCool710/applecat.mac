@@ -50,14 +50,14 @@ public sealed class OperatorPages
 
     private Task<bool> RunAsync(string command) => Commands.TypedAsync(_app, _network.Server, "/" + command);
 
-    private ButtonAction Run(string label, string command) => new(label, () => RunAsync(command));
+    private ButtonAction Run(string label, string command) => new(label, () => Commands.RunOwnAsync(_app, _network.Server, command, ""));
 
     /// <summary>Asks first, showing what goes to the server.</summary>
     private async Task AskAsync(params string[] words)
     {
-        if (await _dialogs.AgreesAsync($"Send this to the server?\n\n{string.Join(' ', words)}", isRisky: true))
+        if (await _dialogs.AgreesAsync($"Send this to the server?\n\n{string.Join(' ', words)}", isRisky: true, yes: "Send")
+            && await _network.SendAsync(words[0], words[1..]))
         {
-            await _network.SendAsync(words[0], words[1..]);
             _dialogs.Say("Sent");
         }
     }
@@ -124,7 +124,7 @@ public sealed class OperatorPages
             }
         });
         f.Buttons(
-            With("_Whois", who => RunAsync("whois " + who)),
+            With("_Whois", who => Commands.RunOwnAsync(_app, _network.Server, "whois", who)),
             With("_Disconnect (kill)…", who => AskAsync("KILL", who, reason.Trimmed.Length > 0 ? reason.Trimmed : "No reason given")),
             InChannel("Make _join…", (who, room) => AskAsync("SAJOIN", who, room)),
             InChannel("Make _leave…", (who, room) => AskAsync(reason.Trimmed.Length > 0 ? ["SAPART", who, room, reason.Trimmed] : ["SAPART", who, room])),
@@ -232,11 +232,11 @@ public sealed class OperatorPages
         f.Buttons(Run("Who _runs it", "admin"), Run("_Program", "info"), Run("_Uptime", "uptime"), Run("_Links", "links"), Run("_Map", "map"));
         var letter = f.Text("_Statistics letter, such as u or k", "");
         f.Buttons(
-            new ButtonAction("Show statisti_cs", async () =>
+            new ButtonAction("Show s_tatistics", async () =>
             {
                 if (await WordAsync(letter, "Type a letter.") is { } which)
                 {
-                    await RunAsync("stats " + which);
+                    await Commands.RunOwnAsync(_app, _network.Server, "stats", which);
                 }
             }),
             new ButtonAction("R_ead the server's settings again…", () => AskAsync("REHASH")));

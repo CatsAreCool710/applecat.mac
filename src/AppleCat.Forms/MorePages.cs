@@ -16,6 +16,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using AppleCat.Core;
 using AppleCat.Core.Extensions;
@@ -99,7 +100,7 @@ public static partial class MorePages
         dialogs.Open(own => Pages.Reading("Debug report", f =>
         {
             f.Reading("_Report", report, fills: true);
-            f.Buttons(new ButtonAction("_Copy", () => own.Copy(report, "Copied")));
+            f.Buttons(new ButtonAction("Co_py", () => own.Copy(report, "Copied")));
         }));
     }
 
@@ -129,7 +130,7 @@ public static partial class MorePages
 
     /// <summary>The same as <see cref="WhatIsNew"/> to show in a window, where the title already says what it is.</summary>
     public static string AllNews(ChatApp app) =>
-        string.Join("\n\n", Changelog.Read(WhatIsNew(app)).Select(s => $"## {s.Version}{(s.Date.Length > 0 ? ", " + s.Date.ToLowerInvariant() : "")}\n\n{s.Text}"));
+        Changelog.Join(Changelog.Read(WhatIsNew(app)));
 
     /// <summary>What changed in this program in each version, newest first, as Markdown.</summary>
     public static string WhatIsNew(ChatApp app)
@@ -142,7 +143,7 @@ public static partial class MorePages
 
     /// <summary>
     /// The changelog without what is only about the other program, and without the headings that nothing is
-    /// left under. Such a line begins with "Desktop: " or "Terminal: ", which isn't shown.
+    /// left under, for a kind of change or a whole build. Such a line begins with "Desktop: " or "Terminal: ", which isn't shown.
     /// </summary>
     public static string ChangesFor(ClientKind kind, string changelog)
     {
@@ -150,11 +151,14 @@ public static partial class MorePages
         var (mine, other) = kind == ClientKind.Cli ? ("- Terminal: ", "- Desktop: ") : ("- Desktop: ", "- Terminal: ");
         var lines = changelog.ReplaceLineEndings("\n").Split('\n').Where(l => !l.StartsWith(other, StringComparison.Ordinal))
             .Select(l => l.StartsWith(mine, StringComparison.Ordinal) ? "- " + l[mine.Length..] : l);
-        return EmptyKinds().Replace(string.Join('\n', lines), "");
+        return EmptyVersions().Replace(EmptyKinds().Replace(string.Join('\n', lines), ""), "");
     }
 
     [GeneratedRegex(@"^### [^\n]*\n+(?=##|\z)", RegexOptions.Multiline)]
     private static partial Regex EmptyKinds();
+
+    [GeneratedRegex(@"^## \[[^\n]*\n+(?=## |\z)", RegexOptions.Multiline)]
+    private static partial Regex EmptyVersions();
 
     [GeneratedRegex("^#{1,6} +", RegexOptions.Multiline)]
     private static partial Regex HeadingMarks();
@@ -215,7 +219,9 @@ public static partial class MorePages
                 var its = ++search;
                 var from = pages?.FindFocus?.Invoke() ?? text;
                 var sought = text.Trimmed;
-                var scope = place.Value + (where.IsTalk ? 0 : 1);
+                var fromNick = sender.Trimmed;
+                var selected = place.Value;
+                var scope = selected + (where.IsTalk ? 0 : 1);
                 var network = scope < 2 ? where.Network : null;
                 var asksBouncer = asks.Value && sought.Length > 0;
                 if (asksBouncer && app.Finding.CanAskBouncer(network))
@@ -227,14 +233,15 @@ public static partial class MorePages
                     own.Say("This bouncer can't search");
                 }
 
-                FoundLine[] now = [.. await app.Finding.SearchAsync(sought, network, scope == 0 ? where.Name : null, sender.Trimmed is { Length: > 0 } nick ? nick : null, asksBouncer, Most)];
+                FoundLine[] now = [.. await app.Finding.SearchAsync(sought, network, scope == 0 ? where.Name : null, fromNick.Length > 0 ? fromNick : null, asksBouncer, Most)];
                 if (its != search || pages?.IsClosed == true)
                 {
                     return;
                 }
 
                 (found, words) = (now, sought);
-                list.Fill(found.Select(o => RowOf(app, o)), 0, focuses: found.Length > 0 && pages?.IsStillAt(from, list) != false);
+                var same = text.Trimmed == sought && sender.Trimmed == fromNick && place.Value == selected;
+                list.Fill(found.Select(o => RowOf(app, o)), 0, focuses: found.Length > 0 && same && pages?.IsStillAt(from, list) != false);
                 Tell(found.Length == 0 ? "Nothing found" : (found.Length == Most ? "The newest " : "") + Wording.Count(found.Length, "message found", "messages found"));
             }
 
@@ -253,15 +260,11 @@ public static partial class MorePages
             return null;
         }
 
-        if (await app.OpenAsync(found[list.Selected]) is { } line)
+        if (await app.OpenAsync(found[list.Selected], app.Ask()) is { } opened)
         {
             // The next older and newer ones are found with the keys for that.
-            if (app.Current is { } opened)
-            {
-                Finding.Start(opened, words, line);
-            }
-
-            return line;
+            Finding.Start(opened.Where, words, opened.Line);
+            return opened.Went ? opened.Line : null;
         }
 
         dialogs.Say("That message isn't there any more");
@@ -290,6 +293,7 @@ public static partial class MorePages
             var isByName = f.Choice("_Sort by", ["Number of users", "Name"], 0);
             var state = new NoteField("");
             var isLoading = false;
+            string? selected = null;
             text.Finds = list;
             void Tell(string what)
             {
@@ -303,14 +307,23 @@ public static partial class MorePages
                 if (!isLoading)
                 {
                     found = [.. network.FindChannels(text.Trimmed, isByName.Value == 1)];
-                    list.Fill(found.Select(c => $"{c.Channel}, {Wording.Count(c.Users, "user", "users")}{(c.Topic.Length > 0 ? ": " + c.Topic : "")}"), 0);
+                    var at = selected is null ? 0 : found.FindIndex(c => network.Names.Equals(c.Channel, selected));
+                    selected = null;
+                    list.Fill(found.Select(c => $"{c.Channel}, {Wording.Count(c.Users, "user", "users")}{(c.Topic.Length > 0 ? ": " + c.Topic : "")}"), Math.Max(0, at));
                     state.Text = Wording.Count(found.Count, "channel", "channels");
                 }
             }
 
             async Task LoadAsync()
             {
+                if (!isLoading)
+                {
+                    selected = found.ElementAtOrDefault(list.Selected)?.Channel;
+                }
+
                 isLoading = true;
+                found.Clear();
+                list.Fill([], 0);
                 Tell("Loading channels");
                 if (!await network.ListChannelsAsync())
                 {
@@ -400,6 +413,8 @@ public static partial class MorePages
 
     // ---- Backups.
 
+    public static string BackupName(DateTimeOffset now) => string.Create(CultureInfo.InvariantCulture, $"AppleCat backup {now:yyyy-MM-dd}.zip");
+
     public static async Task BackUpAsync(IDialogs dialogs, ChatApp app)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
@@ -419,7 +434,7 @@ public static partial class MorePages
             }, "_Back up…");
             pages.WhyNot = () => password!.Value == again!.Value ? null : new(again, "The two passwords are not the same");
             return pages;
-        }) || await dialogs.SaveFileAsync("Back up", $"AppleCat backup {app.Clock.GetLocalNow():yyyy-MM-dd}.zip") is not { } path)
+        }) || await dialogs.SaveFileAsync("Back up", BackupName(app.Clock.GetLocalNow())) is not { } path)
         {
             return;
         }
@@ -427,8 +442,8 @@ public static partial class MorePages
         dialogs.Say("Backing up");
         try
         {
-            await Backup.CreateAsync(app, path, history!.Value, password!.Value);
-            dialogs.Say($"Backup saved{(password.Value.Length > 0 ? ", with your saved passwords" : ", without saved passwords")}");
+            var (_, leftOut) = await Backup.CreateWithReportAsync(app, path, history!.Value, password!.Value);
+            dialogs.Say($"Backup saved{(password.Value.Length > 0 ? ", with your saved passwords" : ", without saved passwords")}{leftOut}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -520,7 +535,7 @@ public static partial class MorePages
         if (await dialogs.AgreesAsync(
             $"The certificate of {network.Title} can't be trusted: {certificate.Problems}\n\n"
             + $"Someone could be listening in, or the server made its own certificate. It says it is for {InOneLine(certificate.Subject)}.\n\n"
-            + $"SHA-256 fingerprint: {certificate.Fingerprint}\n\nTrust this certificate from now on?", isRisky: true))
+            + $"SHA-256 fingerprint: {certificate.Fingerprint}\n\nTrust this certificate from now on?", isRisky: true, "_Trust"))
         {
             await network.AcceptCertificateAsync(certificate.Fingerprint);
         }
@@ -542,9 +557,15 @@ public static partial class MorePages
         ArgumentNullException.ThrowIfNull(host);
         host.App.Settings.IsSetUp = true;
         Pages? pages = null;
+        var old = host.App.UsualNick;
         if (await dialogs.ShowAsync(own => pages = SettingsPages.FirstSteps(host, own)))
         {
             host.App.ApplyPreferences();
+            var nick = host.App.UsualNick;
+            if (nick != old)
+            {
+                dialogs.Say($"Your nick is {nick}{(host.App.Networks.Any(n => n.IsConnected) ? " the next time you connect" : "")}");
+            }
         }
 
         host.App.SaveSoon();
@@ -559,15 +580,69 @@ public static partial class MorePages
         }
     }
 
-    public static async Task ShowSettingsAsync(IDialogs dialogs, SettingsHost host, string page)
+    // Keep titles for this run only. Settings can also be opened from another chat window.
+    private sealed class Visit
+    {
+        public Pages? Open { get; set; }
+        public string Page { get; set; } = "";
+        public string Tab { get; set; } = "";
+    }
+
+    private static readonly ConditionalWeakTable<ChatApp, Visit> Visits = new();
+
+    /// <summary>Whether a link coming from outside could get in the way of changing the settings.</summary>
+    public static bool HasSettingsOpen(ChatApp app) => Visits.TryGetValue(app, out var visit) && visit.Open is { IsClosed: false };
+
+    public static async Task ShowSettingsAsync(IDialogs dialogs, SettingsHost host, string page, bool isApart = false)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(host);
+        var visit = Visits.GetValue(host.App, static _ => new());
+        if (visit.Open is { IsClosed: false } existing)
+        {
+            existing.BringUp();
+            if (page.Length > 0 && existing.All.FirstOrDefault(g => g.Title == page).Tabs is [var first, ..])
+            {
+                existing.Open(first);
+            }
+
+            return;
+        }
+
         while (true)
         {
             string? reset = null;
             Pages? pages = null;
-            if (!await dialogs.ShowAsync(own => pages = SettingsPages.Make(host, own, page, section => reset = section)))
+            Pages Make(IDialogs own)
+            {
+                pages = SettingsPages.Make(host, own, page.Length == 0 ? visit.Page : page, section => reset = section);
+                if (page.Length == 0 && visit.Page.Length > 0)
+                {
+                    pages.OpenForm = pages.All.FirstOrDefault(g => g.Title == visit.Page).Tabs?.FirstOrDefault(t => t.Title == visit.Tab);
+                }
+
+                return visit.Open = pages;
+            }
+
+            bool accepted;
+            try
+            {
+                accepted = await (isApart ? dialogs.ShowApartAsync(Make) : dialogs.ShowAsync(Make));
+            }
+            finally
+            {
+                if (pages?.OpenForm is { } last && pages.All.FirstOrDefault(g => g.Tabs.Contains(last)).Title is { } title)
+                {
+                    (visit.Page, visit.Tab) = (title, last.Title);
+                }
+
+                if (visit.Open == pages)
+                {
+                    visit.Open = null;
+                }
+            }
+
+            if (!accepted)
             {
                 return;
             }
@@ -582,7 +657,7 @@ public static partial class MorePages
 
             // Back to the settings, which show what they are now.
             dialogs.Say($"{Wording.Count(changed.Length, "setting", "settings")} put back");
-            page = pages!.All.FirstOrDefault(p => pages.OpenForm is { } open && p.Tabs.Contains(open)).Title ?? "";
+            page = "";
         }
     }
 }

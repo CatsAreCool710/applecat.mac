@@ -6,6 +6,9 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- The guide gives the public channel for help
+- VoiceOver can find mentions, links and the first unread message in the rotor
+- Use VO+Command+Space on a message for its actions
 - In a buffer with several channels, a quit or new nick of someone in more than one of them is one line. `/set show_joins_once on` does that for joins and parts too
 - Command+W closes a network's Status window until you open it again from the Go menu or with `/buffer status`, and errors come where you are meanwhile
 - One Status window can have what the servers of all networks write. See Settings, Messages, Routing, or `/set use_status_window on`
@@ -176,6 +179,13 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- A script that you remove goes to the Trash, so you can get it back. AppleCat says so
+- What's new, and what the pages of builds tell, are by development build with its number and date, and then by kind of change. After an update you only see the builds that you haven't had
+- Settings stays beside the chat, remembers your last page and tab and comes back to the front with Command+Comma
+- Command+Option+1 to Command+Option+0 replace Option+Q to Option+P for buffers 11 to 20. Option+A to Option+Semicolon no longer go to buffers either. Use Go to buffer or `/21` after 20. Your own shortcuts stay
+- The downloads include the license and third-party notices for .NET
+- Each release page starts with links to the downloads
+- Command+G and Command+Shift+G find older and newer messages, alongside F3 and Shift+F3. Go to buffer moves from Command+G to Command+Option+G, Say lag loses Command+Shift+G and Go to line in a script moves from Command+G to Command+L
 - Sounds of your own and sound themes can be wav, mp3, flac, ogg or opus files, which play on every system. m4a files that you added before still play
 - Settings opens faster: each page and tab is made only when you go to it, and fonts, voices and sound devices are looked for only on the pages that have them
 - Settings that you didn't open stay as they are when you choose OK, also when a command changed them meanwhile
@@ -232,6 +242,110 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- A very large picture below a message no longer holds AppleCat up while it is read. It appears as soon as it is ready
+- Editing or saving a script leaves the drafts of others alone
+- The history is kept on a system without search for words
+- When a channel in a buffer of your own changes its name, you can still reply to its earlier messages
+- Removing a network on a bouncer waits until the bouncer says that it is gone
+- A late page of a channel list or history no longer replaces the one you asked for after it
+- A list of networks that your ZNC couldn't send is no longer taken for one that is empty
+- AppleCat stops opening a channel link if the network no longer matches
+- The backup window tells you what was left out
+- Aliases no longer take the place of built-in menu actions
+- The description above a list can change while it is open
+- Troubleshooting explains how to restart a file transfer without losing the part you have
+- Getting started says where received files stay after removing AppleCat
+- VoiceOver reaches the close button at the end of each split and hears which one it closes
+- Read as text keeps the formatting, complete links and emoji of messages
+- The background commands tell you if a file can't be read as a picture
+- The time on messages can show just the hour
+- The import window can point to the file with the list of servers
+- The menu of a network in the buffer list offers Collapse or Expand
+- Text stays readable on ordinary, selected and shaded rows and on mentions. Settings says when macOS increases the contrast
+- Updates and log imports still say how they went when you close their window
+- A script or plugin that failed to load can be turned off
+- Reload when saved says what it does and marks the choice in the list
+- Closing a channel from the buffer list follows the setting for closing
+- Adding a nick color no longer suggests leaving the color blank
+- The message at startup only mentions a saved copy of the settings when AppleCat could keep it
+- Window order is now Buffer order. The settings and missing number message say buffer too
+- AppleCat asks before removing a bookmark with a note, a layout, a scheduled message or a sound profile and before stopping a timer
+- A problem changing a scheduled message leaves your edits in place
+- Links follow your last choice. Searching leaves the keyboard where you are typing
+- Lists such as bookmarks, layouts and timers say when they are empty
+- Use Command+F to search the text opened with Shift+F4
+- Settings follows About. You can use app menus while reading the guide and close just that window
+- Getting started explains how to remove AppleCat and where settings and history stay
+- The guide points to Appearance, Arrangement for buffer tabs
+- Opening a file in the Finder keeps it with the same data folder even at startup
+- AppleCat takes --data=FOLDER and explains a wrong option before opening a data folder
+- Alongside F6, Shift+F6, F4 and F12, use Command+Option+N for the next pane, P for the previous one, V to view a message or R to repeat speech when those shortcuts are free
+- Keyboard shortcuts tell you which keys cannot follow another key
+- Resetting or changing shortcuts leaves their old keys free and keeps terminal shortcuts separate
+- Nick and message menu actions from scripts and plugins can have shortcuts
+- Operator tools no longer say Sent after losing the connection
+- Adding a bouncer waits for a connection and offers its messages
+- The bouncer window asks to remove the local network only after the bouncer removes its copy
+- Dialog headings have a heading role on earlier versions of macOS too
+- The names of dialog tabs and the text of longer questions grow with the text size
+- The Mac can offer a user name or email address in the right fields
+- You can cancel a new shortcut with the pointer or by voice, and hear when keys are unavailable
+- Choosing a color in a second window no longer closes the panel on that window
+- Questions that could lose work mark the button that would do it
+- The question about quitting has Quit and Cancel buttons
+- The menu and settings say Quit
+- Questions use buttons such as Replace, Delete and Connect instead of Yes and No
+- If saving a picture fails, it no longer leaves an incomplete file over another picture
+- OK in Settings keeps changes made by commands while that window was open
+- When removing a sound theme fails, it stays selected
+- Resetting the accent to the default uses the color of the theme again
+- You can choose how often to check for friends with notifications off
+- Changing an alias with none selected says so, and removing one gives its name
+- Settings shows the exact percentages for sizes between its usual choices
+- Looking through Settings leaves missing and empty day and night color themes alone
+- Removing a network tells you if AppleCat couldn't delete its history
+- A semicolon in a bouncer command no longer splits it in two
+- Changing the nick on a bouncer no longer sets a port you didn't choose
+- Network settings include spoken levels and address choices for the first server
+- Channel tools use the network's ban type and let anyone invite unless the channel restricts it
+- Editing a network keeps friends and channels added while the window was open
+- Looking at a network's settings leaves its choice of ban type alone
+- A wrong port no longer drops a server when changing the order
+- A wrong value in a field turned off no longer stops the other settings being saved
+- Opening a link that matches more than one network asks which one to use
+- Setup changes your usual nick and asks before using one most networks refuse
+- Refreshing the channel list no longer lets you join a channel from the old list
+- Closed buffers and history tells when the file cannot be read and offers Repair history
+- Deleting saved history keeps messages received while the question was open
+- Backup names use the same calendar on every system
+- A late search result leaves you where you are if you start typing
+- A new custom log name starts with the last choices for splitting logs
+- Spelling leaves nicks, channel names and commands alone
+- A long message in an upload comes back as a draft or AppleCat asks before closing
+- A script editor stays open when AppleCat cannot keep all its changes
+- The script editor tells when it cannot read a draft and asks about a newer script
+- Closing a script page leaves the next one available
+- VoiceOver finds your nick after the message box and calls it a menu button
+- Edit includes spelling, text replacement, case changes, speech and Delete
+- AppleCat tells macOS that its menus and dialogs are in English
+- VoiceOver and Voice Control can find suggestions above the message box
+- Lists could stay in memory after a window or split closed
+- Reading older messages could keep a closed buffer in memory
+- The voice kept the last buffer window in memory after it closed
+- View message keeps the colors and formatting of each word
+- Answers stay in view and also appear in the dialog they belong to
+- Reduce transparency makes all open chat windows solid at once
+- The selected row keeps a distinct bar when the keyboard moves elsewhere
+- A frame shows where a file will go. Pasted and dropped files keep their original destination
+- Move onto a card about a nick or a link to keep reading it. Escape closes the card
+- Move away before releasing the mouse to cancel a click on a scroll mark
+- Opening a new chat no longer changes the conversation under the emoji or color picker
+- Pressing a message with VoiceOver acts on that message, even in another pane
+- The picture menu offers pictures from later links even when the first link has none
+- AppleCat warns when you try to give a shortcut a key macOS uses, and keeps the ones you already have
+- Command+W in a separate window puts the buffer back in the main one and keeps the channel open
+- On the Mac, Enter is called Return, Backspace is Delete and the old Delete is Forward Delete
+- Upload questions name the buffer and picture choices give titles and sizes
 - ogg and opus files are heard. macOS doesn't play them itself
 - Up Arrow at the date above the first message goes to the messages before it, one by one. It loaded hundreds more each time without reading any
 - Loading older messages no longer holds up the window for a second

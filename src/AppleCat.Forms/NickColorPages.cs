@@ -34,7 +34,7 @@ public static class NickColorPages
         if (!await dialogs.ShowAsync(own => Pages.Of(isNew ? "Add nick color" : $"Color of {nick}", f =>
         {
             who = isNew ? f.Text("_Nick", "", whyNot: NickColors.WhyNotNick) : null;
-            color = f.Text("Color name or n_umber, such as purple or #8000FF (blank for automatic)", network.ColorNameOf(nick) ?? "",
+            color = f.Text("Color name or n_umber, such as purple or #8000FF" + (isNew ? "" : " (blank for automatic)"), network.ColorNameOf(nick) ?? "",
                 whyNot: t => isNew && NickColors.IsNone(t) ? "Type a color, such as purple" : NickColors.WhyNot(t));
             var automatic = new ButtonAction("_Automatic", () =>
             {

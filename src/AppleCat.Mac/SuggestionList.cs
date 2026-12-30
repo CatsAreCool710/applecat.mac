@@ -20,13 +20,13 @@ using AppleCat.Forms;
 namespace AppleCat.Mac;
 
 /// <summary>
-/// Shows suggestions above the message box, which keeps the keyboard. VoiceOver doesn't come across
-/// them, since <see cref="Suggestions"/> speaks what is chosen.
+/// Shows suggestions above the message box, which keeps the keyboard. The list can be explored
+/// and pressed too, without leaving the box.
 /// </summary>
 internal sealed class SuggestionList
 {
     private const int MostRows = 9;
-    private readonly NSView _box;
+    private readonly NSScrollView _box;
     private readonly RowsOf _rows;
     private readonly NSScrollView _scroll;
     private readonly NSTextField _keys = Views.Label("", wraps: false);
@@ -34,10 +34,11 @@ internal sealed class SuggestionList
 
     /// <param name="box">What they are shown above.</param>
     /// <param name="clicked">One was clicked.</param>
-    public SuggestionList(NSView box, Suggestions suggestions, Action<int> clicked)
+    public SuggestionList(NSScrollView box, Suggestions suggestions, Action<int> clicked)
     {
         _box = box;
-        _rows = new RowsOf(clicked);
+        _rows = new RowsOf(clicked) { AccessibilityElement = true, AccessibilityRole = NSAccessibilityRoles.ListRole };
+        _rows.Name("Suggestions");
         _scroll = Views.Scrolled(_rows);
         suggestions.Changed += Show;
     }
@@ -50,7 +51,7 @@ internal sealed class SuggestionList
             return;
         }
 
-        _rows.Show(all.Rows, all.Chosen);
+        var changed = _rows.Show(all.Rows, all.Chosen);
         _keys.Tell(all.Keys);
         _keys.TextColor = Theme.Colors.Dim.ToColor();
         _keys.Font = Theme.Control;
@@ -76,7 +77,6 @@ internal sealed class SuggestionList
                 ContentView = content,
                 HasShadow = true,
                 AccessibilityElement = false,
-                AccessibilityHidden = true,
             };
             _panel.ReleaseWhenClosed(false);
         }
@@ -92,6 +92,12 @@ internal sealed class SuggestionList
         if (_panel.ParentWindow is null)
         {
             window.AddChildWindow(_panel, NSWindowOrderingMode.Above);
+            _box.DocumentView?.AccessibilitySharedFocusElements = [_rows];
+        }
+
+        if (changed)
+        {
+            NSAccessibility.PostNotification(_rows, NSAccessibilityElement.SelectedChildrenChangedNotification);
         }
     }
 
@@ -99,6 +105,7 @@ internal sealed class SuggestionList
     {
         if (_panel is { } panel)
         {
+            _box.DocumentView?.AccessibilitySharedFocusElements = null;
             panel.ParentWindow?.RemoveChildWindow(panel);
             panel.OrderOut(null);
         }
@@ -129,15 +136,86 @@ internal sealed class SuggestionList
 
         public NFloat Widest { get; private set; }
 
-        public void Show(IReadOnlyList<string> rows, int chosen)
+        private readonly Dictionary<int, Choice> _visible = [];
+
+        public bool Show(IReadOnlyList<string> rows, int chosen)
         {
+            var changed = chosen != _chosen;
             if (!rows.SequenceEqual(_rows))
             {
+                changed = true;
+                _visible.Clear();
                 _rows = rows;
                 Widest = rows.Max(r => Write(r).Size.Width) + (2 * Beside);
             }
 
             (_chosen, RowHeight, NeedsDisplay) = (chosen, NFloat.Ceiling(Theme.RowHeight), true);
+            return changed;
+        }
+
+        public override NSObject[]? AccessibilityChildren
+        {
+            get
+            {
+                if (Window is not { } window)
+                {
+                    return [];
+                }
+
+                var rect = VisibleRect();
+                var first = Math.Max(0, (int)(rect.Y / RowHeight));
+                var end = Math.Min(_rows.Count, (int)NFloat.Ceiling(rect.GetMaxY() / RowHeight));
+                foreach (var old in _visible.Keys.Where(i => i < first || i >= end).ToList())
+                {
+                    _visible.Remove(old);
+                }
+
+                List<NSObject> children = [];
+                for (var i = first; i < end; i++)
+                {
+                    if (!_visible.TryGetValue(i, out var choice))
+                    {
+                        _visible[i] = choice = new Choice(this, i)
+                        {
+                            AccessibilityElement = true,
+                            AccessibilityRole = NSAccessibilityRoles.RowRole,
+                            AccessibilityLabel = _rows[i],
+                            AccessibilityParent = this,
+                        };
+                    }
+
+                    var row = new CGRect(0, i * RowHeight, Bounds.Width, RowHeight);
+                    choice.AccessibilityFrame = window.ConvertRectToScreen(ConvertRectToView(row, null));
+                    choice.AccessibilitySelected = i == _chosen;
+                    children.Add(choice);
+                }
+
+                return [.. children];
+            }
+            set => base.AccessibilityChildren = value;
+        }
+
+        public override NSObject[]? AccessibilitySelectedChildren
+        {
+            get => [.. (AccessibilityChildren ?? []).OfType<Choice>().Where(c => c.AccessibilitySelected)];
+            set => base.AccessibilitySelectedChildren = value;
+        }
+
+        private sealed class Choice(RowsOf list, int row) : NSAccessibilityElement
+        {
+            public override bool AccessibilityPerformPress() =>
+                list.Window?.IsVisible == true && list._visible.GetValueOrDefault(row) == this && list.Press(row);
+        }
+
+        private bool Press(int row)
+        {
+            if (row < 0 || row >= _rows.Count)
+            {
+                return false;
+            }
+
+            clicked(row);
+            return true;
         }
 
         public void ScrollToChosen() => ScrollRectToVisible(new CGRect(0, Math.Max(0, _chosen) * RowHeight, 1, RowHeight));
@@ -152,10 +230,7 @@ internal sealed class SuggestionList
         public override void MouseUp(NSEvent theEvent)
         {
             var row = (int)(ConvertPointFromView(theEvent.LocationInWindow, null).Y / RowHeight);
-            if (row >= 0 && row < _rows.Count)
-            {
-                clicked(row);
-            }
+            Press(row);
         }
 
         public override void DrawRect(CGRect dirtyRect)

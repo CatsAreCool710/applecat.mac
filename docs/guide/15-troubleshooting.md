@@ -10,7 +10,7 @@
 
 **You are banned.** AppleCat stops trying. The message usually says whom to write to. Behind a bouncer, AppleCat stays connected to the bouncer.
 
-**The connection is lost again and again.** AppleCat comes back by itself, more slowly each time. Command+Shift+G says the lag, which shows whether the connection is slow. The status bar has it when it is more than a second.
+**The connection is lost again and again.** AppleCat comes back by itself, more slowly each time. Say lag in the Speech menu, or `/lag`, says the lag, which shows whether the connection is slow. The status bar has it when it is more than a second.
 
 **It breaks every few minutes, always after the same time.** That is often IPv6: some routers give out addresses that run out too soon. AppleCat goes over to IPv4 by itself after the first time. To begin with IPv4, choose Prefer IPv4 under Connection in Settings, or type `/set ip_version prefer_ipv4`. If the server has only IPv6, look for a newer version of your router's software.
 
@@ -34,7 +34,7 @@
 
 **You don't see someone's messages.** Look at Ignored, friends, relay bots and nick colors in the Tools menu, which has everyone you ignore, and at the filters under Messages in Settings. Someone new may wait under message requests in the Tools menu.
 
-**Joins and quits are missing.** They can be hidden, grouped, or left out for people who haven't said anything lately. The page Joins, quits and away in the channel's settings (Option+Enter) has what is shown there.
+**Joins and quits are missing.** They can be hidden, grouped, or left out for people who haven't said anything lately. The page Joins, quits and away in the channel's settings (Option+Return) has what is shown there.
 
 ## Speech, sounds and notifications
 
@@ -69,6 +69,8 @@ While VoiceOver is off, nothing is spoken unless the Mac's own voice is on, unde
 
 **A file offered to you, or by you, doesn't start.** It goes straight from one computer to the other, so one of the two has to accept connections. Under File transfers in Settings, change the DCC send mode so that the other side does that. If you are behind a router, choose a few ports there and open them in the router. When the server or your bouncer takes files, uploading is much easier.
 
+**A transfer won't continue.** If the sender doesn't answer within 15 seconds, AppleCat keeps the part you have. Ask for another offer. To start over in a separate file, type `/dcc get -new ann cat.jpg` with the sender's nick and the file name.
+
 ## Scripts and plugins
 
 If something odd started after you added one, unload it in Scripts and plugins and try again. One that needs a newer AppleCat says so.
@@ -97,7 +99,9 @@ If something odd started after you added one, unload it in Scripts and plugins a
 
 ## Reporting a problem
 
-Open an issue in [AppleCat for the Mac](https://github.com/CatsAreCool710/applecat.mac) on GitHub. Issues are public. Say:
+Open an issue in [AppleCat for the Mac](https://github.com/CatsAreCool710/applecat.mac/issues) on GitHub. Issues are public. You can also ask in [#applecat on irc.stormux.org](ircs://irc.stormux.org:6697/applecat). The channel is public. Don't post passwords there.
+
+When you report a problem, include as much of this as you can.
 
 - what you did, what you expected, and what happened
 - the version, from About AppleCat

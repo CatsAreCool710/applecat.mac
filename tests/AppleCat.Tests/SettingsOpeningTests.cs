@@ -44,6 +44,12 @@ public sealed class SettingsOpeningTests
     {
         await using var app = new TestApp();
         (app.App.Preferences.LineHeight, app.App.Preferences.HistoryDays, app.App.Preferences.SoundVolume) = (115, 3, 33);
+
+        // On a Mac the usual keys for this are only offered with the names of the Mac's keys, which tests don't have.
+        if (OperatingSystem.IsMacOS())
+        {
+            app.App.Preferences.MoreConversationKeys = NumberKeys.None;
+        }
         app.App.ApplyPreferences();
         var before = Saved(app.App);
         var pages = Settings(app);

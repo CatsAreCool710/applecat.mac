@@ -284,6 +284,18 @@ internal sealed class FormView
         box.StringValue = field.Value;
         (box.Editable, box.Selectable) = (!field.IsReadOnly, true);
         box.Cell.Scrollable = true;
+        if (!field.IsSecret)
+        {
+            if (field.Purpose == TextPurpose.UserName)
+            {
+                box.ContentType = NSTextContentType.Username;
+            }
+            else if (field.Purpose == TextPurpose.Email)
+            {
+                box.ContentType = NSTextContentType.EmailAddress;
+            }
+        }
+
         box.Changed += (_, _) => field.Value = box.StringValue;
         box.DoCommandBySelector = (_, _, command) =>
         {
@@ -308,6 +320,19 @@ internal sealed class FormView
             }
         };
         return Labeled(field, box);
+    }
+
+    /// <summary>Painting sets the text color of the whole box. Restore each word's color afterwards.</summary>
+    public void ShowFormatting()
+    {
+        foreach (var (field, control) in _controls)
+        {
+            if (field is TextField { IsReadOnly: true, Parts.Count: > 0 } message
+                && control is NSTextView { TextStorage: { } storage } box && box.Value == message.Value)
+            {
+                MessageText.ForReading(storage, message.Parts);
+            }
+        }
     }
 
     private static (NSView View, NSView? Control) Lines(TextField field)
@@ -618,7 +643,7 @@ internal sealed class FormView
             {
                 field = value;
                 value?.IsSeen = Window is not null;
-                AddTrackingArea(new NSTrackingArea(CGRect.Empty, NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInKeyWindow | NSTrackingAreaOptions.InVisibleRect, this, null));
+                Views.Track(this, moves: false);
             }
         }
 

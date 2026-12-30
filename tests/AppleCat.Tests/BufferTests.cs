@@ -264,6 +264,44 @@ public sealed class BufferTests
         Assert.Same(dogs, app.App.Splits.Here.Shown);
     });
 
+    [Theory]
+    [InlineData(JoinedClosing.Ask)]
+    [InlineData(JoinedClosing.KeepOpen)]
+    public void Closing_from_the_list_also_follows_the_setting(JoinedClosing how) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var app = new TestApp(server.Config("#cats")) { Server = server };
+        _ = app.Network.ConnectAsync();
+        await server.Accept();
+        await server.Expect("JOIN #cats");
+        await server.Send(":me!u@h JOIN #cats", ":s 353 me = #cats :me @ann", ":s 366 me #cats :End");
+        await app.Until(() => app.Network.Find("#cats") is { IsIn: true }, "joined");
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        app.App.Client = actions;
+        var cats = app.Conversation("#cats");
+        app.App.Current = app.Network.Server;
+        Assert.Contains("Leave and close", actions.ConversationMenu(cats).Select(Plain));
+        app.App.Preferences.JoinedClosing = how;
+        var menu = actions.ConversationMenu(cats);
+        Assert.DoesNotContain("Leave and close", menu.Select(Plain));
+        In(menu, "Close").Run!();
+        if (how == JoinedClosing.Ask)
+        {
+            Assert.DoesNotContain(await server.Rest(app), line => line.StartsWith("PART ", StringComparison.Ordinal));
+            Assert.Contains("Leave #cats?", Assert.Single(window.Asked), StringComparison.Ordinal);
+            Assert.True(cats.IsIn);
+        }
+        else
+        {
+            Assert.StartsWith("PART #cats", await server.Expect("PART #cats"), StringComparison.Ordinal);
+            await server.Send(":me!u@h PART #cats");
+            await app.Until(() => !cats.IsIn, "left");
+        }
+
+        Assert.Same(cats, app.Network.Find("#cats"));
+    });
+
     [Fact]
     public void What_was_closed_comes_back_and_closing_by_hand_can_ask() => OneThread.Run(async () =>
     {

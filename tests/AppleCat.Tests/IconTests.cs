@@ -25,6 +25,54 @@ namespace AppleCat.Tests;
 /// <summary>Icons in the list of messages, and what is below messages with links.</summary>
 public sealed class IconTests
 {
+    [Fact]
+    public async Task A_picture_replaces_the_whole_previous_file()
+    {
+        var folder = Directory.CreateTempSubdirectory("applecat-test-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "cat.png");
+            File.WriteAllText(path, "old picture");
+            using var before = new StreamReader(File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            var answers = new Answers { SavesTo = _ => path };
+            byte[] picture = [1, 2, 3];
+            var pages = PicturePages.Of(answers, new("cat", "", picture, null), _ => { });
+            var buttons = pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields).OfType<ButtonsField>().SelectMany(b => b.Buttons);
+            await buttons.Single(b => b.Label == "_Save picture…").Run().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Assert.Equal("Saved", Assert.Single(answers.Said));
+            Assert.Equal(picture, File.ReadAllBytes(path));
+            Assert.Equal("old picture", before.ReadToEnd());
+            Assert.Single(Directory.GetFiles(folder.FullName));
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void An_unfinished_file_leaves_only_the_previous_one()
+    {
+        var folder = Directory.CreateTempSubdirectory("applecat-test-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "cat.png");
+            File.WriteAllText(path, "old picture");
+            Assert.Throws<IOException>(() => CompleteFile.Write(path, output =>
+            {
+                output.WriteByte(1);
+                output.Flush();
+                throw new IOException("Disk full");
+            }));
+            Assert.Equal("old picture", File.ReadAllText(path));
+            Assert.Single(Directory.GetFiles(folder.FullName));
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
     private static ChatLine Line(TestApp app, LineKind kind, Levels level, bool isEncrypted = false, string status = "") => new(app.App.Wording)
     {
         Time = DateTimeOffset.UtcNow,
@@ -119,6 +167,20 @@ public sealed class IconTests
         LinkPreviews.Hide(line);
         Assert.Empty(PicturePages.Below(line));
         Assert.Single(composer.TitleBelow(line));
+    });
+
+    [Fact]
+    public void A_second_link_can_have_a_picture_when_the_first_has_nothing() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var line = new ChatLine(app.App.Wording) { Time = DateTimeOffset.UtcNow, Kind = LineKind.Info, Text = "Cats" };
+        var second = new LinkPreview("https://example.org/b", "") { Image = new byte[] { 2 } };
+        line.MorePictures = [second, new("https://example.org/c", "")];
+        Assert.Equal(second, Assert.Single(PicturePages.Below(line)));
+        Assert.True(PicturePages.Has(line));
+        LinkPreviews.Hide(line);
+        Assert.Empty(PicturePages.Below(line));
+        Assert.False(PicturePages.Has(line));
     });
 
     [Theory]

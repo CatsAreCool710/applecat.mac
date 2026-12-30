@@ -26,9 +26,17 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 {
     public KeyChord? Keys { get; init; }
 
+    public Func<string, string?>? ReadPicture { get; init; }
+
+    string? IDialogs.WhyNotPicture(string file) => ReadPicture is { } read ? read(file) : Backdrop.WhyNot(file);
+
+    public IReadOnlyList<AppleCat.Irc.Text.TextSpan> Parts { get; private set; } = [];
+
     public List<string> Did { get; } = [];
 
     public Conversation? Shown => app.Current;
+
+    public Func<string?>? MissingDevice { get; init; }
 
     public WindowTraits Traits { get; set; } = (WindowTraits)(-1);
 
@@ -105,7 +113,11 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public void ShowMessageMenu() => Did.Add("menu");
 
-    public void ShowText(string title, string text, bool startsAtEnd = false) => Did.Add($"{title}: {text}");
+    public void ShowText(string title, string text, bool startsAtEnd = false, IReadOnlyList<AppleCat.Irc.Text.TextSpan>? parts = null)
+    {
+        Parts = parts ?? [];
+        Did.Add($"{title}: {text}");
+    }
 
     /// <summary>The last window that nothing waits for.</summary>
     public Pages? LastPages { get; private set; }
@@ -147,6 +159,110 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
 public sealed class ActionTests
 {
+    [Theory]
+    [InlineData(false, "same")]
+    [InlineData(false, "confirm")]
+    [InlineData(true, "same")]
+    [InlineData(true, "confirm")]
+    [InlineData(true, "nick")]
+    public void A_network_must_still_match_the_link_after_each_question(bool asksNick, string change) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var other = app.App.AddNetwork(new NetworkConfig { Name = "Other", Host = "irc.test" });
+        var link = AppleCat.Irc.Protocol.IrcLink.Parse("irc://irc.test/cats")!;
+        var plan = await ChatActions.ChooseNetworkAsync(app.App, link, (_, _) => Task.FromResult<int?>(1));
+        Assert.Same(other, plan?.Network);
+        var questions = new List<string>();
+        async Task<bool> Yes(string step)
+        {
+            questions.Add(step);
+            await Task.Yield();
+            if (change == step)
+            {
+                other.Config.Host = "another.test";
+            }
+
+            return true;
+        }
+
+        var may = await ChatActions.MayFollowAsync(other, link, () => Yes("confirm"), asksNick ? () => Yes("nick") : null)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(change == "same", may);
+        Assert.Equal(asksNick && change != "confirm" ? ["confirm", "nick"] : ["confirm"], questions);
+    });
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void A_channel_link_asks_which_matching_network_to_use(bool agrees, bool changes) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var other = app.App.AddNetwork(new NetworkConfig { Name = "Other", Host = "irc.test", Nick = "me" });
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        window.Next.Enqueue(pages =>
+        {
+            var list = Assert.Single(pages.All[0].Tabs[0].Fields.OfType<ListField>());
+            Assert.Equal(["Net", "Other"], list.Rows);
+            list.Selected = 1;
+            if (changes)
+            {
+                other.Config.Host = "another.test";
+            }
+
+            return agrees;
+        });
+
+        await actions.OpenLinkAsync("irc://irc.test/cats");
+        Assert.Empty(window.Next);
+        Assert.Equal("Open #cats on Net or on Other?", window.Asked[0]);
+        if (agrees && !changes)
+        {
+            Assert.Equal("Connect to Other and join #cats?", window.Asked[1]);
+            Assert.Equal("Connect and join", Assert.Single(window.Agreements));
+        }
+        else
+        {
+            Assert.Single(window.Asked);
+        }
+
+        Assert.All(app.App.Networks, n => Assert.False(n.IsConnected));
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Typing_while_a_message_is_loading_keeps_the_current_selection(bool types) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var here = app.App.Current = app.Network.Server;
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        var reads = 0;
+        app.App.Written = () => types && ++reads > 1 ? "typing" : "before";
+        const string Text = "a word https://example.org/";
+        app.App.History.Add(app.Network.Config.Id, "ann", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", Text));
+        actions.All.Single(a => a.Id == "links_window").Run();
+        await app.Until(() => window.Opened.Count > 0, "the links");
+        var pages = Assert.Single(window.Opened);
+        var buttons = pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields).OfType<ButtonsField>().SelectMany(b => b.Buttons);
+        await buttons.Single(b => b.Label == "_Go to message").Run();
+        await app.Until(() => window.Selected is not null || (app.Network.Find("ann") is { } there && Finding.HasStarted(there)), "the result");
+        pages.OnClosed();
+        if (types)
+        {
+            Assert.Same(here, app.App.Current);
+            Assert.Null(window.Selected);
+            Assert.DoesNotContain("That message isn't there any more", window.Said);
+        }
+        else
+        {
+            Assert.Equal("ann", app.App.Current?.Name);
+            Assert.Equal(Text, window.Selected?.Text);
+        }
+    });
+
     private static KeyChord Keys(string text) => KeyChord.Parse(text)!.Value;
 
     private static ChatLine Line(TestApp app, string sender, string text, string? id = null) => new(app.App.Wording)
@@ -158,6 +274,27 @@ public sealed class ActionTests
         Text = text,
         MessageId = id,
     };
+
+    [Fact]
+    public void Reading_as_text_keeps_the_words_and_their_marks_even_if_speech_leaves_them_out() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.Preferences.SpokenEmoji = SpokenEmoji.None;
+        app.App.Preferences.SpokenLinks = SpokenLinks.Site;
+        var chat = app.App.Current = app.Network.OpenChat("ann");
+        const string words = "hello \U0001F408 https://example.org/path";
+        chat.Lines.Add(Line(app, "ann", "\u0002" + words));
+        chat.Lines.Add(Line(app, "bob", "\u001efive\u001e six"));
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        Assert.Single(actions.All, a => a.Id == "read_as_text").Run();
+        var lines = Assert.Single(window.Did);
+        Assert.Contains(words + "\n", lines, StringComparison.Ordinal);
+        Assert.EndsWith("five six", lines, StringComparison.Ordinal);
+        Assert.Equal(words, Assert.Single(window.Parts, p => p.Style.Bold).Text);
+        Assert.Equal("five", Assert.Single(window.Parts, p => p.Style.Strikethrough).Text);
+        Assert.Equal($"{chat.Title}: " + string.Concat(window.Parts.Select(p => p.Text)), lines);
+    });
 
     [Fact]
     public void The_number_of_a_buffer_that_is_open_says_its_name() => OneThread.Run(async () =>
@@ -198,7 +335,7 @@ public sealed class ActionTests
         Assert.True(actions.Press(Keys("Ctrl+Shift+O")));
         Assert.Contains("load older", window.Did);
         Assert.False(actions.Press(Keys("Ctrl+Shift+F12")));
-        Assert.True(actions.Press(Keys("Ctrl+Slash")));
+        Assert.True(actions.Press(Keys("Ctrl+Shift+Slash")));
         Assert.Contains(window.Opened[^1].All.SelectMany(p => p.Tabs[0].Fields).OfType<ListField>().SelectMany(l => l.Rows), r => r.Contains("Ctrl+Shift+Tab", StringComparison.Ordinal));
     });
 
@@ -251,6 +388,38 @@ public sealed class ActionTests
     }
 
     [Fact]
+    public void Status_says_once_that_a_device_is_not_connected() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        string? problem = "Headset is not connected";
+        var window = new TestWindow(app.App) { MissingDevice = () => Interlocked.Exchange(ref problem, null) };
+        using var actions = new ChatActions(app.App, window);
+        var status = actions.All.Single(a => a.Id == "status");
+        status.Run();
+        Assert.Contains("Headset is not connected", window.Said.Last(), StringComparison.Ordinal);
+        status.Run();
+        Assert.DoesNotContain("Headset is not connected", window.Said.Last(), StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void The_menu_and_setting_call_it_quitting() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        var quit = Assert.Single(actions.All, a => a.Id == "exit");
+        Assert.Equal("Quit", Field.Plain(quit.Title));
+        Assert.Equal("Ctrl+Q", quit.UsualKeys);
+        var pages = SettingsPages.Make(new(app.App, actions.All), window);
+        var flags = pages.All.SelectMany(g => g.Tabs).SelectMany(t => t.Fields).OfType<CheckField>().ToArray();
+        Assert.DoesNotContain(flags, f => f.Name.Contains("exit", StringComparison.OrdinalIgnoreCase));
+        var ask = Assert.Single(flags, f => f.Name == "Ask before quitting while connected");
+        ask.Value = !app.App.Preferences.AsksBeforeExit;
+        pages.Accept();
+        Assert.Equal(ask.Value, app.App.Preferences.AsksBeforeExit);
+    });
+
+    [Fact]
     public void The_menu_can_send_what_is_in_the_box() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
@@ -299,6 +468,47 @@ public sealed class ActionTests
         // One is before the access key, and more than one would be to see.
         Assert.True(titles.Count > 300);
         Assert.Empty(titles.Where(t => t.Count(c => c == '_') > 1).Distinct());
+    });
+
+    [Fact]
+    public void Each_menu_uses_its_letters_once() => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var t = new TestApp(server.Config()) { Server = server };
+        _ = t.Network.ConnectAsync();
+        await server.Accept();
+        await t.Until(() => t.Network.IsConnected, "connected");
+        var window = new TestWindow(t.App) { Editing = new Editor() };
+        using var actions = new ChatActions(t.App, window);
+        var chat = t.Network.OpenChat("ann");
+        var channel = t.Network.Open("#cats", ConversationKind.Channel);
+        await t.Network.CloseAsync(t.Network.OpenChat("bob"));
+        t.App.Preferences.FoldsMessagesAt = 100;
+        var line = Line(t, "ann", "see https://example.org/cats " + new string('a', 120));
+        line.Preview = new("https://example.org/cats", "Cat") { Image = new byte[] { 1 } };
+        chat.Lines.Add(line);
+        Assert.True(line.IsFolded);
+        List<string> twice = [];
+        void Inspect(IReadOnlyList<MenuEntry> entries)
+        {
+            if (BufferTests.Doubled(entries) is { Length: > 0 } duplicates)
+            {
+                twice.Add(duplicates);
+            }
+        }
+
+        Inspect([.. actions.Menus.Select(m => new MenuEntry(m.Title))]);
+        foreach (var current in new[] { chat, channel, t.Network.Server })
+        {
+            t.App.Current = current;
+            Inspect(actions.BufferMenu());
+            Inspect(actions.ConversationMenu(current));
+            Inspect(actions.PersonMenu(current, "ann"));
+            Inspect(actions.PeopleMenu(current, ["ann", "bob"]));
+            Inspect(actions.MessageMenu(line));
+        }
+
+        Assert.True(twice.Count == 0, string.Join('\n', twice.Distinct()));
     });
 
     [Fact]
@@ -389,6 +599,121 @@ public sealed class ActionTests
         Assert.DoesNotContain(app.Network.Server, app.App.Conversations);
         actions.MiddleClick(chat);
         Assert.DoesNotContain(chat, app.App.Conversations);
+    });
+
+    [Fact]
+    public void Resetting_a_key_with_no_usual_action_gives_close_its_own_keys_back() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        using var actions = new ChatActions(t.App, new TestWindow(t.App));
+        IClientActions client = actions;
+        t.App.Client = client;
+        Assert.True(await Commands.TypedAsync(t.App, t.Network.Server, "/bind close F9"));
+        Assert.Equal("close", client.ActionWith("F9")?.Name);
+        Assert.True(await Commands.TypedAsync(t.App, t.Network.Server, "/bind -reset F9"));
+        Assert.Null(client.ActionWith("F9"));
+        Assert.Equal("close", client.ActionWith("Ctrl+W")?.Name);
+        Assert.DoesNotContain("close", t.App.Preferences.Keys.Keys);
+    });
+
+    [Theory]
+    [InlineData("none", "")]
+    [InlineData("default", "Ctrl+W")]
+    [InlineData("F8", "F8")]
+    [InlineData("Ctrl+F12", "Ctrl+F12")]
+    [InlineData("Ctrl+F12, C, D", "Ctrl+F12, C, D")]
+    public void Rebinding_an_action_replaces_the_longer_keys_too(string what, string expected) => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        using var actions = new ChatActions(t.App, new TestWindow(t.App));
+        IClientActions client = actions;
+        t.App.Client = client;
+        var before = t.App.Preferences.CommandKeys;
+        before["terminal/Ctrl+F12, C"] = "/close";
+        Assert.True(await Commands.TypedAsync(t.App, t.Network.Server, "/bind close Ctrl+F12, C"));
+        Assert.Equal("/close", t.App.Preferences.CommandKeys["Ctrl+F12, C"]);
+        Assert.False(await Commands.TypedAsync(t.App, t.Network.Server, "/bind close Ctrl+C"));
+        Assert.Equal("/close", t.App.Preferences.CommandKeys["Ctrl+F12, C"]);
+        Assert.True(await Commands.TypedAsync(t.App, t.Network.Server, "/bind close " + what));
+        Assert.False(t.App.Preferences.CommandKeys.ContainsKey("Ctrl+F12, C"));
+        Assert.Equal("/close", t.App.Preferences.CommandKeys["terminal/Ctrl+F12, C"]);
+        Assert.Equal(expected, client.Actions.Single(a => a.Name == "close").Keys);
+        if (!what.StartsWith("Ctrl+F12", StringComparison.Ordinal))
+        {
+            Assert.False(actions.Press(Keys("Ctrl+F12")));
+        }
+    });
+
+    [Fact]
+    public void The_desktop_shows_and_changes_only_its_own_shortcuts() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var p = t.App.Preferences;
+        p.Keys["terminal/close"] = "F9";
+        p.CommandKeys["terminal/Ctrl+F12, C"] = "/close";
+        p.CommandKeys["terminal/F8"] = "/say ours";
+        using var actions = new ChatActions(t.App, new TestWindow(t.App));
+        IClientActions client = actions;
+        t.App.Client = client;
+        Assert.Null(client.Bind("close", ""));
+        Assert.Empty(client.Actions.Single(a => a.Name == "close").Keys);
+        Assert.DoesNotContain(new ShortcutEdits(actions.All, p).All, s => s.Keys.StartsWith("terminal/", StringComparison.Ordinal));
+        Assert.True(await Commands.TypedAsync(t.App, t.Network.Server, "/bind F8 /say theirs"));
+        Assert.True(await Commands.TypedAsync(t.App, t.Network.Server, "/bind -reset -all -yes"));
+        Assert.Equal("F9", p.Keys["terminal/close"]);
+        Assert.Equal("/say ours", p.CommandKeys["terminal/F8"]);
+        Assert.Equal("/say theirs", p.CommandKeys["F8"]);
+        Assert.Equal("/close", p.CommandKeys["terminal/Ctrl+F12, C"]);
+    });
+
+    [Theory]
+    [InlineData("Escape")]
+    [InlineData("Alt+F4")]
+    public void Keys_that_can_only_cancel_or_quit_cannot_finish_a_shortcut(string last)
+    {
+        var keys = $"Ctrl+F12, {last}";
+        Assert.Equal($"{last} can't come after other keys", KeyChord.WhyNot(keys));
+        Assert.Null(KeyChord.Sequence(keys));
+    }
+
+    [Fact]
+    public void Shift_plus_says_which_shortcut_replaced_zoom() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        using var actions = new ChatActions(t.App, new TestWindow(t.App));
+        t.App.Client = actions;
+        Assert.True(await Commands.TypedAsync(t.App, t.Network.Server, "/bind Ctrl+Shift+Plus /echo success"));
+        Assert.Contains(OperatingSystem.IsMacOS() ? "Command+Plus" : "Ctrl+Plus", t.App.Announcer.Last, StringComparison.Ordinal);
+        Assert.Contains("zoom_in", t.App.Announcer.Last, StringComparison.Ordinal);
+        Assert.True(actions.Press(Keys("Ctrl+Plus")));
+        Assert.Contains("success", t.App.Current!.Lines[^1].PlainText, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void A_saved_shift_plus_reaches_its_command() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        t.App.Preferences.CommandKeys["Ctrl+Shift+Plus"] = "/echo pressed";
+        using var actions = new ChatActions(t.App, new TestWindow(t.App));
+        t.App.Client = actions;
+        Assert.True(actions.Press(Keys("Ctrl+Plus")));
+        Assert.Contains("pressed", t.App.Current!.Lines[^1].PlainText, StringComparison.Ordinal);
+        Assert.True(await Commands.TypedAsync(t.App, t.Network.Server, "/bind -delete Ctrl+Shift+Plus"));
+        Assert.Empty(t.App.Preferences.CommandKeys);
+    });
+
+    [Fact]
+    public void The_menu_clears_the_messages_even_with_an_alias_called_clear() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        using var actions = new ChatActions(t.App, new TestWindow(t.App));
+        var here = t.Network.Server;
+        t.App.Current = here;
+        t.App.Settings.Aliases["clear"] = "/echo typed";
+        Assert.True(await Commands.TypedAsync(t.App, here, "/clear"));
+        Assert.Contains(here.Lines, l => l.PlainText.Contains("typed", StringComparison.Ordinal));
+        actions.All.First(a => a.Id == "clear").Run();
+        Assert.Empty(here.Lines);
     });
 
     [Fact]
@@ -662,10 +987,46 @@ public sealed class ActionTests
             list.Selected = 2;
             return agrees;
         });
-        actions.MessageMenu(line).Single(m => m.Title == "Show pictu_re").Run!();
+        actions.MessageMenu(line).Single(m => m.Title == "Show _picture").Run!();
         Assert.Equal(3, rows.Count);
         Assert.Equal("Picture 3, 1 byte", rows[2]);
         Assert.Equal(agrees ? "Picture 3" : null, window.LastPages?.Title);
+    });
+
+    [Fact]
+    public void Pictures_of_later_links_can_be_hidden_without_opening_an_old_choice() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        app.App.Client = actions;
+        var chat = app.Network.OpenChat("ann");
+        app.App.Current = chat;
+        var line = Line(app, "ann", "pictures");
+        line.MorePictures =
+        [
+            new("https://example.org/left", "", PictureText: "Sleeping cat") { Image = new byte[] { 1 } },
+            new("https://example.org/right", "") { Image = new byte[] { 2 } },
+        ];
+        chat.Lines.Add(window.Selected = line);
+        var menu = actions.MessageMenu(line);
+        var hide = Assert.Single(menu, m => m.Title == "Hide pict_ure");
+        List<string> rows = [];
+        window.Next.Enqueue(p =>
+        {
+            var list = p.All[0].Tabs[0].Fields.OfType<ListField>().Single();
+            rows.AddRange(list.Rows);
+            list.Selected = 1;
+            hide.Run!();
+            return true;
+        });
+        menu.Single(m => m.Title == "Show _picture").Run!();
+        Assert.Equal(2, rows.Count);
+        Assert.Contains("Sleeping cat", rows[0], StringComparison.Ordinal);
+        Assert.Contains("https://example.org/right", rows[1], StringComparison.Ordinal);
+        Assert.Null(window.LastPages);
+        Assert.Contains("The picture is no longer there", window.Said);
+        Assert.Empty(PicturePages.Below(line));
     });
 
     [Fact]
@@ -816,6 +1177,113 @@ public sealed class ActionTests
 [Collection(nameof(KeyStyleTests))]
 public sealed class KeyStyleTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_next_ten_buffers_leave_the_letters_for_menus(bool mac) => OneThread.Run(async () =>
+    {
+        var before = (KeyStyle.Numbers, KeyStyle.Names, KeyStyle.HasAltGr);
+        try
+        {
+            await using var t = new TestApp();
+            var p = t.App.Preferences;
+            if (mac)
+            {
+                KeyStyle.Names = ("Command", "Option");
+                KeyStyle.HasAltGr = false;
+            }
+
+            p.MoreConversationKeys = mac ? NumberKeys.CtrlAlt : NumberKeys.AltShift;
+            p.OtherMessageKeys = mac ? NumberKeys.AltShift : NumberKeys.CtrlShift;
+            var window = new TestWindow(t.App);
+            using var actions = new ChatActions(t.App, window);
+            bool Press(string text) => actions.Press(KeyChord.Parse(text)!.Value);
+            for (var i = 1; i <= 30; i++)
+            {
+                t.Network.OpenChat($"nick{i}");
+            }
+
+            var prefix = mac ? "Command+Option+" : "Alt+Shift+";
+            Assert.False(Press("Alt+S"));
+            Assert.False(Press("Alt+Q"));
+            Assert.False(Press("Alt+;"));
+            foreach (var n in Enumerable.Range(1, 20))
+            {
+                Assert.True(Press((n > 10 ? prefix : "Alt+") + n % 10));
+                Assert.Same(t.App.Numbered.ElementAt(n - 1), t.App.Current);
+            }
+
+            Assert.True(Press(mac ? "Command+Slash" : "Ctrl+Shift+Slash"));
+            var page = Assert.Single(window.Opened);
+            var rows = page.All.SelectMany(p => p.Tabs[0].Fields).OfType<ListField>().SelectMany(l => l.Rows).ToList();
+            Assert.Contains(prefix + "1 to " + prefix + "0: Buffers 11 to 20", rows);
+            Assert.DoesNotContain(rows, s => s.Contains("21 to 30", StringComparison.Ordinal));
+            page.OnClosed();
+
+            // Applying or loading a saved shortcut leaves the user's choice in place.
+            p.Keys["bold"] = mac ? "Ctrl+Alt+7" : "Alt+Shift+7";
+            t.App.ApplyPreferences();
+            Assert.Equal(NumberKeys.None, p.MoreConversationKeys);
+            Assert.True(Press(prefix + "7"));
+            Assert.Equal("format Bold", window.Did[^1]);
+            Assert.False(Press(prefix + "8"));
+        }
+        finally
+        {
+            (KeyStyle.Numbers, KeyStyle.Names, KeyStyle.HasAltGr) = before;
+        }
+    });
+
+    [Fact]
+    public void Control_slash_lists_commands_unless_someone_chose_other_keys() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var window = new TestWindow(t.App);
+        using var actions = new ChatActions(t.App, window);
+        Assert.True(actions.Press(KeyChord.Parse("Ctrl+Slash")!.Value));
+        Assert.Equal("Commands", Assert.Single(window.Opened).Title);
+        window.Opened[0].OnClosed();
+        Assert.True(actions.Press(KeyChord.Parse("Ctrl+Shift+Slash")!.Value));
+        Assert.Equal("Keyboard shortcuts", window.Opened[^1].Title);
+        window.Opened[^1].OnClosed();
+        t.App.Preferences.Keys["shortcuts"] = "Ctrl+Slash";
+        t.App.Preferences.Keys["commands"] = "Ctrl+Shift+Slash";
+        t.App.ApplyPreferences();
+        Assert.True(actions.Press(KeyChord.Parse("Ctrl+Slash")!.Value));
+        Assert.Equal("Keyboard shortcuts", window.Opened[^1].Title);
+        window.Opened[^1].OnClosed();
+    });
+
+    [Fact]
+    public void An_absent_buffer_is_named_as_a_buffer() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var window = new TestWindow(t.App);
+        using var actions = new ChatActions(t.App, window);
+        Assert.True(actions.Press(KeyChord.Parse("Alt+7")!.Value));
+        Assert.Equal("There is no buffer 7", window.Said[^1]);
+    });
+
+    [Fact]
+    public void Command_and_option_are_also_a_choice_on_the_mac() => OneThread.Run(async () =>
+    {
+        var before = KeyStyle.Names;
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            await using var t = new TestApp();
+            t.App.Preferences.MoreConversationKeys = NumberKeys.CtrlAlt;
+            var pages = SettingsPages.Make(new(t.App, []), new Answers());
+            var held = pages.All.SelectMany(g => g.Tabs).SelectMany(f => f.Fields).OfType<ChoiceField>().Single(c => c.Name.StartsWith("Buffers 11 to 20", StringComparison.Ordinal));
+            Assert.Equal("Command+Option", held.Choices[held.Value]);
+            pages.OnClosed();
+        }
+        finally
+        {
+            KeyStyle.Names = before;
+        }
+    });
+
     [Fact]
     public void Number_keys_do_what_the_settings_say() => OneThread.Run(async () =>
     {
@@ -844,6 +1312,342 @@ public sealed class KeyStyleTests
             KeyStyle.Numbers = before;
         }
     });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_mac_explains_fn_and_lists_the_other_keys(bool web) => OneThread.Run(async () =>
+    {
+        var before = (KeyStyle.Names, KeyStyle.HasAltGr);
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            KeyStyle.HasAltGr = false;
+            await using var app = new TestApp();
+            var window = new TestWindow(app.App) { HasWebPages = web };
+            using var actions = new ChatActions(app.App, window);
+            Assert.True(actions.Press(KeyChord.Parse("Command+Slash")!.Value));
+            var page = Assert.Single(window.Opened);
+            var fields = page.All.SelectMany(p => p.Tabs[0].Fields).ToList();
+            var text = web ? Assert.IsType<WebField>(fields[0]).Body
+                : Assert.IsType<NoteField>(fields[0]).Text + string.Join(' ', fields.OfType<ListField>().SelectMany(l => l.Rows));
+            Assert.Contains("Fn (Globe)", text, StringComparison.Ordinal);
+            foreach (var key in new[] { "Command+Option+N", "Command+Option+P", "Command+Option+V", "Command+Option+R", "F6", "Shift+F6", "F4", "F12" })
+            {
+                Assert.Contains(key, text, StringComparison.Ordinal);
+            }
+
+            page.OnClosed();
+        }
+        finally
+        {
+            (KeyStyle.Names, KeyStyle.HasAltGr) = before;
+        }
+    });
+
+    [Fact]
+    public void The_second_mac_keys_leave_custom_commands_and_sequences_alone() => OneThread.Run(async () =>
+    {
+        var before = (KeyStyle.Names, KeyStyle.HasAltGr);
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            KeyStyle.HasAltGr = false;
+            await using var app = new TestApp();
+            app.App.Current = app.Network.Server;
+            var window = new TestWindow(app.App);
+            using var actions = new ChatActions(app.App, window);
+            app.App.Client = actions;
+            bool Press(string text) => actions.Press(KeyChord.Parse(text)!.Value);
+            Assert.True(Press("Command+Option+N"));
+            Assert.True(Press("Command+Option+P"));
+            Assert.True(Press("F6"));
+            Assert.True(Press("Shift+F6"));
+            Assert.Equal(["area 1", "area -1", "area 1", "area -1"], window.Did);
+            Assert.True(Press("Command+Option+V"));
+            Assert.True(Press("Command+Option+R"));
+            Assert.Contains("View message: not available", window.Said);
+
+            window.Did.Clear();
+            var p = app.App.Preferences;
+            p.Keys["bold"] = "Ctrl+Alt+N";
+            p.CommandKeys["Ctrl+Alt+P, C"] = "/echo second";
+            p.CommandKeys["Ctrl+Alt+V"] = "/echo first";
+            p.Keys["repeat"] = "F9";
+            app.App.ApplyPreferences();
+            Assert.True(Press("Command+Option+N"));
+            Assert.True(Press("Command+Option+P"));
+            Assert.True(actions.HasBegun);
+            Assert.True(Press("C"));
+            Assert.Contains("second", app.Network.Server.Lines[^1].PlainText, StringComparison.Ordinal);
+            Assert.True(Press("Command+Option+V"));
+            Assert.Contains("first", app.Network.Server.Lines[^1].PlainText, StringComparison.Ordinal);
+            Assert.False(Press("Command+Option+R"));
+            Assert.Equal(["format Bold"], window.Did);
+            Assert.True(Press("Command+Slash"));
+            var page = Assert.Single(window.Opened);
+            var rows = page.All.SelectMany(p => p.Tabs[0].Fields).OfType<ListField>().SelectMany(l => l.Rows);
+            Assert.DoesNotContain("Command+Option+P: Previous pane", rows);
+            Assert.DoesNotContain("Command+Option+R: Repeat last speech", rows);
+            page.OnClosed();
+        }
+        finally
+        {
+            (KeyStyle.Names, KeyStyle.HasAltGr) = before;
+        }
+    });
+
+    [Fact]
+    public void F3_still_finds_on_the_mac_unless_someone_chose_something_else() => OneThread.Run(async () =>
+    {
+        var before = (KeyStyle.Names, KeyStyle.Usual);
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            KeyStyle.Usual = new Dictionary<string, string>
+            {
+                ["find_older"] = "Ctrl+G",
+                ["find_newer"] = "Ctrl+Shift+G",
+                ["go_to"] = "Ctrl+Alt+G",
+                ["lag"] = "",
+            };
+            await using var app = new TestApp();
+            app.App.Current = app.Network.Server;
+            var window = new TestWindow(app.App);
+            using var actions = new ChatActions(app.App, window);
+            foreach (var key in new[] { "Command+G", "Command+Shift+G", "F3", "Shift+F3" })
+            {
+                window.Asked.Clear();
+                Assert.True(actions.Press(KeyChord.Parse(key)!.Value));
+                Assert.StartsWith("Find in ", Assert.Single(window.Asked), StringComparison.Ordinal);
+            }
+
+            app.App.Preferences.Keys["bold"] = "F3";
+            app.App.Preferences.Keys["italic"] = "Ctrl+G";
+            app.App.ApplyPreferences();
+            Assert.True(actions.Press(KeyChord.Parse("F3")!.Value));
+            Assert.True(actions.Press(KeyChord.Parse("Command+G")!.Value));
+            Assert.Equal(["format Bold", "format Italic"], window.Did);
+        }
+        finally
+        {
+            (KeyStyle.Names, KeyStyle.Usual) = before;
+        }
+    });
+
+    [Fact]
+    public void Command_l_goes_to_a_line_and_command_g_finds_in_a_script() => OneThread.Run(async () =>
+    {
+        var before = KeyStyle.Names;
+        var folder = Directory.CreateTempSubdirectory("applecat-editor-");
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            await using var app = new TestApp(folder: folder.FullName);
+            Directory.CreateDirectory(app.App.Extensions.ScriptFolder);
+            File.WriteAllText(app.App.Extensions.ScriptPath("own"), "// cat\n// dog\n");
+            var dialogs = new Answers();
+            ScriptEditor.Open(dialogs, app.App, "own");
+            var pages = Assert.Single(dialogs.Opened);
+            try
+            {
+                var fields = pages.All.Single().Tabs.Single().Fields;
+                var go = fields.OfType<ButtonsField>().Single().Buttons.Single(b => b.Label.StartsWith("_Go", StringComparison.Ordinal));
+                Assert.Equal("Command+L", go.Keys?.Shown);
+                foreach (var key in new[] { "Command+L", "Command+G", "Command+Shift+G", "F3", "Shift+F3" })
+                {
+                    Assert.True(pages.Pressed!(KeyChord.Parse(key)!.Value));
+                    Assert.Equal(key == "Command+L" ? "Go to line" : "Find in the script", dialogs.Asked[^1]);
+                }
+            }
+            finally
+            {
+                pages.OnClosed();
+            }
+        }
+        finally
+        {
+            KeyStyle.Names = before;
+            folder.Delete(recursive: true);
+        }
+    });
+
+    [Fact]
+    public void Closing_an_own_window_on_the_mac_leaves_the_channel_open() => OneThread.Run(async () =>
+    {
+        var before = KeyStyle.Names;
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            using var server = new ScriptedServer();
+            await using var app = new TestApp(server.Config("#cats")) { Server = server };
+            _ = app.Network.ConnectAsync();
+            await server.Accept();
+            await server.Expect("JOIN #cats");
+            await server.Send(":me!u@h JOIN #cats", ":s 353 me = #cats :me @ann", ":s 366 me #cats :End");
+            await app.Until(() => app.Network.Find("#cats") is { IsIn: true }, "we are in it");
+            var cats = app.Conversation("#cats");
+            app.App.Current = cats;
+            var window = new TestWindow(app.App) { IsOwnWindow = true };
+            using var actions = new ChatActions(app.App, window);
+            var keys = KeyChord.Parse("Command+W")!.Value;
+            Assert.True(actions.Press(keys));
+            Assert.Equal(["close window"], window.Did);
+            Assert.DoesNotContain(await server.Rest(app), line => line.StartsWith("PART ", StringComparison.Ordinal));
+            Assert.Same(cats, app.Network.Find("#cats"));
+            Assert.True(cats.IsIn);
+
+            using var main = new ChatActions(app.App, new TestWindow(app.App));
+            Assert.Equal(keys, main.KeysOf(main.All.Single(a => a.Id == "close")));
+
+            app.App.Preferences.Keys["bold"] = "Ctrl+W";
+            app.App.ApplyPreferences();
+            Assert.True(actions.Press(keys));
+            Assert.Equal("format Bold", window.Did[^1]);
+        }
+        finally
+        {
+            KeyStyle.Names = before;
+        }
+    });
+
+    [Theory]
+    [InlineData("Enter", "Return")]
+    [InlineData("Backspace", "Delete")]
+    [InlineData("Delete", "Forward Delete")]
+    public void What_the_mac_calls_a_key_changes_only_how_it_is_shown(string saved, string shown)
+    {
+        var before = KeyStyle.Names;
+        try
+        {
+            foreach (var modifier in new[] { KeyModifiers.None, KeyModifiers.Ctrl })
+            {
+                var chord = new KeyChord(saved, modifier);
+                KeyStyle.Names = ("Ctrl", "Alt");
+                Assert.Equal(chord, KeyChord.Parse(chord.Shown));
+                Assert.Equal(chord.ToString(), chord.Shown);
+                KeyStyle.Names = ("Command", "Option");
+                Assert.Equal((modifier == KeyModifiers.Ctrl ? "Command+" : "") + shown, chord.Shown);
+                Assert.Equal(chord, KeyChord.Parse(chord.Shown));
+            }
+
+            Assert.Equal("Enter a name with Command+Return", KeyStyle.In("Enter a name with Ctrl+Enter"));
+            Assert.Equal($"F9, {saved}", KeyChord.Sequence($"F9, {shown}"));
+            var action = new AppAction("test", "Test", "", () => { });
+            var changed = new Dictionary<string, string> { [action.Id] = "Ctrl+" + saved };
+            Assert.Equal("Command+" + shown, new KeyMap([action], changed).KeysOf(action)?.Shown);
+            changed[action.Id] = $"F9, {saved}";
+            Assert.Equal((changed[action.Id], "/test"), Assert.Single(KeyMap.Longer(changed)));
+        }
+        finally
+        {
+            KeyStyle.Names = before;
+        }
+    }
+
+    [Fact]
+    public void The_mac_bind_command_knows_both_delete_keys() => OneThread.Run(async () =>
+    {
+        var before = KeyStyle.Names;
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            await using var app = new TestApp();
+            var window = new TestWindow(app.App);
+            using var actions = new ChatActions(app.App, window);
+            app.App.Client = actions;
+            app.App.Current = app.Network.Server;
+            async Task Bind(string text) => Assert.True(await Commands.TypedAsync(app.App, app.Network.Server, "/bind " + text));
+            await Bind("Command+Delete /say first");
+            await Bind("Command+Forward Delete /say second");
+            await Bind("F9, Forward Delete /say third");
+            Assert.Equal("/say first", app.App.Preferences.CommandKeys["Ctrl+Backspace"]);
+            Assert.Equal("/say second", app.App.Preferences.CommandKeys["Ctrl+Delete"]);
+            Assert.Equal("/say third", app.App.Preferences.CommandKeys["F9, Delete"]);
+            await Bind("-delete Command+Delete");
+            Assert.False(app.App.Preferences.CommandKeys.ContainsKey("Ctrl+Backspace"));
+            Assert.Equal("/say second", app.App.Preferences.CommandKeys["Ctrl+Delete"]);
+            Assert.True(actions.Press(KeyChord.Parse("Command+Slash")!.Value));
+            var rows = window.Opened[^1].All.SelectMany(p => p.Tabs[0].Fields).OfType<ListField>().SelectMany(l => l.Rows).ToList();
+            Assert.Contains(rows, r => r.Contains("Return", StringComparison.Ordinal));
+            Assert.DoesNotContain(rows, r => r.Contains("Enter", StringComparison.Ordinal));
+        }
+        finally
+        {
+            KeyStyle.Names = before;
+        }
+    });
+
+    [Fact]
+    public void Newly_reserved_keys_keep_the_shortcuts_people_saved()
+    {
+        var before = (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Kept);
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            KeyStyle.Taken = KeyStyle.Kept = new HashSet<string> { "Ctrl+Grave" };
+            var chord = KeyChord.Parse("Command+Grave")!.Value;
+            Assert.Equal("Command+Grave is reserved", chord.Problem);
+            Assert.Null(KeyChord.Sequence(chord.Shown));
+            var action = new AppAction("test", "Test", "F9", () => { });
+            var saved = new Dictionary<string, string> { [action.Id] = "Ctrl+Grave" };
+            Assert.Same(action, new KeyMap([action], saved).Find(chord));
+            saved[action.Id] += ", F9";
+            Assert.Equal(("Ctrl+Grave, F9", "/test"), Assert.Single(KeyMap.Longer(saved)));
+            saved[action.Id] = "Ctrl+K, Ctrl+Grave";
+            Assert.Equal(("Ctrl+K, Ctrl+Grave", "/test"), Assert.Single(KeyMap.Longer(saved)));
+            Assert.Null(KeyChord.Sequence("Command+K, Command+Grave"));
+        }
+        finally
+        {
+            (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Kept) = before;
+        }
+    }
+
+    [Fact]
+    public void A_command_on_a_newly_reserved_key_can_be_removed() => OneThread.Run(async () =>
+    {
+        var before = (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Kept);
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            KeyStyle.Taken = KeyStyle.Kept = new HashSet<string> { "Ctrl+Grave" };
+            await using var app = new TestApp();
+            using var actions = new ChatActions(app.App, new TestWindow(app.App));
+            app.App.Client = actions;
+            app.App.Preferences.CommandKeys["Ctrl+Grave"] = "/say first";
+            app.App.ApplyPreferences();
+            Task<bool> Type(string text) => Commands.TypedAsync(app.App, app.Network.Server, "/bind " + text);
+            Assert.True(await Type("-delete Command+Grave"));
+            Assert.Empty(app.App.Preferences.CommandKeys);
+            app.App.Preferences.CommandKeys["Ctrl+K, Ctrl+Grave"] = "/say first";
+            app.App.ApplyPreferences();
+            Assert.True(await Type("-delete Command+K, Command+Grave"));
+            Assert.Empty(app.App.Preferences.CommandKeys);
+            Assert.False(await Type("Command+Grave /say second"));
+            Assert.Empty(app.App.Preferences.CommandKeys);
+        }
+        finally
+        {
+            (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Kept) = before;
+        }
+    });
+
+    [Fact]
+    public void A_mac_has_no_insert_key_for_shortcuts()
+    {
+        var before = KeyStyle.Names;
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            Assert.Null(KeyChord.Sequence("Option+Insert"));
+            Assert.Null(KeyChord.Sequence("Command+K, Option+Insert"));
+        }
+        finally
+        {
+            KeyStyle.Names = before;
+        }
+    }
 
     [Fact]
     public void A_system_can_have_other_names_and_keys() => OneThread.Run(async () =>

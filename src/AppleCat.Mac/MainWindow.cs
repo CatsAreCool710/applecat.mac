@@ -60,9 +60,9 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private readonly NSTextField _sound = Views.Label("", wraps: false);
     private readonly NSStackView _bar;
     private readonly NSStackView _whole = Views.Column(0);
+    private readonly AnswerCaption _answer = new();
 
     private string? _arriving;
-    private long _captionUntil;
     private long _soundUntil;
     private long _frameAt;
     private bool _isAsking;
@@ -104,9 +104,9 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         {
             DialogSizes.App = _app;
             _updates.Arrived += found => _ = RunAsync(ShowUpdateAsync(found));
+            static Func<Preferences?> From(ChatApp app) => () => app.Preferences;
+            speaker.Preferences = From(_app);
         }
-
-        speaker.Preferences = () => _app.Preferences;
 
         _conversations = new ConversationList(_tree, (cell, c) =>
             cell.Show($"{_tree.UnreadOf(c)} {MorePages.NameOf(c)}".TrimStart(), _tree.Spoken(c), new()
@@ -346,7 +346,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         }
 
         var front = Front;
-        UpdatePages.Show(front, _updates, found, front._actions.OpenFromPage);
+        UpdatePages.Show(front, _updates, found, front._actions.OpenFromPage, _app);
     }
 
     /// <summary>AppleCat runs, but its main window isn't on the screen: it was closed, or never shown since login.</summary>
@@ -467,16 +467,10 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         if (_window is OrderedWindow window)
         {
             window.Parts = () => _sides.Order;
+            window.Panes = () => _area.Seen;
         }
 
-        var content = new DropView
-        {
-            Dropped = (files, place) =>
-            {
-                EnterAt(place);
-                _ = RunAsync(_actions.OfferAsync(files));
-            },
-        };
+        var content = new DropView { Upload = new FileDrop(place => PaneAt(place) ?? _active, Say, Offer) };
         _window.ContentView = content;
         _whole.AddWide(_sides);
         _whole.AddWide(_tabs.View);
@@ -508,7 +502,9 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         }
     }
 
-    private NSMenu MakeMenus() => Menus.Bar(_actions, () => _leaving is null && _window.AttachedSheet is null && (NSApplication.SharedApplication.KeyWindow is not { } front || front == _window));
+    private NSMenu MakeMenus() => Menus.Bar(_actions,
+        () => Main._leaving is null && Main._window.AttachedSheet is null && _window.AttachedSheet is null,
+        () => NSApplication.SharedApplication.KeyWindow is not { } front || front == _window, Present);
 
     private MessageLook NewLook()
     {
@@ -521,7 +517,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         var p = _app.Preferences;
         Theme.Use(p);
         _app.IsSystemDark = Theme.IsSystemDark;
-        NickCards.Hide();
+        HoverCard.Hide();
         Painting.Paint(_window);
         _window.AlphaValue = Theme.OpacityOf(p);
         Moving.All.Choice = p.Animations;
@@ -653,7 +649,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private void ListenToAll()
     {
         _app.Client = _actions;
-        _app.MayOpen = () => Front._box.Text.Trim().Length == 0;
+        _app.Written = () => Front._box.Text;
+        _app.MayOpen = () => !_app.HasDialog && !MorePages.HasSettingsOpen(_app) && Front._box.Text.Trim().Length == 0;
         _app.IsBeingReadAbove = c => All.Any(w => w._panes.Exists(p => p.Messages.IsReadingAbove(c)));
         _app.PropertyChanged += (_, e) =>
         {
@@ -772,7 +769,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
         _people.Table.Pointed = point => _shown is { } here && _people.At(point) is var (person, _, place) ? new(here, person.Nick, place) : null;
         _people.Chosen += p => _actions.ChooseNick(p.Nick);
-        _conversations.Table.MenuWanted = () => (_listMenu = (Menus.Of(_actions.ConversationMenu(_conversations.Selected)), false)).Menu;
+        _conversations.Table.MenuWanted = () => (_listMenu = (Menus.Of(_actions.ConversationMenu(_conversations.Selected, _tree, _conversations.Open)), false)).Menu;
         _listeners.Add(NSMenu.Notifications.ObserveDidBeginTracking((_, e) => OnListMenu(e.Notification.Object, isOpen: true)));
         _listeners.Add(NSMenu.Notifications.ObserveDidEndTracking((_, e) => OnListMenu(e.Notification.Object, isOpen: false)));
         _people.Table.MenuWanted = () => Menus.Of(_actions.PeopleMenu(_shown, [.. _people.AllSelected.Select(p => p.Nick)]));
@@ -797,6 +794,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _window.DidBecomeKey += (_, _) => OnFront();
         _window.DidResignKey += (_, _) =>
         {
+            HoverCard.Hide(_window);
             _actions.ForgetKeys();
             _box.Writing.Suggestions.Hide();
         };
@@ -845,12 +843,26 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         };
         _box.Moved += () => In(pane, ShowPreview);
         _messages.PlaceChanged += () => In(pane, ShowJumps);
-        _messages.Chosen += _ => _actions.ChooseMessage();
-        _messages.LinkOpened += (target, line) => Views.Later(() => _ = RunAsync(_actions.OpenTargetAsync(target, line)));
+        _messages.Chosen += line =>
+        {
+            // Opening the menu can move the keyboard to the list. Make that pane current too.
+            Enter(pane);
+            _actions.ChooseMessage(line);
+        };
+        _messages.LinkOpened += (target, line) =>
+        {
+            if (pane.Shown is { } shown)
+            {
+                var home = ChatApp.HomeOf(shown, line);
+                Views.Later(() => _ = RunAsync(_actions.OpenTargetAsync(target, line, home)));
+            }
+        };
         _messages.PictureOpened += picture => Views.Later(() => _actions.Enlarge(picture));
         _messages.OlderWanted += isAsked => _ = RunAsync(LoadOlderAsync(pane, isAsked));
         _box.Writing.Sending += _messages.Answering;
         _box.Writing.Sent += _messages.Answered;
+        _box.View.TextDidChange += (_, _) => _answer.Typed();
+        _box.Writing.Sending += _answer.Typed;
         var table = _messages.Rows.Table;
         table.AllSelected = _actions.SaySelected;
         table.Copied = () =>
@@ -867,7 +879,11 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             _window.MakeFirstResponder(pane.Box.View);
             pane.Box.View.PasteAsPlainText(null);
         };
-        table.MenuWanted = () => Menus.Of(_actions.MessageMenu(pane.Messages.Rows.Selected));
+        table.MenuWanted = () =>
+        {
+            Enter(pane);
+            return Menus.Of(_actions.MessageMenu(pane.Messages.Rows.Selected));
+        };
     }
 
     /// <summary>The region or the switch for 24-hour time is another.</summary>
@@ -888,20 +904,24 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         var was = Theme.Colors;
         Theme.Use(_app.Preferences);
         _app.IsSystemDark = Theme.IsSystemDark;
-        if (was != Theme.Colors)
+        var opacity = Theme.OpacityOf(_app.Preferences);
+        foreach (var window in All)
         {
-            foreach (var window in All)
+            // Reduce transparency can change without any change in color.
+            window._window.AlphaValue = opacity;
+            if (was != Theme.Colors)
             {
                 window.UsePreferences();
             }
         }
     }
 
-    /// <summary>Shows something at the bottom of the window for a while.</summary>
-    private void ShowCaption(string text, int seconds)
+    /// <summary>Keep the answer where it can be read, also when the status bar is off.</summary>
+    private void ShowAnswer(string text)
     {
-        _caption.Tell(text.ReplaceLineEndings(" "));
-        _captionUntil = Environment.TickCount64 + (seconds * 1000);
+        _caption.Tell(Wording.Shorten(text.ReplaceLineEndings(" "), 300));
+        _caption.ToolTip = text;
+        _answer.Show(Environment.TickCount64);
         ShowBar();
     }
 
@@ -913,22 +933,10 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         ShowBar();
     }
 
-    /// <summary>
-    /// What VoiceOver is told is seen too, or a command that can't be done would seem to do nothing.
-    /// Without a status bar, only what answers a command brings it out for a moment.
-    /// </summary>
-    private void ShowAnswer(string text)
-    {
-        if (_app.Preferences.ShowsStatusBar || _box.Writing.WasCommanded)
-        {
-            ShowCaption(Wording.Shorten(text, 300), seconds: 10);
-        }
-    }
-
     private void ShowBar()
     {
         _status.Hidden = !_app.Preferences.ShowsStatusBar;
-        _bar.Hidden = _status.Hidden && _captionUntil == 0 && _soundUntil == 0;
+        _bar.Hidden = _status.Hidden && !_answer.IsShown && _soundUntil == 0;
     }
 
     /// <summary>The buttons below the messages are only there while they lead somewhere.</summary>
@@ -1028,10 +1036,11 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             ShowFrame(isShown: false);
         }
 
-        if (_captionUntil > 0 && Environment.TickCount64 > _captionUntil)
+        if (_answer.MayHide(Environment.TickCount64))
         {
             _caption.Tell("");
-            _captionUntil = 0;
+            _caption.ToolTip = null;
+            _answer.Hide();
             ShowBar();
         }
 

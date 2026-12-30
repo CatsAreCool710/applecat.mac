@@ -6,7 +6,7 @@ An IRC client that works as well with VoiceOver as without it. It is written in 
 
 There is no finished release yet, only [development builds](https://github.com/CatsAreCool710/applecat.mac/releases), made from every change that passes the tests. They may break. Each is for Macs with Apple silicon and with Intel processors, and for macOS 14 and later.
 
-Download the disk image, open it, and drag AppleCat to Applications. macOS says at the first start that it can't check who made the app, because it isn't signed with a certificate from Apple. If you want to open it anyway, choose Open Anyway in System Settings under Privacy & Security. After that, AppleCat updates itself when you choose that. You can also [build it](#building-it) yourself.
+Under **Assets**, download **AppleCat for the Mac (disk image)**, the file ending in `.dmg`, open it, and drag AppleCat to Applications. macOS says at the first start that it can't check who made the app, because it isn't signed with a certificate from Apple. If you want to open it anyway, choose Open Anyway in System Settings under Privacy & Security. After that, AppleCat updates itself when you choose that. You can also [build it](#building-it) yourself.
 
 GitHub signs which repository, workflow, and commit made each download. To check one, with the GitHub CLI:
 
@@ -38,13 +38,15 @@ With another Xcode the build stops and says which one it wants. Xcode 26.6 works
 
 Off-the-Record needs libotr, for example from Homebrew: `brew install libotr`.
 
-Settings, history and errors are kept in `~/Library/Application Support/AppleCat`. To keep them elsewhere, start it with `open -a AppleCat --args --data FOLDER`.
+Settings, history and errors are kept in `~/Library/Application Support/AppleCat`. To keep them elsewhere, start it with `open -a AppleCat --args --data FOLDER` or `open -a AppleCat --args --data=FOLDER`. Give one folder at a time and put quotes around a path that contains spaces. If the folder is missing from the command or you mistype an option, AppleCat explains the mistake and quits.
 
 Passwords are encrypted in a file there, and the key is in your keychain. AppleCat gets it with `/usr/bin/security`, a program of macOS that stays the same, so macOS doesn't ask again after each update or build. Your other programs could get the key in the same way without a question, as on Windows, so this protects your passwords from other people and in copies of the file, and not from a program that you run. When the keychain can't be used, passwords are forgotten when AppleCat closes, and it says so.
 
 ## Using it
 
-Buffers are on the left, messages with the message box below them in the middle, and the nick list on the right. F6 goes from one to the next. F1 opens the guide, and Shift+F1 lists every command.
+On most Mac keyboards, hold Fn (Globe) with the F keys, or turn on Use F1, F2, etc. keys as standard function keys in System Settings, Keyboard, Keyboard Shortcuts, Function Keys.
+
+Buffers are on the left, messages with the message box below them in the middle, and the nick list on the right. F6 or Command+Option+N goes from one to the next. F1 opens the guide, and Shift+F1 lists every command.
 
 - Each message is one item of a list, with one sentence for VoiceOver.
 - Shortcuts are made with Command and Option. Command+Q, Command+H and Command+M do what they do in every program, so Command+Shift+M goes to the messages, Command+D to the last private chat, Command+Option+K to the last viewed buffer, and Command+Shift+F to full screen. Control+Tab goes to the next buffer. Every shortcut can be changed.
@@ -57,6 +59,10 @@ Buffers are on the left, messages with the message box below them in the middle,
 - Help, Check for updates looks for a newer version, shows what is new, and installs it if you want that.
 
 The [guide](docs/guide/01-getting-started.md) has more. In AppleCat, F1 opens it.
+
+## Getting help
+
+Report a problem on [GitHub](https://github.com/CatsAreCool710/applecat.mac/issues). You can also ask in [#applecat on irc.stormux.org](ircs://irc.stormux.org:6697/applecat). The channel is public. Don't post passwords there.
 
 ## Tests
 

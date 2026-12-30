@@ -116,7 +116,11 @@ public sealed class ImportLogPages
     {
         Refresh();
         var result = await work;
-        if (!_pages.IsClosed)
+        if (_pages.IsClosed)
+        {
+            _app.Announcer.Answer(result);
+        }
+        else
         {
             Refresh();
             _dialogs.Say(result);

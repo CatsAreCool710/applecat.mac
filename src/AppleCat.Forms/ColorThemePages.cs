@@ -78,7 +78,7 @@ public sealed class ColorThemePages
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(look);
         return await dialogs.AskAsync(title, "_Name", name, ColorThemes.WhyNot) is { Length: > 0 } typed
-            && (ColorThemes.Find(folder, typed) is null || await dialogs.AgreesAsync($"There is a color theme {typed} already. Replace it?", isRisky: true))
+            && (ColorThemes.Find(folder, typed) is null || await dialogs.AgreesAsync($"There is a color theme {typed} already. Replace it?", isRisky: true, yes: "Replace"))
             ? await KeepAsync(dialogs, folder, look, typed, author, "", isSystemDark) : null;
     }
 
@@ -206,7 +206,7 @@ public sealed class ColorThemePages
         {
             _dialogs.Say("Only your own color themes can be removed");
         }
-        else if (await _dialogs.AgreesAsync($"Remove the color theme {gone.Name}?", isRisky: true))
+        else if (await _dialogs.AgreesAsync($"Remove the color theme {gone.Name}?", isRisky: true, yes: "Remove"))
         {
             await TryAsync(_dialogs, () =>
             {

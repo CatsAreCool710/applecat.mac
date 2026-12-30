@@ -15,6 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.ComponentModel;
 using System.Globalization;
 using AppleCat.Core;
 using AppleCat.Irc.Net;
@@ -58,6 +59,39 @@ public sealed class BouncerPages
         };
         Refresh();
         _ = ListAsync();
+    }
+
+    /// <summary>Connects to the new bouncer and opens its window.</summary>
+    public static void ConnectAndOpen(IDialogs dialogs, ChatNetwork bouncer)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(bouncer);
+        void Show() => Open(dialogs, bouncer, dialogs is IChatWindow window
+            ? () => window.Go((bouncer.App.Networks.FirstOrDefault(n => n.IsWholeBouncer && n.IsOnSameBouncer(bouncer)) ?? bouncer).Server, focusesBox: true)
+            : null);
+
+        if (bouncer.IsConnected)
+        {
+            Show();
+            return;
+        }
+
+        void See(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(ChatNetwork.State) || bouncer.State is not (ConnectionState.Connected or ConnectionState.Disconnected))
+            {
+                return;
+            }
+
+            bouncer.PropertyChanged -= See;
+            if (bouncer.IsConnected)
+            {
+                Show();
+            }
+        }
+
+        bouncer.PropertyChanged += See;
+        _ = bouncer.ConnectAsync();
     }
 
     /// <summary>Opens it beside the window.</summary>
@@ -130,6 +164,12 @@ public sealed class BouncerPages
         Refresh();
     }
 
+    private async Task UseAsync(string command)
+    {
+        await Commands.RunOwnAsync(_app, _network.Server, "bouncer", command);
+        Refresh();
+    }
+
     private async Task TellAsync(string command)
     {
         await _network.TellBouncerAsync(command);
@@ -162,7 +202,7 @@ public sealed class BouncerPages
         _networks.Chosen = BringAsync;
         _networks.Menu = Menu;
         f.Buttons(
-            new ButtonAction("_Add to AppleCat", BringAsync), Run("Add a_ll", "import all"), new ButtonAction("New networ_k…", MakeNetworkAsync),
+            new ButtonAction("_Add to AppleCat", BringAsync), new ButtonAction("Add a_ll", () => UseAsync("import all")), new ButtonAction("New networ_k…", MakeNetworkAsync),
             new ButtonAction("_Edit…", () => WithAsync(EditNetworkAsync)), new ButtonAction("_Remove…", () => WithAsync(RemoveNetworkAsync)));
         f.Buttons(new ButtonAction("_More…", () => WithAsync(async _ =>
         {
@@ -183,7 +223,7 @@ public sealed class BouncerPages
         }
 
         var name = its.Name;
-        MenuEntry Run(string title, string command) => new(title, () => _ = RunAsync(command));
+        MenuEntry Run(string title, string command) => new(title, () => _ = UseAsync(command));
         List<MenuEntry> menu =
         [
             Run("_Connect", "on " + name),
@@ -217,7 +257,7 @@ public sealed class BouncerPages
             TextField lines = new("_Commands, one per line", "") { HasLines = true };
             if (await _dialogs.AskFieldsAsync($"Commands of {name}", "These replace the commands the bouncer has for this network.", lines))
             {
-                await RunAsync($"commands {name} {string.Join("; ", lines.Lines)}");
+                await DoAsync(Commands.SetBouncerCommandsAsync(_network, name, lines.Lines));
             }
         }
     }
@@ -230,7 +270,7 @@ public sealed class BouncerPages
         }
         else
         {
-            await RunAsync("import " + its.Name);
+            await UseAsync("import " + its.Name);
         }
     });
 
@@ -238,10 +278,11 @@ public sealed class BouncerPages
     private static string? Filled(TextField field) => field.Trimmed is { Length: > 0 } filled ? filled : null;
 
     /// <summary>Does something that says itself what came of it.</summary>
-    private async Task DoAsync(Task<bool> work)
+    private async Task<bool> DoAsync(Task<bool> work)
     {
-        await work;
+        var done = await work;
         Refresh();
+        return done;
     }
 
     private async Task MakeNetworkAsync()
@@ -310,7 +351,8 @@ public sealed class BouncerPages
         TextField Same(string label, string key) => new(label, Now(key));
         TextField name = new("_Name", its.Name) { WhyNot = Parts.Needed };
         TextField host = new("Server _address", Now("host")) { WhyNot = Parts.Word };
-        TextField port = new("_Port", Now("port") is { Length: > 0 } p ? p : "6697") { WhyNot = Parts.Port };
+        var shownPort = Now("port") is { Length: > 0 } given ? given : new ServerEntry(its.Name).PortIn(Now("tls") != "0").ToString(CultureInfo.InvariantCulture);
+        TextField port = new("_Port", shownPort) { WhyNot = Parts.Port };
         CheckField tls = new("_Encrypt connection (TLS)", Now("tls") != "0");
         TextField nick = Same("Ni_ck", "nickname"), user = Same("_Username", "username"), real = Same("_Real name", "realname");
         TextField password = new("New server pass_word (blank to keep it)", "") { IsSecret = true };
@@ -334,7 +376,7 @@ public sealed class BouncerPages
         {
             Name = Changed(name, its.Name),
             Address = Changed(host, Now("host")),
-            Port = Changed(port, Now("port")) is { } changed ? ushort.Parse(changed, CultureInfo.InvariantCulture) : null,
+            Port = Changed(port, shownPort) is { } changed ? ushort.Parse(changed, CultureInfo.InvariantCulture) : null,
             UsesTls = tls.Value == (Now("tls") != "0") ? null : tls.Value,
             Nick = Changed(nick, Now("nickname")),
             UserName = Changed(user, Now("username")),
@@ -349,16 +391,48 @@ public sealed class BouncerPages
 
     private async Task RemoveNetworkAsync(BouncerNetwork its)
     {
-        if (!await _dialogs.AgreesAsync($"Remove {its.Name} from the bouncer?\n\nWhat the bouncer saved for it may be deleted too.", isRisky: true))
+        var source = _network.Config;
+        var here = Here(its);
+        var local = here?.Config;
+        var stayed = _network.IsConnected;
+        void Check(object? sender, PropertyChangedEventArgs e) => stayed &= _network.IsConnected;
+
+        _network.PropertyChanged += Check;
+        try
+        {
+            if (!await _dialogs.AgreesAsync($"Remove {its.Name} from the bouncer?\n\nWhat the bouncer saved for it may be deleted too.", isRisky: true, yes: "Remove"))
+            {
+                return;
+            }
+        }
+        finally
+        {
+            _network.PropertyChanged -= Check;
+        }
+
+        if (_pages.IsClosed)
         {
             return;
         }
 
-        var here = Here(its);
-        await DoAsync(Commands.RemoveFromBouncerAsync(_app, _network, its.Name));
-        if (here is not null && here != _network && await NetworkPages.AgreesToRemoveAsync(_dialogs, _app, here) is { } forgets && _app.Networks.Contains(here))
+        // A new entry may already have the same name or number.
+        if (!stayed || source != _network.Config || !_app.Networks.Contains(_network) ||
+            !_network.BouncerNetworks.TryGetValue(its.Id, out var current) || current.Name != its.Name)
         {
-            await _app.RemoveNetworkAsync(here, forgets);
+            _dialogs.Say("The connection or the list of networks changed. Check the list before removing a network");
+            return;
+        }
+
+        if (!await DoAsync(Commands.RemoveFromBouncerAsync(_app, _network, its.Name)) || here is null || here == _network)
+        {
+            return;
+        }
+
+        bool SameEntry() => !_pages.IsClosed && here.Config == local && Here(its) == here
+            && (here.Config.BouncerNetworkId.Length == 0 || here.Config.BouncerNetworkId == its.Id);
+        if (SameEntry() && await NetworkPages.AgreesToRemoveAsync(_dialogs, _app, here) is { } forgets && SameEntry())
+        {
+            await NetworkPages.RemoveHereAsync(_dialogs, _app, here, forgets);
         }
     }
 
@@ -367,7 +441,7 @@ public sealed class BouncerPages
     private Form Channels()
     {
         var f = new Form();
-        var channel = f.Text("_Channel", _app.Current is { Kind: ConversationKind.Channel } open && open.Network == _network ? open.Name : "");
+        var channel = f.Text("Chann_el", _app.Current is { Kind: ConversationKind.Channel } open && open.Network == _network ? open.Name : "");
         async Task OnAsync(Func<string, Task> act)
         {
             var name = _network.Rules.ReadChannelName(channel.Trimmed);
@@ -461,7 +535,7 @@ public sealed class BouncerPages
         var f = new Form();
         List<ButtonAction> users =
         [
-            Run("_Show users", "users"),
+            new ButtonAction("_Show users", () => UseAsync("users")),
             new("_Add user…", async () =>
             {
                 TextField name = new("_Name", "") { WhyNot = Parts.Word };
@@ -476,20 +550,20 @@ public sealed class BouncerPages
             {
                 TextField name = new("_Name", "") { WhyNot = Parts.Word };
                 if (await _dialogs.AskFieldsAsync("Remove user", "The user's networks and settings on the bouncer are deleted too. This can't be undone.", name)
-                    && await _dialogs.AgreesAsync($"Delete the user {name.Trimmed}?", isRisky: true))
+                    && await _dialogs.AgreesAsync($"Delete the user {name.Trimmed}?", isRisky: true, yes: "Delete"))
                 {
-                    await RunAsync("user remove -yes " + name.Trimmed);
+                    await UseAsync("user remove -yes " + name.Trimmed);
                 }
             }),
         ];
-        List<ButtonAction> others = [Ask("Send a noti_ce…", "Notice to all users", "_Message", text => RunAsync("notice " + text), Parts.Needed), Run("Sho_w status", "status")];
+        List<ButtonAction> others = [Ask("Sen_d a notice…", "Notice to all users", "_Message", text => UseAsync("notice " + text), Parts.Needed), new ButtonAction("Sho_w status", () => UseAsync("status"))];
         if (_isZnc)
         {
             others.AddRange([Tell("Connected c_lients", "ListClients"), Tell("_Version", "Version"), Tell("_Uptime", "Uptime"), Tell("Save ZNC's se_ttings", "SaveConfig")]);
         }
         else
         {
-            users.AddRange([Ask("Turn user o_ff…", "Turn user off", "_Name", name => RunAsync("user off " + name)), Ask("Turn user _on…", "Turn user on", "_Name", name => RunAsync("user on " + name))]);
+            users.AddRange([Ask("Turn user o_ff…", "Turn user off", "_Name", name => UseAsync("user off " + name)), Ask("Turn user _on…", "Turn user on", "_Name", name => UseAsync("user on " + name))]);
         }
 
         f.Buttons([.. users]);

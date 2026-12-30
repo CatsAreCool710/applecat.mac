@@ -14,9 +14,7 @@
 // this program. If not, see <https://www.gnu.org/licenses/>.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
-using System.ComponentModel;
 using AppleCat.Core;
-using AppleCat.Irc.Net;
 using AppleCat.Irc.Session;
 
 namespace AppleCat.Forms;
@@ -254,9 +252,9 @@ public sealed partial class ChatActions
 
         if (!network.IsConnected)
         {
-            if (await _window.AgreesAsync($"{network.Title} is {network.StateText}. Do you want to connect?"))
+            if (await _window.AgreesAsync($"{network.Title} is {network.StateText}. Do you want to connect?", yes: "Connect"))
             {
-                ConnectAndOpen(network);
+                BouncerPages.ConnectAndOpen(_window, network);
             }
 
             return;
@@ -265,7 +263,7 @@ public sealed partial class ChatActions
         if (network.Config.Bouncer == BouncerKind.None)
         {
             var name = ChatNetwork.NameOf(network.FoundBouncer);
-            if (!await _window.AgreesAsync($"{network.Title} is {name}, a bouncer, but isn't set up as one. Set it up as {name}?\n\nYour login stays the same."))
+            if (!await _window.AgreesAsync($"{network.Title} is {name}, a bouncer, but isn't set up as one. Set it up as {name}?\n\nYour login stays the same.", yes: "Set up"))
             {
                 return;
             }
@@ -277,30 +275,6 @@ public sealed partial class ChatActions
             }
         }
 
-        OpenBouncer(network);
+        BouncerPages.ConnectAndOpen(_window, network);
     }
-
-    /// <summary>Opens the bouncer's window as soon as it is connected, unless it never is.</summary>
-    private void ConnectAndOpen(ChatNetwork bouncer)
-    {
-        void See(object? sender, PropertyChangedEventArgs e)
-        {
-            if (e.PropertyName != nameof(ChatNetwork.State) || bouncer.State is not (ConnectionState.Connected or ConnectionState.Disconnected))
-            {
-                return;
-            }
-
-            bouncer.PropertyChanged -= See;
-            if (bouncer.IsConnected)
-            {
-                OpenBouncer(bouncer);
-            }
-        }
-
-        bouncer.PropertyChanged += See;
-        _ = bouncer.ConnectAsync();
-    }
-
-    private void OpenBouncer(ChatNetwork network) =>
-        BouncerPages.Open(_window, network, () => _window.Go((_app.Networks.FirstOrDefault(n => n.IsWholeBouncer && n.IsOnSameBouncer(network)) ?? network).Server, focusesBox: true));
 }

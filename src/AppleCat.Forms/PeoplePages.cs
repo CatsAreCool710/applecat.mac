@@ -61,7 +61,7 @@ public sealed class PeoplePages
         _kinds = [.. Enumerable.Range(0, Kinds.Length).Where(k => k <= Colors || network.Lists.Has(OnServer(k)))];
         _kind = f.Choice("_List", [.. _kinds.Select(k => Kinds[k].Name)], 0);
         _note = f.Note("");
-        _list = f.Add(new ListField("_Entries"));
+        _list = f.Add(new ListField("_Entries") { Empty = "No entries" });
         _buttons = f.Buttons(
             new ButtonAction("_Add…", AddAsync),
             new ButtonAction("C_hange…", ChangeAsync) { CanRun = () => Kind == Colors && _rows.Count > 0 },
@@ -180,14 +180,14 @@ public sealed class PeoplePages
         // There is one entry for each mask, so this one would take the place of what is there. One for
         // lines with a certain text is another entry.
         if (_network.IgnoredEntries.FirstOrDefault(i => i.IsEverywhere == isEverywhere.Value && i.Mask.Equals(mask.Trimmed, StringComparison.OrdinalIgnoreCase) && !i.Description.Contains(", lines with ", StringComparison.Ordinal)) is { } known
-            && !await _dialogs.AgreesAsync($"There is an entry for this already:\n\n{known.Description}\n\nReplace it?", isRisky: true))
+            && !await _dialogs.AgreesAsync($"There is an entry for this already:\n\n{known.Description}\n\nReplace it?", isRisky: true, yes: "Replace"))
         {
             Refresh(known.Mask);
             return;
         }
 
         var until = Times[time.Value].Time;
-        if (await Commands.TypedAsync(_network.App, _network.Server, $"/ignore {(isEverywhere.Value ? "-all " : "")}{(until.Length > 0 ? $"-time {until} " : "")}{mask.Trimmed} {levels.Trimmed}"))
+        if (await Commands.RunOwnAsync(_network.App, _network.Server, "ignore", $"{(isEverywhere.Value ? "-all " : "")}{(until.Length > 0 ? $"-time {until} " : "")}{mask.Trimmed} {levels.Trimmed}"))
         {
             Refresh(mask.Trimmed);
         }

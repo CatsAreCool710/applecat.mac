@@ -120,7 +120,7 @@ internal sealed class RowCell : NSTableCellView
         room += ShowPicture(style, room);
         if (_left is not null)
         {
-            _left.Constant = 1 + style.Indent + room;
+            _left.Constant = NFloat.Max(Theme.SelectionSpace, 1 + style.Indent) + room;
         }
 
         _isMessage = false;
@@ -135,6 +135,11 @@ internal sealed class RowCell : NSTableCellView
         Stop();
         (_isMessage, _nick) = (true, nick);
         _text.AttributedStringValue = text;
+        if (_left is not null)
+        {
+            _left.Constant = Theme.SelectionSpace;
+        }
+
         if (_top is not null && _bottom is not null)
         {
             (_top.Constant, _bottom.Constant) = (Theme.MessageSpace, -Theme.MessageSpace);
@@ -145,7 +150,19 @@ internal sealed class RowCell : NSTableCellView
             Move(text, pictures);
         }
 
+        foreach (var reading in pictures.Select(p => p.Reading).OfType<Task>())
+        {
+            _ = DrawAfterAsync(reading);
+        }
+
         Say(spoken);
+    }
+
+    /// <summary>A large picture is only empty space until it was read. By then this can show another message, which does no harm.</summary>
+    private async Task DrawAfterAsync(Task reading)
+    {
+        await reading.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+        _text.NeedsDisplay = true;
     }
 
     /// <summary>The row is selected.</summary>
@@ -348,7 +365,7 @@ internal sealed class RowCell : NSTableCellView
 
         var (its, left) = _mark.Value;
         its.Hidden = false;
-        left.Constant = 3 + style.Indent;
+        left.Constant = NFloat.Max(Theme.SelectionSpace, 3 + style.Indent);
         return MarkView.Wide + 5;
     }
 
@@ -379,7 +396,7 @@ internal sealed class RowCell : NSTableCellView
         (its.Image, its.Hidden) = (picture, false);
         height.Constant = NFloat.Ceiling(_text.Font!.PointSize * 1.3f);
         width.Constant = NFloat.Ceiling(height.Constant * size.Width / size.Height);
-        left.Constant = 3 + style.Indent + before;
+        left.Constant = NFloat.Max(Theme.SelectionSpace, 3 + style.Indent) + before;
         return width.Constant + 8;
     }
 
@@ -429,7 +446,15 @@ internal sealed class RowCell : NSTableCellView
 
     public override bool AccessibilityPerformShowMenu() => Do(static list => list.ShowMenu(), keepsSeveral: true);
 
-    private bool Do(Action<IRowTable> act, bool keepsSeveral = false)
+    /// <summary>Ask only when needed. This cell may already be showing a different row.</summary>
+    public override NSAccessibilityCustomAction[]? AccessibilityCustomActions
+    {
+        get => _isMessage && Table() is KeyTable { ActionsFor: { } actions } table && table.RowForView(this) is >= 0 and var row
+            ? actions(this, (int)row) : base.AccessibilityCustomActions;
+        set => base.AccessibilityCustomActions = value;
+    }
+
+    private NSView? Table()
     {
         var at = Superview;
         while (at is not null and not IRowTable)
@@ -437,7 +462,12 @@ internal sealed class RowCell : NSTableCellView
             at = at.Superview;
         }
 
-        if (at is not (NSTableView table and IRowTable list) || table.RowForView(this) is not (>= 0 and var row))
+        return at;
+    }
+
+    private bool Do(Action<IRowTable> act, bool keepsSeveral = false)
+    {
+        if (Table() is not (NSTableView table and IRowTable list) || table.RowForView(this) is not (>= 0 and var row))
         {
             return false;
         }
@@ -475,6 +505,8 @@ internal sealed class KeyTable : NSTableView, IRowTable
 
     public Action Choose { get; set; } = static () => { };
 
+    public Func<RowCell, int, NSAccessibilityCustomAction[]?>? ActionsFor { get; set; }
+
     /// <summary>The middle button of the mouse was clicked on a row.</summary>
     public Action<int>? MiddleClicked { get; set; }
 
@@ -509,6 +541,29 @@ internal sealed class KeyTable : NSTableView, IRowTable
     /// <summary>It got the keyboard, or lost it.</summary>
     public Action<bool>? Focused { get; set; }
 
+    public Action? Closed { get; set; }
+
+    public void LetGo()
+    {
+        Closed?.Invoke();
+        Closed = null;
+        Pressed = null;
+        MenuWanted = null;
+        Choose = static () => { };
+        ActionsFor = null;
+        MiddleClicked = null;
+        AllSelected = null;
+        Copied = null;
+        Pasted = null;
+        Focused = null;
+        Pointed = null;
+        Spotted = null;
+        Moved = null;
+        _pointed = null;
+        Menu = null;
+        Target = null;
+    }
+
     /// <summary>Who is at a place in the table, for what comes up when the mouse points there.</summary>
     public Func<CGPoint, NickAt?>? Pointed
     {
@@ -517,7 +572,7 @@ internal sealed class KeyTable : NSTableView, IRowTable
         {
             if (field is null && value is not null)
             {
-                AddTrackingArea(new NSTrackingArea(CGRect.Empty, NSTrackingAreaOptions.MouseMoved | NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInKeyWindow | NSTrackingAreaOptions.InVisibleRect, this, null));
+                Views.Track(this, moves: true);
             }
 
             field = value;
@@ -547,7 +602,7 @@ internal sealed class KeyTable : NSTableView, IRowTable
         {
             // A tip or a card about the message would come up below the button.
             ToolTip = null;
-            NickCards.Hide();
+            HoverCard.Leave(this);
             return;
         }
 
@@ -580,7 +635,7 @@ internal sealed class KeyTable : NSTableView, IRowTable
     public override void MouseExited(NSEvent theEvent)
     {
         base.MouseExited(theEvent);
-        NickCards.Hide();
+        HoverCard.Leave(this);
         Moved?.Invoke(null);
         _pointed?.Point(null);
         _pointed = null;
@@ -588,7 +643,7 @@ internal sealed class KeyTable : NSTableView, IRowTable
 
     public override void MouseDown(NSEvent theEvent)
     {
-        NickCards.Hide();
+        HoverCard.Hide();
         var place = theEvent.LocationInWindow;
         var click = Spotted?.Invoke(ConvertPointFromView(place, null)).Click;
         WasOnSpot = click is not null;
@@ -629,7 +684,7 @@ internal sealed class KeyTable : NSTableView, IRowTable
 
     public override void KeyDown(NSEvent theEvent)
     {
-        NickCards.Hide();
+        HoverCard.Hide();
         if (KeyNames.From(theEvent) is not { } keys || Pressed?.Invoke(keys) != true)
         {
             base.KeyDown(theEvent);
@@ -653,7 +708,7 @@ internal sealed class KeyTable : NSTableView, IRowTable
 
     public override NSMenu? MenuForEvent(NSEvent theEvent)
     {
-        NickCards.Hide();
+        HoverCard.Hide();
         var row = GetRow(ConvertPointFromView(theEvent.LocationInWindow, null));
         if (row >= 0 && !IsRowSelected(row))
         {
@@ -727,26 +782,33 @@ internal sealed class ListRow(Func<NSView, RowBack?>? back) : NSTableRowView
     {
         // The heading above isn't what is selected.
         var heading = Subviews.OfType<RowCell>().FirstOrDefault()?.Above ?? 0;
-        if (!IsOurs && heading == 0)
+        var row = new CGRect(0, heading, Bounds.Width, Bounds.Height - heading);
+        if (IsOurs)
+        {
+            Theme.Colors.Selected.ToColor().SetFill();
+            NSGraphics.RectFill(row);
+            if (Emphasized)
+            {
+                Theme.Colors.Accent.ToColor().SetFill();
+                NSGraphics.FrameRect(row, Theme.OutlineWidth);
+            }
+        }
+        else if (heading == 0)
         {
             base.DrawSelection(dirtyRect);
-            return;
         }
-
-        var row = new CGRect(0, heading, Bounds.Width, Bounds.Height - heading);
-        if (!IsOurs)
+        else
         {
             (Emphasized ? NSColor.SelectedContentBackground : NSColor.UnemphasizedSelectedContentBackground).SetFill();
             NSGraphics.RectFill(row);
-            return;
         }
 
-        Theme.Colors.Selected.ToColor().SetFill();
-        NSGraphics.RectFill(row);
-        if (Emphasized)
+        if (!Emphasized)
         {
+            var width = Theme.SelectionWidth;
+            var x = UserInterfaceLayoutDirection == NSUserInterfaceLayoutDirection.RightToLeft ? row.GetMaxX() - width : row.X;
             Theme.Colors.Accent.ToColor().SetFill();
-            NSGraphics.FrameRect(row, Theme.OutlineWidth);
+            NSGraphics.RectFill(new CGRect(x, row.Y, width, row.Height));
         }
     }
 }
@@ -801,13 +863,8 @@ internal sealed class RowsView<T>
         Table.AddColumn(new NSTableColumn("row") { ResizingMask = NSTableColumnResizing.Autoresizing });
         Table.Source = _source;
         Table.Choose = () => Choose();
-        Table.DoubleClick += (_, _) =>
-        {
-            if (!Table.WasOnSpot)
-            {
-                Choose();
-            }
-        };
+        Table.DoubleClick += OnDoubleClick;
+        Table.Closed = Close;
         Table.MiddleClicked = at =>
         {
             if (at < _items.Count)
@@ -823,11 +880,39 @@ internal sealed class RowsView<T>
         Scroll = Views.Scrolled(Table);
     }
 
+    private void OnDoubleClick(object? sender, EventArgs e)
+    {
+        if (!Table.WasOnSpot)
+        {
+            Choose();
+        }
+    }
+
+    private void Close()
+    {
+        Table.DoubleClick -= OnDoubleClick;
+        Table.Source = null;
+        foreach (var item in _items)
+        {
+            Listen(item, isOn: false);
+        }
+
+        _items.Clear();
+        _lost = null;
+        Pressed = null;
+        Chosen = null;
+        MiddleClicked = null;
+        SelectionChanged = null;
+        Redrawn = null;
+    }
+
     public KeyTable Table { get; }
 
     public NSScrollView Scroll { get; }
 
     public IReadOnlyList<T> Items => _items;
+
+    public int IndexOf(T item) => _items.IndexOf(item);
 
     /// <summary>How large the rows are, beside the rest of the window.</summary>
     public double Scale { get; set; } = 1;

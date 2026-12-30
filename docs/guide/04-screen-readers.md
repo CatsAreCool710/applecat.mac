@@ -4,6 +4,8 @@ This page is about what AppleCat does with VoiceOver.
 
 If something reads badly, that is a bug. [Troubleshooting](troubleshooting) says how to report it.
 
+On most Mac keyboards, hold Fn (Globe) with the F keys, or turn on Use F1, F2, etc. keys as standard function keys in System Settings, Keyboard, Keyboard Shortcuts, Function Keys.
+
 ## Who says what
 
 Two voices take turns, though they sound the same:
@@ -15,22 +17,25 @@ So what is spoken as it comes, and how a message reads in the list, are two thin
 
 While VoiceOver is off, AppleCat is silent. The Mac's own voice can read messages then, if you turn it on under Accessibility, Fallback voice, or with `/set speech_fallback_voice on`.
 
+An answer stays at the bottom of the window until the next answer, even with the status bar off. If you type or send another message it goes away once you have had ten seconds to read it. Point to the answer to see all of it. In a dialog, look above the buttons for its last answer.
+
 ## The message list
 
 Each message is one item, read in one go: who, what, and whatever else you chose. Reactions and what it replies to can be part of it.
 
 - Typing goes on in the message box, so you can start to answer from the list.
-- Enter opens a link in the message, or lets you choose when there are several. On a message without one, it opens the menu.
+- Return opens a link in the message, or lets you choose when there are several. On a message without one, it opens the menu.
+- Press VO+Command+Space on a message for its actions. These can include Reply, React, Copy and More for the message menu.
 - When new messages come while you read older ones, you stay where you are.
-- F4 opens the message as text, to go through by word and letter. Shift+F4 opens all messages of the buffer that way.
+- F4 or Command+Option+V opens the message as text, to go through by word and letter. Press VO+T on a word to hear its formatting, such as bold or struck out, and its colors. Copying gives plain text. Shift+F4 opens all messages of the buffer as text with their formatting. Links and emoji stay as written, even when speech leaves something out. Command+F searches the text. Press Escape to go back to the text and Escape again to close the window.
 
 ## Without leaving the message box
 
 - **Command+1 to Command+0** read the last ten messages, the newest first. Press twice to copy one, and three times to copy its link.
 - **Option+Up and Option+Down** go through the messages one by one and read them.
-- **F12** says the last thing again. **Shift+F12** goes back: each press says what came before that.
+- **F12** or **Command+Option+R** shows and says the last thing again. **Shift+F12** goes back: each press says what came before that.
 - **Command+I** says where you are, how you are connected and what is unread.
-- **Option+1 to Option+0** open the first ten buffers. Outside the message box, Option+Q to Option+P open the next ten, and the row of letters below that the ten after those.
+- **Option+1 to Option+0** open the first ten buffers. Command+Option with the same numbers opens the next ten. For the others, use Command+Option+G or type a command such as `/21`.
 
 ## Braille
 

@@ -217,6 +217,24 @@ public sealed class MessageLookTests
         string? IDialogs.WhyNotPicture(string file) => file.Contains("bad", StringComparison.Ordinal) ? "That file can't be read as a picture" : null;
     }
 
+    [Theory]
+    [InlineData("set")]
+    [InlineData("chanset")]
+    public void Commands_check_the_background_with_the_same_reader_as_settings(string command) => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var here = t.App.Current = t.Network.Open("#cats", ConversationKind.Channel);
+        var path = Path.Combine(Directory.CreateDirectory(t.App.DataFolder).FullName, "bad.png");
+        await File.WriteAllTextAsync(path, "tea", TestContext.Current.CancellationToken);
+        IDialogs reader = new Refusing();
+        using var actions = new ChatActions(t.App, new TestWindow(t.App) { ReadPicture = reader.WhyNotPicture });
+        t.App.Client = actions;
+        Assert.False(await Commands.TypedAsync(t.App, here, $"/{command} background_picture {path}"));
+        Assert.Equal(reader.WhyNotPicture(path), here.Lines[^1].Text);
+        Assert.Empty(t.App.Preferences.BackgroundPicture);
+        Assert.False(here.HasOwnBackground);
+    });
+
     [Fact]
     public void A_file_that_is_no_picture_is_refused_for_all_and_for_one() => OneThread.Run(async () =>
     {

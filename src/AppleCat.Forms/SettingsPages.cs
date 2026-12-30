@@ -27,7 +27,10 @@ namespace AppleCat.Forms;
 /// <summary>Something that the system remembers, and not our settings, such as starting when the user logs in.</summary>
 /// <param name="Id">What it is called for commands and keys. That is saved, so it has to stay.</param>
 /// <param name="Write">Gives what went wrong, or null.</param>
-public sealed record SystemSwitch(string Id, string Label, Func<bool> Read, Func<bool, string?> Write);
+public sealed record SystemSwitch(string Id, string Label, Func<bool> Read, Func<bool, string?> Write)
+{
+    public Task<bool?>? Looking { get; init; }
+}
 
 /// <summary>A setting that only this system has.</summary>
 /// <param name="Choices">What its choices are called here, in their order. Empty when it is a text.</param>
@@ -67,11 +70,17 @@ public sealed record SettingsHost(ChatApp App, IReadOnlyList<AppAction> Actions)
     /// <summary>What this system's windows can do besides.</summary>
     public WindowTraits Traits { get; init; }
 
+    /// <summary>The system is already showing everything with more contrast.</summary>
+    public bool SystemHighContrast { get; init; }
+
     /// <summary>The system's own voice, for when no screen reader runs, or null when there is none.</summary>
     public VoiceChoice? Voice { get; init; }
 
     /// <summary>Finds what can play sounds, by name. Null when only the system decides that.</summary>
     public Func<IReadOnlyList<string>?>? Devices { get; init; }
+
+    /// <summary>Asks for what can play sounds, which can take a while. Null when <see cref="Devices"/> has all of it.</summary>
+    public Func<Task<IReadOnlyList<string>?>>? MoreDevices { get; init; }
 
     /// <summary>What only this system has for speech.</summary>
     public IReadOnlyList<SystemField> SpeechFields { get; init; } = [];
@@ -126,6 +135,9 @@ public enum WindowTraits
 public sealed record VoiceChoice(Func<IReadOnlyList<string>> Names, Action<string, int, int, int> Try)
 {
     public const string Example = "ann: hello, this is how messages sound";
+
+    /// <summary>Asks for the voices when that can take a while.</summary>
+    public Func<Task<IReadOnlyList<string>>>? More { get; init; }
 }
 
 /// <summary>Everything the user can choose. Nothing changes until it is accepted.</summary>
@@ -152,7 +164,7 @@ public sealed class SettingsPages
     private readonly SoundChoice _choice;
     private readonly Dictionary<SoundEvent, string> _files;
     private readonly ListField _sounds = new("Sound _events");
-    private readonly ListField _people = new("_People with a sound of their own");
+    private readonly ListField _people = new("_People with a sound of their own") { Empty = "Nobody has a sound yet" };
 
     /// <summary>Pages that others need. Each is filled when it is first opened, or when one that needs it is.</summary>
     private readonly Form _look;
@@ -164,6 +176,7 @@ public sealed class SettingsPages
     private ChoiceField? _zoom;
     private CheckField? _soundNames;
     private int[] _volumes = [];
+    private readonly HistoryLimits _limits;
     private ChoiceField? _keeping;
     private ChoiceField? _closing;
     private int[] _days = [];
@@ -182,6 +195,7 @@ public sealed class SettingsPages
         _reset = reset;
         (_host, _dialogs, _app, _p) = (host, dialogs, host.App, host.App.Preferences);
         (_choice, _files, _theme) = (new(_p), new(_p.SoundFiles), _p.SoundTheme);
+        _limits = HistoryLimits.Of(_p);
         (_preview, _example) = (new(ChosenLook), new(ChosenLook));
         _pages = new("Settings") { Start = start, Problems = _problems };
         (_look, _messageList, _colors, _hearing) = (Look(), List(), ColorsPage(), Hearing());
@@ -201,6 +215,11 @@ public sealed class SettingsPages
         _pages.Add("File transfers", Files());
         _pages.Add("Keyboard shortcuts", KeysPage(), NumbersPage());
         _pages.Add("Aliases", Aliases());
+        foreach (var form in _pages.All.SelectMany(group => group.Tabs))
+        {
+            form.KeepsOnlyChanges = true;
+        }
+
         foreach (var extension in _app.Extensions.Loaded.Where(e => e.OwnSettings.Count > 0))
         {
             AddPage(extension);
@@ -210,7 +229,8 @@ public sealed class SettingsPages
         _pages.Extras.Add(new ButtonAction("Find a setting…", FindAsync));
         if (reset is not null)
         {
-            _pages.Extras.Add(new ButtonAction("Reset settings…", () => ResetSectionAsync(reset)));
+            // Every letter of this button is already used on one page or another.
+            _pages.Extras.Add(new ButtonAction(KeyStyle.OnMac ? "Reset settings…" : "Reset settings… (Alt+_1)", () => ResetSectionAsync(reset)));
         }
 
         _pages.Pressed = keys =>
@@ -229,13 +249,16 @@ public sealed class SettingsPages
     /// <summary>What becomes too old by the new settings is deleted at once, so the user has to know before.</summary>
     private async Task<bool> MayKeepLessAsync()
     {
-        // What wasn't opened stays as it is.
-        static int Read(TextField? field, int now) => field is null ? now : int.Parse(field.Trimmed, NumberStyles.Integer, CultureInfo.CurrentCulture);
+        // What wasn't opened, or wasn't changed here, stays as it is now.
+        static int Read(TextField? field, int before, int now) =>
+            field is null || int.Parse(field.Trimmed, NumberStyles.Integer, CultureInfo.CurrentCulture) is var typed && typed == before ? now : typed;
 
         // A reset puts that section back to keeping everything, whatever the fields still say.
-        HistoryLimits Limits() => new(_resetting == "history" ? 0 : _keeping is null ? _p.HistoryDays : _days[_keeping.Value],
-            _resetting == "history" ? 0 : Read(_eventDays, _p.EventDays), _resetting == "history" ? 0 : Read(_megabytes, _p.HistoryMegabytes),
-            _resetting == "logs" ? 0 : Read(_logDays, _p.LogDays));
+        HistoryLimits Limits() => new(
+            _resetting == "history" ? 0 : _keeping is null || _days[_keeping.Value] == _limits.Days ? _p.HistoryDays : _days[_keeping.Value],
+            _resetting == "history" ? 0 : Read(_eventDays, _limits.EventDays, _p.EventDays),
+            _resetting == "history" ? 0 : Read(_megabytes, _limits.Megabytes, _p.HistoryMegabytes),
+            _resetting == "logs" ? 0 : Read(_logDays, _limits.LogDays, _p.LogDays));
 
         var limits = Limits();
         bool StillWanted() => !_pages.IsClosed && _pages.Check() is null && Limits() == limits;
@@ -253,7 +276,7 @@ public sealed class SettingsPages
             return Stay();
         }
 
-        if (change.Question is { } question && (!await _dialogs.AgreesAsync(question + " Go on?", isRisky: true) || !StillWanted()))
+        if (change.Question is { } question && (!await _dialogs.AgreesAsync(question + " Go on?", isRisky: true, yes: "Delete") || !StillWanted()))
         {
             return Stay();
         }
@@ -291,7 +314,7 @@ public sealed class SettingsPages
             await _dialogs.TellAsync("All settings are as AppleCat came.");
         }
         else if (await _dialogs.PickAsync("Reset settings", "_Sections with changes", [.. changed.Select(NameOf)]) is { } picked
-            && await _dialogs.AgreesAsync($"Put back everything in \"{NameOf(changed[picked])}\"? What you changed in other sections is saved.", isRisky: true))
+            && await _dialogs.AgreesAsync($"Put back everything in \"{NameOf(changed[picked])}\"? What you changed in other sections is saved.", isRisky: true, yes: "Reset"))
         {
             if (_pages.Check() is null)
             {
@@ -367,7 +390,7 @@ public sealed class SettingsPages
                 break;
             case ExtensionSettingKind.Choice:
                 var names = setting.ChoiceLabels.Length == setting.Choices.Length ? setting.ChoiceLabels : setting.Choices;
-                f.Choice(label, names, setting.Choices.IndexOf(value), v => Keep(setting.Choices[v]));
+                f.NamedChoice(label, names, setting.Choices, setting.Choices.IndexOf(value), value, Keep);
                 break;
             case ExtensionSettingKind.Secret:
                 var secret = f.Secret(label, value);
@@ -466,7 +489,13 @@ public sealed class SettingsPages
     private ChoiceField Pick(Form f, string label, IReadOnlyList<string> choices, int value, Action<Preferences, int> keep)
     {
         var field = f.Choice(label, choices, value);
-        Keep(f, p => keep(p, field.Value));
+        Keep(f, p =>
+        {
+            if (field.Value != value)
+            {
+                keep(p, field.Value);
+            }
+        });
         field.Changed += ShowLook;
         return field;
     }
@@ -474,7 +503,13 @@ public sealed class SettingsPages
     private CheckField Tick(Form f, string label, bool value, Action<Preferences, bool> keep)
     {
         var field = f.Check(label, value);
-        Keep(f, p => keep(p, field.Value));
+        Keep(f, p =>
+        {
+            if (field.Value != value)
+            {
+                keep(p, field.Value);
+            }
+        });
         field.Changed += ShowLook;
         return field;
     }
@@ -482,15 +517,13 @@ public sealed class SettingsPages
     /// <summary>One that was set with a command and lies between these stays, unless another is chosen.</summary>
     private ChoiceField Percent(Form f, string label, int[] choices, int value, Action<Preferences, int> keep)
     {
-        var at = Array.IndexOf(choices, choices.MinBy(c => Math.Abs(c - value)));
-        return Pick(f, label, [.. choices.Select(Percentage)], at, (p, v) =>
-        {
-            if (v != at)
-            {
-                keep(p, choices[v]);
-            }
-        });
+        choices = WithValue(choices, value);
+        var at = Array.IndexOf(choices, value);
+        return Pick(f, label, [.. choices.Select(Percentage)], at, (p, v) => keep(p, choices[v]));
     }
+
+    private static int[] WithValue(int[] choices, int value) => choices.Contains(value) ? choices
+        : choices[0] < choices[^1] ? [.. choices.Append(value).Order()] : [.. choices.Append(value).OrderDescending()];
 
     private static string Percentage(int value) => (value / 100.0).ToString("P0", CultureInfo.CurrentCulture);
 
@@ -500,6 +533,33 @@ public sealed class SettingsPages
         int[] listed = values.Contains(value) ? values : [.. values.Append(value).Order()];
         all = listed;
         return f.Choice(label, [.. listed.Select(name)], Array.IndexOf(listed, value), v => keep(listed[v]));
+    }
+
+    /// <summary>Keep any entries that were added or changed by a command while these settings were open.</summary>
+    private static bool ApplyChanges<TKey, TValue>(IReadOnlyDictionary<TKey, TValue> before, IReadOnlyDictionary<TKey, TValue> edited,
+        Dictionary<TKey, TValue> current, Func<TValue, TValue, bool>? same = null)
+        where TKey : notnull
+    {
+        var changed = false;
+        foreach (var name in before.Keys)
+        {
+            if (!edited.ContainsKey(name))
+            {
+                changed |= current.Remove(name);
+            }
+        }
+
+        same ??= EqualityComparer<TValue>.Default.Equals;
+        foreach (var (name, value) in edited)
+        {
+            if (!before.TryGetValue(name, out var was) || !same(was, value))
+            {
+                current[name] = value;
+                changed = true;
+            }
+        }
+
+        return changed;
     }
 
     // ---- General.
@@ -512,11 +572,11 @@ public sealed class SettingsPages
         }
 
         f.Check("Show _what's new after an update", _p.ShowsWhatIsNew, v => _p.ShowsWhatIsNew = v);
-        f.Text("Your _usual nick, for new networks", _p.UsualNick, v => _p.UsualNick = v, static t => t.Any(char.IsWhiteSpace) ? "Type one word, without spaces" : null);
+        f.Text("Your _usual nick, for new networks", _p.UsualNick, v => _p.UsualNick = v, static t => t.Any(char.IsWhiteSpace) ? "Type one word, without spaces" : null).Purpose = TextPurpose.UserName;
         f.Text("Al_ternate nicks, for networks without their own", _p.AlternateNicks, v => _p.AlternateNicks = string.Join(' ', v.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries)));
-        f.Check("_Ask before exiting while connected", _p.AsksBeforeExit, v => _p.AsksBeforeExit = v);
+        f.Check("_Ask before quitting while connected", _p.AsksBeforeExit, v => _p.AsksBeforeExit = v);
         f.Check("Keep the co_mputer awake while connected", _p.KeepsAwake, v => _p.KeepsAwake = v);
-        System(f, _host, _problems);
+        System(f, _host, _problems, () => _pages.IsClosed);
     });
 
     // ---- Connection.
@@ -606,30 +666,51 @@ public sealed class SettingsPages
     });
 
     /// <summary>What the system remembers. It is only touched when it was changed.</summary>
-    private static void System(Form f, SettingsHost host, List<string> problems)
+    private static void System(Form f, SettingsHost host, List<string> problems, Func<bool> closed)
     {
         foreach (var one in host.Switches)
         {
             var value = one.Read();
-            f.Check(one.Label, value, v =>
+            var field = f.Check(one.Label, value);
+            f.Keep(() =>
             {
-                if (v != value && one.Write(v) is { } problem)
+                if (field.Value != value && one.Write(field.Value) is { } problem)
                 {
                     problems.Add(problem);
                 }
             });
+            if (one.Looking is { } asking)
+            {
+                field.IsEnabled = false;
+                _ = FillAsync(asking);
+            }
+
+            async Task FillAsync(Task<bool?> pending)
+            {
+                var answer = await pending;
+                if (!closed())
+                {
+                    if (answer.HasValue && field.Value == value)
+                    {
+                        field.Value = value = answer.Value;
+                    }
+
+                    field.IsEnabled = true;
+                }
+            }
         }
     }
 
     private Form Typing() => new("Typing", f =>
     {
-        f.Choice("Send _messages with", ["Enter", KeyStyle.In("Ctrl+Enter, and Enter starts a new line")], _p.SendsOnEnter ? 0 : 1, v => _p.SendsOnEnter = v == 0);
+        var enter = KeyStyle.In("Enter");
+        f.Choice("Send _messages with", [enter, $"{KeyStyle.In("Ctrl+Enter")}, and {enter} starts a new line"], _p.SendsOnEnter ? 0 : 1, v => _p.SendsOnEnter = v == 0);
         f.Text("Commands begin with (the / al_ways works)", _p.CommandMarks, v => _p.CommandMarks = v.Length == 0 ? "/" : v, static t => Options.Find(Options.Program, "cmdchars")[0].Write(new Preferences(), t));
         f.Check("_Tab completion", _p.TabCompletes, v => _p.TabCompletes = v);
         f.Text("After a completed _nick, such as : or ,", _p.NickSuffix, v => _p.NickSuffix = v, static t => t.Length > 5 ? "Type up to 5 characters" : null);
         f.Check("S_uggestions as you type (commands, @nicks, #channels and :emoji)", _p.ShowsSuggestions, v => _p.ShowsSuggestions = v);
         f.Check("Say and show which ke_ys choose a suggestion", _p.TellsSuggestionKeys, v => _p.TellsSuggestionKeys = v);
-        f.Check("Enter uses the _first suggestion", _p.EnterTakesSuggestion, v => _p.EnterTakesSuggestion = v);
+        f.Check($"{enter} uses the _first suggestion", _p.EnterTakesSuggestion, v => _p.EnterTakesSuggestion = v);
         f.Check("Turn names such as :_heart: into emoji", _p.WritesEmoji, v => _p.WritesEmoji = v);
         f.Choice("Emoji s_kin tone", [.. Enum.GetValues<SkinTone>().Select(t => t == SkinTone.None ? "None" : $"{SkinTones.NameOf(t)} {SkinTones.Apply("\U0001F44B", t)}")], (int)_p.SkinTone, v => _p.SkinTone = (SkinTone)v);
         f.Check("Start _replies with the nick they are for", _p.NamesInReplies, v => _p.NamesInReplies = v);
@@ -655,7 +736,8 @@ public sealed class SettingsPages
         string Typed(string address) => site.Value == privateBin ? $"{PasteSite.PrivateBinWord} {address.Trim()}" : address.Trim();
         var own = f.Text("_Address of another site, which starts with https://", PasteSite.OwnPrivateBin(_p.PasteSite) ?? (at == another ? _p.PasteSite : ""), null,
             t => !IsOwn() ? null : t.Trim().Length == 0 ? "Type an address that starts with https://" : PasteSite.WhyNot(Typed(t)));
-        f.Keep(() => _p.PasteSite = IsOwn() ? Typed(own.Value) : site.Value == none ? PasteSite.None : sites[site.Value]);
+        own.Purpose = TextPurpose.Url;
+        f.KeepChanged(() => IsOwn() ? Typed(own.Value) : site.Value == none ? PasteSite.None : sites[site.Value], v => _p.PasteSite = v);
         var field = f.Text("What that site calls the text in its _form (blank when it takes the text as it is)", _p.PasteField, v => _p.PasteField = v);
         var before = _app.Secrets.Find(Secrets.PasteKey) ?? "";
         var key = f.Secret($"Your API _key from {PasteSite.WithKey}", before);
@@ -697,7 +779,7 @@ public sealed class SettingsPages
         f.Number("Show Jump to _latest from so many newer messages (0 for never)", _p.JumpsToLatestAfter, 0, 10000, v => _p.JumpsToLatestAfter = v);
         f.Check("Show _Jump to first unread while that message is out of sight", _p.JumpsToUnread, v => _p.JumpsToUnread = v);
         f.Check(KeyStyle.In("Ctrl with the mouse _wheel changes the zoom"), _p.ZoomsWithWheel, v => _p.ZoomsWithWheel = v);
-        f.Choice("A _double click or Enter on a nick", ["Opens a private chat", "Looks them up (WHOIS)", "Writes the nick in the message box"], (int)_p.NickClick, v => _p.NickClick = (NickAction)v);
+        f.Choice($"A _double click or {KeyStyle.In("Enter")} on a nick", ["Opens a private chat", "Looks them up (WHOIS)", "Writes the nick in the message box"], (int)_p.NickClick, v => _p.NickClick = (NickAction)v);
         f.Choice("The _middle button on a buffer", ["Does nothing", "Closes it", "Opens it in a window of its own, or puts it back"], (int)_p.MiddleClick, v => _p.MiddleClick = (MiddleClick)v);
     });
 
@@ -723,14 +805,14 @@ public sealed class SettingsPages
         Percent(f, "Text size of the buffer l_ist", _partSizes, _p.TreeSize, (p, v) => p.TreeSize = v);
         AddDensity(f);
         var fonts = FontsWith(_p.WindowFont);
-        Pick(f, "Window _font", fonts, Array.FindIndex(fonts, n => n.Equals(_p.WindowFont, StringComparison.OrdinalIgnoreCase)), (p, v) => p.WindowFont = v <= 0 ? "" : fonts[v]);
+        Pick(f, "Window _font", fonts, Math.Max(0, Array.FindIndex(fonts, 1, n => n.Equals(_p.WindowFont, StringComparison.OrdinalIgnoreCase))), (p, v) => p.WindowFont = v <= 0 ? "" : fonts[v]);
         f.Note("For lists, dialogs, the message box and the status bar. Messages have a font of their own, on the tab Message list.");
         if (Has(WindowTraits.TitleBar))
         {
             f.Check("Title bar in the colors of the th_eme", _p.ColorsTitleBar, v => _p.ColorsTitleBar = v);
         }
 
-        f.Number("Lag in the status bar only above, in hundredths of a second (0 for always)", _p.LeastLag, 0, 6000, v => _p.LeastLag = v);
+        f.Number("Lag in the _status bar only above, in hundredths of a second (0 for always)", _p.LeastLag, 0, 6000, v => _p.LeastLag = v);
         if (Has(WindowTraits.OnTop))
         {
             f.Check("_Always on top of other programs", _p.StaysOnTop, v => _p.StaysOnTop = v);
@@ -784,6 +866,11 @@ public sealed class SettingsPages
         zoom.Changed += () => _zoom.Value = zoom.Value;
         _zoom.Changed += () => zoom.Value = _zoom.Value;
         Tick(f, "_High contrast", _p.HasHighContrast, (p, v) => p.HasHighContrast = v);
+        if (_host.SystemHighContrast)
+        {
+            f.Note("The desktop has turned on high contrast for all programs.");
+        }
+
         Tick(f, "Same _contrast for times and details as for messages", _p.HasFullContrast, (p, v) => p.HasFullContrast = v);
         Tick(f, "_Bold text for all messages", _p.HasBoldText, (p, v) => p.HasBoldText = v);
         Tick(f, "Sha_pes before nicks", _p.ShowsNickShapes, (p, v) => p.ShowsNickShapes = v);
@@ -816,7 +903,24 @@ public sealed class SettingsPages
         // One that isn't here stays as it is: the settings can come from another computer.
         string[] names = ["Default", .. voice.Names().Append(_p.Voice).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
         string Named(int at) => at <= 0 ? "" : names[at];
-        var which = f.Choice("_Voice", names, Array.FindIndex(names, n => n.Equals(_p.Voice, StringComparison.OrdinalIgnoreCase)), v => _p.Voice = Named(v));
+        var which = f.Choice("_Voice", names, Math.Max(0, Array.FindIndex(names, 1, n => n.Equals(_p.Voice, StringComparison.OrdinalIgnoreCase))));
+        f.KeepChanged(() => Named(which.Value), v => _p.Voice = v);
+        if (voice.More is { } more)
+        {
+            _ = FillAsync(more());
+        }
+
+        async Task FillAsync(Task<IReadOnlyList<string>> pending)
+        {
+            var found = await pending;
+            if (!_pages.IsClosed && found.Count > 0)
+            {
+                var picked = Named(which.Value);
+                names = ["Default", .. found.Append(_p.Voice).Append(picked).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
+                which.Fill(names, Math.Max(0, Array.FindIndex(names, 1, n => n.Equals(picked, StringComparison.OrdinalIgnoreCase))));
+            }
+        }
+
         int[] steps = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
         var speed = Amount(f, "_Speed", steps, Percentage, _p.VoiceSpeed, v => _p.VoiceSpeed = v, out var speeds);
         var volume = Amount(f, "V_olume", steps, Percentage, _p.VoiceVolume, v => _p.VoiceVolume = v, out var volumes);
@@ -852,8 +956,15 @@ public sealed class SettingsPages
     {
         f.Add(_preview);
         var layout = Pick(f, "_Layout", ["Nick and message in one line", "Nicks in a column", "Nick above the messages", "Custom"], (int)_p.Layout, (p, v) => p.Layout = (MessageLayout)v);
-        var formats = _p.ListFormats;
-        Keep(f, p => p.ListFormats = formats.Copy());
+        var original = _p.ListFormats;
+        var formats = original;
+        Keep(f, p =>
+        {
+            if (formats != original)
+            {
+                p.ListFormats = formats.Copy();
+            }
+        });
         f.Formats(_dialogs, "Custom layo_ut…", SpeechFormats.List, () => formats, v =>
         {
             formats = v;
@@ -875,35 +986,36 @@ public sealed class SettingsPages
         layout.Changed += ShowLayout;
         ShowLayout();
         Pick(f, "Roles (op, bot _and so on)", ["None", "Signs, @ann", "Words, op ann", "Icons"], (int)_p.MessageRoles, (p, v) => p.MessageRoles = (RoleStyle)v);
-        Tick(f, "Space before nicks without a status in the channel, when others have a sign", _p.ShowsEmptyMode, (p, v) => p.ShowsEmptyMode = v);
+        Tick(f, "Spa_ce before nicks without a status in the channel, when others have a sign", _p.ShowsEmptyMode, (p, v) => p.ShowsEmptyMode = v);
         var fonts = FontsWith(_p.Font);
-        Pick(f, "_Font", fonts, Array.FindIndex(fonts, n => n.Equals(_p.Font, StringComparison.OrdinalIgnoreCase)), (p, v) => p.Font = v == 0 ? "" : fonts[v]);
+        Pick(f, "_Font", fonts, Math.Max(0, Array.FindIndex(fonts, 1, n => n.Equals(_p.Font, StringComparison.OrdinalIgnoreCase))), (p, v) => p.Font = v == 0 ? "" : fonts[v]);
         f.Note($"{OwnFonts.LowVision}, made for people with low vision, and {OwnFonts.Dyslexia}, for people with dyslexia, come with AppleCat.");
         _spacing = Pick(f, "_Spacing", ["Tight", "Normal", "Relaxed"], (int)_p.Spacing, (p, v) => p.Spacing = (MessageSpacing)v);
+        _lineHeights = WithValue([100, 115, 125, 150, 175, 200, 250], _p.LineHeight);
         _lineHeight = Percent(f, "Line _height", _lineHeights, _p.LineHeight, (p, v) => p.LineHeight = v);
-        f.Number("Longest line of a message, in characters (0 for the width of the list)", _p.MessageWidth, 0, 500, v => _p.MessageWidth = v is > 0 and < 20 ? 20 : v);
+        f.Number("Longest line of a message, in characters (_0 for the width of the list)", _p.MessageWidth, 0, 500, v => _p.MessageWidth = v is > 0 and < 20 ? 20 : v);
         Tick(f, "_Dividers between messages", _p.HasDividers, (p, v) => p.HasDividers = v);
         Tick(f, "Shade e_very other message", _p.ShadesRows, (p, v) => p.ShadesRows = v);
-        Tick(f, "Emoji in color", _p.ColorsEmoji, (p, v) => p.ColorsEmoji = v);
+        Tick(f, "_Emoji in color", _p.ColorsEmoji, (p, v) => p.ColorsEmoji = v);
         if (_host.EmojiProblem is { } problem)
         {
             f.Note(problem);
         }
 
-        Tick(f, "Larger emoji in messages of only emoji", _p.EnlargesEmoji, (p, v) => p.EnlargesEmoji = v);
-        f.Check("Mark the words that you search for", _p.MarksFound, v => _p.MarksFound = v);
-        f.Check("Marks beside the scroll bar", _p.ShowsScrollMarks, v => _p.ShowsScrollMarks = v);
+        Tick(f, "Larger emo_ji in messages of only emoji", _p.EnlargesEmoji, (p, v) => p.EnlargesEmoji = v);
+        f.Check("_Mark the words that you search for", _p.MarksFound, v => _p.MarksFound = v);
+        f.Check("Mar_ks beside the scroll bar", _p.ShowsScrollMarks, v => _p.ShowsScrollMarks = v);
         f.Note("They show where mentions, bookmarks, found messages and the first unread one are. A click goes there.");
-        f.Check("Buttons on the message under the mouse", _p.HasMessageButtons, v => _p.HasMessageButtons = v);
+        f.Check("Butto_ns on the message under the mouse", _p.HasMessageButtons, v => _p.HasMessageButtons = v);
         Tick(f, "Ic_ons for events, encrypted messages and buffers", _p.ShowsIcons, (p, v) => p.ShowsIcons = v);
-        Tick(f, "_Keep text art whole, and make it smaller when it doesn't fit", _p.FitsArt, (p, v) => p.FitsArt = v);
+        Tick(f, "Keep te_xt art whole, and make it smaller when it doesn't fit", _p.FitsArt, (p, v) => p.FitsArt = v);
         Tick(f, "Show forma_tting (bold, italics, underline)", _p.ShowsFormatting, (p, v) => p.ShowsFormatting = v);
         var emphasis = Tick(f, "Show typed *_bold* and underscores as bold and underlined", _p.ShowsEmphasis, (p, v) => p.ShowsEmphasis = v);
         CheckField[] more =
         [
             Tick(f, "Also slashes as _italics, as in /cat/", _p.HasEmphasisItalics, (p, v) => p.HasEmphasisItalics = v),
             Tick(f, "Also for several words to_gether", _p.HasEmphasisOfWords, (p, v) => p.HasEmphasisOfWords = v),
-            Tick(f, "Leave out the signs, also when messages are read", _p.ReplacesEmphasis, (p, v) => p.ReplacesEmphasis = v),
+            Tick(f, "Leave out the signs, also when messages are _read", _p.ReplacesEmphasis, (p, v) => p.ReplacesEmphasis = v),
         ];
         void ShowMore() => Array.ForEach(more, m => m.IsShown = emphasis.Value);
         emphasis.Changed += ShowMore;
@@ -920,7 +1032,7 @@ public sealed class SettingsPages
         f.Check("Close a buffer of your own with the last channel in it", _p.ClosesEmptyWindows, v => _p.ClosesEmptyWindows = v);
         f.Check("In a buffer with several channels, also name the one you type to", _p.NamesActiveChannel, v => _p.NamesActiveChannel = v);
         f.Choice("Closing a channel that you are _in", ["Leaves and closes it", "Asks first", "Leaves it but keeps it open, and closes it the next time"], (int)_p.JoinedClosing, v => _p.JoinedClosing = (JoinedClosing)v);
-        _closing = f.Choice(KeyStyle.In("Ctrl+_W closes"), ["The buffer", "The window"], (int)_p.CloseKey);
+        _closing = f.Choice(KeyStyle.OnMac ? "Command+_W in the main window closes" : "Ctrl+_W closes", ["The buffer", "The window"], (int)_p.CloseKey);
         var closed = _closing.Value;
         f.Keep(() =>
         {
@@ -932,12 +1044,12 @@ public sealed class SettingsPages
         f.Choice("_Closing a buffer goes to", ["The one you used last", "The next in the list"], (int)_p.AfterClosing, v => _p.AfterClosing = (AfterClosing)v);
         f.Choice("_Return to the list at", ["Last position", "Newest message"], _p.ListStartsAtNewest ? 1 : 0, v => _p.ListStartsAtNewest = v == 1);
         f.Number("Show only the start of messages _longer than (characters, 0 for never)", _p.FoldsMessagesAt, 0, 100000, v => _p.FoldsMessagesAt = v is > 0 and < 100 ? 100 : v);
-        f.Note("Enter on such a message shows all of it. When it arrives, it is spoken whole.");
+        f.Note($"{KeyStyle.In("Enter")} on such a message shows all of it. When it arrives, it is spoken whole.");
     });
 
     private static readonly int[] _strengths = [5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100];
     private static readonly int[] _opacities = [100, 95, 90, 85, 80, 70, 60, 50, WindowOpacity.Least];
-    private static readonly int[] _lineHeights = [100, 115, 125, 150, 175, 200, 250];
+    private int[] _lineHeights = [];
     private ChoiceField? _spacing;
     private ChoiceField? _lineHeight;
     private ChoiceField? _density;
@@ -997,22 +1109,44 @@ public sealed class SettingsPages
         Pick(f, "_Theme", ["Same as the system", "Light", "Dark"], (int)_p.Theme, (p, v) => p.Theme = (ThemeChoice)v);
         var isDark = _app.IsSystemDark;
         var (theme, day, night) = (_p.ColorTheme, _p.DayColorTheme, _p.NightColorTheme);
-        var (colors, followsSystem) = (new Dictionary<string, string>(_p.Colors), _p.FollowsSystemAccent);
+        var (was, wasDay, wasNight) = (theme, day, night);
+        var originalColors = new Dictionary<string, string>(_p.Colors);
+        var followed = _p.FollowsSystemAccent;
+        var (colors, followsSystem) = (new Dictionary<string, string>(originalColors), followed);
         List<ColorTheme> themes = [];
         var isFilling = false;
         var which = f.Choice("Color t_heme", [], 0);
         var both = f.Check("One color theme for _day and one for night, as the system switches between light and dark", ColorThemes.HasDayAndNight(_p));
         var ofDay = f.Choice("Color theme for da_y", [], 0);
         var ofNight = f.Choice("Color theme for ni_ght", [], 0);
-        string NameIn(ChoiceField box) => box.Value == 0 ? ColorThemes.Usual : themes[box.Value - 1].Name;
-        ColorTheme? In(ChoiceField box) => box.Value == 0 ? null : themes[box.Value - 1];
+        string NameIn(ChoiceField box) => box.Value == 0 ? ColorThemes.Usual : box.Value <= themes.Count ? themes[box.Value - 1].Name
+            : box.Value == themes.Count + 1 ? "" : box == ofDay ? wasDay : wasNight;
+        ColorTheme? In(ChoiceField box) => box.Value == 0 ? null : box.Value <= themes.Count ? themes[box.Value - 1] : theme;
         ColorTheme? Chosen() => !both.Value ? In(which) : In(isDark ? ofNight : ofDay);
         Keep(f, p =>
         {
-            p.DayColorTheme = both.Value ? NameIn(ofDay) : "";
-            p.NightColorTheme = both.Value ? NameIn(ofNight) : "";
-            p.ColorTheme = Chosen();
-            (p.Colors, p.FollowsSystemAccent) = (new(colors), followsSystem);
+            var wantedDay = both.Value ? day : "";
+            var wantedNight = both.Value ? night : "";
+            if (wantedDay != wasDay)
+            {
+                p.DayColorTheme = wantedDay;
+            }
+
+            if (wantedNight != wasNight)
+            {
+                p.NightColorTheme = wantedNight;
+            }
+
+            if (theme != was)
+            {
+                p.ColorTheme = theme;
+            }
+
+            ApplyChanges(originalColors, colors, p.Colors);
+            if (followsSystem != followed)
+            {
+                p.FollowsSystemAccent = followsSystem;
+            }
         });
 
         // Whatever is changed here meanwhile isn't the user's doing.
@@ -1034,7 +1168,23 @@ public sealed class SettingsPages
 
             foreach (var (box, name) in new[] { (which, theme?.Name ?? ColorThemes.Usual), (ofDay, day), (ofNight, night) })
             {
-                box.Fill([.. themes.Select(t => t.Name).Prepend("None (the usual colors)")], 1 + themes.FindIndex(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)));
+                List<string> labels = ["None (the usual colors)", .. themes.Select(t => t.Name)];
+                var at = 1 + themes.FindIndex(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                if (box != which)
+                {
+                    labels.Add("Stay with the one in use");
+                    if (name.Length == 0)
+                    {
+                        at = labels.Count - 1;
+                    }
+                    else if (at == 0 && !name.Equals(ColorThemes.Usual, StringComparison.OrdinalIgnoreCase))
+                    {
+                        at = labels.Count;
+                        labels.Add($"{name} (not there)");
+                    }
+                }
+
+                box.Fill(labels, at);
             }
         });
 
@@ -1168,7 +1318,7 @@ public sealed class SettingsPages
         string Sample(TimeFormat format) => Wording.Time(now, format, false, "");
         var format = f.Choice("_Format", ["System default, " + Sample(TimeFormat.System), "24-hour, " + Sample(TimeFormat.Hours24), "12-hour, " + Sample(TimeFormat.Hours12), "Custom"],
             (int)_p.TimeFormat, v => _p.TimeFormat = (TimeFormat)v);
-        var pattern = f.Text("Custom _pattern, such as HH:mm:ss", _p.TimePattern, v => _p.TimePattern = v, static t => t.Length > 0 ? LogStyle.WhyNotTime(t) : null);
+        var pattern = f.Text("Custom _pattern, such as HH:mm:ss", _p.TimePattern, v => _p.TimePattern = v, static t => t.Length > 0 ? Wording.WhyNotTimePattern(t) : null);
         void ShowPattern() => pattern.IsShown = format.Value == (int)TimeFormat.Custom;
         format.Changed += ShowPattern;
         ShowPattern();
@@ -1211,10 +1361,10 @@ public sealed class SettingsPages
         f.Levels(_dialogs, "_Unread levels", _p.ActivityLevels, v => _p.ActivityLevels = v);
         f.Check("Hide _joins, parts, quits and nick changes from inactive nicks", _p.HidesIdleTraffic, v => _p.HidesIdleTraffic = v);
         f.Check("_Group joins, parts and quits in a row into one line", _p.GroupsTraffic, v => _p.GroupsTraffic = v);
-        f.Check("Show a quit in only one channel, with the names of all of them", _p.ShowsQuitOnce, v => _p.ShowsQuitOnce = v);
+        f.Check("Show a _quit in only one channel, with the names of all of them", _p.ShowsQuitOnce, v => _p.ShowsQuitOnce = v);
         f.Check("In a buffer with several channels, tell once who joins or leaves more than one of them", _p.ShowsJoinsOnce, v => _p.ShowsJoinsOnce = v);
-        f.Number("Name at most so many who quit in a netsplit (0 for all)", _p.MostSplitNicks, 0, 1000, v => _p.MostSplitNicks = v);
-        f.Number("And so many who are back (0 for all)", _p.MostNetjoinNicks, 0, 1000, v => _p.MostNetjoinNicks = v);
+        f.Number("Name at mo_st so many who quit in a netsplit (0 for all)", _p.MostSplitNicks, 0, 1000, v => _p.MostSplitNicks = v);
+        f.Number("And so many who are bac_k (0 for all)", _p.MostNetjoinNicks, 0, 1000, v => _p.MostNetjoinNicks = v);
         f.Check("Combine netspli_ts into one line", _p.FoldsNetsplits, v => _p.FoldsNetsplits = v);
         f.Number("Inactive after (_minutes)", _p.IdleMinutes, 1, 1440, v => _p.IdleMinutes = v);
     });
@@ -1267,7 +1417,7 @@ public sealed class SettingsPages
                 ("By _nick", Irc.Protocol.BanParts.Nick), ("By _user name", Irc.Protocol.BanParts.User), ("By _host", Irc.Protocol.BanParts.Host), ("By _domain", Irc.Protocol.BanParts.Domain),
             }.Select(p => (f.Check(p.Item1, _p.BanParts.HasFlag(p.Item2)), p.Item2)),
         ];
-        f.Keep(() => _p.BanParts = parts.Where(p => p.Field.Value).Aggregate(Irc.Protocol.BanParts.None, static (all, p) => all | p.Part));
+        f.KeepChanged(() => parts.Where(p => p.Field.Value).Aggregate(Irc.Protocol.BanParts.None, static (all, p) => all | p.Part), v => _p.BanParts = v);
         void ShowParts() => parts.ForEach(p => p.Field.IsShown = by.Value == (int)Irc.Protocol.BanKind.Custom);
         by.Changed += ShowParts;
         ShowParts();
@@ -1318,7 +1468,7 @@ public sealed class SettingsPages
             void ShowOwn() => own.IsShown = way.Value == ways.Length;
             way.Changed += ShowOwn;
             ShowOwn();
-            f.Keep(() => keep(own.IsShown ? own.Trimmed : way.Value == usual ? "" : ways[way.Value].Format));
+            f.KeepChanged(() => own.IsShown ? own.Trimmed : way.Value == usual ? "" : ways[way.Value].Format, keep);
         }
 
         Way("Copy _messages as", "C_ustom copy format, such as {nick}: {message}", _p.CopyFormat, 0, v => _p.CopyFormat = v);
@@ -1428,7 +1578,15 @@ public sealed class SettingsPages
             }
             else
             {
-                f.Choice(label, choices, Math.Max(0, setting.Choices.IndexOf(setting.Read(_p))), v => setting.Write(_p, setting.Choices[v]));
+                // Another version may have choices that aren't offered here.
+                var shown = Math.Max(0, setting.Choices.IndexOf(setting.Read(_p)));
+                f.Choice(label, choices, shown, v =>
+                {
+                    if (v != shown)
+                    {
+                        setting.Write(_p, setting.Choices[v]);
+                    }
+                });
             }
         }
     }
@@ -1437,7 +1595,7 @@ public sealed class SettingsPages
     {
         var formats = _p.SpeechFormats;
         f.Presets(_dialogs, "_Messages are read as", "Speech _formats…", SpeechFormats.Speech, () => formats, v => formats = v);
-        f.Keep(() => _p.SpeechFormats = formats);
+        f.KeepChanged(() => formats, v => _p.SpeechFormats = v);
         AddOfSystem(f, _host.SpeechFields);
         f.Choice("_Timestamps", TimePlaces, (int)_p.SpokenTime, v => _p.SpokenTime = (TimePlace)v);
         f.Choice("Speak timestamps _when AppleCat is", ["In the foreground or background", "Only in the foreground", "Only in the background"], (int)_p.SpokenTimeWhen, v => _p.SpokenTimeWhen = (TimeWhen)v);
@@ -1457,7 +1615,7 @@ public sealed class SettingsPages
     {
         var formats = _p.ReadFormats;
         f.Presets(_dialogs, "Messages in the list are read _as", "Message list _formats…", SpeechFormats.Reading, () => formats, v => formats = v);
-        f.Keep(() => _p.ReadFormats = formats);
+        f.KeepChanged(() => formats, v => _p.ReadFormats = v);
         f.Choice("_Timestamps in the message list", TimePlaces, (int)_p.ListTime, v => _p.ListTime = (TimePlace)v);
         f.Check("_Read roles first in the nick list, such as op, ann", _p.ReadsRolesFirst, v => _p.ReadsRolesFirst = v);
     });
@@ -1481,9 +1639,34 @@ public sealed class SettingsPages
         f.Check("Play sounds of _joins, parts and quits that aren't shown", _p.SoundsHiddenEvents, v => _p.SoundsHiddenEvents = v);
         if (_host.Devices?.Invoke() is { } devices)
         {
-            // One that isn't here now stays: it may be plugged in later.
-            string[] all = ["The system's usual one", .. devices.Append(_p.SoundDevice).Where(d => d.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
-            f.Choice("Play sounds _on", all, Math.Max(0, Array.FindIndex(all, 1, d => d.Equals(_p.SoundDevice, StringComparison.OrdinalIgnoreCase))), v => _p.SoundDevice = v == 0 ? "" : all[v]);
+            // Keep the actual names separately. "Not connected" isn't part of a saved name.
+            static string[] With(IReadOnlyList<string> devices, string saved, string chosen) =>
+                ["", .. devices.Append(saved).Append(chosen).Where(d => d.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+            var all = With(devices, _p.SoundDevice, "");
+            static string[] Labels(string[] names, int available) =>
+                ["The system's usual one", .. names.Skip(1).Select((n, at) => at < available ? n : $"{n} (not connected)")];
+            var field = f.Choice("Play sounds _on", Labels(all, all.Length), Array.FindIndex(all, d => d.Equals(_p.SoundDevice, StringComparison.OrdinalIgnoreCase)));
+            f.KeepChanged(() => all[field.Value], v => _p.SoundDevice = v);
+            if (_host.MoreDevices is { } more)
+            {
+                field.IsEnabled = false;
+                var looking = f.Note("Looking for devices");
+                _ = FillAsync(more(), looking);
+            }
+
+            async Task FillAsync(Task<IReadOnlyList<string>?> pending, NoteField looking)
+            {
+                var connected = await pending ?? [];
+                if (!_pages.IsClosed)
+                {
+                    var picked = all[field.Value];
+                    all = With(connected, _p.SoundDevice, picked);
+                    field.Fill(Labels(all, connected.Count), Array.FindIndex(all, d => d.Equals(picked, StringComparison.OrdinalIgnoreCase)));
+                    field.IsEnabled = true;
+                    looking.IsShown = false;
+                }
+            }
         }
 
         AddOfSystem(f, _host.SoundFields);
@@ -1574,11 +1757,13 @@ public sealed class SettingsPages
                     Show($"Renamed to {name}");
                 }
             })),
-            new ButtonAction("_Remove", () => WithOwnAsync("removed", old =>
+            new ButtonAction("_Remove", () => WithOwnAsync("removed", async old =>
             {
-                SoundProfiles.Rename(_choice, old, null);
-                Show($"{old} removed. {SoundProfiles.Current(_choice).Name} is selected");
-                return Task.CompletedTask;
+                if (await _dialogs.AgreesAsync($"Remove sound profile {old}?", isRisky: true, yes: "Remove"))
+                {
+                    SoundProfiles.Rename(_choice, old, null);
+                    Show($"{old} removed. {SoundProfiles.Current(_choice).Name} is selected");
+                }
             })));
         f.Note("The Events tab has every sound of this profile. Changing one of AppleCat's profiles there makes it Custom, and changing your own changes that.");
         f.Keep(() => _choice.ApplyTo(_p));
@@ -1651,10 +1836,18 @@ public sealed class SettingsPages
             })),
             new ButtonAction("_All on", () => TurnAll(true)),
             new ButtonAction("All _off", () => TurnAll(false)));
+        var original = new SoundChoice(_p);
+        var files = new Dictionary<SoundEvent, string>(_files);
         f.Keep(() =>
         {
-            _choice.ApplyTo(_p);
-            _p.SoundFiles = _files;
+            if (_choice.SoundProfile != original.SoundProfile)
+            {
+                _p.SoundProfile = _choice.SoundProfile;
+            }
+
+            ApplyChanges(original.SoundSwitches, _choice.SoundSwitches, _p.SoundSwitches);
+            ApplyChanges(original.OwnSoundProfiles, _choice.OwnSoundProfiles, _p.OwnSoundProfiles, static (a, b) => a.SequenceEqual(b));
+            ApplyChanges(files, _files, _p.SoundFiles);
         });
     });
 
@@ -1760,7 +1953,14 @@ public sealed class SettingsPages
             new ButtonAction("Mana_ge people sounds…", () => _dialogs.ShowAsync(dialogs => SoundPages.Manage(dialogs, _host, HearSound, WhoHas, Rename))));
         list.Filled += _ => buttons.Refresh();
         Fill(0);
-        f.Keep(() => _p.SoundsOfPeople = people);
+        var before = people.ToList();
+        f.Keep(() =>
+        {
+            if (!people.SequenceEqual(before))
+            {
+                _p.SoundsOfPeople = people;
+            }
+        });
         f.Check("Hear them from _every buffer, also when other sounds only play for the current one", _p.PersonSoundsEverywhere, v => _p.PersonSoundsEverywhere = v);
         f.Check("Hear them where I _turned sounds off too", _p.PersonSoundsWhereMuted, v => _p.PersonSoundsWhereMuted = v);
         f.Choice("When one of them _mentions me, play", ["The mention sound", "Their sound", "Both"], (int)_p.PersonSoundsOnMention, v => _p.PersonSoundsOnMention = (MentionSound)v);
@@ -1825,11 +2025,14 @@ public sealed class SettingsPages
                 {
                     _dialogs.Say("AppleCat's own sounds can't be removed");
                 }
-                else if (await _dialogs.AgreesAsync($"Remove {theme.Title}?", isRisky: true))
+                else if (await _dialogs.AgreesAsync($"Remove {theme.Title}?", isRisky: true, yes: "Remove"))
                 {
-                    await TryAsync(() => SoundThemes.Remove(_app.DataFolder, theme));
-                    _theme = "";
-                    Fill(focuses: true);
+                    await TryAsync(() =>
+                    {
+                        SoundThemes.Remove(_app.DataFolder, theme);
+                        _theme = "";
+                        Fill(focuses: true);
+                    });
                 }
             }),
             new ButtonAction("_Save your sounds as a theme…", SaveThemeAsync),
@@ -1844,7 +2047,7 @@ public sealed class SettingsPages
 
                 await TryAsync(() => _dialogs.ShowText($"Check of {theme.Title}", string.Join('\n', SoundThemeCheck.Of(SoundThemes.FolderOf(_app.DataFolder, theme)).Select(l => l + "."))));
             }));
-        f.Keep(() => _p.SoundTheme = _theme);
+        f.KeepChanged(() => _theme, v => _p.SoundTheme = v);
 
         async Task SaveThemeAsync()
         {
@@ -1880,16 +2083,16 @@ public sealed class SettingsPages
         f.Check("When a file _transfer is over", _p.NotifiesFiles, v => _p.NotifiesFiles = v);
         f.Check("When fri_ends come online", _p.NotifiesFriends, v => _p.NotifiesFriends = v);
         f.Check("When friends _go offline", _p.NotifiesFriendsGone, v => _p.NotifiesFriendsGone = v);
-        f.Number("On servers that don't tell, ask who is online every (minutes)", _p.FriendCheckMinutes, 1, 60, v => _p.FriendCheckMinutes = v);
-        f.Number("And ask whether friends are a_way every (minutes, 0 for never)", _p.FriendWhoisMinutes, 0, 1440, v => _p.FriendWhoisMinutes = v);
         f.Check("_Reactions to your messages", _p.NotifiesReactions, v => _p.NotifiesReactions = v);
         f.Check("Pop up even if a _screen reader has read the message", _p.PopsUpSpoken, v => _p.PopsUpSpoken = v);
         f.Check("While AppleCat is in front too, for _buffers that aren't open", _p.NotifiesInFront, v => _p.NotifiesInFront = v);
         AddOfSystem(f, _host.NotifyFields);
-        f.Buttons(new ButtonAction("Send a test notification", () => _dialogs.Say((_app.Current?.Network ?? _app.Networks.FirstOrDefault()) is not { } network ? "Add a network first"
+        f.Buttons(new ButtonAction("Send a test not_ification", () => _dialogs.Say((_app.Current?.Network ?? _app.Networks.FirstOrDefault()) is not { } network ? "Add a network first"
             : _app.TryNotification(network) ? "A test notification comes in 5 seconds, with the settings as they were saved last. You can go to another program first"
             : "Notifications are off in the settings as they were saved last")));
         f.Rest(shows);
+        f.Number("On servers that don't tell, ask who is online every (minutes)", _p.FriendCheckMinutes, 1, 60, v => _p.FriendCheckMinutes = v);
+        f.Number("And ask whether friends are a_way every (minutes, 0 for never)", _p.FriendWhoisMinutes, 0, 1440, v => _p.FriendWhoisMinutes = v);
         if (_host.Attention is { } attention)
         {
             f.Check(attention, _p.FlashesTaskbar, v => _p.FlashesTaskbar = v);
@@ -1901,7 +2104,7 @@ public sealed class SettingsPages
         }
 
         f.Number("Repeat the so_und until read, every (minutes, 0 for never)", _p.RemindMinutes, 0, 1440, v => _p.RemindMinutes = v);
-        f.Number("Repeat it at most this many t_imes (0 for until read)", _p.RemindTimes, 0, 100, v => _p.RemindTimes = v);
+        f.Number("Repeat it at most this many times (_0 for until read)", _p.RemindTimes, 0, 100, v => _p.RemindTimes = v);
     });
 
     private Form Quiet() => new("Do not disturb", f =>
@@ -1985,7 +2188,7 @@ public sealed class SettingsPages
         }
 
         var others = f.Add(new TextField("_Other CTCP replies, one per line, such as SOURCE example.org", CtcpText.Write(_p.CtcpReplies.RemoveRange(shown))) { HasLines = true });
-        f.Keep(() => _p.CtcpReplies = CtcpText.Read(others.Value).SetItems(_p.CtcpReplies.Where(r => shown.Contains(r.Key))));
+        f.KeepChanged(() => others.Value, v => _p.CtcpReplies = CtcpText.Read(v).SetItems(_p.CtcpReplies.Where(r => shown.Contains(r.Key))));
         f.Variables(_dialogs, _app.AllVariables, hasPlace: false);
     });
 
@@ -2035,6 +2238,7 @@ public sealed class SettingsPages
     private void LogNames(Form f)
     {
         var way = LogStyle.WayOf(_p.LogName);
+        var last = way?.Split ?? LogSplit.Conversation;
         var split = f.Choice("Separate log f_iles for each", ["Buffer", "Network", "None (everything in one file)", "Custom"], way is null ? 3 : (int)way.Value.Split);
         var period = f.Choice("Start a _new file", ["Never", "Yearly", "Monthly", "Weekly", "Daily", "Hourly"], (int)(way?.Period ?? LogPeriod.Never));
         var folders = f.Choice("Fol_ders", ["One per network", "One per network and buffer", "None"], (int)(way?.Folders ?? LogFolders.Network));
@@ -2053,9 +2257,13 @@ public sealed class SettingsPages
         split.Changed += () =>
         {
             // One's own starts from what was chosen before it.
-            if (IsOwn() && LogStyle.WayOf(name.Trimmed) is not null && period.Value > 0)
+            if (!IsOwn())
             {
-                name.Value = LogStyle.NameFor(LogSplit.Conversation, (LogPeriod)period.Value, (LogFolders)folders.Value);
+                last = (LogSplit)split.Value;
+            }
+            else if (LogStyle.WayOf(name.Trimmed) is not null)
+            {
+                name.Value = LogStyle.NameFor(last, (LogPeriod)period.Value, (LogFolders)folders.Value);
             }
 
             Changed();
@@ -2064,7 +2272,7 @@ public sealed class SettingsPages
         folders.Changed += Changed;
         name.Changed += Changed;
         Changed();
-        f.Keep(() => _p.LogName = Name());
+        f.KeepChanged(() => Name(), v => _p.LogName = v);
     }
 
     private Form Files() => new("", f =>
@@ -2079,7 +2287,7 @@ public sealed class SettingsPages
             static t => t.Length > 0 && !IPAddress.TryParse(t, out _) ? "Type an address in numbers, such as 203.0.113.5" : null);
         f.Check("Remove _hidden data from JPEG, PNG and GIF pictures you upload, and ask about others that have it", _p.CleansPictures, v => _p.CleansPictures = v);
         f.Text("_Upload site for networks that take no files (blank for none)", _p.UploadSite, v => _p.UploadSite = v,
-            static t => t.Length > 0 && !(Uri.TryCreate(t, UriKind.Absolute, out var site) && site.Scheme == "https") ? "Type an address that starts with https://" : null);
+            static t => t.Length > 0 && !(Uri.TryCreate(t, UriKind.Absolute, out var site) && site.Scheme == "https") ? "Type an address that starts with https://" : null).Purpose = TextPurpose.Url;
         f.Text("_Name of its form field", _p.UploadField, v => _p.UploadField = v);
         f.Note("That site gets each file you upload there, and sees your address, or that of your proxy. It has to take files as web forms send them, and answer with the link.");
     });
@@ -2094,7 +2302,7 @@ public sealed class SettingsPages
             NumberKeys.Ctrl => "Ctrl",
             NumberKeys.AltShift => "Alt+Shift",
             _ => "Ctrl+Shift",
-        })), "Nothing: the numbers do nothing"];
+        })), "Nothing: the numbers do nothing", .. KeyStyle.OnMac ? (string[])["Command+Option"] : []];
         void Does(string label, MessageAction now, Action<MessageAction> keep) => f.Choice(label, MessageActions.Names, (int)now < MessageActions.Names.Count ? (int)now : 0, v =>
         {
             if (v != (int)now && ((int)now < MessageActions.Names.Count || v > 0))
@@ -2102,7 +2310,9 @@ public sealed class SettingsPages
                 keep((MessageAction)v);
             }
         });
-        var conversations = f.Choice("_Go to buffers with a number and", held, (int)_p.ConversationKeys, v => _p.ConversationKeys = (NumberKeys)v);
+        var conversations = f.Choice("_Go to buffers 1 to 10 with a number and", held, (int)_p.ConversationKeys, v => _p.ConversationKeys = (NumberKeys)v);
+        var next = NumberKeyUses.Taken(_p, _p.MoreConversationKeys, 3) is null ? _p.MoreConversationKeys : NumberKeys.None;
+        var extra = f.Choice("B_uffers 11 to 20 with a number and", held, (int)next, v => _p.MoreConversationKeys = (NumberKeys)v);
         var messages = f.Choice("The newest _messages with a number and", held, (int)_p.MessageKeys, v => _p.MessageKeys = (NumberKeys)v);
         f.Check("/3 goes to buffer 3, an_d so on", _p.HasNumberCommands, v => _p.HasNumberCommands = v);
         Does("Pressed _once", _p.MessageOnce, v => _p.MessageOnce = v);
@@ -2112,7 +2322,9 @@ public sealed class SettingsPages
         Does("Those p_ressed once", _p.OtherMessageOnce, v => _p.OtherMessageOnce = v);
         Does("Those pr_essed twice", _p.OtherMessageTwice, v => _p.OtherMessageTwice = v);
         Does("Tho_se pressed three times", _p.OtherMessageThrice, v => _p.OtherMessageThrice = v);
-        KeepApart((conversations, "Buffers"), (messages, "The newest messages"), (more, "More with the same messages"));
+        KeepApart((conversations, "Buffers 1 to 10"), (extra, "Buffers 11 to 20"), (messages, "The newest messages"), (more, "More with the same messages"));
+        f.Keep(() => NumberKeyUses.CheckMore(_p));
+        f.Note("If you already use one of the keys for buffers 11 to 20 for a shortcut, you keep the shortcut and these buffers have no number keys.");
         f.Note("Two of them can't have the same keys. When you choose what another one has, they change places. Each press does its own thing at once, so pressing three times does all three.");
     });
 
@@ -2150,7 +2362,7 @@ public sealed class SettingsPages
     {
         var edits = new ShortcutEdits(_host.Actions, _p);
         var all = edits.All;
-        var list = f.Add(new ListField("_Keyboard shortcuts"));
+        var list = f.Add(new ListField("_Keyboard shortcuts") { Empty = "No shortcuts match" });
         Shortcut? Selected() => all.ElementAtOrDefault(list.Selected);
         void Fill(string? at, bool focuses = false)
         {
@@ -2190,7 +2402,7 @@ public sealed class SettingsPages
 
         async Task ResetAllAsync()
         {
-            if (await _dialogs.AgreesAsync("Give every action its usual shortcut again, or none if it has none? Shortcuts for commands stay as they are.", isRisky: true))
+            if (await _dialogs.AgreesAsync("Give every action its usual shortcut again, or none if it has none? Shortcuts for commands stay as they are.", isRisky: true, yes: "Reset"))
             {
                 edits.ResetAll();
                 Fill(edits.All is [var first, ..] ? first.Keys : null, focuses: true);
@@ -2209,9 +2421,17 @@ public sealed class SettingsPages
         list.Changed += buttons.Refresh;
         Fill(null);
         var closed = (int)_p.CloseKey;
+        var original = new ShortcutEdits(_host.Actions, _p);
         f.Keep(() =>
         {
-            (_p.Keys, _p.CommandKeys) = (edits.OfActions, edits.OfCommands);
+            var latest = new ShortcutEdits(_host.Actions, _p);
+            var changed = ApplyChanges(original.OfActions, edits.OfActions, latest.OfActions);
+            changed |= ApplyChanges(original.OfCommands, edits.OfCommands, latest.OfCommands);
+            if (changed)
+            {
+                _p.Keys = latest.OfActions;
+                Shortcuts.SetCommands(_p, ClientKind.Gui, latest.OfCommands);
+            }
 
             // It is another way to change two of them, so it comes after what was done in the list.
             if (_closing is not null && _closing.Value != closed)
@@ -2223,8 +2443,10 @@ public sealed class SettingsPages
 
     private Form Aliases() => new("", f =>
     {
-        var aliases = new SortedDictionary<string, string>(_app.Settings.Aliases, StringComparer.OrdinalIgnoreCase);
-        var list = f.Add(new ListField("_Aliases, names of your own for commands"));
+        // Keep the spelling of the original name so that changing only its case counts too.
+        var original = new Dictionary<string, string>(_app.Settings.Aliases, StringComparer.Ordinal);
+        var aliases = new SortedDictionary<string, string>(original, StringComparer.OrdinalIgnoreCase);
+        var list = f.Add(new ListField("_Aliases, names of your own for commands") { Empty = "No aliases" });
         void Fill(string? at, bool focuses) => list.Fill(
             aliases.Select(a => $"/{a.Key}: {(Commands.HasSecret(a.Value) ? "has a password in it" : a.Value)}"),
             at is null ? Math.Max(0, list.Selected) : aliases.Keys.ToList().FindIndex(k => k.Equals(at, StringComparison.OrdinalIgnoreCase)), focuses);
@@ -2250,22 +2472,34 @@ public sealed class SettingsPages
             Fill(name, focuses: true);
         }
 
-        string? Selected() => list.Selected < 0 ? null : aliases.Keys.ElementAt(list.Selected);
+        string? Selected() => list.Selected < 0 ? null : aliases.Keys.ElementAtOrDefault(list.Selected);
+        Task ChangeSelectedAsync()
+        {
+            if (Selected() is { } alias)
+            {
+                return ChangeAsync(alias);
+            }
+
+            _dialogs.Say("No alias selected");
+            return Task.CompletedTask;
+        }
+
         void Remove()
         {
             if (Selected() is { } gone)
             {
                 aliases.Remove(gone);
                 Fill(null, focuses: true);
+                _dialogs.Say($"Removed {gone}");
             }
         }
 
         Fill(null, focuses: false);
-        list.Chosen = () => ChangeAsync(Selected());
+        list.Chosen = ChangeSelectedAsync;
         list.Removed = Remove;
         f.Buttons(
             new ButtonAction("A_dd…", () => ChangeAsync(null)),
-            new ButtonAction("_Change…", () => ChangeAsync(Selected())),
+            new ButtonAction("_Change…", ChangeSelectedAsync),
             new ButtonAction("_Remove", Remove),
             new ButtonAction("Restore de_faults", () =>
             {
@@ -2275,9 +2509,10 @@ public sealed class SettingsPages
             }));
         f.Keep(() =>
         {
-            if (!aliases.SequenceEqual(new SortedDictionary<string, string>(_app.Settings.Aliases, StringComparer.OrdinalIgnoreCase)))
+            var latest = new Dictionary<string, string>(_app.Settings.Aliases, StringComparer.OrdinalIgnoreCase);
+            if (ApplyChanges(original, new Dictionary<string, string>(aliases, StringComparer.Ordinal), latest))
             {
-                _app.Settings.Aliases = new Dictionary<string, string>(aliases);
+                _app.Settings.Aliases = new Dictionary<string, string>(latest);
                 _app.SaveSoon();
             }
         });
@@ -2295,16 +2530,24 @@ public sealed class SettingsPages
         ArgumentNullException.ThrowIfNull(dialogs);
         var (app, p) = (host.App, host.App.Preferences);
         var problems = new List<string>();
-        return Pages.Of("Set up AppleCat", f =>
+        Pages? pages = null;
+        var old = app.UsualNick;
+        TextField nick = null!;
+        pages = Pages.Of("Set up AppleCat", f =>
         {
-            f.Text("_Nick", app.UsualNick, v =>
+            nick = f.Text("_Nick", old, v =>
             {
                 if (v.Length > 0)
                 {
+                    if (old.Length > 0)
+                    {
+                        app.ChangeUsualNick(old, v);
+                    }
+
                     app.UseNick(v);
                 }
-            }, static n => n.Length > 0 && (n.Any(char.IsWhiteSpace) || char.IsAsciiDigit(n[0]) || n[0] is '#' or '&' or ':' or '@' or '+')
-                ? "A nick is one word that starts with a letter, such as ann or ann_away" : null);
+            }, static n => n.Length > 0 ? Nicks.WhyDoubtful(n).Problem : null);
+            nick.Purpose = TextPurpose.UserName;
             f.Choice("_Theme", ["Same as the system", "Light", "Dark"], (int)p.Theme, v => p.Theme = (ThemeChoice)v);
             Amount(f, "Text si_ze", [100, 125, 150, 200, 250, 300], Percentage, (int)Math.Round(p.TextScale * 100), v => p.TextScale = v / 100d, out _);
             f.Choice("_Message layout", ["Nick and message in one line", "Nicks in a column", "Nick above the messages", "Custom"], (int)p.Layout, v => p.Layout = (MessageLayout)v);
@@ -2350,7 +2593,14 @@ public sealed class SettingsPages
                 f.Check($"_Keep running in the {tray} when closed", p.KeepsRunning, v => p.KeepsRunning = v);
             }
 
-            System(f, host, problems);
+            System(f, host, problems, () => pages?.IsClosed == true);
         }, problems: problems);
+        pages.MayAccept = async () =>
+        {
+            var asked = nick.Trimmed;
+            return asked == old || Nicks.WhyDoubtful(asked).Question is not { } question
+                || (await dialogs.AgreesAsync(question, yes: "Use nick") && !pages.IsClosed && nick.Trimmed == asked);
+        };
+        return pages;
     }
 }

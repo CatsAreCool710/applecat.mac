@@ -29,6 +29,174 @@ public sealed class PagesTests
 {
     private static IEnumerable<Field> FieldsOf(Pages pages) => pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields);
 
+    private static ButtonAction ButtonOn(Pages pages, string section, string name) =>
+        pages.All.Single(group => group.Title == section).Tabs.SelectMany(t => t.Fields).OfType<ButtonsField>()
+            .SelectMany(b => b.Buttons).Single(b => Field.Plain(b.Label) == name);
+
+    [Theory]
+    [InlineData("offline")]
+    [InlineData("refused")]
+    [InlineData("replaced")]
+    [InlineData("renamed")]
+    [InlineData("changed")]
+    [InlineData("edited")]
+    [InlineData("closed")]
+    [InlineData("other")]
+    [InlineData("removed")]
+    public void The_bouncer_has_to_remove_the_same_network_before_asking_here(string result) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        var config = server.Config();
+        await using var app = new TestApp(config) { Server = server };
+        _ = app.Network.ConnectAsync();
+        await server.Accept("batch labeled-response soju.im/bouncer-networks soju.im/bouncer-networks-notify");
+        await app.Until(() => app.Network.IsConnected, "connected");
+        (config.Bouncer, config.BouncerNetwork) = (BouncerKind.Soju, "other");
+        var local = server.Config();
+        (local.Name, local.Bouncer, local.BouncerNetwork, local.BouncerNetworkId, local.ConnectAtStart) = ("Cats", BouncerKind.Soju, "cats", result == "other" ? "8" : "7", false);
+        var here = app.App.AddNetwork(local);
+        void Tell(string id, string name) => app.Network.Handle(new BouncerNetworkEvent(
+            new BouncerNetwork(id, System.Collections.Immutable.ImmutableSortedDictionary<string, string>.Empty.Add("name", name)), IsRemoved: false));
+        Tell("7", "cats");
+        var answers = new Answers();
+        answers.Agrees.Enqueue(true);
+        answers.Agrees.Enqueue(true);
+        BouncerPages.Open(answers, app.Network);
+        var pages = Assert.Single(answers.Opened);
+        var remove = ButtonOn(pages, "Networks", "Remove…");
+        await server.Expect("PING applecat-networks");
+        await server.Send(":s PONG s applecat-networks");
+        answers.WhenAsked = async _ =>
+        {
+            answers.WhenAsked = null;
+            switch (result)
+            {
+                case "offline":
+                    await app.Network.DisconnectAsync();
+                    break;
+                case "renamed":
+                case "replaced":
+                    Tell("7", "dogs");
+                    if (result == "replaced")
+                    {
+                        Tell("8", "cats");
+                    }
+
+                    break;
+                case "changed":
+                    app.App.ChangeNetwork(app.Network, config.Copy());
+                    break;
+                case "edited":
+                    answers.WhenAsked = _ =>
+                    {
+                        app.App.ChangeNetwork(here, local.Copy());
+                        return Task.CompletedTask;
+                    };
+                    break;
+            }
+        };
+
+        async Task FinishAsync()
+        {
+            await remove.Run().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            if (result != "offline")
+            {
+                Assert.True(await Commands.TypedAsync(app.App, app.Network.Server, "/raw END"));
+            }
+        }
+
+        var done = FinishAsync();
+        var removals = new List<string>();
+        if (result != "offline")
+        {
+            while (await server.Expect("") is { } sent && sent != "END")
+            {
+                if (sent == "PING applecat-networks")
+                {
+                    await server.Send(":s PONG s applecat-networks");
+                }
+                else if (sent.StartsWith("BOUNCER DELNETWORK ", StringComparison.Ordinal))
+                {
+                    removals.Add(sent);
+                    if (result == "closed")
+                    {
+                        pages.OnClosed();
+                    }
+
+                    await server.Send(result == "refused" ? ":s FAIL BOUNCER DENIED DELNETWORK 7 :Not allowed" : ":s " + sent);
+                }
+            }
+        }
+
+        await done;
+        Assert.Equal(result is "refused" or "edited" or "closed" or "other" or "removed" ? ["BOUNCER DELNETWORK 7"] : Array.Empty<string>(), removals);
+        Assert.Equal(result is "edited" or "removed" ? 2 : 1, answers.Agreements.Count);
+        Assert.Equal(result != "removed", app.App.Networks.Contains(here));
+        if (!pages.IsClosed)
+        {
+            pages.OnClosed();
+        }
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_bouncer_window_waits_for_the_connection(bool succeeds) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var app = new TestApp(server.Config()) { Server = server };
+        var window = new TestWindow(app.App);
+        BouncerPages.ConnectAndOpen(window, app.Network);
+        Assert.Empty(window.Opened);
+        if (!succeeds)
+        {
+            await app.Network.DisconnectAsync();
+            Assert.Empty(window.Opened);
+            return;
+        }
+
+        await server.Accept();
+        await app.Until(() => app.Network.IsConnected, "connected");
+        var pages = Assert.Single(window.Opened);
+        var listen = Assert.Single(pages.Extras, b => Field.Plain(b.Label) == "Messages from the bouncer");
+        app.App.Current = app.Network.OpenChat("ann");
+        await listen.Run();
+        Assert.Same(app.Network.Server, app.App.Current);
+        pages.OnClosed();
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Sent_is_only_said_when_the_announcement_was_sent(bool stays) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var app = new TestApp(server.Config()) { Server = server };
+        _ = app.Network.ConnectAsync();
+        await server.Accept();
+        await app.Until(() => app.Network.IsConnected, "connected");
+        var answers = new Answers();
+        answers.Agrees.Enqueue(true);
+        if (!stays)
+        {
+            answers.WhenAsked = _ => app.Network.DisconnectAsync();
+        }
+
+        OperatorPages.Open(answers, app.Network.Server);
+        var pages = Assert.Single(answers.Opened);
+        var tab = pages.All.Single(group => group.Title == "Announcements").Tabs.Single();
+        tab.Fields.OfType<TextField>().Single().Value = "hello everyone";
+        await ButtonOn(pages, "Announcements", "Send…").Run().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal("Send", Assert.Single(answers.Agreements));
+        Assert.Equal(stays, answers.Said.Contains("Sent"));
+        if (stays)
+        {
+            await server.Expect("WALLOPS :hello everyone");
+        }
+
+        pages.OnClosed();
+    });
+
     [Theory]
     [InlineData("files", "File transfers and direct chats")]
     [InlineData("scripts", "Scripts and plugins")]
@@ -50,6 +218,7 @@ public sealed class PagesTests
         Assert.NotEmpty(pages.Title);
         Assert.True(pages.IsReading, "It does everything at once, so there is nothing to agree to");
         Assert.NotEmpty(FieldsOf(pages).OfType<ListField>());
+        Assert.All(FieldsOf(pages).OfType<ListField>(), l => Assert.False(string.IsNullOrWhiteSpace(l.Empty), l.Name));
         pages.OnClosed();
         Assert.True(pages.IsClosed);
     });
@@ -165,6 +334,130 @@ public sealed class PagesTests
         Assert.Equal("irc.example.org", Assert.Single(await ImportPages.AskAsync(answers, app.App)).Config.Host);
         Assert.Equal(["irc.libera.chat"], app.Network.Config.Servers.Select(s => s.Host));
         Directory.Delete(Path.GetDirectoryName(file)!, recursive: true);
+    });
+
+    [Fact]
+    public void A_backup_has_the_same_date_in_its_name_on_every_calendar()
+    {
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("th-TH");
+            Assert.Equal("AppleCat backup 2026-05-23.zip", MorePages.BackupName(new(2026, 5, 23, 14, 0, 0, TimeSpan.Zero)));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Searching_leaves_the_result_in_the_right_buffer(bool types) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var here = app.App.Current = app.Network.Server;
+        var reads = 0;
+        app.App.Written = () => types && ++reads > 1 ? "typing" : "before";
+        app.App.History.Add(app.Network.Config.Id, "ann", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", "a word"));
+        var answers = new SearchAnswers(app);
+        var line = await MorePages.SearchAsync(answers, app.App, here, "word")
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.False(Finding.HasStarted(here));
+        Assert.True(Finding.HasStarted(app.Network.OpenChat("ann")));
+        if (types)
+        {
+            Assert.Same(here, app.App.Current);
+            Assert.Null(line);
+            Assert.DoesNotContain("That message isn't there any more", answers.Said);
+        }
+        else
+        {
+            Assert.Equal("ann", app.App.Current?.Name);
+            Assert.Equal("a word", line?.Text);
+        }
+    });
+
+    private sealed class SearchAnswers(TestApp app) : Answers, IDialogs
+    {
+        async Task<bool> IDialogs.ShowApartAsync(Func<IDialogs, Pages> make)
+        {
+            var pages = make(this);
+            var list = Assert.Single(FieldsOf(pages).OfType<ListField>());
+            await app.Until(() => list.Rows.Count > 0, "the saved message");
+            Assert.Single(list.Rows);
+            return true;
+        }
+    }
+
+    [Fact]
+    public void The_history_window_keeps_new_messages_while_asking_to_delete() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var id = app.Network.Config.Id;
+        app.App.History.Add(id, "ann", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", "earlier"));
+        var answers = new BeforeAnswer();
+        var deleting = HistoryPages.DeleteAsync(answers, app.App, id, "ann", "ann");
+        await app.Until(() => answers.Asked.Count > 0, "the question");
+        app.App.History.Add(id, "ann", new StoredLine(DateTimeOffset.UnixEpoch.AddMinutes(1), LineKind.Message, "ann", "later"));
+        answers.Answer.SetResult(true);
+        Assert.True(await deleting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.Equal("later", Assert.Single(await app.App.History.LatestAsync(id, "ann", 10)).Text);
+        Assert.Contains("1 line", Assert.Single(answers.Asked), StringComparison.Ordinal);
+        Assert.Contains("1 newer line stays", Assert.Single(answers.Said), StringComparison.Ordinal);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_history_window_can_report_a_failed_read_and_repair_a_file(bool fails) => OneThread.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("applecat-history-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "history.db");
+            await using var app = new TestApp(history: new HistoryStore(path));
+            app.App.History.Add(app.Network.Config.Id, "ann", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", "hello"));
+            Assert.Single(await app.App.KeptAsync());
+            if (fails)
+            {
+                using var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Pooling=False");
+                db.Open();
+                using var command = db.CreateCommand();
+                command.CommandText = "UPDATE lines SET time = $time";
+                command.Parameters.AddWithValue("$time", long.MaxValue);
+                Assert.Equal(1, command.ExecuteNonQuery());
+            }
+
+            var answers = new Answers();
+            HistoryPages.Open(answers, app.App);
+            var pages = Assert.Single(answers.Opened);
+            var fields = FieldsOf(pages).ToList();
+            var buffers = fields.OfType<ListField>().Single();
+            await app.Until(() => buffers.Rows.Count > 0 || buffers.Empty.StartsWith("The history", StringComparison.Ordinal)
+                || answers.Said.Count > 0, "the saved buffers");
+            if (fails)
+            {
+                Assert.StartsWith("The history can't be read", buffers.Empty, StringComparison.Ordinal);
+                Assert.DoesNotContain("No history is saved", answers.Said);
+            }
+
+            var repair = Assert.Single(fields.OfType<ButtonsField>().SelectMany(f => f.Buttons), b => Field.Plain(b.Label) == "Repair history");
+            if (!fails)
+            {
+                await repair.Run().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+                Assert.Contains(answers.Said, s => s.Contains("Saved 1 line", StringComparison.Ordinal));
+                Assert.Contains("ann", Assert.Single(buffers.Rows), StringComparison.Ordinal);
+                Assert.True(File.Exists(path + ".broken"));
+            }
+
+            pages.OnClosed();
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     });
 
     [Fact]
@@ -289,6 +582,72 @@ public sealed class PagesTests
         pages.OnClosed();
     });
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("for Friday")]
+    public void Removing_a_bookmark_asks_only_when_it_has_a_note(string note) => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var dialogs = new Answers();
+        var chat = t.Network.OpenChat("ann");
+        Assert.Null(t.App.Bookmarks.Add(chat, new ChatLine(t.App.Wording) { Time = DateTimeOffset.UtcNow, Kind = LineKind.Message, Sender = "ann", Text = "tea" }, note));
+        await BookmarkPages.ShowAsync(dialogs, t.App, _ => { }).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var pages = Assert.Single(dialogs.Opened);
+        var list = Assert.Single(FieldsOf(pages).OfType<ListField>());
+        if (note.Length > 0)
+        {
+            dialogs.Agrees.Enqueue(false);
+            list.Removed!();
+            Assert.Contains(note, Assert.Single(dialogs.Asked), StringComparison.Ordinal);
+            Assert.Single(await t.App.Bookmarks.ListAsync());
+            Assert.Equal(0, list.Selected);
+            dialogs.Agrees.Enqueue(true);
+        }
+
+        list.Removed!();
+        await t.Until(() => list.Rows.Count == 0, "removed");
+        Assert.Equal(note.Length == 0 ? 0 : 2, dialogs.Asked.Count);
+        Assert.Contains("tea", dialogs.Said[^1], StringComparison.Ordinal);
+        Assert.NotEmpty(list.Empty);
+        pages.OnClosed();
+    });
+
+    [Fact]
+    public void A_layout_stays_selected_when_the_user_changes_their_mind() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var dialogs = new Answers();
+        t.App.Layouts.Save("day");
+        t.App.Layouts.Save("night");
+        LayoutPages.Open(dialogs, t.App);
+        var pages = Assert.Single(dialogs.Opened);
+        var list = Assert.Single(FieldsOf(pages).OfType<ListField>());
+        list.Selected = 1;
+        dialogs.Agrees.Enqueue(false);
+        list.Removed!();
+        Assert.Equal(1, list.Selected);
+        Assert.Equal(2, t.App.Layouts.Names.Count);
+        Assert.Contains("night", Assert.Single(dialogs.Asked), StringComparison.Ordinal);
+        pages.OnClosed();
+    });
+
+    [Fact]
+    public void Removing_an_ignored_person_says_who_without_asking() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var dialogs = new Answers();
+        t.Network.Config.Ignored.Add("ann");
+        PeoplePages.Open(dialogs, t.Network);
+        var pages = Assert.Single(dialogs.Opened);
+        var list = Assert.Single(FieldsOf(pages).OfType<ListField>());
+        Assert.Single(list.Rows);
+        list.Removed!();
+        Assert.Empty(list.Rows);
+        Assert.Empty(dialogs.Asked);
+        Assert.Contains("ann", dialogs.Said[^1], StringComparison.Ordinal);
+        pages.OnClosed();
+    });
+
     [Fact]
     public void A_layout_is_saved_and_used_again() => OneThread.Run(async () =>
     {
@@ -328,6 +687,7 @@ public sealed class PagesTests
         Assert.True(app.App.Numbered.ToList().IndexOf(ann) > app.App.Numbered.ToList().IndexOf(bob));
         await list.Chosen!();
         Assert.True(app.App.Numbered.ToList().IndexOf(ann) < app.App.Numbered.ToList().IndexOf(bob));
+        window.Agrees.Enqueue(true);
         list.Removed!();
         Assert.Empty(app.App.Layouts.Names);
     });
@@ -367,6 +727,44 @@ public sealed class PagesTests
         var text = Assert.Single(FieldsOf(Assert.Single(window.Opened)).OfType<TextField>(), t => t.HasLines);
         Assert.True(text.IsReadOnly);
         Assert.Contains("a long story", text.Value, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void View_message_keeps_the_styles_on_the_words_they_belong_to() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        var chat = app.Network.OpenChat("ann");
+        app.App.Current = chat;
+        var line = new ChatLine(app.App.Wording)
+        {
+            Time = app.App.Clock.GetUtcNow(),
+            Kind = LineKind.Message,
+            Level = Levels.Public,
+            Sender = "ann",
+            Text = "Meet at \u001efive\u001e \u0002six\u0002 in \u000304red\u000f \u001dink\u001d \u001fon\u001f \u000301,09green",
+        };
+        chat.Lines.Add(window.Selected = line);
+        actions.All.Single(a => a.Id == "view_message").Run();
+        var message = Assert.Single(FieldsOf(Assert.Single(window.Opened)).OfType<TextField>(), t => t.HasLines);
+        Assert.True(message.IsReadOnly);
+        Assert.StartsWith("Meet at five six in red ink on green", message.Value, StringComparison.Ordinal);
+        Assert.Equal(message.Value, string.Concat(message.Parts.Select(p => p.Text)));
+        Assert.Equal("five", Assert.Single(message.Parts, p => p.Style.Strikethrough).Text);
+        Assert.Equal("six", Assert.Single(message.Parts, p => p.Style.Bold).Text);
+        Assert.Equal("red", Assert.Single(message.Parts, p => p.Style.Foreground?.Value == 4).Text);
+
+        var composer = new LineComposer(new() { ShowsColors = true, ShowsFormatting = true }, hasColors: true, Rgb.White);
+        var words = message.Parts.Select(p => (p.Text, Look: composer.ForReading(p.Style))).ToList();
+        Assert.Equal("five", Assert.Single(words, p => p.Look.IsStruck).Text);
+        Assert.Equal("six", Assert.Single(words, p => p.Look.IsBold).Text);
+        Assert.Equal("red", Assert.Single(words, p => p.Look.Front is not null && p.Look.Back is null).Text);
+        Assert.Equal("ink", Assert.Single(words, p => p.Look.IsItalic).Text);
+        Assert.Equal("on", Assert.Single(words, p => p.Look.IsUnderlined).Text);
+        Assert.Equal("green", Assert.Single(words, p => p.Look.Back is not null).Text);
+        var plain = new LineComposer(new() { ShowsColors = false, ShowsFormatting = false }, hasColors: true, Rgb.White);
+        Assert.All(message.Parts, p => Assert.Equal(default, plain.ForReading(p.Style)));
     });
 
     [Fact]
@@ -422,6 +820,14 @@ public sealed class PagesTests
         const string All = "# Changelog\n\n## [0.2.0] Unreleased\n\n### Added\n\n- Terminal: Splits.\n- Desktop: A tray icon.\n- For both.\n\n### Changed\n\n- Desktop: Tabs.\n\n### Fixed\n\n- Terminal: Colors.\n";
         Assert.Equal("# Changelog\n\n## [0.2.0] Unreleased\n\n### Added\n\n- Splits.\n- For both.\n\n### Fixed\n\n- Colors.\n", MorePages.ChangesFor(ClientKind.Cli, All));
         Assert.Equal("# Changelog\n\n## [0.2.0] Unreleased\n\n### Added\n\n- A tray icon.\n- For both.\n\n### Changed\n\n- Tabs.\n\n", MorePages.ChangesFor(ClientKind.Gui, All));
+    }
+
+    [Fact]
+    public void A_build_with_nothing_new_for_this_program_is_left_out()
+    {
+        const string All = "# Changelog\n\n## [0.2.0-dev.9] - 2026-01-03\n\n### Fixed\n\n- Terminal: Colors.\n\n## [0.2.0-dev.7] - 2026-01-02\n\n### Added\n\n- Desktop: Tabs.\n\n### Fixed\n\n- Terminal: Keys.\n\n## [0.2.0-dev.5] - 2026-01-01\n\n### Fixed\n\n- Terminal: Bars.\n";
+        Assert.Equal(["0.2.0-dev.7"], Changelog.Read(MorePages.ChangesFor(ClientKind.Gui, All)).Select(s => s.Version));
+        Assert.Equal(["0.2.0-dev.9", "0.2.0-dev.7", "0.2.0-dev.5"], Changelog.Read(MorePages.ChangesFor(ClientKind.Cli, All)).Select(s => s.Version));
     }
 
     [Theory]
@@ -504,6 +910,28 @@ public sealed class PagesTests
         await ExportPages.ShowAsync(answers, app.App, [new(id, "#none", 0, default, default)], "#none");
         Assert.Equal("No history for this buffer.", answers.Said[^1]);
         folder.Delete(recursive: true);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_backup_window_names_a_file_it_could_not_copy(bool busy) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var folder = Directory.CreateDirectory(Path.Combine(app.App.DataFolder, "plugins"));
+        var path = Path.Combine(app.App.DataFolder, "saved.zip");
+        var file = Path.Combine(folder.FullName, "data.txt");
+        File.WriteAllText(file, "data");
+        using var writing = busy ? new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.None) : null;
+        var missing = busy ? ". AppleCat couldn't read plugins/data.txt and left it out" : "";
+        var answers = new Answers { SavesTo = _ => path };
+        answers.Next.Enqueue(pages =>
+        {
+            Assert.Single(FieldsOf(pages).OfType<CheckField>()).Value = false;
+            return true;
+        });
+        await MorePages.BackUpAsync(answers, app.App).WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+        Assert.Equal(["Backing up", $"Backup saved, without saved passwords{missing}"], answers.Said);
     });
 
     private sealed class RestoreFile(string path) : Answers, IDialogs
@@ -745,6 +1173,101 @@ public sealed class PagesTests
         Assert.Single(await app.App.KeptAsync());
     });
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("Speech")]
+    public void Settings_open_on_the_last_tab_unless_a_page_was_asked_for(string requested) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var dialogs = new Answers();
+        var host = new SettingsHost(app.App, []);
+        dialogs.Next.Enqueue(pages =>
+        {
+            pages.Open(pages.All.Single(g => g.Title == "Sounds").Tabs[2]);
+            return false;
+        });
+        var limit = TimeSpan.FromSeconds(10);
+        await MorePages.ShowSettingsAsync(dialogs, host, "").WaitAsync(limit, TestContext.Current.CancellationToken);
+        dialogs.Next.Enqueue(pages =>
+        {
+            Assert.Equal(requested.Length == 0 ? "Sounds" : requested, pages.Start);
+            var tabs = pages.All.Single(g => g.Title == pages.Start).Tabs;
+            if (requested.Length == 0)
+            {
+                Assert.Same(tabs[2], pages.OpenForm);
+            }
+            else
+            {
+                Assert.True(pages.OpenForm is null || pages.OpenForm == tabs[0]);
+            }
+
+            return false;
+        });
+        await MorePages.ShowSettingsAsync(dialogs, host, requested).WaitAsync(limit, TestContext.Current.CancellationToken);
+        Assert.Equal(["Settings", "Settings"], dialogs.Asked);
+    });
+
+    private sealed class Separate : Answers, IDialogs
+    {
+        public Pages? Window { get; private set; }
+
+        public Task<bool> ShowApartAsync(Func<IDialogs, Pages> make)
+        {
+            Window = make(this);
+            return Task.FromResult(false);
+        }
+    }
+
+    [Fact]
+    public void Each_copy_remembers_only_its_own_settings() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        await using var other = new TestApp();
+        var dialogs = new Answers();
+        var elsewhere = new Separate();
+        var limit = TimeSpan.FromSeconds(10);
+        dialogs.Next.Enqueue(pages =>
+        {
+            pages.Open(pages.All.Single(g => g.Title == "Sounds").Tabs[1]);
+            Assert.True(MorePages.HasSettingsOpen(app.App));
+            Assert.False(MorePages.HasSettingsOpen(other.App));
+            return false;
+        });
+        await MorePages.ShowSettingsAsync(dialogs, new(app.App, []), "").WaitAsync(limit, TestContext.Current.CancellationToken);
+        Assert.False(MorePages.HasSettingsOpen(app.App));
+        await MorePages.ShowSettingsAsync(elsewhere, new(other.App, []), "", isApart: true).WaitAsync(limit, TestContext.Current.CancellationToken);
+        Assert.Empty(elsewhere.Asked);
+        Assert.Equal("", elsewhere.Window!.Start);
+        Assert.Null(elsewhere.Window.OpenForm);
+        elsewhere.Window.OnClosed();
+    });
+
+    [Fact]
+    public void A_second_request_for_settings_brings_back_the_open_window() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var dialogs = new Answers();
+        var again = new Answers();
+        var host = new SettingsHost(app.App, []);
+        var raised = 0;
+        dialogs.Next.Enqueue(pages =>
+        {
+            pages.Rising += () => raised++;
+            pages.Open(pages.All.Single(g => g.Title == "Sounds").Tabs[2]);
+            Assert.True(MorePages.ShowSettingsAsync(again, new(app.App, []), "").IsCompletedSuccessfully);
+            Assert.Empty(again.Asked);
+            Assert.Equal(1, raised);
+            Assert.Same(pages.All.Single(g => g.Title == "Sounds").Tabs[2], pages.OpenForm);
+
+            Assert.True(MorePages.ShowSettingsAsync(again, host, "Speech").IsCompletedSuccessfully);
+            Assert.Equal(2, raised);
+            Assert.Same(pages.All.Single(g => g.Title == "Speech").Tabs[0], pages.OpenForm);
+            return false;
+        });
+        await MorePages.ShowSettingsAsync(dialogs, host, "").WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Single(dialogs.Asked);
+    });
+
     [Fact]
     public void Settings_ask_before_they_delete_history() => OneThread.Run(async () =>
     {
@@ -762,6 +1285,7 @@ public sealed class PagesTests
         answers.Next.Enqueue(ForAWeek);
         await MorePages.ShowSettingsAsync(answers, host, "");
         Assert.Equal("That deletes 1 line of history for good. Go on?", answers.Asked[^1]);
+        Assert.Equal("Delete", Assert.Single(answers.Agreements));
         Assert.Equal((0, 1), (app.App.Preferences.HistoryDays, (await app.App.KeptAsync()).Count));
 
         answers.Next.Enqueue(ForAWeek);
@@ -787,7 +1311,7 @@ public sealed class PagesTests
     {
         await using var app = new TestApp();
         var cats = app.Network.Open("#cats", ConversationKind.Channel);
-        var folder = Directory.CreateTempSubdirectory("applecat-tests-").FullName;
+        var folder = Directory.CreateDirectory(Path.Combine(app.App.DataFolder, "old-logs")).FullName;
         await File.WriteAllTextAsync(Path.Combine(folder, "#cats.log"), "[2024-05-01 10:00:00] <ann> purr\n[2024-05-01 10:01:00] <bob> meow\n", TestContext.Current.CancellationToken);
         await File.WriteAllTextAsync(Path.Combine(folder, "old.txt"), "[2023-05-01 10:00:00] <ann> an old cat\n", TestContext.Current.CancellationToken);
         var answers = new Answers { Folder = folder };

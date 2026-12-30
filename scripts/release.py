@@ -5,13 +5,17 @@
     release.py 0.2.0          Dates the newest section as 0.2.0, and commits that.
     release.py next 0.3.0     Starts the section for the version after it, and commits that.
     release.py notes          The newest section's text, for the page of a release.
-    release.py dev-notes REV  What the newest section has gained since REV, and all of it, for a development build.
+    release.py news [BUILD]   The whole changelog, with the newest section by development build. BUILD is the one being made.
+    release.py dev-notes      The builds of the newest section, the newest first, for the page of a development build.
+    release.py old-builds V   Names old development builds and drafts in the release list on standard input.
 
 The notes are what people see on the page of a release, in AppleCat before it updates, and
 under What's new after it. So a version without notes, or with an odd section, is refused.
 """
 
 import datetime
+import json
+import os
 import pathlib
 import re
 import subprocess
@@ -20,6 +24,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LOG = ROOT / "CHANGELOG.md"
 PROPS = ROOT / "Directory.Build.props"
+BUILDS = ROOT / "scripts" / "builds.txt"
 KINDS = ["Added", "Changed", "Removed", "Fixed", "Security"]
 VERSION = re.compile(r"\d+\.\d+\.\d+")
 HEAD = re.compile(r"^## \[([^\]\n]+)\] ?(.*)$", re.M)
@@ -112,7 +117,8 @@ def release(version):
     set_version(version)
     check()
     commit(f"Release {version}")
-    print("Merge dev into main and push main. GitHub then builds and publishes it.")
+    print("git switch main && git merge --no-ff dev && git switch dev && git merge --ff-only main && git push origin main dev")
+    print("GitHub then builds and publishes it.")
 
 
 def start_next(version):
@@ -128,20 +134,101 @@ def start_next(version):
     commit(f"Start {version}")
 
 
-def dev_notes(since):
-    _, date, body = check()
+def print_notes(body):
+    version = os.environ.get("VERSION")
+    if version:
+        project = os.environ.get("GITHUB_REPOSITORY", "CatsAreCool710/applecat.mac")
+        base = f"https://github.com/{project}/releases/download/v{version}"
+        print("### Downloads\n")
+        print(f"- [Disk image for Apple silicon and Intel Macs]({base}/AppleCat-{version}.dmg)")
+        print(f"- [Zip file for a Mac, also used for updates]({base}/AppleCat-{version}-macos.zip)")
+        print("\n---\n")
+    print(body)
+
+
+def builds(version):
+    """The commits of a version's development builds, the oldest first."""
+    found = {}
+    listed = BUILDS.read_text(encoding="utf-8") if BUILDS.exists() else ""
+    tags = git("tag", "--merged", "HEAD", "--list", "v*-dev.*", "--format=%(refname:strip=2) %(objectname) %(*objectname)")
+    for line in listed.splitlines() + tags.splitlines():
+        words = line.split()
+        if words and (match := re.fullmatch(rf"v?({re.escape(version)}-dev[.](\d+))", words[0])):
+            found[int(match[2])] = (match[1], words[-1])
+    return [found[n] for n in sorted(found)]
+
+
+def by_build(now):
+    """The newest section as one for each development build, the newest first. Each line is in the build that had it first."""
+    version, date, body = check()
+    if date != "Unreleased":
+        return []
+    left = {kind: re.findall(r"^- .*$", lines, re.M) for kind, lines in re.findall(r"^### (.*)\n+((?:- .*\n?)+)", body, re.M)}
     parts = []
-    if since:
-        before = set(git("show", f"{since}:{LOG.name}").splitlines())
-        gained = []
-        for kind, lines in re.findall(r"^### (.*)\n+((?:- .*\n?)+)", body, re.M):
-            new = [line for line in lines.splitlines() if line.startswith("- ") and line not in before]
-            if new:
-                gained.append(f"#### {kind}\n\n" + "\n".join(new))
-        parts.append("### Since the last development build\n\n" + ("\n\n".join(gained) or "Nothing that you would notice."))
-    if date == "Unreleased" and body:
-        parts.append("### Everything new in the next version\n\n" + re.sub(r"^### ", "#### ", body, flags=re.M))
-    print("\n\n".join(parts) or "Nothing that you would notice.")
+
+    def add(name, day, had):
+        news = {kind: [line for line in lines if had is None or line in had] for kind, lines in left.items()}
+        for kind, lines in news.items():
+            left[kind] = [line for line in left[kind] if line not in lines]
+        text = "\n\n".join(f"### {kind}\n\n" + "\n".join(lines) for kind, lines in news.items() if lines)
+        parts.insert(0, (f"## [{name}] - {day}", text))
+
+    for name, commit in builds(version):
+        if name != now and subprocess.run(["git", "merge-base", "--is-ancestor", commit, "HEAD"], cwd=ROOT, capture_output=True).returncode == 0:
+            add(name, git("log", "-1", "--format=%cs", commit), set(git("show", f"{commit}:{LOG.name}").splitlines()))
+    add(now or version, git("log", "-1", "--format=%cs"), None)
+    if not now:
+        parts[0] = (f"## [{version}] Unreleased", parts[0][1])
+    return parts
+
+
+def news(now):
+    """What the program shows. A build without anything to tell isn't in it."""
+    text = LOG.read_text(encoding="utf-8")
+    parts = [f"{head}\n\n{body}" for head, body in by_build(now) if body]
+    if parts:
+        heads = list(HEAD.finditer(text))
+        rest = text[heads[1].start():].strip() if len(heads) > 1 else ""
+        text = text[:heads[0].start()] + "\n\n".join(parts + [rest] * bool(rest)) + "\n"
+    print(text, end="")
+
+
+def dev_notes():
+    """GitHub takes 125,000 characters."""
+    text = ""
+    for i, (head, body) in enumerate(by_build(os.environ.get("VERSION"))):
+        if not body and i:
+            continue
+        part = f"{head}\n\n{body or 'Nothing that you would notice.'}"
+        if len(text) + len(part) > 100_000:
+            text += "\n\nWhat is older is in AppleCat, under What's new in the Help menu."
+            break
+        text += "\n\n" * bool(text) + part
+    print_notes(text or "Nothing that you would notice.")
+
+
+def old_builds(version):
+    def number_of(value):
+        match = re.fullmatch(r"v(\d+)[.](\d+)[.](\d+)-dev[.](\d+)", value)
+        return tuple(map(int, match.groups())) if match else None
+
+    current = number_of("v" + version)
+    if not current:
+        fail("expected a development build")
+    builds = []
+    for release in json.load(sys.stdin):
+        tag = release["tagName"]
+        build = number_of(tag)
+        if not build or not release["isPrerelease"]:
+            continue
+        if release["isDraft"]:
+            if build < current:
+                print(tag)
+        else:
+            builds.append((build, tag))
+    for build, tag in sorted(builds, reverse=True)[3:]:
+        if build < current:
+            print(tag)
 
 
 def main(words):
@@ -149,10 +236,14 @@ def main(words):
     match words:
         case ["check"]:
             print("The changelog is in order, at " + check()[0])
+        case ["old-builds", version]:
+            old_builds(version)
         case ["notes"]:
-            print(check()[2])
-        case ["dev-notes", *rest] if len(rest) < 2:
-            dev_notes(rest[0] if rest else "")
+            print_notes(check()[2])
+        case ["news", *rest] if len(rest) < 2:
+            news(rest[0] if rest else "")
+        case ["dev-notes"]:
+            dev_notes()
         case ["next", version] if VERSION.fullmatch(version):
             start_next(version)
         case [version] if VERSION.fullmatch(version):

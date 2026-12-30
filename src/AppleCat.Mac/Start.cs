@@ -20,22 +20,10 @@ using AppleCat.Core;
 namespace AppleCat.Mac;
 
 /// <summary>What the program is started with, and what it has when it is open.</summary>
-internal static class Start
+internal static partial class Start
 {
-    /// <summary>The folder with the settings: the one after <c>--data</c>, or else the usual place for them on a Mac.</summary>
-    public static string Folder(IReadOnlyList<string> args)
-    {
-        var at = args.ToList().IndexOf("--data");
-        return at >= 0 && at + 1 < args.Count ? Path.GetFullPath(args[at + 1]) : Path.Combine(Home, "Library", "Application Support", "AppleCat");
-    }
-
     /// <summary>The folder, or null when it is the one that AppleCat takes by itself.</summary>
     public static string? Unusual(string folder) => DataFolder.Real(folder) == DataFolder.Real(Folder([])) ? null : folder;
-
-    /// <summary>The links after each <c>--link</c>, which only AppleCat gives itself.</summary>
-    public static List<string> Links(IReadOnlyList<string> args) => [.. args.Skip(1).Where((text, i) => args[i] == "--link" && text.Length > 0)];
-
-    private static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     /// <summary>Makes the folder, which only the user can look into.</summary>
     public static void Make(string folder)
@@ -79,9 +67,9 @@ internal static class Start
     public static Opened Open(string folder, ISpeaker speaker, ISecretStore secrets, string? problem)
     {
         var store = new SettingsStore(folder);
-        var settings = store.Load();
+        var (settings, promises) = store.LoadForStartAsync().GetAwaiter().GetResult();
         Closing.Start(settings.Preferences, store.IsNew);
-        var app = new ChatApp(settings, store, secrets, new PromiseStore(folder), new HistoryStore(Path.Combine(folder, "history.db")), speaker)
+        var app = new ChatApp(settings, store, secrets, promises, new HistoryStore(Path.Combine(folder, "history.db")), speaker)
         {
             DataFolder = folder,
             UsualLogFolder = Path.Combine(Home, "Documents", "AppleCat logs"),
@@ -89,13 +77,13 @@ internal static class Start
             Pause = static async () => await Task.Yield(),
             BouncerPlace = "open Bouncer in the AppleCat menu, or ",
         };
+        app.Extensions.Trash = new("the Trash", static file => NSFileManager.DefaultManager.TrashItem(NSUrl.FromFilename(file), out _, out _));
         app.Files.UsualFolder = Path.Combine(Home, "Downloads");
         app.Files.Received += Quarantine.Mark;
         app.Failed += ErrorLog.Write;
-        if (store.Problem is { } unread)
+        if (store.ReadingProblem is { } unread)
         {
-            problem = $"Your settings couldn't be read\n\nAppleCat starts with {(store.IsOlder ? "the ones saved before" : "the defaults")}. A copy of the file is in {folder}. {unread}"
-                + (problem is null ? "" : "\n" + problem);
+            problem = unread + (problem is null ? "" : "\n" + problem);
         }
 
         return new(app, problem);

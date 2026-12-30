@@ -28,51 +28,15 @@ internal readonly record struct NickAt(Conversation Where, string Nick, CGRect P
 /// </summary>
 internal static class NickCards
 {
-    /// <summary>How long (in seconds) the mouse has to stay there, about as long as with the system's own tips.</summary>
-    private const double Wait = 0.7;
-
-    private static NickAt? _at;
-    private static NSTimer? _timer;
-    private static NSPanel? _card;
-
-    /// <summary>The mouse is at a nick now, or at nothing.</summary>
     public static void Point(NSView view, NickAt? at)
     {
         if (at is not { } its || !its.Where.Network.App.Preferences.ShowsNickCards)
         {
-            Drop();
-        }
-        else if (at != _at)
-        {
-            Hide();
-            _at = at;
-            _timer = NSTimer.CreateScheduledTimer(Wait, _ => Show(view, its));
-        }
-    }
-
-    /// <summary>Whatever the mouse pointed at, there is no card about it any more.</summary>
-    public static void Hide()
-    {
-        Drop();
-        LinkCards.Drop();
-    }
-
-    private static void Drop()
-    {
-        _timer?.Invalidate();
-        HoverCard.Hide(_card);
-        (_at, _timer, _card) = (null, null, null);
-    }
-
-    private static void Show(NSView view, NickAt at)
-    {
-        if (view.Window is not { IsKeyWindow: true, AttachedSheet: null } window)
-        {
-            Hide();
+            HoverCard.Leave(view, typeof(NickAt));
             return;
         }
 
-        _card = HoverCard.Show(view, window, at.Place, Make(at));
+        HoverCard.Point(view, at, its.Place, static target => Task.FromResult<NSView?>(Make(target)));
     }
 
     private static NSStackView Make(NickAt at)

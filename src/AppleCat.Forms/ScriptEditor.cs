@@ -26,8 +26,8 @@ public sealed class ScriptEditor
 {
     private static readonly List<ScriptEditor> _open = [];
 
-    private static readonly (KeyChord Save, KeyChord Load, KeyChord Line, KeyChord Find, KeyChord Next, KeyChord Before) Keys =
-        (new("S", KeyModifiers.Ctrl), new("F5", KeyModifiers.None), new("G", KeyModifiers.Ctrl), new("F", KeyModifiers.Ctrl), new("F3", KeyModifiers.None), new("F3", KeyModifiers.Shift));
+    private static (KeyChord Save, KeyChord Load, KeyChord Line, KeyChord Find, KeyChord Next, KeyChord Before) Keys =>
+        (new("S", KeyModifiers.Ctrl), new("F5", KeyModifiers.None), new(KeyStyle.OnMac ? "L" : "G", KeyModifiers.Ctrl), new("F", KeyModifiers.Ctrl), new("F3", KeyModifiers.None), new("F3", KeyModifiers.Shift));
 
     private readonly IDialogs _dialogs;
     private readonly ChatApp _app;
@@ -47,8 +47,9 @@ public sealed class ScriptEditor
     /// <summary>What isn't saved isn't wanted any more.</summary>
     private bool _isDone;
 
-    /// <summary>There is a draft that couldn't be read, so nobody has seen what is in it.</summary>
-    private bool _isDraftUnread;
+    private ScriptDraft _draft = null!;
+    private bool _usesDraft;
+    private string? _unreadable;
 
     /// <summary>What Problems says about a draft that couldn't be written, until one can be.</summary>
     private string? _told;
@@ -63,8 +64,7 @@ public sealed class ScriptEditor
         var form = new Form();
         form.Add(_text);
         form.Add(_place);
-        _state = form.Reading("_Problems", File.Exists(Draft) ? "This has the changes from last time, which weren't saved"
-            : app.Catalog.Find(name, isPlugin: false) is not null ? "This script is from AppleCat's site, and you can change it. Updates leave it alone then unless you say so, and your files are kept" : "None");
+        _state = form.Reading("_Problems", Problems());
         form.Buttons(
             new ButtonAction("_Save", () => WithAsync(() => SaveAsync())) { Keys = Keys.Save },
             new ButtonAction("Save and _load", () => WithAsync(SaveAndLoadAsync)) { Keys = Keys.Load },
@@ -72,6 +72,11 @@ public sealed class ScriptEditor
             new ButtonAction("_Find…", () => WithAsync(FindAsync)) { Keys = Keys.Find });
         Pages = new($"Edit {name}") { IsReading = true, StartField = _text, Pressed = OnKey, MayClose = MayCloseAsync };
         Pages.Add("", form);
+        if (_draft.State == DraftState.ScriptChanged && _unreadable is null)
+        {
+            Pages.Activated = () => Run(ChooseAsync);
+        }
+
         _text.Moved += ShowPlace;
         _text.Changed += () =>
         {
@@ -91,9 +96,6 @@ public sealed class ScriptEditor
     }
 
     private Pages Pages { get; }
-
-    /// <summary>Changes that weren't saved are kept beside the script.</summary>
-    private string Draft => _path + ".unsaved";
 
     private bool IsChanged => _text.Value != _saved;
 
@@ -117,29 +119,67 @@ public sealed class ScriptEditor
     /// the next time, so only when that can't be is there a question. False to stay open.
     /// </summary>
     /// <param name="present">Brings up the window that the question belongs to.</param>
-    public static async Task<bool> MayCloseAllAsync(IDialogs dialogs, Action present)
+    public static async Task<bool> MayCloseAllAsync(IDialogs dialogs, Action present, ChatApp? app = null)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(present);
+        if (app is not null && !await Writing.MayLeaveAsync(app, question =>
+        {
+            present();
+            return dialogs.AgreesAsync(question, isRisky: true, yes: "Quit anyway");
+        }))
+        {
+            return false;
+        }
+
         if (NotKept() is not { Count: > 0 } lost)
         {
             return true;
         }
 
         present();
-        return await dialogs.AgreesAsync($"{Wording.Names(lost)} {(lost.Count == 1 ? "has changes that aren't" : "have changes that aren't")} saved, and AppleCat couldn't keep them for the next time. The disk may be full. Exit anyway and lose them?", isRisky: true);
+        return await dialogs.AgreesAsync($"{Wording.Names(lost)} {(lost.Count == 1 ? "has changes that aren't" : "have changes that aren't")} saved, and AppleCat couldn't keep them for the next time. The disk may be full. Quit anyway and lose them?", isRisky: true, yes: "Quit anyway");
     }
 
     /// <summary>The scripts with changes that aren't saved, and that can't be kept for the next time either.</summary>
     public static IReadOnlyList<string> NotKept() => [.. _open.Where(e => !e.Keep()).Select(e => e._name)];
 
-    /// <summary>AppleCat closes: what isn't saved is there again the next time, and nothing is asked.</summary>
-    public static void KeepAll()
+    /// <summary>Keep the editors open if even one of them still has changes that would be lost.</summary>
+    public static IReadOnlyList<string> KeepAll()
     {
-        foreach (var editor in _open)
+        var lost = NotKept();
+        if (lost.Count == 0)
         {
-            editor.Keep();
-            editor._isDone = true;
+            foreach (var editor in _open)
+            {
+                editor._isDone = true;
+            }
+        }
+
+        return lost;
+    }
+
+    /// <summary>After a signal there is no time to ask. Leave a separate file for each editor that couldn't save its draft.</summary>
+    public static void KeepElsewhere(string? folder = null)
+    {
+        foreach (var editor in _open.Where(e => !e.Keep()))
+        {
+            try
+            {
+                folder ??= Directory.CreateTempSubdirectory("applecat-").FullName;
+                var path = Path.Combine(folder, $"{Guid.NewGuid():N}.unsaved");
+                using (var file = new StreamWriter(File.Open(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)))
+                {
+                    file.Write(editor.WithEndings());
+                }
+
+                ErrorLog.Write($"The changes to {editor._name} are in {path}");
+                editor._isDone = true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                ErrorLog.Write(e);
+            }
         }
     }
 
@@ -147,33 +187,77 @@ public sealed class ScriptEditor
 
     private string Read()
     {
+        var script = "";
         try
         {
-            var text = File.ReadAllText(_path);
-            _ending = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-            _saved = text.ReplaceLineEndings("\n");
+            script = File.ReadAllText(_path);
+            _ending = script.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+            _saved = script.ReplaceLineEndings("\n");
             _writtenAt = File.GetLastWriteTimeUtc(_path);
-            _isDraftUnread = File.Exists(Draft);
-            var shown = _isDraftUnread ? File.ReadAllText(Draft).ReplaceLineEndings("\n") : _saved;
-            _isDraftUnread = false;
-            return shown;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             ErrorLog.Write(e);
-            return _saved;
+            _unreadable = $"{_name} couldn't be read: {e.Message}";
         }
+
+        _draft = new ScriptDraft(_path, script);
+        if (_unreadable is not null && _draft.Text is { } previous)
+        {
+            _ending = previous.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        }
+
+        _usesDraft = _draft.State == DraftState.There || (_unreadable is not null && _draft.Text is not null);
+        return _usesDraft ? _draft.Text!.ReplaceLineEndings("\n") : _saved;
     }
 
-    private static void TryDelete(string path)
+    private string Problems()
     {
-        try
+        var notes = new List<string>();
+        if (_unreadable is not null)
         {
-            File.Delete(path);
+            notes.Add(_unreadable);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+
+        if (_draft.State == DraftState.Unreadable)
         {
-            // It is half a file, which nothing reads.
+            notes.Add($"The changes from last time couldn't be read: {_draft.Problem.TrimEnd('.')}. They are still in {Path.GetFileName(_draft.FileName)}");
+        }
+        else if (_usesDraft)
+        {
+            notes.Add("This has the changes from last time, which weren't saved");
+        }
+
+        if (_app.Catalog.Find(_name, isPlugin: false) is not null)
+        {
+            notes.Add("This script is from AppleCat's site, and you can change it. Updates leave it alone then unless you say so, and your files are kept");
+        }
+
+        return notes.Count == 0 ? "None" : string.Join('\n', notes);
+    }
+
+    private async Task ChooseAsync()
+    {
+        Pages.Activated = null;
+        var mine = await _dialogs.ChooseAsync("Open script", $"{_name} changed since you wrote this. Open what you wrote, or the newer script?", "_What I wrote", "_Newer script");
+        if (Pages.IsClosed || IsChanged)
+        {
+            return;
+        }
+
+        if (mine is null)
+        {
+            Pages.Close();
+        }
+        else if (mine.Value)
+        {
+            _usesDraft = true;
+            _text.Value = _draft.Text!.ReplaceLineEndings("\n");
+            _state.Value = Problems();
+        }
+        else
+        {
+            _draft.StartFromCurrent();
         }
     }
 
@@ -193,19 +277,17 @@ public sealed class ScriptEditor
             return true;
         }
 
-        var newer = Draft + ".new";
         try
         {
             if (IsChanged)
             {
-                // Beside the older one, which would be gone if the disk is full.
-                File.WriteAllText(newer, WithEndings());
-                File.Move(newer, Draft, overwrite: true);
-                _isDraftUnread = false;
+                _draft.Keep(WithEndings());
+                _usesDraft = true;
             }
-            else if (!_isDraftUnread)
+            else if (_usesDraft && _unreadable is null)
             {
-                File.Delete(Draft);
+                _draft.Forget();
+                _usesDraft = false;
             }
 
             return true;
@@ -213,7 +295,6 @@ public sealed class ScriptEditor
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             ErrorLog.Write(e);
-            TryDelete(newer);
             return !IsChanged;
         }
     }
@@ -238,8 +319,13 @@ public sealed class ScriptEditor
     /// <summary>Saves it, and says what is wrong with it. It is saved all the same, to go on with later. True when it is all right.</summary>
     private async Task<bool> SaveAsync(bool isQuiet = false)
     {
-        if (File.Exists(_path) && File.GetLastWriteTimeUtc(_path) != _writtenAt
-            && !await _dialogs.AgreesAsync($"Another program changed {_name} since you opened it. Replace it with what you have here?", isRisky: true))
+        if (_unreadable is not null && !await _dialogs.AgreesAsync($"{_unreadable.TrimEnd('.')}. Replace it with what you have here?", isRisky: true, yes: "Replace"))
+        {
+            return false;
+        }
+
+        if (_unreadable is null && File.Exists(_path) && File.GetLastWriteTimeUtc(_path) != _writtenAt
+            && !await _dialogs.AgreesAsync($"Another program changed {_name} since you opened it. Replace it with what you have here?", isRisky: true, yes: "Replace"))
         {
             return false;
         }
@@ -253,8 +339,12 @@ public sealed class ScriptEditor
         }
 
         (_saved, _writtenAt) = (text.ReplaceLineEndings("\n"), File.GetLastWriteTimeUtc(_path));
-        (_told, _isDraftUnread) = (null, false);
+        (_told, _unreadable) = (null, null);
         Keep();
+        _draft = new ScriptDraft(_path, text);
+        // A draft the editor didn't use can still be there, or have become readable again.
+        _draft.StartFromCurrent();
+        _usesDraft = false;
         if (ExtensionList.FindMistake(_saved) is { } mistake)
         {
             _state.Value = $"Line {mistake.Line}, column {mistake.Column}: {mistake.What}";
@@ -315,6 +405,16 @@ public sealed class ScriptEditor
 
     private bool OnKey(KeyChord keys)
     {
+        if (KeyStyle.OnMac && keys.Key == "G")
+        {
+            keys = keys.Modifiers switch
+            {
+                KeyModifiers.Ctrl => Keys.Next,
+                KeyModifiers.Ctrl | KeyModifiers.Shift => Keys.Before,
+                _ => keys,
+            };
+        }
+
         Func<Task>? run = keys == Keys.Save ? () => SaveAsync() : keys == Keys.Load ? SaveAndLoadAsync : keys == Keys.Line ? GoToLineAsync : keys == Keys.Find ? FindAsync
             : keys == Keys.Next ? () => FindNextAsync(1) : keys == Keys.Before ? () => FindNextAsync(-1) : null;
         if (run is null)

@@ -38,7 +38,13 @@ internal static class Pictures
     private static readonly Dictionary<(string Name, Rgb Color), NSImage?> Drawn = [];
 
     /// <summary>The same for the pictures of links, and for which width.</summary>
-    private static readonly ConditionalWeakTable<LinkPreview, StrongBox<(int Most, NSImage? Picture)>> Below = [];
+    private static readonly ConditionalWeakTable<LinkPreview, StrongBox<Small>> Below = [];
+
+    /// <summary>One with more points than this takes longer to read than anybody should wait for.</summary>
+    private const long Quick = 800_000;
+
+    /// <summary>Large ones are read one after the other, as each takes a lot of memory for a moment.</summary>
+    private static readonly SemaphoreSlim OneByOne = new(1);
 
     /// <summary>Emoji in the color of a text, and how high they were drawn.</summary>
     private static readonly Dictionary<(string Emoji, Rgb Color, NFloat Size), NSImage?> Plain = [];
@@ -148,31 +154,81 @@ internal static class Pictures
         : MemoryMarshal.TryGetArray(file, out var held) && held.Array is { } array ? Known.GetValue(array, _ => new(Round(file))).Value
         : Round(file);
 
+    /// <summary>What was read of the picture of a link.</summary>
+    /// <param name="Most">The width that it was read for.</param>
+    /// <param name="Reading">Until a large one is there, its image is empty, but already as large as it will be.</param>
+    private sealed record Small(int Most, NSImage? Picture, Task? Reading = null)
+    {
+        public bool IsGone => Picture is null || Reading is { IsCompleted: true, IsCompletedSuccessfully: false };
+    }
+
     /// <summary>The picture of a link as large as it is in the list, or null when there is none that the system can read.</summary>
     /// <param name="most">How wide it is at most.</param>
     /// <param name="room">How wide the list is, or 0 when that isn't known.</param>
-    public static (NSImage Image, CGSize Size)? ReadBelow(LinkPreview link, int most, int room)
+    public static (NSImage Image, CGSize Size, Task? Reading)? ReadBelow(LinkPreview link, int most, int room)
     {
-        // Twice as many points as are shown, for screens with a high resolution.
-        NSImage? Decode()
+        var known = Below.GetValue(link, _ => new(Start(link.Image, most)));
+        if (known.Value!.Most != most)
         {
-            using var image = Load(link.Image, most * 2);
-            return image is null ? null : new NSImage(image, new CGSize(image.Width, image.Height));
+            known.Value = Start(link.Image, most);
         }
 
-        var known = Below.GetValue(link, _ => new((most, Decode())));
-        if (known.Value.Most != most)
-        {
-            known.Value = (most, Decode());
-        }
-
-        if (known.Value.Picture is not { Size: var size } picture)
+        if (known.Value is not { IsGone: false, Picture: { Size: var size } picture, Reading: var reading })
         {
             return null;
         }
 
         var (width, height) = PicturePages.SizeBelow((int)size.Width, (int)size.Height, most, room);
-        return (picture, new CGSize(width, height));
+        return (picture, new CGSize(width, height), reading is { IsCompleted: false } ? reading : null);
+    }
+
+    private static Small Start(ReadOnlyMemory<byte> file, int most)
+    {
+        // Twice as many points as are shown, for screens with a high resolution.
+        var largest = most * 2;
+        if (SizeOf(file) is { } whole && whole.Width * (long)whole.Height is > Quick and <= PicturePages.MostPixels)
+        {
+            var scale = Math.Min(1, largest / (double)Math.Max(whole.Width, whole.Height));
+            var later = new NSImage(new CGSize(Math.Max(1, Math.Round(whole.Width * scale)), Math.Max(1, Math.Round(whole.Height * scale))));
+            return new(most, later, FillAsync(later, file, largest));
+        }
+
+        using var image = Load(file, largest);
+        return new(most, image is null ? null : new NSImage(image, new CGSize(image.Width, image.Height)));
+    }
+
+    private static async Task FillAsync(NSImage picture, ReadOnlyMemory<byte> file, int largest)
+    {
+        await OneByOne.WaitAsync();
+        try
+        {
+            using var image = await Task.Run(() =>
+            {
+                using var pool = new NSAutoreleasePool();
+                return Load(file, largest);
+            }) ?? throw new InvalidDataException("The system can't read this picture");
+            using var points = new NSBitmapImageRep(image) { Size = picture.Size };
+            picture.AddRepresentation(points);
+        }
+        finally
+        {
+            OneByOne.Release();
+        }
+    }
+
+    /// <summary>How large a picture says it is, as it is seen: a camera can say that it was turned.</summary>
+    private static (int Width, int Height)? SizeOf(ReadOnlyMemory<byte> file)
+    {
+        file = MovingPicture.FirstOnly(file);
+        if (!LinkPreviews.IsUsualPicture(file.Span))
+        {
+            return null;
+        }
+
+        using var data = NSData.FromArray(file.ToArray());
+        using var source = CGImageSource.FromData(data);
+        return source is null || source.ImageCount == 0 || source.GetProperties(0) is not { PixelWidth: { } width, PixelHeight: { } height } its || width <= 0 || height <= 0 ? null
+            : (int?)its.Orientation >= 5 ? (height, width) : (width, height);
     }
 
     /// <summary>One of <see cref="Icons"/>, drawn sharply at any size.</summary>

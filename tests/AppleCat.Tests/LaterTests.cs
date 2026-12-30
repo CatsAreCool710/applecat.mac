@@ -105,6 +105,93 @@ public sealed class LaterTests
     });
 
     [Fact]
+    public void Keeping_a_scheduled_message_leaves_it_selected() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var dialogs = new Answers();
+        var chat = t.Network.OpenChat("ann");
+        Assert.Null(t.App.Later.Add(chat, "coffee", t.App.Clock.GetUtcNow().AddHours(1)));
+        Assert.Null(t.App.Later.Add(chat, "tea", t.App.Clock.GetUtcNow().AddHours(2)));
+        LaterPages.Open(dialogs, t.App);
+        var pages = Assert.Single(dialogs.Opened);
+        var list = Of<ListField>(pages);
+        list.Selected = 1;
+        dialogs.Agrees.Enqueue(false);
+        await Button(pages, "_Remove").Run();
+        Assert.Equal(2, t.App.Later.All.Count);
+        Assert.Contains("tea", Assert.Single(dialogs.Asked), StringComparison.Ordinal);
+        Assert.Equal(1, list.Selected);
+        dialogs.Agrees.Enqueue(true);
+        list.Removed!();
+        Assert.Equal("coffee", Assert.Single(t.App.Later.All).Text);
+        pages.OnClosed();
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_cannot_be_changed_comes_back_to_the_editor(bool gone) => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var dialogs = new Answers();
+        var chat = t.Network.OpenChat("ann");
+        Assert.Null(t.App.Later.Add(chat, "coffee", t.App.Clock.GetUtcNow().AddHours(1)));
+        LaterPages.Open(dialogs, t.App);
+        var pages = Assert.Single(dialogs.Opened);
+        var words = gone ? "a cup of tea" : "/part";
+        dialogs.Next.Enqueue(asked =>
+        {
+            Texts(asked)[0].Value = words;
+            Texts(asked)[1].Value = "2h";
+            if (gone)
+            {
+                Assert.True(t.App.Later.Remove(Assert.Single(t.App.Later.All)));
+            }
+
+            return true;
+        });
+        dialogs.Agrees.Enqueue(true);
+        dialogs.Next.Enqueue(asked =>
+        {
+            Assert.Equal([words, "2h"], Texts(asked).Select(t => t.Value));
+            Texts(asked)[0].Value = "tea";
+            return true;
+        });
+        await Button(pages, "_Edit…").Run();
+        Assert.Empty(dialogs.Next);
+        if (gone)
+        {
+            Assert.Contains(dialogs.Asked, s => s.Contains(words, StringComparison.Ordinal));
+        }
+
+        Assert.Equal("tea", Assert.Single(t.App.Later.All).Text);
+        pages.OnClosed();
+    });
+
+    [Fact]
+    public void A_changed_message_stays_when_the_question_was_about_earlier_words() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var dialogs = new Answers();
+        var chat = t.Network.OpenChat("ann");
+        Assert.Null(t.App.Later.Add(chat, "coffee", t.App.Clock.GetUtcNow().AddHours(1)));
+        LaterPages.Open(dialogs, t.App);
+        var pages = Assert.Single(dialogs.Opened);
+        dialogs.WhenAsked = risky =>
+        {
+            Assert.True(risky);
+            Assert.Null(t.App.Later.Edit(Assert.Single(t.App.Later.All), "tea"));
+            return Task.CompletedTask;
+        };
+        dialogs.Agrees.Enqueue(true);
+        await Button(pages, "_Remove").Run();
+        Assert.Contains("coffee", Assert.Single(dialogs.Asked), StringComparison.Ordinal);
+        Assert.Equal("tea", Assert.Single(t.App.Later.All).Text);
+        Assert.Contains("changed", dialogs.Said[^1], StringComparison.Ordinal);
+        pages.OnClosed();
+    });
+
+    [Fact]
     public void Those_that_wait_can_be_changed_and_removed() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
@@ -147,6 +234,8 @@ public sealed class LaterTests
         Assert.StartsWith("Can't send it", dialogs.Said[^1], StringComparison.Ordinal);
         Assert.Equal(2, app.App.Later.All.Count);
 
+        dialogs.Agrees.Enqueue(true);
+        dialogs.Agrees.Enqueue(true);
         await Button(pages, "_Remove").Run();
         Assert.Equal("first", Assert.Single(app.App.Later.All).Text);
         await Button(pages, "_Remove").Run();

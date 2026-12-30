@@ -6,7 +6,7 @@ AppleCat looks for a new version once a day, or as often as you choose on the Up
 
 Check for updates in the Help menu, or `/update`, looks right away and shows what is new. There, Update and restart installs it, Skip this version leaves it out, and Open web page shows it in your browser. To have that window open by itself when there is a new version, turn on "Open the update window when there is a new AppleCat" on the Updates tab.
 
-AppleCat checks what it downloaded, exits, puts the new version in the place of the old one, and starts again. If that fails, the version you had stays.
+AppleCat checks what it downloaded, quits, puts the new version in the place of the old one, and starts again. If that fails, the version you had stays.
 
 For that, AppleCat has to be in the Applications folder, or in another one that you may change. macOS can want you to allow it, in System Settings under Privacy & Security, App Management. A copy that you built from the source can't update itself.
 

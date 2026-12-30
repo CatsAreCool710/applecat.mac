@@ -1,18 +1,20 @@
 # Keyboard shortcuts
 
+On most Mac keyboards, hold Fn (Globe) with the F keys, or turn on Use F1, F2, etc. keys as standard function keys in System Settings, Keyboard, Keyboard Shortcuts, Function Keys. The extra Command+Option shortcuts for panes, viewing a message and repeating speech work when you have not changed the action's keys or assigned that shortcut to something else.
+
 Most of these can be changed on the Keyboard shortcuts page of Settings, which can also give a key to a [command](commands). Command+Slash shows the keys as they are now.
 
 ## Message box
 
-- **Enter**: Sends the message
-- **Shift+Enter**: New line in the message
+- **Return**: Sends the message
+- **Shift+Return**: New line in the message
 - **Tab**: Finishes a nick, channel, command or :emoji: name
 - **Up and Down**: Messages you sent, from the first and last line
 - **Escape**: Cancels a reply
 
 ## Message list
 
-- **Enter**: Opens the link in a message, or its menu when it has none
+- **Return**: Opens the link in a message, or its menu when it has none
 - **Up on the first message**: Loads older messages
 - **Shift+Up and Shift+Down**: Select several messages, which Command+C copies
 - **Command+A**: Selects all messages
@@ -22,12 +24,11 @@ Most of these can be changed on the Keyboard shortcuts page of Settings, which c
 ## By number
 
 - **Option+1 to Option+0**: Buffers 1 to 10
-- **Option+Q to Option+P**: Buffers 11 to 20
-- **Option+A to Option+Semicolon**: Buffers 21 to 30
+- **Command+Option+1 to Command+Option+0**: Buffers 11 to 20
 - **Command+1 to Command+0**: The last ten messages, the newest first. Once: read it. Twice: copy it. Three times: copy its link
 - **Option+Shift+1 to Option+Shift+0**: The same messages. Once: copy it in the other format. Twice: go to it in the message list. Three times: open its link
 
-Under Number keys in Settings, Command+Shift can take the place of Option+Shift. But macOS takes pictures of the screen with Command+Shift+3, 4 and 5, so those three don't reach AppleCat then. In the message box, Option with a letter types what your keyboard has there, and the letters go to buffers from everywhere else.
+Under Number keys in Settings, Command+Shift can take the place of Option+Shift. But macOS takes pictures of the screen with Command+Shift+3, 4 and 5, so those three don't reach AppleCat then. Option with a letter no longer goes to a buffer. For buffers after the twentieth, use Go to buffer (Command+Option+G) or type the number as a command, such as `/21`.
 
 ## AppleCat menu
 
@@ -48,9 +49,12 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 - **Command+V**: Paste
 - **Command+A**: Select all
 - **Command+F**: Search history
+- **Command+G**: Find older
+- **Command+Shift+G**: Find newer
 - **F3**: Find older
 - **Shift+F3**: Find newer
 - **F4**: View message
+- **Command+Option+V**: View message
 - **Shift+F4**: Read as text
 - **Command+Shift+J**: Emoji
 - **Command+B**: Bold
@@ -59,6 +63,8 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 - **Command+Shift+X**: Strikethrough
 - **Command+K**: Color
 - **Command+O**: Plain text
+
+In the Shift+F4 window, Command+F finds words, Command+G goes to the next match and Command+Shift+G goes back.
 
 ## View menu
 
@@ -85,13 +91,14 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 - **Shift+F5**: Speech here
 - **Command+Shift+Page up**: Move up
 - **Command+Shift+Page down**: Move down
-- **Option+Enter**: Buffer settings
+- **Option+Return**: Buffer settings
 - **Command+W**: Close
+- **Command+W in a buffer's own window**: Put the buffer back in the main window
 - **Command+Shift+T**: Reopen closed buffer
 
 ## Go menu
 
-- **Command+G**: Go to buffer
+- **Command+Option+G**: Go to buffer
 - **Control+Tab**: Next buffer
 - **Control+Shift+Tab**: Previous buffer
 - **Command+Page down**: Next server
@@ -105,7 +112,9 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 - **Command+Shift+H**: Mentions of you
 - **Command+Shift+M**: Messages
 - **F6**: Next pane
+- **Command+Option+N**: Next pane
 - **Shift+F6**: Previous pane
+- **Command+Option+P**: Previous pane
 
 ## Speech menu
 
@@ -113,9 +122,9 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 - **Option+F5**: Speech in the background
 - **Command+Shift+D**: Do not disturb
 - **F12**: Repeat last speech
+- **Command+Option+R**: Repeat last speech
 - **Shift+F12**: Repeat earlier speech
 - **Command+I**: Say status
-- **Command+Shift+G**: Say lag
 
 ## Tools menu
 
