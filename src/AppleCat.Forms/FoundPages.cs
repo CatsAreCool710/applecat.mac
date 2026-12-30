@@ -54,7 +54,7 @@ public sealed class FoundPages
             };
         }
 
-        _list = f.Add(new ListField(isLinks ? "_Links" : "_Mentions"));
+        _list = f.Add(new ListField(isLinks ? "_Links" : "_Mentions") { Empty = isLinks ? "No links" : "No mentions" });
         _list.Chosen = () =>
         {
             Use(isOpened: isLinks);
@@ -176,7 +176,7 @@ public static class RawPages
         dialogs.Open(own =>
         {
             var lines = new List<string>();
-            var list = new ListField("_Raw log");
+            var list = new ListField("_Raw log") { Empty = "The raw log is empty" };
             var isWaiting = false;
             var pages = Pages.Reading("Raw log", f =>
             {

@@ -218,6 +218,7 @@ public sealed class PagesTests
         Assert.NotEmpty(pages.Title);
         Assert.True(pages.IsReading, "It does everything at once, so there is nothing to agree to");
         Assert.NotEmpty(FieldsOf(pages).OfType<ListField>());
+        Assert.All(FieldsOf(pages).OfType<ListField>(), l => Assert.False(string.IsNullOrWhiteSpace(l.Empty), l.Name));
         pages.OnClosed();
         Assert.True(pages.IsClosed);
     });

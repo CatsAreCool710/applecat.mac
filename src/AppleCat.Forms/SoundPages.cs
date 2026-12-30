@@ -194,7 +194,7 @@ internal static class SoundPages
         var f = new Form("Sounds");
         var folder = host.App.DataFolder;
         var all = OwnSounds.List(folder);
-        var list = f.Add(new ListField("_Sounds for people"));
+        var list = f.Add(new ListField("_Sounds for people") { Empty = "No sounds imported" });
         void Fill(string? name, bool focuses = false)
         {
             var at = list.Selected;

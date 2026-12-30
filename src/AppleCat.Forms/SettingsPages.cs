@@ -153,7 +153,7 @@ public sealed class SettingsPages
     private readonly SoundChoice _choice;
     private readonly Dictionary<SoundEvent, string> _files;
     private readonly ListField _sounds = new("Sound _events");
-    private readonly ListField _people = new("_People with a sound of their own");
+    private readonly ListField _people = new("_People with a sound of their own") { Empty = "Nobody has a sound yet" };
 
     private ChoiceField? _volume;
     private ChoiceField? _zoom;
@@ -2424,7 +2424,7 @@ public sealed class SettingsPages
         var f = new Form("Shortcuts");
         var edits = new ShortcutEdits(_host.Actions, _p);
         var all = edits.All;
-        var list = f.Add(new ListField("_Keyboard shortcuts"));
+        var list = f.Add(new ListField("_Keyboard shortcuts") { Empty = "No shortcuts match" });
         Shortcut? Selected() => all.ElementAtOrDefault(list.Selected);
         void Fill(string? at, bool focuses = false)
         {
@@ -2510,7 +2510,7 @@ public sealed class SettingsPages
         // Keep the spelling of the original name so that changing only its case counts too.
         var original = new Dictionary<string, string>(_app.Settings.Aliases, StringComparer.Ordinal);
         var aliases = new SortedDictionary<string, string>(original, StringComparer.OrdinalIgnoreCase);
-        var list = f.Add(new ListField("_Aliases, names of your own for commands"));
+        var list = f.Add(new ListField("_Aliases, names of your own for commands") { Empty = "No aliases" });
         void Fill(string? at, bool focuses) => list.Fill(
             aliases.Select(a => $"/{a.Key}: {(Commands.HasSecret(a.Value) ? "has a password in it" : a.Value)}"),
             at is null ? Math.Max(0, list.Selected) : aliases.Keys.ToList().FindIndex(k => k.Equals(at, StringComparison.OrdinalIgnoreCase)), focuses);

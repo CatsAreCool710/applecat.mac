@@ -46,7 +46,7 @@ public static class BookmarkPages
     {
         var f = new Form();
         var filter = f.Text("_Filter", "");
-        var list = f.Add(new ListField("_Bookmarks"));
+        var list = f.Add(new ListField("_Bookmarks") { Empty = "No bookmarks here. The menu of a message can add one" });
         var pages = new Pages("Bookmarks") { IsReading = true, StartField = list };
         pages.Add("", f);
         List<Bookmark> shown = [];
@@ -132,7 +132,7 @@ public static class LayoutPages
 
     private static Pages Make(IDialogs dialogs, Layouts layouts)
     {
-        var list = new ListField("Saved _layouts");
+        var list = new ListField("Saved _layouts") { Empty = "No layouts saved" };
         var pages = Pages.Reading("Layouts", _ => { });
         pages.StartField = list;
         var f = pages.All[0].Tabs[0];

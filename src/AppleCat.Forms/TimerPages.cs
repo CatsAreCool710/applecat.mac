@@ -35,7 +35,7 @@ public static class TimerPages
 
     private static Pages Make(IDialogs dialogs, ChatApp app, Conversation where)
     {
-        var list = new ListField("_Timers");
+        var list = new ListField("_Timers") { Empty = "No timers running" };
         Action look = () => { };
         var pages = Pages.Reading("Timers", f => look = Fill(f, list, dialogs, app, where));
         pages.StartField = list;

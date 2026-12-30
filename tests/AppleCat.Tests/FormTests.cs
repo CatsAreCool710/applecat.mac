@@ -190,6 +190,25 @@ public sealed class FormTests
     private static string Text<T>(T value) => JsonSerializer.Serialize(value, Numbers);
 
     [Fact]
+    public void People_sounds_and_aliases_say_when_they_are_empty() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var dialogs = new Answers();
+        var pages = SettingsPages.Make(new(t.App, []), dialogs);
+        Assert.NotEmpty(Find<ListField>(pages, "People with").Empty);
+        Assert.NotEmpty(Find<ListField>(pages, "Aliases").Empty);
+        Assert.NotEmpty(Find<ListField>(pages, "Keyboard shortcuts").Empty);
+        dialogs.Next.Enqueue(people =>
+        {
+            Assert.NotEmpty(Find<ListField>(people, "Sounds for people").Empty);
+            return false;
+        });
+        await Button(pages, "Manage people sounds…").Run();
+        Assert.Empty(dialogs.Next);
+        pages.OnClosed();
+    });
+
+    [Fact]
     public void Stop_ends_the_timer_that_is_shown_there() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

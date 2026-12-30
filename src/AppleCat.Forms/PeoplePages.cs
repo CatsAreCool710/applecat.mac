@@ -61,7 +61,7 @@ public sealed class PeoplePages
         _kinds = [.. Enumerable.Range(0, Kinds.Length).Where(k => k <= Colors || network.Lists.Has(OnServer(k)))];
         _kind = f.Choice("_List", [.. _kinds.Select(k => Kinds[k].Name)], 0);
         _note = f.Note("");
-        _list = f.Add(new ListField("_Entries"));
+        _list = f.Add(new ListField("_Entries") { Empty = "No entries" });
         _buttons = f.Buttons(
             new ButtonAction("_Add…", AddAsync),
             new ButtonAction("C_hange…", ChangeAsync) { CanRun = () => Kind == Colors && _rows.Count > 0 },
