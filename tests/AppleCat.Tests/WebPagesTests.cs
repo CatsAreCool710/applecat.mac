@@ -119,6 +119,31 @@ public sealed class WebPagesTests
     });
 
     [Fact]
+    public void Closed_pages_of_a_script_leave_the_list_of_open_pages() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App) { HasWebPages = true };
+        using var actions = new ChatActions(app.App, window);
+        IClientActions its = actions;
+        for (var n = 0; n < 20; n++)
+        {
+            its.ShowPage($"Round {n}", "one");
+            window.Opened[^1].OnClosed();
+        }
+
+        its.ShowPage("Score", "one");
+        var first = window.Opened[^1];
+        its.ShowPage("Score", "two");
+        first.OnClosed();
+        var second = window.Opened[^1];
+        its.ShowPage("Score", "two");
+        Assert.Same(second, window.Opened[^1]);
+        second.OnClosed();
+        var help = typeof(ChatActions).GetField("_help", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        Assert.Empty(Assert.IsAssignableFrom<System.Collections.IDictionary>(help.GetValue(actions)));
+    });
+
+    [Fact]
     public void A_script_shows_a_page_and_another_one_takes_its_place() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

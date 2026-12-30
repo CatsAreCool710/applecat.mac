@@ -708,6 +708,13 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         {
             var pages = make(own);
             _help[title] = (pages, content);
+            pages.Closed += () =>
+            {
+                if (_help.TryGetValue(title, out var current) && current.Pages == pages)
+                {
+                    _help.Remove(title);
+                }
+            };
             return pages;
         });
     }
