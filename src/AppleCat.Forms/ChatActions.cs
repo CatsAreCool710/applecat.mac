@@ -564,6 +564,8 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     string? IClientActions.DescribeNotifications() => Notified();
 
+    Task<string?> IClientActions.CheckBackgroundAsync(string path) => Task.Run(() => _window.WhyNotPicture(path));
+
     string IClientActions.Input
     {
         get => _window.Input;

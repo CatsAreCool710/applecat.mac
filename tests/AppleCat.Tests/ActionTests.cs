@@ -26,6 +26,10 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 {
     public KeyChord? Keys { get; init; }
 
+    public Func<string, string?>? ReadPicture { get; init; }
+
+    string? IDialogs.WhyNotPicture(string file) => ReadPicture is { } read ? read(file) : Backdrop.WhyNot(file);
+
     public List<string> Did { get; } = [];
 
     public Conversation? Shown => app.Current;
