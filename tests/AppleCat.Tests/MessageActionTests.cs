@@ -105,6 +105,14 @@ public sealed class MessageActionTests
     }
 
     [Fact]
+    public void Leaving_a_conversation_above_the_end_does_not_keep_it_alive()
+    {
+        var source = Read("MessageList.cs");
+        Assert.Contains("ConditionalWeakTable<Conversation,", source, StringComparison.Ordinal);
+        Assert.Contains("_above.Remove(conversation, out var", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_press_in_a_split_uses_that_pane_and_the_line_that_was_pressed()
     {
         var window = Read("MainWindow.cs");
