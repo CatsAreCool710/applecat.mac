@@ -1207,9 +1207,15 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private async Task SendFileAsync()
     {
         var where = Shown!;
-        foreach (var file in await _window.OpenFilesAsync($"Send a file to {where.Title}"))
+        var files = await _window.OpenFilesAsync($"Send a file to {where.Title}");
+
+        // Choosing it was the yes to it, but where the rest is encrypted, there is one thing more to know.
+        if (files.Count > 0 && (!where.IsEncrypted || await MaySendAsync(NameOf(files))))
         {
-            _ = _app.Uploads.SendFileAsync(where, file);
+            foreach (var file in files)
+            {
+                _ = SendAsync(where, file);
+            }
         }
     }
 
@@ -1228,11 +1234,57 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         ArgumentNullException.ThrowIfNull(files);
         var where = Shown;
         List<string> there = [.. files.Where(File.Exists)];
-        if (there.Count > 0 && await MaySendAsync(there.Count == 1 ? Path.GetFileName(there[0]) : $"{there.Count} files"))
+        if (there.Count > 0 && await MaySendAsync(NameOf(there)))
         {
             foreach (var file in there)
             {
-                _ = _app.Uploads.SendFileAsync(where!, file);
+                _ = SendAsync(where!, file);
+            }
+        }
+    }
+
+    private static string NameOf(IReadOnlyList<string> files) => files.Count == 1 ? Path.GetFileName(files[0]) : $"{files.Count} files";
+
+    /// <summary>How the core ends its words about a file that it holds back for what is hidden in it.</summary>
+    private const string HeldBack = ". /upload -keep sends it as it is";
+
+    /// <summary>The last question about such a file. There can be several files, and there is one question at a time.</summary>
+    private Task _asksAboutHidden = Task.CompletedTask;
+
+    /// <summary>Sends a file. When it has something hidden that can't be taken out, the user decides whether it goes all the same.</summary>
+    private async Task SendAsync(Conversation where, string file)
+    {
+        var (name, why) = (Path.GetFileName(file), "");
+        void Listen(string said)
+        {
+            var start = $"{name} wasn't sent: ";
+            if (said.StartsWith(start, StringComparison.Ordinal) && said.EndsWith(HeldBack, StringComparison.Ordinal))
+            {
+                why = said[start.Length..^HeldBack.Length];
+            }
+        }
+
+        _app.Announcer.Answered += Listen;
+        try
+        {
+            await _app.Uploads.SendFileAsync(where, file);
+        }
+        finally
+        {
+            _app.Announcer.Answered -= Listen;
+        }
+
+        if (why.Length > 0)
+        {
+            await (_asksAboutHidden = AskAsync(_asksAboutHidden));
+        }
+
+        async Task AskAsync(Task before)
+        {
+            await before;
+            if (await _window.AgreesAsync($"Send {name} as it is?\n\n{char.ToUpperInvariant(why[0])}{why[1..]}.", isRisky: true))
+            {
+                _ = _app.Uploads.SendFileAsync(where, file, keepsHidden: true);
             }
         }
     }
@@ -1261,7 +1313,9 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             return false;
         }
 
-        return await _window.AgreesAsync($"Send {what} to {_app.Uploads.Place(where.Network)}?\n\nAnyone who has the link can see it.") && Shown == where;
+        var isEncrypted = where.IsEncrypted;
+        return await _window.AgreesAsync($"Send {what} to {_app.Uploads.Place(where.Network)}?\n\nAnyone who has the link can see it.{(isEncrypted ? " The file itself isn't encrypted, and the site can see it." : "")}",
+            isRisky: isEncrypted) && Shown == where;
     }
 
     private async Task ChangeNickAsync()
@@ -1397,7 +1451,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     // ---- Messages.
 
-    private bool CanReact(ChatLine? line) => line is { IsChat: true, IsDeleted: false, MessageId: not null } && Shown is { } shown && ChatApp.HomeOf(shown, line).Network.CanReact;
+    private bool CanReact(ChatLine? line) => line is not null && Shown is { } shown && ChatNetwork.CanReactTo(shown, line);
 
     private bool CanDelete(ChatLine? line) => line is { IsChat: true, IsDeleted: false, MessageId: not null } && Shown is { } shown
         && ChatApp.HomeOf(shown, line) is var home && home.Network.CanDelete && (line.IsOwn || home.IsOperator);

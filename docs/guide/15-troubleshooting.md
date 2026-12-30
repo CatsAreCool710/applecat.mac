@@ -75,6 +75,10 @@ If something odd started after you added one, unload it in Scripts and plugins a
 
 **It isn't there.** It needs libotr, such as from Homebrew: `brew install libotr`.
 
+**Your key can't be read.** The keychain didn't give the key to your saved passwords. Unlock it, and start AppleCat again. AppleCat doesn't make another key meanwhile, so nobody has to verify you again. If the old key is gone for good, `/otr newkey` makes another one.
+
+**A message can't be read.** The other program still has a chat that yours doesn't know any more. Type `/otr init` to start again, and ask them to say it once more.
+
 ## Updates
 
 **AppleCat can't update itself.** It has to be in the Applications folder, or in another one that you may change. If macOS says that AppleCat was prevented from changing apps, allow it in System Settings under Privacy & Security, App Management. [Updates and privacy](updates-privacy) has more.
