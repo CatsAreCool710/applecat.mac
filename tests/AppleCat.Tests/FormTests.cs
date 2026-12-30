@@ -179,6 +179,47 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void Channel_tools_offer_the_ban_type_of_the_network() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.Network.Config.Own["ban_type"] = "nick";
+        var dialogs = new Answers();
+        ChannelPages.Open(dialogs, app.Network.Open("#cats", ConversationKind.Channel));
+        var pages = Assert.Single(dialogs.Opened);
+        Assert.Equal((int)BanKind.Nick, Find<ChoiceField>(pages, "Ban by").Value);
+        pages.OnClosed();
+    });
+
+    [Fact]
+    public void Invite_follows_the_mode_of_the_channel() => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var app = new TestApp(server.Config("#cats")) { Server = server };
+        _ = app.Network.ConnectAsync();
+        await server.Accept();
+        await server.Expect("JOIN #cats");
+        await server.Send(":me!u@h JOIN #cats", ":s 353 me = #cats :me @ann", ":s 366 me #cats :End");
+        await app.Until(() => app.Network.Find("#cats") is { People.Count: 2 }, "the people are there");
+        var channel = app.Conversation("#cats");
+        var dialogs = new Answers();
+        ChannelPages.Open(dialogs, channel);
+        var pages = Assert.Single(dialogs.Opened);
+        var invite = Button(pages, "Invite");
+        var buttons = FieldsOf(pages).OfType<ButtonsField>().Single(b => b.Buttons.Contains(invite));
+        var changes = 0;
+        buttons.Changed += () => changes++;
+        Assert.True(invite.CanRun!());
+        Assert.False(Button(pages, "Kick").CanRun!());
+        await server.Send(":s 324 me #cats +tn", ":ann!u@h MODE #cats +i");
+        await app.Until(() => channel.HasMode('i') && changes > 0, "invites restricted");
+        Assert.False(invite.CanRun!());
+        await server.Send(":ann!u@h MODE #cats +o me");
+        await app.Until(() => channel.IsOperator, "op");
+        Assert.True(invite.CanRun!());
+        pages.OnClosed();
+    });
+
+    [Fact]
     public void Channel_tools_can_be_used_as_soon_as_the_user_is_an_operator() => OneThread.Run(async () =>
     {
         using var server = new ScriptedServer();
