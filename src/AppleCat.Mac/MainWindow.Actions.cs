@@ -481,7 +481,7 @@ internal sealed partial class MainWindow
                     Present();
                 }
 
-                if ((logout || !HasToAsk || await AgreesAsync("Exit AppleCat?")) && await ScriptEditor.MayCloseAllAsync(this, Present, _app))
+                if ((logout || !HasToAsk || await AgreesAsync("Quit AppleCat?", yes: "Quit")) && await ScriptEditor.MayCloseAllAsync(this, Present, _app))
                 {
                     await LeaveAsync();
                 }

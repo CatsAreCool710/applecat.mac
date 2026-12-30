@@ -24,6 +24,13 @@ namespace AppleCat.Tests;
 /// <summary>What the windows with fields refuse, tell and keep, made without showing them.</summary>
 public sealed class DialogTests
 {
+    [Fact]
+    public void The_window_asks_about_quitting()
+    {
+        var quit = MessageActionTests.Read("MainWindow.Actions.cs");
+        Assert.Contains("AgreesAsync(\"Quit AppleCat?\", yes: \"Quit\")", quit, StringComparison.Ordinal);
+    }
+
     private static IEnumerable<Field> FieldsOf(Pages pages) => pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields);
 
     private static T Find<T>(Pages pages, string name)
