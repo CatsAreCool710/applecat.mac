@@ -31,6 +31,9 @@ internal sealed class MessageList
     /// <summary>Those that were left while reading further up, and whether new messages were still followed there.</summary>
     private readonly ConditionalWeakTable<Conversation, StrongBox<bool>> _above = [];
     private readonly NSObject[] _observers;
+
+    /// <summary>AppKit keeps a weak reference to the search for each rotor.</summary>
+    private readonly Rotor[] _rotors;
     private Conversation? _conversation;
     private bool _isFollowing = true;
     private bool _isReading;
@@ -52,6 +55,8 @@ internal sealed class MessageList
             cell.Show(text, PicturePages.SpokenOf(line), nick, pictures);
         }, line => look().BackOf(line), takesSeveral: true);
         Rows.SelectionChanged += OnSelected;
+        _rotors = [new(this, Core.StepTo.Mention), new(this, Core.StepTo.Link), new(this, null)];
+        Rows.Table.AccessibilityCustomRotors = [new("Mentions", _rotors[0]), new("Links", _rotors[1]), new("Unread", _rotors[2])];
         Rows.Chosen += line => Chosen?.Invoke(line);
         Rows.Table.Pointed = point => Rows.At(point) is var (line, cell, _) && look().Home(line) is { } home && cell?.NickPlace is { } its
             && Rows.Table.ConvertRectFromView(its, cell) is var place && place.Contains(point) ? new(home, line.Sender, place) : null;
@@ -359,6 +364,66 @@ internal sealed class MessageList
         return at < 0 ? (null, problem) : (StepTo(at), "");
     }
 
+    /// <summary>Search the same rows as the keys, including those beyond the visible part of the table.</summary>
+    private sealed class Rotor(MessageList list, StepTo? kind) : NSAccessibilityCustomRotorItemSearchDelegate
+    {
+        public override NSAccessibilityCustomRotorItemResult? GetResult(NSAccessibilityCustomRotor rotor, NSAccessibilityCustomRotorSearchParameters searchParameters)
+        {
+            if (list.Shown is not { } here || list.Rows.Table.Window is not { } window)
+            {
+                return null;
+            }
+
+            var rows = list.Rows;
+            var back = searchParameters.SearchDirection == NSAccessibilityCustomRotorSearchDirection.Previous;
+            var from = list.Selected is null ? rows.Items.Count : rows.Index;
+            if (searchParameters.CurrentItem?.TargetElement is Match current && rows.IndexOf(current.Line) is >= 0 and var index)
+            {
+                from = index;
+                if (kind is null && current.Line == here.Buffer.FirstUnread)
+                {
+                    return null;
+                }
+            }
+
+            var at = RotorSearch.Find(here, rows.Items, from, back, kind);
+            if (at < 0)
+            {
+                return null;
+            }
+
+            rows.ScrollTo(at);
+            var line = rows.Items[at];
+            var cell = rows.Table.GetView(0, at, true);
+            var frame = rows.Table.ConvertRectToView(rows.Table.RectForRow(at), null);
+            return new NSAccessibilityCustomRotorItemResult(new Match(list, line)
+            {
+                AccessibilityElement = true,
+                AccessibilityRole = NSAccessibilityRoles.StaticTextRole,
+                AccessibilityParent = rows.Table,
+                AccessibilityLabel = cell?.AccessibilityValue?.ToString() ?? line.ToString(),
+                AccessibilityFrame = window.ConvertRectToScreen(frame),
+            });
+        }
+    }
+
+    /// <summary>A row view is reused as the table scrolls. Keep the message itself as the target.</summary>
+    private sealed class Match(MessageList list, ChatLine line) : NSAccessibilityElement
+    {
+        public ChatLine Line => line;
+
+        public override bool AccessibilityPerformPress()
+        {
+            if (list.Rows.Table.Window is null || !list.Rows.Items.Contains(line))
+            {
+                return false;
+            }
+
+            list.GoTo(line, focuses: true);
+            return true;
+        }
+    }
+
     /// <summary>Scrolls a page or half of one, and leaves the selection and the keyboard where they are.</summary>
     public void Page(int step, bool isHalf)
     {
@@ -405,7 +470,16 @@ internal sealed class MessageList
     }
 
     /// <summary>Stops listening to the scrolling.</summary>
-    public void Close() => NSNotificationCenter.DefaultCenter.RemoveObservers(_observers);
+    public void Close()
+    {
+        Rows.Table.AccessibilityCustomRotors = [];
+        foreach (var rotor in _rotors)
+        {
+            rotor.Dispose();
+        }
+
+        NSNotificationCenter.DefaultCenter.RemoveObservers(_observers);
+    }
 
     private void OnSelected()
     {

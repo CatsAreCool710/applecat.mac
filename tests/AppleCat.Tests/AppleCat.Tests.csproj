@@ -28,6 +28,7 @@
     <Compile Include="../../src/AppleCat.Mac/NotificationReply.cs" Link="NotificationReply.cs" />
     <Compile Include="../../src/AppleCat.Mac/NotificationStatus.cs" Link="NotificationStatus.cs" />
     <Compile Include="../../src/AppleCat.Mac/OlderMessages.cs" Link="OlderMessages.cs" />
+    <Compile Include="../../src/AppleCat.Mac/RotorSearch.cs" Link="RotorSearch.cs" />
     <Compile Include="../../src/AppleCat.Mac/SavedPlaces.cs" Link="SavedPlaces.cs" />
     <Compile Include="../../src/AppleCat.Mac/TabChanges.cs" Link="TabChanges.cs" />
     <Compile Include="../../src/AppleCat.Mac/SingleInstance.cs" Link="SingleInstance.cs" />

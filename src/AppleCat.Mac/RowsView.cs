@@ -900,6 +900,8 @@ internal sealed class RowsView<T>
 
     public IReadOnlyList<T> Items => _items;
 
+    public int IndexOf(T item) => _items.IndexOf(item);
+
     /// <summary>How large the rows are, beside the rest of the window.</summary>
     public double Scale { get; set; } = 1;
 
