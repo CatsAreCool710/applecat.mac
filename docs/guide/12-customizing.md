@@ -16,7 +16,7 @@ Delete is the key that erases backwards. To erase forwards, use Forward Delete, 
 
 The second has two keys: F8, and then A. The third runs two commands. An action can have several shortcuts. `/bind` alone lists all shortcuts, and `/bind -list` every action that can have one. `/bind -delete Command+F2` takes one away, and `/bind -reset F9` gives a key back what it usually does. `/bind -reset -all -yes` does so for all of them.
 
-While you press a shortcut of several keys, each step is spoken, and Escape cancels it. macOS keeps a few for itself, such as Command+Q, Command+H, Command+M, Command+Space, and Command+Shift with 3, 4 or 5, so those can't be chosen. F10 can't be a shortcut either.
+While you press a shortcut of several keys, each step is spoken, and Escape cancels it. macOS keeps a few for itself, such as Command+Q, Command+H, Command+M, Command+Space, and Command+Shift with 3, 4 or 5, so those can't be chosen. Command+Grave and Command+Shift+Grave go through the windows of an app. macOS also uses Command+Option with H, D, F5 or Space. You keep any shortcuts you already gave those keys. F10 can't be a shortcut either.
 
 The tab Number keys has what to hold with a number to go to a buffer or to read a recent message. Two of these can't have the same keys: choose what another one has, and they change places. A shortcut of your own goes before the numbers, so you can put something else on Option+Q, for example. In the message box, Option with a letter types the sign that your keyboard has there, unless you chose that shortcut yourself.
 

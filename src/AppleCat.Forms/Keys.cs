@@ -39,6 +39,9 @@ public static class KeyStyle
     /// <summary>Keys that belong to the system besides the reserved ones, as they are saved.</summary>
     public static IReadOnlySet<string> Taken { get; set; } = new HashSet<string>();
 
+    /// <summary>Keys reserved since an earlier version. What people already gave them stays.</summary>
+    public static IReadOnlySet<string> Kept { get; set; } = new HashSet<string>();
+
     /// <summary>Usual keys that are others here, by the id of what they do. Empty for none.</summary>
     public static IReadOnlyDictionary<string, string> Usual { get; set; } = new Dictionary<string, string>();
 
@@ -111,6 +114,8 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
     public bool IsUsable => !IsReserved && !(KeyStyle.HasAltGr && Modifiers.HasFlag(KeyModifiers.Ctrl) && Modifiers.HasFlag(KeyModifiers.Alt))
         && (IsFunctionKey ? Key != "F10" : (Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt)) != 0);
 
+    internal bool CanKeep => IsUsable || KeyStyle.Kept.Contains(ToString());
+
     /// <summary>As the user knows the keys. <see cref="ToString"/> is the same on every system.</summary>
     public string Shown => KeyStyle.In(ToString());
 
@@ -124,10 +129,10 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
     /// </summary>
     public static string? Sequence(string text) => Sequence(text, saved: false);
 
-    internal static string? Sequence(string text, bool saved)
+    internal static string? Sequence(string text, bool saved, bool keep = false)
     {
         var parts = Shortcuts.Split(text).Select(p => Parse(p, saved)).ToList();
-        return parts.TrueForAll(p => p is not null) && parts[0]!.Value.IsUsable ? string.Join(", ", parts) : null;
+        return parts.TrueForAll(p => p is not null) && parts[0] is { } first && (keep ? first.CanKeep : first.IsUsable) ? string.Join(", ", parts) : null;
     }
 
     /// <summary>Why a text can't be a shortcut, or null when it can.</summary>
@@ -237,7 +242,7 @@ public sealed class KeyMap
         ArgumentNullException.ThrowIfNull(changed);
 
         // What the user chose goes before what is usual.
-        bool IsChanged(AppAction action) => changed.TryGetValue(action.Id, out var text) && (KeyChord.Parse(text) is not { } chosen || chosen.IsUsable);
+        bool IsChanged(AppAction action) => changed.TryGetValue(action.Id, out var text) && (KeyChord.Parse(text) is not { } chosen || chosen.CanKeep);
         var taken = (commands ?? []).Concat(Longer(changed).Select(k => k.Keys)).Select(k => Shortcuts.Split(k)[0]).Concat(KeyStyle.Taken).ToHashSet();
         foreach (var action in actions.OrderByDescending(IsChanged))
         {
@@ -250,7 +255,7 @@ public sealed class KeyMap
 
     /// <summary>Actions that were given several keys, as other versions of AppleCat save them. Here these are kept as commands.</summary>
     public static IEnumerable<(string Keys, string Command)> Longer(IReadOnlyDictionary<string, string> changed) =>
-        changed.Where(k => Shortcuts.Split(k.Value).Length > 1).Select(k => (KeyChord.Sequence(k.Value, saved: true), "/" + k.Key)).Where(k => k.Item1 is not null)!;
+        changed.Where(k => Shortcuts.Split(k.Value).Length > 1).Select(k => (KeyChord.Sequence(k.Value, saved: true, keep: true), "/" + k.Key)).Where(k => k.Item1 is not null)!;
 
     public AppAction? Find(KeyChord keys) => _byKeys.GetValueOrDefault(keys);
 

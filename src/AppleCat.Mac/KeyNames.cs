@@ -35,8 +35,14 @@ internal static partial class KeyNames
         (106, "F16"), (64, "F17"), (79, "F18"), (80, "F19"), (90, "F20"),
     }.ToDictionary(p => p.Place, p => p.Name);
 
+    /// <summary>Reserved on the Mac now, but shortcuts saved before this change still work.</summary>
+    public static IReadOnlySet<string> Kept { get; } = new HashSet<string>
+    {
+        "Ctrl+Grave", "Ctrl+Shift+Grave", "Ctrl+Alt+H", "Ctrl+Alt+D", "Ctrl+Alt+F5", "Ctrl+Alt+Space",
+    };
+
     /// <summary>What belongs to the system, besides what is reserved everywhere. With Shift, 3, 4 and 5 take pictures of the screen. F5 turns VoiceOver on and off.</summary>
-    public static IReadOnlySet<string> Taken { get; } = new HashSet<string> { "Ctrl+Q", "Ctrl+H", "Ctrl+M", "Ctrl+Space", "Ctrl+Alt+Escape", "Ctrl+Shift+Q", "Ctrl+Shift+Slash", "Ctrl+F5", "Ctrl+Shift+3", "Ctrl+Shift+4", "Ctrl+Shift+5" };
+    public static IReadOnlySet<string> Taken { get; } = new HashSet<string>(Kept) { "Ctrl+Q", "Ctrl+H", "Ctrl+M", "Ctrl+Space", "Ctrl+Alt+Escape", "Ctrl+Shift+Q", "Ctrl+Shift+Slash", "Ctrl+F5", "Ctrl+Shift+3", "Ctrl+Shift+4", "Ctrl+Shift+5" };
 
     public static string FullScreenTitle(bool isOn) => isOn ? "Exit Full Screen" : "Enter Full Screen";
 

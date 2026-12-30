@@ -117,6 +117,32 @@ public sealed class KeyTests
         }
     }
 
+    [Theory]
+    [InlineData("Command+Grave")]
+    [InlineData("Command+Shift+Grave")]
+    [InlineData("Command+Option+H")]
+    [InlineData("Command+Option+D")]
+    [InlineData("Command+Option+F5")]
+    [InlineData("Command+Option+Space")]
+    public void The_keys_of_macOS_are_reserved_for_new_shortcuts(string keys)
+    {
+        var before = (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Kept, KeyStyle.HasAltGr);
+        try
+        {
+            (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Kept, KeyStyle.HasAltGr) = (("Command", "Option"), KeyNames.Taken, KeyNames.Kept, false);
+            var chord = KeyChord.Parse(keys)!.Value;
+            Assert.Equal($"{keys} is reserved", chord.Problem);
+            Assert.Null(KeyChord.Sequence(keys));
+            var action = new AppAction("saved", "Saved", "F9", () => { });
+            var map = new KeyMap([action], new Dictionary<string, string> { [action.Id] = chord.ToString() });
+            Assert.Equal(chord, map.KeysOf(action));
+        }
+        finally
+        {
+            (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Kept, KeyStyle.HasAltGr) = before;
+        }
+    }
+
     [Fact]
     public void Settings_call_the_key_return_and_offer_a_choice_for_the_main_window() => Core.Tests.OneThread.Run(async () =>
     {
@@ -142,6 +168,28 @@ public sealed class KeyTests
         finally
         {
             KeyStyle.Names = before;
+        }
+    });
+
+    [Fact]
+    public void A_saved_command_can_be_removed_but_not_replaced_on_a_reserved_key() => Core.Tests.OneThread.Run(async () =>
+    {
+        var before = (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Kept);
+        try
+        {
+            (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Kept) = (("Command", "Option"), KeyNames.Taken, KeyNames.Kept);
+            await using var app = new Core.Tests.TestApp();
+            app.App.Preferences.CommandKeys["Ctrl+Grave"] = "/say hello";
+            using var actions = new ChatActions(app.App, new TestWindow(app.App));
+            app.App.Client = actions;
+            Assert.False(await Core.Commands.TypedAsync(app.App, app.Network.Server, "/bind Command+Grave send"));
+            Assert.Equal("/say hello", app.App.Preferences.CommandKeys["Ctrl+Grave"]);
+            Assert.True(await Core.Commands.TypedAsync(app.App, app.Network.Server, "/bind -delete Command+Grave"));
+            Assert.Empty(app.App.Preferences.CommandKeys);
+        }
+        finally
+        {
+            (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Kept) = before;
         }
     });
 

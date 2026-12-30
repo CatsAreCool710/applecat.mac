@@ -79,6 +79,7 @@ internal static class Program
             }
 
             (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Usual) = (("Command", "Option"), KeyNames.Taken, KeyNames.Usual);
+            KeyStyle.Kept = KeyNames.Kept;
             KeyStyle.HasAltGr = false;
             NSApplication.Init();
             FontLoader.Load();

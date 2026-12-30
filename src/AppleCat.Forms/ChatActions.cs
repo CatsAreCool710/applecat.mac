@@ -596,7 +596,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     string? IClientActions.BindCommand(string keys, string? command)
     {
-        if (KeyChord.Sequence(keys, saved: true) is not { } known)
+        if (KeyChord.Sequence(keys, saved: true, keep: command is null) is not { } known)
         {
             return WhyNot(keys, out _) ?? $"{keys} {KeyStyle.In(NotAKey)}";
         }
@@ -634,7 +634,8 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             ? KeyStyle.In($"{other} is a shortcut, so {known} can't be one. To free it, type /bind -delete {other}") : null;
     }
 
-    string? IClientActions.KeyOf(string text) => KeyChord.Sequence(text);
+    // A previously saved command can still be looked up and removed.
+    string? IClientActions.KeyOf(string text) => KeyChord.Sequence(text, saved: false, keep: true);
 
     ClientAction? IClientActions.ActionWith(string keys) =>
         KeyChord.Parse(keys) is { } chord && _keys.Find(chord) is { } action ? ((IClientActions)this).Actions.First(a => a.Name == action.Id) : null;

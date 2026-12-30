@@ -976,6 +976,54 @@ public sealed class KeyStyleTests
     });
 
     [Fact]
+    public void Newly_reserved_keys_keep_the_shortcuts_people_saved()
+    {
+        var before = (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Kept);
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            KeyStyle.Taken = KeyStyle.Kept = new HashSet<string> { "Ctrl+Grave" };
+            var chord = KeyChord.Parse("Command+Grave")!.Value;
+            Assert.Equal("Command+Grave is reserved", chord.Problem);
+            Assert.Null(KeyChord.Sequence(chord.Shown));
+            var action = new AppAction("test", "Test", "F9", () => { });
+            var saved = new Dictionary<string, string> { [action.Id] = "Ctrl+Grave" };
+            Assert.Same(action, new KeyMap([action], saved).Find(chord));
+            saved[action.Id] += ", F9";
+            Assert.Equal(("Ctrl+Grave, F9", "/test"), Assert.Single(KeyMap.Longer(saved)));
+        }
+        finally
+        {
+            (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Kept) = before;
+        }
+    }
+
+    [Fact]
+    public void A_command_on_a_newly_reserved_key_can_be_removed() => OneThread.Run(async () =>
+    {
+        var before = (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Kept);
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            KeyStyle.Taken = KeyStyle.Kept = new HashSet<string> { "Ctrl+Grave" };
+            await using var app = new TestApp();
+            using var actions = new ChatActions(app.App, new TestWindow(app.App));
+            app.App.Client = actions;
+            app.App.Preferences.CommandKeys["Ctrl+Grave"] = "/say first";
+            app.App.ApplyPreferences();
+            Task<bool> Type(string text) => Commands.TypedAsync(app.App, app.Network.Server, "/bind " + text);
+            Assert.True(await Type("-delete Command+Grave"));
+            Assert.Empty(app.App.Preferences.CommandKeys);
+            Assert.False(await Type("Command+Grave /say second"));
+            Assert.Empty(app.App.Preferences.CommandKeys);
+        }
+        finally
+        {
+            (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Kept) = before;
+        }
+    });
+
+    [Fact]
     public void A_system_can_have_other_names_and_keys() => OneThread.Run(async () =>
     {
         var (names, taken, usual) = (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Usual);
