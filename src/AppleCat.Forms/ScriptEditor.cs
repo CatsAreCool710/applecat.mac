@@ -340,6 +340,16 @@ public sealed class ScriptEditor
 
         (_saved, _writtenAt) = (text.ReplaceLineEndings("\n"), File.GetLastWriteTimeUtc(_path));
         (_told, _unreadable) = (null, null);
+        try
+        {
+            _draft.ForgetDeclined();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Then the question about it comes once more.
+            ErrorLog.Write(e);
+        }
+
         Keep();
         _draft = new ScriptDraft(_path, text);
         // A draft the editor didn't use can still be there, or have become readable again.

@@ -680,7 +680,8 @@ public sealed class OpenWindowTests : IDisposable
             pages.OnClosed();
         }
 
-        Assert.Equal("// old change\n", File.ReadAllText(old.FileName));
+        // It was chosen over the old one, which goes once it is saved.
+        Assert.Equal(!save, Directory.GetFiles(Path.GetDirectoryName(path)!).Any(f => File.ReadAllText(f) == "// old change\n"));
         dialogs.Asked.Clear();
         (pages, text, _) = Edit(app, dialogs);
         try

@@ -934,6 +934,19 @@ public sealed class PagesTests
         Assert.Equal(["Backing up", $"Backup saved, without saved passwords{missing}"], answers.Said);
     });
 
+    [Fact]
+    public void The_backup_window_tells_that_a_certificate_was_left_out() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var folder = Directory.CreateDirectory(Path.Combine(app.App.DataFolder, "certificates"));
+        File.WriteAllText(Path.Combine(folder.FullName, "me.pem"), "-----BEGIN PRIVATE KEY-----\n");
+        var answers = new Answers { SavesTo = _ => Path.Combine(app.App.DataFolder, "saved.zip") };
+        answers.Next.Enqueue(_ => true);
+        await MorePages.BackUpAsync(answers, app.App).WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+        Assert.Equal($"Backup saved, without saved passwords{Backup.LeftOut(1)}", answers.Said[^1]);
+        Assert.Contains("without 1 certificate", answers.Said[^1], StringComparison.Ordinal);
+    });
+
     private sealed class RestoreFile(string path) : Answers, IDialogs
     {
         Task<string?> IDialogs.OpenFileAsync(string title, params string[] types) => Task.FromResult<string?>(path);
