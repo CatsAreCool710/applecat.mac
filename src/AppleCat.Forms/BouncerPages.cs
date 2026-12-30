@@ -359,7 +359,7 @@ public sealed class BouncerPages
         await DoAsync(Commands.RemoveFromBouncerAsync(_app, _network, its.Name));
         if (here is not null && here != _network && await NetworkPages.AgreesToRemoveAsync(_dialogs, _app, here) is { } forgets && _app.Networks.Contains(here))
         {
-            await _app.RemoveNetworkAsync(here, forgets);
+            await NetworkPages.RemoveHereAsync(_dialogs, _app, here, forgets);
         }
     }
 

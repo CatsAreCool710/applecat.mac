@@ -217,7 +217,7 @@ public sealed class NetworkPages
                 }
 
                 var next = app.ListedNetworks.ElementAtOrDefault(list.Selected + 1) ?? app.ListedNetworks.ElementAtOrDefault(list.Selected - 1);
-                var removing = app.RemoveNetworkAsync(network, forgets);
+                var removing = RemoveHereAsync(own, app, network, forgets);
                 Watch();
                 Fill(next, focuses: true);
                 await removing;
@@ -300,6 +300,12 @@ public sealed class NetworkPages
         }
 
         return chosen;
+    }
+
+    internal static async Task RemoveHereAsync(IDialogs dialogs, ChatApp app, ChatNetwork network, bool forgets)
+    {
+        var problem = await app.RemoveNetworkAsync(network, forgets);
+        dialogs.Say(problem ?? (forgets ? $"Removed {network.Title} and its history" : $"Removed {network.Title}"));
     }
 
     /// <summary>Whether its history goes too, or null when it stays.</summary>

@@ -1511,6 +1511,62 @@ public sealed class FormTests
         pages.OnClosed();
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Removing_a_network_tells_if_its_history_stayed(bool fails) => OneThread.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("applecat-remove-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "history.db");
+            await using var app = new TestApp(history: new HistoryStore(path));
+            var id = app.Network.Config.Id;
+            app.App.History.Add(id, "bob", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "bob", "hello"));
+            Assert.Single(await app.App.KeptAsync());
+            if (fails)
+            {
+                using var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Pooling=False");
+                db.Open();
+                using var command = db.CreateCommand();
+                command.CommandText = "CREATE TRIGGER full BEFORE DELETE ON lines BEGIN SELECT RAISE(ABORT, 'full'); END";
+                command.ExecuteNonQuery();
+            }
+
+            var answers = new Answers();
+            var removing = Task.CompletedTask;
+            answers.Next.Enqueue(pages =>
+            {
+                answers.Next.Enqueue(ask =>
+                {
+                    Find<CheckField>(ask, "Also delete its history").Value = true;
+                    return true;
+                });
+                removing = Button(pages, "Remove…").Run();
+                return false;
+            });
+            Assert.Null(await NetworkPages.ChooseAsync(answers, app.App));
+            await removing.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            Assert.DoesNotContain(app.App.Networks, n => n.Config.Id == id);
+            if (fails)
+            {
+                var answer = Assert.Single(answers.Said);
+                Assert.StartsWith("Removed Net. Its history couldn't be deleted", answer, StringComparison.Ordinal);
+                Assert.Contains("full", answer, StringComparison.Ordinal);
+                Assert.Contains("/deletehistory", answer, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Empty(await app.App.KeptAsync());
+                Assert.Contains("Removed Net and its history", answers.Said);
+            }
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    });
+
     [Fact]
     public void A_removed_network_goes_from_the_list_too() => OneThread.Run(async () =>
     {
