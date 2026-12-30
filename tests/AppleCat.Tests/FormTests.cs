@@ -475,6 +475,27 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void Sizes_between_the_choices_are_shown_and_the_nearest_is_available() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var p = app.App.Preferences;
+        (p.MessageSize, p.LineHeight) = (101, 103);
+        var pages = SettingsPages.Make(new(app.App, []) { Traits = WindowTraits.SeeThrough }, new Answers());
+        var size = Find<ChoiceField>(pages, "Text size of messages");
+        var height = Find<ChoiceField>(pages, "Line height");
+        static string Percent(int value) => (value / 100.0).ToString("P0", System.Globalization.CultureInfo.CurrentCulture);
+        Assert.Equal(Percent(101), size.Choices[size.Value]);
+        Assert.Equal(Percent(103), height.Choices[height.Value]);
+        size.Value = size.Choices.ToList().IndexOf(Percent(100));
+        Find<ChoiceField>(pages, "Space").Value = (int)Density.Relaxed;
+        var wanted = new Preferences();
+        Densities.Apply(wanted, Density.Relaxed);
+        Assert.Equal(Percent(wanted.LineHeight), height.Choices[height.Value]);
+        pages.Accept();
+        Assert.Equal((100, wanted.LineHeight), (p.MessageSize, p.LineHeight));
+    });
+
+    [Fact]
     public void Settings_are_changed_with_ok_and_not_before() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

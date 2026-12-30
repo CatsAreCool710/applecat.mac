@@ -475,7 +475,8 @@ public sealed class SettingsPages
     /// <summary>One that was set with a command and lies between these stays, unless another is chosen.</summary>
     private ChoiceField Percent(Form f, string label, int[] choices, int value, Action<Preferences, int> keep)
     {
-        var at = Array.IndexOf(choices, choices.MinBy(c => Math.Abs(c - value)));
+        choices = WithValue(choices, value);
+        var at = Array.IndexOf(choices, value);
         return Pick(f, label, [.. choices.Select(Percentage)], at, (p, v) =>
         {
             if (v != at)
@@ -484,6 +485,9 @@ public sealed class SettingsPages
             }
         });
     }
+
+    private static int[] WithValue(int[] choices, int value) => choices.Contains(value) ? choices
+        : choices[0] < choices[^1] ? [.. choices.Append(value).Order()] : [.. choices.Append(value).OrderDescending()];
 
     private static string Percentage(int value) => (value / 100.0).ToString("P0", CultureInfo.CurrentCulture);
 
@@ -946,6 +950,7 @@ public sealed class SettingsPages
         Pick(f, "_Font", fonts, Math.Max(0, Array.FindIndex(fonts, 1, n => n.Equals(_p.Font, StringComparison.OrdinalIgnoreCase))), (p, v) => p.Font = v == 0 ? "" : fonts[v]);
         f.Note($"{OwnFonts.LowVision}, made for people with low vision, and {OwnFonts.Dyslexia}, for people with dyslexia, come with AppleCat.");
         _spacing = Pick(f, "_Spacing", ["Tight", "Normal", "Relaxed"], (int)_p.Spacing, (p, v) => p.Spacing = (MessageSpacing)v);
+        _lineHeights = WithValue([100, 115, 125, 150, 175, 200, 250], _p.LineHeight);
         _lineHeight = Percent(f, "Line _height", _lineHeights, _p.LineHeight, (p, v) => p.LineHeight = v);
         f.Number("Longest line of a message, in characters (0 for the width of the list)", _p.MessageWidth, 0, 500, v => _p.MessageWidth = v is > 0 and < 20 ? 20 : v);
         Tick(f, "_Dividers between messages", _p.HasDividers, (p, v) => p.HasDividers = v);
@@ -995,7 +1000,7 @@ public sealed class SettingsPages
 
     private static readonly int[] _strengths = [5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100];
     private static readonly int[] _opacities = [100, 95, 90, 85, 80, 70, 60, 50, WindowOpacity.Least];
-    private static readonly int[] _lineHeights = [100, 115, 125, 150, 175, 200, 250];
+    private int[] _lineHeights = [];
     private ChoiceField? _spacing;
     private ChoiceField? _lineHeight;
     private ChoiceField? _density;
