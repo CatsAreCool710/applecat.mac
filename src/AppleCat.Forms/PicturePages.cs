@@ -147,7 +147,7 @@ public static class PicturePages
 
         try
         {
-            await File.WriteAllBytesAsync(path, picture.Image);
+            await Task.Run(() => CompleteFile.Write(path, file => file.Write(picture.Image.Span)));
             dialogs.Say("Saved");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
