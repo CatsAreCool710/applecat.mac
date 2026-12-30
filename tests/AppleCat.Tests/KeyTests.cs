@@ -194,6 +194,20 @@ public sealed class KeyTests
     });
 
     [Fact]
+    public void Edit_leaves_the_spelling_keys_to_the_system()
+    {
+        var source = MessageActionTests.Read("Menus.cs");
+        Assert.Contains("\"checkSpelling:\", \";\"", source, StringComparison.Ordinal);
+        Assert.Contains("\"showGuessPanel:\", \":\"", source, StringComparison.Ordinal);
+        Assert.Contains("toggleAutomaticTextReplacement:", source, StringComparison.Ordinal);
+        Assert.Contains("uppercaseWord:", source, StringComparison.Ordinal);
+        Assert.Contains("startSpeaking:", source, StringComparison.Ordinal);
+        Assert.Contains("\"delete:\"", source, StringComparison.Ordinal);
+        Assert.Contains("Ctrl+Semicolon", KeyNames.Taken);
+        Assert.Contains("Ctrl+Shift+Semicolon", KeyNames.Taken);
+    }
+
+    [Fact]
     public void Every_usual_shortcut_is_free_and_can_be_shown() => Core.Tests.OneThread.Run(async () =>
     {
         var before = (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Usual);

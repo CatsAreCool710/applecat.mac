@@ -38,6 +38,7 @@ internal static partial class KeyNames
     /// <summary>Reserved on the Mac now, but shortcuts saved before this change still work.</summary>
     public static IReadOnlySet<string> Kept { get; } = new HashSet<string>
     {
+        "Ctrl+Semicolon", "Ctrl+Shift+Semicolon",
         "Ctrl+Grave", "Ctrl+Shift+Grave", "Ctrl+Alt+H", "Ctrl+Alt+D", "Ctrl+Alt+F5", "Ctrl+Alt+Space",
     };
 

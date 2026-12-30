@@ -159,8 +159,30 @@ internal static class Menus
     private static void AddEditing(NSMenu menu, NSMenuItem link) => AddAll(menu,
     [
         System("Undo", "undo:", "z"), System("Redo", "redo:", "z", NSEventModifierMask.CommandKeyMask | NSEventModifierMask.ShiftKeyMask), null,
-        System("Cut", "cut:", "x"), System("Copy", "copy:", "c"), link, System("Paste", "pasteAsPlainText:", "v"), System("Select All", "selectAll:", "a"), null,
+        System("Cut", "cut:", "x"), System("Copy", "copy:", "c"), link, System("Paste", "pasteAsPlainText:", "v"), System("Delete", "delete:"), System("Select All", "selectAll:", "a"), null,
+        Group("Spelling and Grammar",
+            System("Show Spelling and Grammar", "showGuessPanel:", ":"),
+            System("Check Document Now", "checkSpelling:", ";"),
+            System("Check Spelling While Typing", "toggleContinuousSpellChecking:"),
+            System("Check Grammar With Spelling", "toggleGrammarChecking:")),
+        Group("Substitutions",
+            System("Show Substitutions", "orderFrontSubstitutionsPanel:"),
+            System("Text Replacement", "toggleAutomaticTextReplacement:")),
+        Group("Transformations",
+            System("Make Upper Case", "uppercaseWord:"),
+            System("Make Lower Case", "lowercaseWord:"),
+            System("Capitalize", "capitalizeWord:")),
+        Group("Speech",
+            System("Start Speaking", "startSpeaking:"),
+            System("Stop Speaking", "stopSpeaking:")),
     ]);
+
+    private static NSMenuItem Group(string title, params NSMenuItem[] items)
+    {
+        var group = new NSMenu(title);
+        AddAll(group, items);
+        return new NSMenuItem(title) { Submenu = group };
+    }
 
     /// <summary>The entries of a menu. Those of a group are together in one of its own.</summary>
     private static List<NSMenuItem?> Items(IReadOnlyList<AppAction?> own, ChatActions actions, Func<bool> isUsable)
