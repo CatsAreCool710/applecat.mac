@@ -65,6 +65,25 @@ internal static class DataFolder
         return wanted == Real(here) || !Directory.Exists(wanted) ? null : wanted;
     }
 
+    /// <summary>The Finder gives files to this window. Only links belong to the other folder.</summary>
+    public static (List<string> Here, List<string> Away) ToOpen(IEnumerable<(string Text, bool IsFile)> items, string? other)
+    {
+        List<string> here = [], away = [];
+        foreach (var (text, isFile) in items)
+        {
+            if (other is not null && !isFile)
+            {
+                away.Add(text);
+            }
+            else
+            {
+                here.Add(text);
+            }
+        }
+
+        return (here, away);
+    }
+
     [DllImport("libc", EntryPoint = "realpath")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern nint RealPath(byte[] path, nint buffer);

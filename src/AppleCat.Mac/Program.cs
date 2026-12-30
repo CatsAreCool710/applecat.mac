@@ -112,7 +112,7 @@ internal static class Program
                 SynchronizationContext.SetSynchronizationContext(new MainThread());
             }
 
-            using var program = new AppDelegate(folder, instance, isChosen) { Links = links };
+            using var program = new AppDelegate(folder, instance, isChosen) { Items = [.. links.Select(link => (link, false))] };
             _program = program;
             NSApplication.SharedApplication.Delegate = program;
             NSApplication.SharedApplication.Run();
@@ -148,19 +148,27 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
     private bool _isAsked;
 
     /// <summary>What to open once everything is there.</summary>
-    public List<string> Links { get; init; } = [];
+    public List<(string Text, bool IsFile)> Items { get; init; } = [];
 
     public override void DidFinishLaunching(NSNotification notification)
     {
-        if (Links.Count > 0 && !isChosen && Registration.PlaceOfLinks(folder) is { } other)
+        var other = Items.Count > 0 && !isChosen ? Registration.PlaceOfLinks(folder) : null;
+        var (here, away) = DataFolder.ToOpen(Items, other);
+        Items.Clear();
+        if (away.Count > 0)
         {
-            // The system started this one for a link, and links belong to another folder. The one there takes it.
-            _hasEnded = true;
-            instance.StopListening();
-            instance.Dispose();
-            OpenThere(other, Links);
-            NSApplication.SharedApplication.Terminate(this);
-            return;
+            if (here.Count == 0)
+            {
+                // The system started this copy only for links that belong to another folder.
+                _hasEnded = true;
+                instance.StopListening();
+                instance.Dispose();
+                OpenThere(other!, away);
+                NSApplication.SharedApplication.Terminate(this);
+                return;
+            }
+
+            OpenThere(other!, away);
         }
 
         // The menu has its own entry for this, with keys that can be changed.
@@ -186,7 +194,7 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
             return;
         }
 
-        _ = _window.BeginAsync(Links, isQuiet: Links.Count == 0 && IsLogin);
+        _ = _window.BeginAsync(here, isQuiet: here.Count == 0 && IsLogin);
         _ = instance.ListenAsync(text => BeginInvokeOnMainThread(() => _window.Called(text)));
     }
 
@@ -224,29 +232,25 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
     /// <summary>Links, and packages that were opened in the Finder. It can come before the start is done.</summary>
     public override void OpenUrls(NSApplication application, NSUrl[] urls)
     {
-        // This one can run with another folder than the one that links belong to.
-        var other = _window is null ? null : Registration.PlaceOfLinks(folder);
-        var away = new List<string>();
         foreach (var url in urls)
         {
-            var text = url.IsFileUrl ? url.Path : url.AbsoluteString;
-            if (text is null)
+            if ((url.IsFileUrl ? url.Path : url.AbsoluteString) is { } text)
             {
-                continue;
+                Items.Add((text, url.IsFileUrl));
             }
+        }
 
-            if (_window is null)
-            {
-                Links.Add(text);
-            }
-            else if (other is not null && !url.IsFileUrl)
-            {
-                away.Add(text);
-            }
-            else
-            {
-                _window.Called(text);
-            }
+        if (_window is null)
+        {
+            return;
+        }
+
+        var other = Registration.PlaceOfLinks(folder);
+        var (here, away) = DataFolder.ToOpen(Items, other);
+        Items.Clear();
+        foreach (var text in here)
+        {
+            _window.Called(text);
         }
 
         if (away.Count > 0)
