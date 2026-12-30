@@ -531,7 +531,7 @@ public sealed class WritingTests
         Assert.False(writing.EnterTakesSuggestion());
         Assert.True(writing.Suggestions.Move(1));
         Assert.Equal(0, shown!.Chosen);
-        Assert.Contains("Enter to use it", app.Listener.Said[^1], StringComparison.Ordinal);
+        Assert.Contains(OperatingSystem.IsMacOS() ? "Return to use it" : "Enter to use it", app.Listener.Said[^1], StringComparison.Ordinal);
         Assert.True(writing.EnterTakesSuggestion());
         Assert.StartsWith("/join", box.Text, StringComparison.Ordinal);
         Assert.Null(shown);
