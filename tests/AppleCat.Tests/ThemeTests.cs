@@ -62,6 +62,17 @@ public sealed class ThemeTests
     }
 
     [Fact]
+    public void A_display_change_updates_every_window_even_when_the_colors_stay()
+    {
+        var main = Read("MainWindow.cs");
+        Assert.Contains("NSWorkspace.DisplayOptionsDidChangeNotification", main, StringComparison.Ordinal);
+        var look = main[main.IndexOf("private void OnSystemLook()", StringComparison.Ordinal)..];
+        var update = look[..look.IndexOf("if (was != Theme.Colors)", StringComparison.Ordinal)];
+        Assert.Contains("foreach (var window in All)", update, StringComparison.Ordinal);
+        Assert.Contains("window._window.AlphaValue =", update, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_controls_keep_the_look_of_the_system_until_there_are_colors_for_them()
     {
         Assert.False(Theme.Follows(new()));

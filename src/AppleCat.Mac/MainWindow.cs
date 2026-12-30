@@ -882,9 +882,12 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         var was = Theme.Colors;
         Theme.Use(_app.Preferences);
         _app.IsSystemDark = Theme.IsSystemDark;
-        if (was != Theme.Colors)
+        var opacity = Theme.OpacityOf(_app.Preferences);
+        foreach (var window in All)
         {
-            foreach (var window in All)
+            // Reduce transparency can change without any change in color.
+            window._window.AlphaValue = opacity;
+            if (was != Theme.Colors)
             {
                 window.UsePreferences();
             }
