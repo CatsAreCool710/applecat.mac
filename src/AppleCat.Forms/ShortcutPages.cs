@@ -213,7 +213,7 @@ internal static class ShortcutPages
             return false;
         }
 
-        return all.WhatHas(keys) is not { } had || await dialogs.AgreesAsync($"{KeyStyle.In(keys)} is the shortcut for {had}. Use it for {what} instead?");
+        return all.WhatHas(keys) is not { } had || await dialogs.AgreesAsync($"{KeyStyle.In(keys)} is the shortcut for {had}. Use it for {what} instead?", yes: "Use shortcut");
     }
 
     private static Pages Make(IDialogs dialogs, SettingsHost host, ShortcutEdits all, Shortcut? old, string had, (string Does, string Keys) now, bool startsAtKeys, Action<string, string> keep)

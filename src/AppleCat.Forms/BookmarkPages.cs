@@ -159,7 +159,7 @@ public static class LayoutPages
         async Task SaveAsync()
         {
             if ((await dialogs.AskAsync("Save layout", "_Name", Selected() ?? "", Parts.Needed))?.Trim() is { Length: > 0 } name
-                && (layouts.Names.FirstOrDefault(n => n.Equals(name, StringComparison.OrdinalIgnoreCase)) is not { } same || await dialogs.AgreesAsync($"There is a layout {same} already. Replace it?", isRisky: true)))
+                && (layouts.Names.FirstOrDefault(n => n.Equals(name, StringComparison.OrdinalIgnoreCase)) is not { } same || await dialogs.AgreesAsync($"There is a layout {same} already. Replace it?", isRisky: true, yes: "Replace")))
             {
                 layouts.Save(name);
                 Fill(name);

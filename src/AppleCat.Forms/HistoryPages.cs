@@ -155,7 +155,7 @@ public sealed class HistoryPages
 
     private static async Task<bool> DeleteAsync(IDialogs dialogs, ChatApp app, SavedConversation saved, string name)
     {
-        if (!await dialogs.AgreesAsync($"Delete {Wording.Count(saved.Count, "line", "lines")} of saved history for {name}?\n\nThis can't be undone. Text logs, bookmarks, and what a server or bouncer keeps, aren't deleted.", isRisky: true))
+        if (!await dialogs.AgreesAsync($"Delete {Wording.Count(saved.Count, "line", "lines")} of saved history for {name}?\n\nThis can't be undone. Text logs, bookmarks, and what a server or bouncer keeps, aren't deleted.", isRisky: true, yes: "Delete"))
         {
             return false;
         }

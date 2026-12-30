@@ -85,6 +85,7 @@ public sealed class DialogTests
         if (edits)
         {
             Assert.True(startsOnNo);
+            Assert.Equal("Replace", Assert.Single(window.Agreements));
             Assert.Contains("Cake", window.Asked[1], StringComparison.Ordinal);
         }
     });

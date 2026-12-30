@@ -896,6 +896,7 @@ public sealed class PagesTests
         answers.Next.Enqueue(ForAWeek);
         await MorePages.ShowSettingsAsync(answers, host, "");
         Assert.Equal("That deletes 1 line of history for good. Go on?", answers.Asked[^1]);
+        Assert.Equal("Delete", Assert.Single(answers.Agreements));
         Assert.Equal((0, 1), (app.App.Preferences.HistoryDays, (await app.App.KeptAsync()).Count));
 
         answers.Next.Enqueue(ForAWeek);

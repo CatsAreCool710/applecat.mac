@@ -94,7 +94,7 @@ public sealed class NetworkPages
         }
 
         var needsConnecting = NetworkEdits.Change(network, before, config, made!.SecretsTyped(), made.HasNewTrust ? config.AcceptedCertificates : null);
-        if (needsConnecting && await dialogs.AgreesAsync("Reconnect now to use the changes?"))
+        if (needsConnecting && await dialogs.AgreesAsync("Reconnect now to use the changes?", yes: "Reconnect"))
         {
             await network.DisconnectAsync();
             await network.ConnectAsync();
@@ -317,7 +317,7 @@ public sealed class NetworkPages
         var (question, hasHistory) = await app.AskBeforeRemovingAsync(network);
         if (!hasHistory)
         {
-            return await dialogs.AgreesAsync(question, isRisky: true) ? false : null;
+            return await dialogs.AgreesAsync(question, isRisky: true, yes: "Remove") ? false : null;
         }
 
         var forgets = false;

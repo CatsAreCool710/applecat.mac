@@ -176,6 +176,7 @@ public sealed class ActionTests
         if (agrees && !changes)
         {
             Assert.Equal("Connect to Other and join #cats?", window.Asked[1]);
+            Assert.Equal("Connect and join", Assert.Single(window.Agreements));
         }
         else
         {

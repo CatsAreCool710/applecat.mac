@@ -126,7 +126,7 @@ public sealed class ScriptEditor
         if (app is not null && !await Writing.MayLeaveAsync(app, question =>
         {
             present();
-            return dialogs.AgreesAsync(question, isRisky: true);
+            return dialogs.AgreesAsync(question, isRisky: true, yes: "Quit anyway");
         }))
         {
             return false;
@@ -138,7 +138,7 @@ public sealed class ScriptEditor
         }
 
         present();
-        return await dialogs.AgreesAsync($"{Wording.Names(lost)} {(lost.Count == 1 ? "has changes that aren't" : "have changes that aren't")} saved, and AppleCat couldn't keep them for the next time. The disk may be full. Exit anyway and lose them?", isRisky: true);
+        return await dialogs.AgreesAsync($"{Wording.Names(lost)} {(lost.Count == 1 ? "has changes that aren't" : "have changes that aren't")} saved, and AppleCat couldn't keep them for the next time. The disk may be full. Exit anyway and lose them?", isRisky: true, yes: "Quit anyway");
     }
 
     /// <summary>The scripts with changes that aren't saved, and that can't be kept for the next time either.</summary>
@@ -319,13 +319,13 @@ public sealed class ScriptEditor
     /// <summary>Saves it, and says what is wrong with it. It is saved all the same, to go on with later. True when it is all right.</summary>
     private async Task<bool> SaveAsync(bool isQuiet = false)
     {
-        if (_unreadable is not null && !await _dialogs.AgreesAsync($"{_unreadable.TrimEnd('.')}. Replace it with what you have here?", isRisky: true))
+        if (_unreadable is not null && !await _dialogs.AgreesAsync($"{_unreadable.TrimEnd('.')}. Replace it with what you have here?", isRisky: true, yes: "Replace"))
         {
             return false;
         }
 
         if (_unreadable is null && File.Exists(_path) && File.GetLastWriteTimeUtc(_path) != _writtenAt
-            && !await _dialogs.AgreesAsync($"Another program changed {_name} since you opened it. Replace it with what you have here?", isRisky: true))
+            && !await _dialogs.AgreesAsync($"Another program changed {_name} since you opened it. Replace it with what you have here?", isRisky: true, yes: "Replace"))
         {
             return false;
         }

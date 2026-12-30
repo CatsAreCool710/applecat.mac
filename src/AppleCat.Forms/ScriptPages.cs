@@ -195,7 +195,7 @@ public static class ScriptPages
         if (question.Fields.Count == 0)
         {
             // It may come while the user is typing, so Enter alone doesn't agree.
-            return await dialogs.AgreesAsync(WordsOf(question), isRisky: true, question.Yes == "OK" ? "" : question.Yes) ? [] : null;
+            return await dialogs.AgreesAsync(WordsOf(question), isRisky: true, yes: question.Yes) ? [] : null;
         }
 
         string[] answers = [.. question.Fields.Select(f => f.Usual)];

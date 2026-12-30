@@ -250,7 +250,7 @@ internal static class SoundPages
             {
                 await dialogs.TellAsync($"{Phrases.Join(people)} {(people.Count == 1 ? "has" : "have")} this sound. Give them another one first, and choose OK in Settings");
             }
-            else if (await dialogs.AgreesAsync($"Delete AppleCat's copy of {sound.Name}?", isRisky: true))
+            else if (await dialogs.AgreesAsync($"Delete AppleCat's copy of {sound.Name}?", isRisky: true, yes: "Delete"))
             {
                 OwnSounds.Remove(sound);
                 Fill(null, focuses: true);

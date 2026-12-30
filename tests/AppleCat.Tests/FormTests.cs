@@ -32,6 +32,8 @@ internal class Answers : IDialogs
 
     public List<string> Asked { get; } = [];
 
+    public List<string> Agreements { get; } = [];
+
     /// <summary>What is done with the next forms. True to agree.</summary>
     public Queue<Func<Pages, bool>> Next { get; } = [];
 
@@ -85,6 +87,7 @@ internal class Answers : IDialogs
     public async Task<bool> AgreesAsync(string question, bool isRisky = false, string yes = "")
     {
         Asked.Add(question);
+        Agreements.Add(yes);
         if (WhenAsked is not null)
         {
             await WhenAsked(isRisky);

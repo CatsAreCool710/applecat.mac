@@ -788,7 +788,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     async Task<ClientAnswer> IClientActions.RestoreBackupAsync(string path, string password)
     {
-        if (!await Writing.MayLeaveAsync(_app, question => _window.AgreesAsync(question, isRisky: true)))
+        if (!await Writing.MayLeaveAsync(_app, question => _window.AgreesAsync(question, isRisky: true, yes: "Quit anyway")))
         {
             return new(false, "AppleCat stays open");
         }
@@ -1209,7 +1209,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         while (shown.FormattedTopic != before)
         {
             before = shown.FormattedTopic;
-            if (topic == before || !await _window.AgreesAsync($"The topic was changed meanwhile to: {shown.Topic}\n\nReplace it?", isRisky: true))
+            if (topic == before || !await _window.AgreesAsync($"The topic was changed meanwhile to: {shown.Topic}\n\nReplace it?", isRisky: true, yes: "Replace"))
             {
                 return;
             }
@@ -1339,7 +1339,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     }
 
     private async Task<bool> MaySendAsync(Conversation where, string what) =>
-        CanSendTo(where) && await _window.AgreesAsync($"Send {what} to {where.Title} through {_app.Uploads.Place(where.Network)}?\n\nAnyone who has the link can see it.")
+        CanSendTo(where) && await _window.AgreesAsync($"Send {what} to {where.Title} through {_app.Uploads.Place(where.Network)}?\n\nAnyone who has the link can see it.", yes: "Send")
         && CanSendTo(where);
 
     private async Task ChangeNickAsync()
@@ -1534,7 +1534,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     private async Task DeleteAsync(ChatLine line)
     {
-        if (Shown is { } shown && await _window.AgreesAsync($"Ask the server to delete this message for everyone?\n\n{Wording.Shorten(line.PlainText, 200)}", isRisky: true))
+        if (Shown is { } shown && await _window.AgreesAsync($"Ask the server to delete this message for everyone?\n\n{Wording.Shorten(line.PlainText, 200)}", isRisky: true, yes: "Delete"))
         {
             await shown.Network.DeleteAsync(shown, line);
         }
@@ -1928,7 +1928,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
                 _window.Go(added.Server, focusesBox: true);
             }
         }
-        else if (plan.Network is { } network && await _window.AgreesAsync(plan.Question) && await NetworkPages.HasNickAsync(_window, _app, network))
+        else if (plan.Network is { } network && await _window.AgreesAsync(plan.Question, yes: network.IsConnected ? "Join" : link.Channel is null ? "Connect" : "Connect and join") && await NetworkPages.HasNickAsync(_window, _app, network))
         {
             var wasConnected = network.IsConnected;
             _ = plan.FollowAsync(link);

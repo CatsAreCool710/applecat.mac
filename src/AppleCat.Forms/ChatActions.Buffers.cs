@@ -243,7 +243,7 @@ public sealed partial class ChatActions
 
         if (!network.IsConnected)
         {
-            if (await _window.AgreesAsync($"{network.Title} is {network.StateText}. Do you want to connect?"))
+            if (await _window.AgreesAsync($"{network.Title} is {network.StateText}. Do you want to connect?", yes: "Connect"))
             {
                 ConnectAndOpen(network);
             }
@@ -254,7 +254,7 @@ public sealed partial class ChatActions
         if (network.Config.Bouncer == BouncerKind.None)
         {
             var name = ChatNetwork.NameOf(network.FoundBouncer);
-            if (!await _window.AgreesAsync($"{network.Title} is {name}, a bouncer, but isn't set up as one. Set it up as {name}?\n\nYour login stays the same."))
+            if (!await _window.AgreesAsync($"{network.Title} is {name}, a bouncer, but isn't set up as one. Set it up as {name}?\n\nYour login stays the same.", yes: "Set up"))
             {
                 return;
             }

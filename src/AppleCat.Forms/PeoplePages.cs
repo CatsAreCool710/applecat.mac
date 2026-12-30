@@ -180,7 +180,7 @@ public sealed class PeoplePages
         // There is one entry for each mask, so this one would take the place of what is there. One for
         // lines with a certain text is another entry.
         if (_network.IgnoredEntries.FirstOrDefault(i => i.IsEverywhere == isEverywhere.Value && i.Mask.Equals(mask.Trimmed, StringComparison.OrdinalIgnoreCase) && !i.Description.Contains(", lines with ", StringComparison.Ordinal)) is { } known
-            && !await _dialogs.AgreesAsync($"There is an entry for this already:\n\n{known.Description}\n\nReplace it?", isRisky: true))
+            && !await _dialogs.AgreesAsync($"There is an entry for this already:\n\n{known.Description}\n\nReplace it?", isRisky: true, yes: "Replace"))
         {
             Refresh(known.Mask);
             return;

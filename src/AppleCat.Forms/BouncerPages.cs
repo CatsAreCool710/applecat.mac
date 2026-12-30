@@ -350,7 +350,7 @@ public sealed class BouncerPages
 
     private async Task RemoveNetworkAsync(BouncerNetwork its)
     {
-        if (!await _dialogs.AgreesAsync($"Remove {its.Name} from the bouncer?\n\nWhat the bouncer saved for it may be deleted too.", isRisky: true))
+        if (!await _dialogs.AgreesAsync($"Remove {its.Name} from the bouncer?\n\nWhat the bouncer saved for it may be deleted too.", isRisky: true, yes: "Remove"))
         {
             return;
         }
@@ -477,7 +477,7 @@ public sealed class BouncerPages
             {
                 TextField name = new("_Name", "") { WhyNot = Parts.Word };
                 if (await _dialogs.AskFieldsAsync("Remove user", "The user's networks and settings on the bouncer are deleted too. This can't be undone.", name)
-                    && await _dialogs.AgreesAsync($"Delete the user {name.Trimmed}?", isRisky: true))
+                    && await _dialogs.AgreesAsync($"Delete the user {name.Trimmed}?", isRisky: true, yes: "Delete"))
                 {
                     await RunAsync("user remove -yes " + name.Trimmed);
                 }

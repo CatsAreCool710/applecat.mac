@@ -256,7 +256,7 @@ public sealed class SettingsPages
             return Stay();
         }
 
-        if (change.Question is { } question && (!await _dialogs.AgreesAsync(question + " Go on?", isRisky: true) || !StillWanted()))
+        if (change.Question is { } question && (!await _dialogs.AgreesAsync(question + " Go on?", isRisky: true, yes: "Delete") || !StillWanted()))
         {
             return Stay();
         }
@@ -294,7 +294,7 @@ public sealed class SettingsPages
             await _dialogs.TellAsync("All settings are as AppleCat came.");
         }
         else if (await _dialogs.PickAsync("Reset settings", "_Sections with changes", [.. changed.Select(NameOf)]) is { } picked
-            && await _dialogs.AgreesAsync($"Put back everything in \"{NameOf(changed[picked])}\"? What you changed in other sections is saved.", isRisky: true))
+            && await _dialogs.AgreesAsync($"Put back everything in \"{NameOf(changed[picked])}\"? What you changed in other sections is saved.", isRisky: true, yes: "Reset"))
         {
             if (_pages.Check() is null)
             {
@@ -2064,7 +2064,7 @@ public sealed class SettingsPages
                 {
                     _dialogs.Say("AppleCat's own sounds can't be removed");
                 }
-                else if (await _dialogs.AgreesAsync($"Remove {theme.Title}?", isRisky: true))
+                else if (await _dialogs.AgreesAsync($"Remove {theme.Title}?", isRisky: true, yes: "Remove"))
                 {
                     await TryAsync(() =>
                     {
@@ -2463,7 +2463,7 @@ public sealed class SettingsPages
 
         async Task ResetAllAsync()
         {
-            if (await _dialogs.AgreesAsync("Give every action its usual shortcut again, or none if it has none? Shortcuts for commands stay as they are.", isRisky: true))
+            if (await _dialogs.AgreesAsync("Give every action its usual shortcut again, or none if it has none? Shortcuts for commands stay as they are.", isRisky: true, yes: "Reset"))
             {
                 edits.ResetAll();
                 Fill(edits.All is [var first, ..] ? first.Keys : null, focuses: true);
