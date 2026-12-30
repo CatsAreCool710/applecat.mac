@@ -37,7 +37,7 @@ internal sealed class Speaker : ISpeaker, IDisposable
     public Func<Preferences?> Preferences { get; set; } = static () => null;
 
     /// <summary>For choosing a voice.</summary>
-    public VoiceChoice Voices => new([.. AVSpeechSynthesisVoice.GetSpeechVoices().Select(v => v.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)],
+    public VoiceChoice Voices => new(static () => [.. AVSpeechSynthesisVoice.GetSpeechVoices().Select(v => v.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)],
         (name, speed, volume, pitch) => Speak(VoiceChoice.Example, interrupts: true, name, speed, volume, pitch));
 
     public bool IsHeard => NSWorkspace.SharedWorkspace.VoiceOverEnabled;

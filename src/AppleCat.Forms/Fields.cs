@@ -375,9 +375,30 @@ public sealed class SampleField(Func<LineComposer, IReadOnlyList<Piece>> make, P
 }
 
 /// <summary>Fields under each other, and what becomes of them when the user agrees.</summary>
-public sealed class Form(string title = "")
+/// <param name="title">What its tab is called.</param>
+/// <param name="fill">
+/// Puts the fields in it when somebody first looks at them, for a window with so many forms that all of
+/// them at once would take a while. What nobody looked at stays as it is when the user agrees.
+/// </param>
+public sealed class Form(string title = "", Action<Form>? fill = null)
 {
     private readonly List<Action> _keep = [];
+    private readonly List<Field> _fields = [];
+    private Action<Form>? _fill = fill;
+
+    /// <summary>Whether it has its fields.</summary>
+    public bool IsMade => _fill is null;
+
+    /// <summary>Puts the fields in it, if that wasn't done yet.</summary>
+    public void Make()
+    {
+        if (_fill is { } make)
+        {
+            // Before it starts, as it looks at its own fields.
+            _fill = null;
+            make(this);
+        }
+    }
 
     /// <summary>What its tab is called. It can say how many there are of something.</summary>
     public string Title
@@ -395,7 +416,15 @@ public sealed class Form(string title = "")
 
     public event Action? Retitled;
 
-    public List<Field> Fields { get; } = [];
+    /// <summary>What is in it. Asking for them makes them.</summary>
+    public List<Field> Fields
+    {
+        get
+        {
+            Make();
+            return _fields;
+        }
+    }
 
     public T Add<T>(T field)
         where T : Field
@@ -508,6 +537,9 @@ public sealed class Pages(string title, [CallerFilePath] string file = "", [Call
 
     /// <summary>The categories. A window with only one form shows just that.</summary>
     public IReadOnlyList<(string Title, IReadOnlyList<Form> Tabs)> All => _all;
+
+    /// <summary>The forms that have their fields already.</summary>
+    public IEnumerable<Form> Made => _all.SelectMany(p => p.Tabs).Where(t => t.IsMade);
 
     /// <summary>Looks at everything together, once each field is right by itself.</summary>
     public Func<FieldProblem?>? WhyNot { get; set; }
@@ -652,7 +684,7 @@ public sealed class Pages(string title, [CallerFilePath] string file = "", [Call
     /// <summary>What is wrong with what was typed, or null. A field that isn't shown doesn't matter.</summary>
     public FieldProblem? Check()
     {
-        foreach (var field in _all.SelectMany(p => p.Tabs).SelectMany(t => t.Fields).OfType<TextField>())
+        foreach (var field in Made.SelectMany(t => t.Fields).OfType<TextField>())
         {
             if (field.IsShown && field.IsEnabled && field.WhyNot?.Invoke(field.Trimmed) is { } problem)
             {
@@ -677,7 +709,7 @@ public sealed class Pages(string title, [CallerFilePath] string file = "", [Call
     /// <summary>Keeps everything.</summary>
     public void Accept()
     {
-        foreach (var form in _all.SelectMany(p => p.Tabs))
+        foreach (var form in Made.ToList())
         {
             form.Accept();
         }

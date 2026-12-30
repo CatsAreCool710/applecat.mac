@@ -176,6 +176,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- Settings opens faster: each page and tab is made only when you go to it, and fonts, voices and sound devices are looked for only on the pages that have them
+- Settings that you didn't open stay as they are when you choose OK, also when a command changed them meanwhile
 - Tab after a finished word says "No more matches" and stays in the message box, and only the next one leaves it
 - Pinned, Change buffer and Layouts are under Order and view in the Buffer menu
 - For new users closing the main window leaves AppleCat running in the Dock
@@ -233,7 +235,6 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - `/script test` keeps what it found when the computer is too busy to finish, and says that not everything was tried
 - Shift+Tab goes back through the window, dialogs and Settings, the same way that Tab goes on
 - In Settings and other dialogs, the choices are right in the window or its tabs for VoiceOver, without a scroll area around them
-- Settings opens faster, as each page is made when you go to it
 - Lines that were there before a channel was put into a buffer with others name their channel too, with the network when there are several
 - Times follow the switch for 24-hour time in System Settings, also when it is changed while AppleCat is open
 - Control+Command+F enters and leaves full screen
