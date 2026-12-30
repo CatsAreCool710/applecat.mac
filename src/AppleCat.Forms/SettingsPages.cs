@@ -2458,16 +2458,22 @@ public sealed class SettingsPages
         var (app, p) = (host.App, host.App.Preferences);
         var problems = new List<string>();
         Pages? pages = null;
-        return pages = Pages.Of("Set up AppleCat", f =>
+        var old = app.UsualNick;
+        TextField nick = null!;
+        pages = Pages.Of("Set up AppleCat", f =>
         {
-            f.Text("_Nick", app.UsualNick, v =>
+            nick = f.Text("_Nick", old, v =>
             {
                 if (v.Length > 0)
                 {
+                    if (old.Length > 0)
+                    {
+                        app.ChangeUsualNick(old, v);
+                    }
+
                     app.UseNick(v);
                 }
-            }, static n => n.Length > 0 && (n.Any(char.IsWhiteSpace) || char.IsAsciiDigit(n[0]) || n[0] is '#' or '&' or ':' or '@' or '+')
-                ? "A nick is one word that starts with a letter, such as ann or ann_away" : null);
+            }, static n => n.Length > 0 ? Nicks.WhyDoubtful(n).Problem : null);
             f.Choice("_Theme", ["Same as the system", "Light", "Dark"], (int)p.Theme, v => p.Theme = (ThemeChoice)v);
             Amount(f, "Text si_ze", [100, 125, 150, 200, 250, 300], Percentage, (int)Math.Round(p.TextScale * 100), v => p.TextScale = v / 100d, out _);
             f.Choice("_Message layout", ["Nick and message in one line", "Nicks in a column", "Nick above the messages", "Custom"], (int)p.Layout, v => p.Layout = (MessageLayout)v);
@@ -2515,5 +2521,12 @@ public sealed class SettingsPages
 
             System(f, host, problems, () => pages?.IsClosed == true);
         }, problems: problems);
+        pages.MayAccept = async () =>
+        {
+            var asked = nick.Trimmed;
+            return asked == old || Nicks.WhyDoubtful(asked).Question is not { } question
+                || (await dialogs.AgreesAsync(question, yes: "Use nick") && !pages.IsClosed && nick.Trimmed == asked);
+        };
+        return pages;
     }
 }

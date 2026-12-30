@@ -209,6 +209,59 @@ public sealed class FormTests
         Assert.False(Find<CheckField>(pages, "Moderated").IsEnabled);
     });
 
+    [Fact]
+    public void Setup_changes_the_nick_only_where_it_was_the_usual_one() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp(new NetworkConfig { Name = "One", Host = "one.test", Nick = "" });
+        var second = app.App.AddNetwork(new NetworkConfig { Name = "Two", Host = "two.test", Nick = "" });
+        var dialogs = new Answers();
+        var host = new SettingsHost(app.App, []);
+        async Task ChooseAsync(string value)
+        {
+            dialogs.Next.Enqueue(pages =>
+            {
+                Find<TextField>(pages, "Nick").Value = value;
+                return true;
+            });
+            await MorePages.SetUpAsync(dialogs, host).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        }
+
+        await ChooseAsync("ann");
+        Assert.Equal(("ann", "ann"), (app.Network.Config.Nick, second.Config.Nick));
+        var other = app.App.AddNetwork(new NetworkConfig { Name = "Other", Host = "other.test", Nick = "elsewhere" });
+        await ChooseAsync("alice");
+        Assert.Equal(("alice", "alice", "elsewhere"), (app.Network.Config.Nick, second.Config.Nick, other.Config.Nick));
+        Assert.Equal("alice", Find<TextField>(SettingsPages.FirstSteps(host, dialogs), "Nick").Value);
+    });
+
+    [Theory]
+    [InlineData("zoë", true)]
+    [InlineData("ann!", false)]
+    public void Setup_asks_before_using_a_nick_most_networks_refuse(string nick, bool agrees) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var dialogs = new Answers();
+        dialogs.Agrees.Enqueue(agrees);
+        dialogs.Next.Enqueue(pages =>
+        {
+            Find<TextField>(pages, "Nick").Value = nick;
+            return true;
+        });
+        await MorePages.SetUpAsync(dialogs, new(app.App, [])).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Contains($"Most networks refuse {nick} as a nick. Use it anyway?", dialogs.Asked);
+        Assert.Equal(agrees ? nick : "me", app.Network.Config.Nick);
+    });
+
+    [Fact]
+    public void Setup_marks_a_nick_that_cannot_be_used() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var pages = SettingsPages.FirstSteps(new(app.App, []), new Answers());
+        var nick = Find<TextField>(pages, "Nick");
+        nick.Value = "-ann";
+        Assert.Same(nick, pages.Check()?.Field);
+    });
+
     /// <summary>A window that is closing takes what comes up in it along.</summary>
     [Fact]
     public void What_the_system_refused_is_told_after_the_settings_are_closed() => OneThread.Run(async () =>

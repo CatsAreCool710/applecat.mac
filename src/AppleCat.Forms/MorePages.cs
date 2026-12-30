@@ -550,9 +550,15 @@ public static partial class MorePages
         ArgumentNullException.ThrowIfNull(host);
         host.App.Settings.IsSetUp = true;
         Pages? pages = null;
+        var old = host.App.UsualNick;
         if (await dialogs.ShowAsync(own => pages = SettingsPages.FirstSteps(host, own)))
         {
             host.App.ApplyPreferences();
+            var nick = host.App.UsualNick;
+            if (nick != old)
+            {
+                dialogs.Say($"Your nick is {nick}{(host.App.Networks.Any(n => n.IsConnected) ? " the next time you connect" : "")}");
+            }
         }
 
         host.App.SaveSoon();
