@@ -92,6 +92,24 @@ internal sealed class MessageBox(Func<bool> paste, Action<IReadOnlyList<string>>
     /// <summary>Keys that are something else here. True when they were.</summary>
     public Func<NSEvent, bool>? Pressed { get; set; }
 
+    public Action? Send { get; set; }
+
+    public override NSMenu? MenuForEvent(NSEvent theEvent)
+    {
+        var menu = base.MenuForEvent(theEvent) ?? new NSMenu();
+        if (menu.ItemWithTitle("Send") is null)
+        {
+            if (menu.Count > 0)
+            {
+                menu.AddItem(NSMenuItem.SeparatorItem);
+            }
+
+            menu.AddItem(new NSMenuItem("Send", "", (_, _) => Views.Later(() => Send?.Invoke()), _ => !string.IsNullOrEmpty(Value)));
+        }
+
+        return menu;
+    }
+
     /// <summary>The keyboard goes elsewhere.</summary>
     public Action? Left { get; set; }
 

@@ -85,6 +85,9 @@ public interface IChatWindow : IDialogs
     /// <summary>What is in the message box.</summary>
     string Input { get; set; }
 
+    /// <summary>Sends what is in the message box of this pane.</summary>
+    Task SendAsync();
+
     /// <summary>Opens a conversation.</summary>
     /// <param name="said">What is said about it, when that isn't its own name.</param>
     void Go(Conversation? conversation, bool focusesBox = false, string? said = null);
@@ -195,7 +198,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private static readonly (string Title, string[] Ids)[] MenuBar =
     [
         ("Apple_Cat", ["networks", "network_settings", "connect", "reconnect", "disconnect", "log_in", "bouncer", "", "change_nick", "own_profile", "away", "register", "", "settings", "", "close_window", "exit"]),
-        ("E_dit", ["undo", "redo", "", "cut", "copy_text", "copy_link", "paste", "select_all", "", "search", "find_older", "find_newer", "", "view_message", "read_as_text", "show_picture", "bookmark", "", "emoji", "bold", "italic", "underline", "strikethrough", "monospace", "reverse", "color", "plain"]),
+        ("E_dit", ["undo", "redo", "", "cut", "copy_text", "copy_link", "paste", "select_all", "", "send", "", "search", "find_older", "find_newer", "", "view_message", "read_as_text", "show_picture", "bookmark", "", "emoji", "bold", "italic", "underline", "strikethrough", "monospace", "reverse", "color", "plain"]),
         ("_View", ["full_screen", "own_window", "split_beside", "split_below", "next_split", "previous_split", "swap_splits", "split_grid", "close_split", "", "conversation_list", "unread_only", "nick_list", "fit_lists", "topic_bar", "status_bar", "always_on_top", "", "zoom_in", "zoom_out", "default_zoom"]),
         (BufferMenuTitle, BufferIds),
         ("_Go", ["go_to", "next", "previous", "next_network", "previous_network", "last_window", "last_query", "next_channel", "activity", "previous_activity", "", "first_unread", "mentions_window", "links_window", "bookmarks", "", "messages", "next_area", "previous_area"]),
@@ -835,6 +838,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("settings", "_Settings…", "Ctrl+,", () => _ = _window.ShowSettingsAsync());
         Add("exit", "E_xit", "Ctrl+Q", () => _ = _window.ExitAsync());
 
+        Add("send", "Se_nd", "", () => _ = _window.SendAsync(), () => _window.Input.Length > 0);
         Add("search", "_Search history…", "Ctrl+F", () => _window.ShowSearch(Shown!, ""), HasShown);
         Add("find_older", "Find ol_der", "F3", () => _ = FindAgainAsync(isNewer: false), HasShown);
         Add("find_newer", "Find ne_wer", "Shift+F3", () => _ = FindAgainAsync(isNewer: true), HasShown);

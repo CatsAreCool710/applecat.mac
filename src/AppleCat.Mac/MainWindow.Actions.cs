@@ -303,6 +303,8 @@ internal sealed partial class MainWindow
         return false;
     }
 
+    public Task SendAsync() => RunAsync(_box.Writing.SendAsync());
+
     private void OnUploaded(Conversation where, string link)
     {
         Writing.AddTo(where, link);
