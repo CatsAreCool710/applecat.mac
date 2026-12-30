@@ -840,9 +840,19 @@ public sealed class OpenWindowTests : IDisposable
     {
         public Dictionary<string, byte[]> Files { get; } = new() { ["plugins/index.json"] = """{ "items": [] }"""u8.ToArray() };
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(Files.TryGetValue(Catalog.Site.MakeRelativeUri(request.RequestUri!).ToString(), out var file)
-                ? new HttpResponseMessage { Content = new ByteArrayContent(file) } : new HttpResponseMessage(HttpStatusCode.NotFound));
+        public Func<Task>? BeforePackage { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = Catalog.Site.MakeRelativeUri(request.RequestUri!).ToString();
+            if (path.EndsWith(ExtensionPackage.Ending, StringComparison.Ordinal) && BeforePackage is not null)
+            {
+                await BeforePackage().WaitAsync(cancellationToken);
+            }
+
+            return Files.TryGetValue(path, out var file)
+                ? new HttpResponseMessage { Content = new ByteArrayContent(file) } : new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
     }
 
     [Fact]
@@ -924,6 +934,133 @@ public sealed class OpenWindowTests : IDisposable
         pages.OnClosed();
         app.App.Extensions.Start();
         Assert.Empty(app.Failures);
+    });
+
+    [Fact]
+    public void Closing_the_log_import_still_says_how_far_it_got() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp(folder: _folder);
+        app.Network.Open("#cats", ConversationKind.Channel);
+        var path = Path.Combine(_folder, "#cats.log");
+        File.WriteAllText(path, "[2024-05-01 10:00:00] <ann> purr\n");
+        var dialogs = new Answers();
+        ImportLogPages.Open(dialogs, app.App);
+        var pages = Assert.Single(dialogs.Opened);
+        var form = pages.All[0].Tabs[0];
+        ButtonAction Button(string name) => form.Fields.OfType<ButtonsField>().SelectMany(f => f.Buttons).Single(b => Field.Plain(b.Label) == name);
+        pages.Dropped!([path]);
+        await app.Until(() => dialogs.Said.Count == 1, "the file was read");
+        form.Fields.OfType<ListField>().Single().Selected = 0;
+        dialogs.Next.Enqueue(asked =>
+        {
+            asked.All[0].Tabs[0].Fields.OfType<ChoiceField>().Single().Value = 1;
+            return true;
+        });
+        await Button("Change…").Run();
+        Assert.True(Button("Import").CanRun!());
+        var answers = new List<string>();
+        app.App.Announcer.Answered += answers.Add;
+        var importing = Button("Import").Run();
+        Assert.False(importing.IsCompleted);
+        pages.OnClosed();
+        await importing.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Contains("added to the history", Assert.Single(answers), StringComparison.Ordinal);
+        Assert.DoesNotContain(dialogs.Said, text => text.Contains("added to the history", StringComparison.Ordinal));
+    });
+
+    private sealed class MainDialogs : Answers, IDialogs
+    {
+        public Held Child { get; } = new();
+
+        void IDialogs.Open(Func<IDialogs, Pages> make) => Opened.Add(make(Child));
+
+        Task<bool> IDialogs.ShowAsync(Func<IDialogs, Pages> make) => ((IDialogs)Child).ShowAsync(make);
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, true)]
+    public void An_update_that_finishes_after_closing_reports_back_once(bool catalog, bool fails, bool mixed) => OneThread.Run(async () =>
+    {
+        using var site = new Site();
+        var file = Path.Combine(_folder, "purr.js");
+        File.WriteAllText(file, "// Purrs.\n// @version 2.0.0\n");
+        var package = ExtensionPackage.OfScript(file);
+        package.Save(file + ".zip");
+        var bytes = File.ReadAllBytes(file + ".zip");
+        CatalogItem item = new(package.Info, [.. package.Uses], bytes.Length, Convert.ToHexString(SHA256.HashData(bytes)));
+        List<CatalogItem> updates = [item];
+        if (mixed)
+        {
+            var other = Path.Combine(_folder, "meow.js");
+            File.WriteAllText(other, "// Meows.\n// @version 2.0.0\n");
+            updates.Add(item with { Info = ExtensionPackage.OfScript(other).Info });
+        }
+
+        site.Files["scripts/index.json"] = Encoding.UTF8.GetBytes(new CatalogIndex([.. updates]).Write());
+        if (!fails || mixed)
+        {
+            site.Files[$"scripts/packages/purr{ExtensionPackage.Ending}"] = bytes;
+        }
+
+        await using var app = new TestApp(folder: Path.Combine(_folder, "data"), web: site);
+        Directory.CreateDirectory(app.App.Extensions.ScriptFolder);
+        File.WriteAllText(app.App.Extensions.ScriptPath("purr"), "// Purrs.\n// @version 1.0.0\n");
+        if (mixed)
+        {
+            File.WriteAllText(app.App.Extensions.ScriptPath("meow"), "// Meows.\n// @version 1.0.0\n");
+        }
+
+        Assert.Null(await app.App.Catalog.RefreshAsync());
+        app.App.Preferences.ExtensionCheck = UpdateCheck.Never;
+        var dialogs = new MainDialogs();
+        var child = dialogs.Child;
+        var answers = new List<string>();
+        app.App.Announcer.Answered += answers.Add;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        site.BeforePackage = () => done.Task;
+        Task work;
+        if (catalog)
+        {
+            _ = CatalogPages.ShowAsync(dialogs, app.App, isAtScripts: true);
+            await app.Until(() => child.Said.Count > 0, "the update is listed");
+            work = child.Press("Update all");
+            child.End(false);
+        }
+        else
+        {
+            ExtensionPages.Open(dialogs, app.App);
+            var pages = Assert.Single(dialogs.Opened);
+            work = pages.Extras.Single(b => Field.Plain(b.Label) == "Update all").Run();
+            pages.OnClosed();
+        }
+
+        Assert.False(work.IsCompleted);
+        var before = child.Said.Count;
+        done.SetResult();
+        await work.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(before, child.Said.Count);
+        if (fails)
+        {
+            Assert.NotEmpty(Assert.Single(dialogs.Said));
+            if (mixed)
+            {
+                Assert.Equal("1 update installed", Assert.Single(answers));
+            }
+            else
+            {
+                Assert.Empty(answers);
+            }
+        }
+        else
+        {
+            Assert.Empty(dialogs.Said);
+            Assert.Equal(catalog ? "1 update installed" : "purr updated to 2.0.0", Assert.Single(answers));
+        }
     });
 
     [Fact]

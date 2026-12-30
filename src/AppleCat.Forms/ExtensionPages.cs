@@ -26,14 +26,15 @@ public sealed class ExtensionPages
 {
     private readonly ChatApp _app;
     private readonly IDialogs _dialogs;
+    private readonly IDialogs _main;
     private readonly Func<string, Task>? _openSettings;
     private readonly Pages _pages;
     private readonly Kind[] _kinds;
     private bool _isBusy;
 
-    private ExtensionPages(IDialogs dialogs, ChatApp app, Func<string, Task>? openSettings)
+    private ExtensionPages(IDialogs dialogs, IDialogs main, ChatApp app, Func<string, Task>? openSettings)
     {
-        (_dialogs, _app, _openSettings) = (dialogs, app, openSettings);
+        (_dialogs, _main, _app, _openSettings) = (dialogs, main, app, openSettings);
         _kinds = [new(this, isPlugin: true), new(this, isPlugin: false)];
 
         // Scripts are first to see only when there are no plugins.
@@ -54,7 +55,7 @@ public sealed class ExtensionPages
             }),
             new("_Get more…", async () =>
             {
-                await CatalogPages.ShowAsync(dialogs, app, isAtScripts: _pages.OpenForm == _kinds[1].Form);
+                await CatalogPages.ShowAsync(dialogs, app, isAtScripts: _pages.OpenForm == _kinds[1].Form, main);
                 Refresh();
             }),
             new("_Install from file…", async () =>
@@ -92,7 +93,7 @@ public sealed class ExtensionPages
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(app);
-        dialogs.Open(own => new ExtensionPages(own, app, openSettings)._pages);
+        dialogs.Open(own => new ExtensionPages(own, dialogs, app, openSettings)._pages);
     }
 
     /// <summary>Opening this window is asking for what is new, unless the user wants no such checks.</summary>
@@ -148,19 +149,28 @@ public sealed class ExtensionPages
             _isBusy = false;
         }
 
-        if (_pages.IsClosed)
+        if (!_pages.IsClosed)
         {
-            return;
+            Refresh();
         }
 
-        Refresh();
+        if (items.Count > problems.Count)
+        {
+            var result = items.Count == 1 ? $"{items[0].Info.Name} updated to {items[0].Info.Version}"
+                : Wording.Count(items.Count - problems.Count, "update installed", "updates installed");
+            if (_pages.IsClosed)
+            {
+                _app.Announcer.Answer(result);
+            }
+            else
+            {
+                _dialogs.Say(result);
+            }
+        }
+
         if (problems.Count > 0)
         {
-            await _dialogs.TellAsync(string.Join('\n', problems));
-        }
-        else
-        {
-            _dialogs.Say(items.Count == 1 ? $"{items[0].Info.Name} updated to {items[0].Info.Version}" : $"{items.Count} updates installed");
+            await (_pages.IsClosed ? _main : _dialogs).TellAsync(string.Join('\n', problems));
         }
     }
 
@@ -617,6 +627,7 @@ public sealed class CatalogPages
     private readonly ChatApp _app;
     private readonly IDialogs _dialogs;
     private readonly Pages _pages;
+    private readonly IDialogs _main;
     private readonly Group[] _groups;
     private readonly TextField _search;
     private readonly ChoiceField _category;
@@ -625,9 +636,9 @@ public sealed class CatalogPages
     private string _state = "Getting the list…";
     private bool _isBusy;
 
-    private CatalogPages(IDialogs dialogs, ChatApp app, bool isAtScripts)
+    private CatalogPages(IDialogs dialogs, IDialogs main, ChatApp app, bool isAtScripts)
     {
-        (_dialogs, _app) = (dialogs, app);
+        (_dialogs, _main, _app) = (dialogs, main, app);
         _groups = [new("Plugins", new("_Plugins")), new("Scripts", new("_Scripts"))];
         var (top, f) = (new Form(), new Form());
         _search = top.Text("_Find", "");
@@ -658,11 +669,11 @@ public sealed class CatalogPages
     }
 
     /// <param name="isAtScripts">The scripts are the first to see, and not the plugins.</param>
-    public static Task ShowAsync(IDialogs dialogs, ChatApp app, bool isAtScripts = false)
+    public static Task ShowAsync(IDialogs dialogs, ChatApp app, bool isAtScripts = false, IDialogs? main = null)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(app);
-        return dialogs.ShowAsync(own => new CatalogPages(own, app, isAtScripts)._pages);
+        return dialogs.ShowAsync(own => new CatalogPages(own, main ?? dialogs, app, isAtScripts)._pages);
     }
 
     private Group Here => _groups[_pages.OpenForm == _groups[1].Form ? 1 : 0];
@@ -781,7 +792,7 @@ public sealed class CatalogPages
             return problem;
         }
 
-        _dialogs.Say(row.IsUpdate ? $"{name} updated to {row.Item.Info.Version}" : _app.Extensions.Find(name) is null ? $"{name} installed" : $"{name} installed and loaded");
+        SayResult(row.IsUpdate ? $"{name} updated to {row.Item.Info.Version}" : _app.Extensions.Find(name) is null ? $"{name} installed" : $"{name} installed and loaded");
         return null;
     });
 
@@ -798,9 +809,25 @@ public sealed class CatalogPages
             }
         }
 
-        _dialogs.Say(Wording.Count(updates.Count - problems.Count, "update installed", "updates installed"));
+        if (updates.Count > problems.Count || !_pages.IsClosed)
+        {
+            SayResult(Wording.Count(updates.Count - problems.Count, "update installed", "updates installed"));
+        }
+
         return problems.Count > 0 ? string.Join('\n', problems) : null;
     });
+
+    private void SayResult(string result)
+    {
+        if (_pages.IsClosed)
+        {
+            _app.Announcer.Answer(result);
+        }
+        else
+        {
+            _dialogs.Say(result);
+        }
+    }
 
     /// <summary>One at a time. The buttons stay on meanwhile, so that none loses the keyboard.</summary>
     private async Task WorkAsync(Func<Task<string?>> work)
@@ -822,15 +849,14 @@ public sealed class CatalogPages
             _isBusy = false;
         }
 
-        if (_pages.IsClosed)
+        if (!_pages.IsClosed)
         {
-            return;
+            Refresh();
         }
 
-        Refresh();
         if (problem is not null)
         {
-            await _dialogs.TellAsync(problem);
+            await (_pages.IsClosed ? _main : _dialogs).TellAsync(problem);
         }
     }
 
