@@ -228,6 +228,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- `/script test` keeps what it found when the computer is too busy to finish, and says that not everything was tried
 - Shift+Tab goes back through the window, dialogs and Settings, the same way that Tab goes on
 - In Settings and other dialogs, the choices are right in the window or its tabs for VoiceOver, without a scroll area around them
 - Settings opens faster, as each page is made when you go to it
