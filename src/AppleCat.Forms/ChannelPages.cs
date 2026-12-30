@@ -206,7 +206,7 @@ public sealed class ChannelPages
                     if (kind is 'e' or 'I')
                     {
                         // The command knows how these are written, also for a nick alone.
-                        await Commands.TypedAsync(_channel.Network.App, _channel, $"/{(kind == 'e' ? "exceptions" : "invites")} add {_channel.Name} {mask}");
+                        await Commands.RunOwnAsync(_channel.Network.App, _channel, kind == 'e' ? "exceptions" : "invites", $"add {_channel.Name} {mask}");
                         await _channel.Network.AskListAsync(_channel, kind);
                         return;
                     }
@@ -306,7 +306,7 @@ public sealed class ChannelPages
             }
 
             var options = hasOptions ? $"{kinds[by.Value]} {(time.Trimmed.Length > 0 ? $"-time {time.Trimmed} " : "")}" : "";
-            await Commands.TypedAsync(app, _channel, $"/{command} {options}{name}{(hasReason ? " " + reason.Trimmed : "")}".TrimEnd());
+            await Commands.RunOwnAsync(app, _channel, command, $"{options}{name}{(hasReason ? " " + reason.Trimmed : "")}".TrimEnd());
         })
         { CanRun = () => _channel.IsOperator || (command == "invite" && !_channel.HasMode('i')) };
         _forOps.Add(f.Buttons(

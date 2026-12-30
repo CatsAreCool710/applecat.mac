@@ -187,7 +187,7 @@ public sealed class PeoplePages
         }
 
         var until = Times[time.Value].Time;
-        if (await Commands.TypedAsync(_network.App, _network.Server, $"/ignore {(isEverywhere.Value ? "-all " : "")}{(until.Length > 0 ? $"-time {until} " : "")}{mask.Trimmed} {levels.Trimmed}"))
+        if (await Commands.RunOwnAsync(_network.App, _network.Server, "ignore", $"{(isEverywhere.Value ? "-all " : "")}{(until.Length > 0 ? $"-time {until} " : "")}{mask.Trimmed} {levels.Trimmed}"))
         {
             Refresh(mask.Trimmed);
         }

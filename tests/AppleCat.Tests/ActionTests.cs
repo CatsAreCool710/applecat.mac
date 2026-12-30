@@ -667,6 +667,20 @@ public sealed class ActionTests
     });
 
     [Fact]
+    public void The_menu_clears_the_messages_even_with_an_alias_called_clear() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        using var actions = new ChatActions(t.App, new TestWindow(t.App));
+        var here = t.Network.Server;
+        t.App.Current = here;
+        t.App.Settings.Aliases["clear"] = "/echo typed";
+        Assert.True(await Commands.TypedAsync(t.App, here, "/clear"));
+        Assert.Contains(here.Lines, l => l.PlainText.Contains("typed", StringComparison.Ordinal));
+        actions.All.First(a => a.Id == "clear").Run();
+        Assert.Empty(here.Lines);
+    });
+
+    [Fact]
     public void A_shortcut_can_be_bound_with_a_command() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

@@ -50,7 +50,7 @@ public sealed class OperatorPages
 
     private Task<bool> RunAsync(string command) => Commands.TypedAsync(_app, _network.Server, "/" + command);
 
-    private ButtonAction Run(string label, string command) => new(label, () => RunAsync(command));
+    private ButtonAction Run(string label, string command) => new(label, () => Commands.RunOwnAsync(_app, _network.Server, command, ""));
 
     /// <summary>Asks first, showing what goes to the server.</summary>
     private async Task AskAsync(params string[] words)
@@ -124,7 +124,7 @@ public sealed class OperatorPages
             }
         });
         f.Buttons(
-            With("_Whois", who => RunAsync("whois " + who)),
+            With("_Whois", who => Commands.RunOwnAsync(_app, _network.Server, "whois", who)),
             With("_Disconnect (kill)…", who => AskAsync("KILL", who, reason.Trimmed.Length > 0 ? reason.Trimmed : "No reason given")),
             InChannel("Make _join…", (who, room) => AskAsync("SAJOIN", who, room)),
             InChannel("Make _leave…", (who, room) => AskAsync(reason.Trimmed.Length > 0 ? ["SAPART", who, room, reason.Trimmed] : ["SAPART", who, room])),
@@ -236,7 +236,7 @@ public sealed class OperatorPages
             {
                 if (await WordAsync(letter, "Type a letter.") is { } which)
                 {
-                    await RunAsync("stats " + which);
+                    await Commands.RunOwnAsync(_app, _network.Server, "stats", which);
                 }
             }),
             new ButtonAction("R_ead the server's settings again…", () => AskAsync("REHASH")));

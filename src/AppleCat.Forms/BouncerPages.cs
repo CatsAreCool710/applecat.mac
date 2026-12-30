@@ -164,6 +164,12 @@ public sealed class BouncerPages
         Refresh();
     }
 
+    private async Task UseAsync(string command)
+    {
+        await Commands.RunOwnAsync(_app, _network.Server, "bouncer", command);
+        Refresh();
+    }
+
     private async Task TellAsync(string command)
     {
         await _network.TellBouncerAsync(command);
@@ -196,7 +202,7 @@ public sealed class BouncerPages
         _networks.Chosen = BringAsync;
         _networks.Menu = Menu;
         f.Buttons(
-            new ButtonAction("_Add to AppleCat", BringAsync), Run("Add a_ll", "import all"), new ButtonAction("New networ_k…", MakeNetworkAsync),
+            new ButtonAction("_Add to AppleCat", BringAsync), new ButtonAction("Add a_ll", () => UseAsync("import all")), new ButtonAction("New networ_k…", MakeNetworkAsync),
             new ButtonAction("_Edit…", () => WithAsync(EditNetworkAsync)), new ButtonAction("_Remove…", () => WithAsync(RemoveNetworkAsync)));
         f.Buttons(new ButtonAction("_More…", () => WithAsync(async _ =>
         {
@@ -217,7 +223,7 @@ public sealed class BouncerPages
         }
 
         var name = its.Name;
-        MenuEntry Run(string title, string command) => new(title, () => _ = RunAsync(command));
+        MenuEntry Run(string title, string command) => new(title, () => _ = UseAsync(command));
         List<MenuEntry> menu =
         [
             Run("_Connect", "on " + name),
@@ -264,7 +270,7 @@ public sealed class BouncerPages
         }
         else
         {
-            await RunAsync("import " + its.Name);
+            await UseAsync("import " + its.Name);
         }
     });
 
@@ -529,7 +535,7 @@ public sealed class BouncerPages
         var f = new Form();
         List<ButtonAction> users =
         [
-            Run("_Show users", "users"),
+            new ButtonAction("_Show users", () => UseAsync("users")),
             new("_Add user…", async () =>
             {
                 TextField name = new("_Name", "") { WhyNot = Parts.Word };
@@ -546,18 +552,18 @@ public sealed class BouncerPages
                 if (await _dialogs.AskFieldsAsync("Remove user", "The user's networks and settings on the bouncer are deleted too. This can't be undone.", name)
                     && await _dialogs.AgreesAsync($"Delete the user {name.Trimmed}?", isRisky: true, yes: "Delete"))
                 {
-                    await RunAsync("user remove -yes " + name.Trimmed);
+                    await UseAsync("user remove -yes " + name.Trimmed);
                 }
             }),
         ];
-        List<ButtonAction> others = [Ask("Sen_d a notice…", "Notice to all users", "_Message", text => RunAsync("notice " + text), Parts.Needed), Run("Sho_w status", "status")];
+        List<ButtonAction> others = [Ask("Sen_d a notice…", "Notice to all users", "_Message", text => UseAsync("notice " + text), Parts.Needed), new ButtonAction("Sho_w status", () => UseAsync("status"))];
         if (_isZnc)
         {
             others.AddRange([Tell("Connected c_lients", "ListClients"), Tell("_Version", "Version"), Tell("_Uptime", "Uptime"), Tell("Save ZNC's se_ttings", "SaveConfig")]);
         }
         else
         {
-            users.AddRange([Ask("Turn user o_ff…", "Turn user off", "_Name", name => RunAsync("user off " + name)), Ask("Turn user _on…", "Turn user on", "_Name", name => RunAsync("user on " + name))]);
+            users.AddRange([Ask("Turn user o_ff…", "Turn user off", "_Name", name => UseAsync("user off " + name)), Ask("Turn user _on…", "Turn user on", "_Name", name => UseAsync("user on " + name))]);
         }
 
         f.Buttons([.. users]);

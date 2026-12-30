@@ -879,7 +879,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         bool IsChannel() => Shown?.Kind == ConversationKind.Channel;
         bool HasMessage() => Message is not null;
         bool IsConnected() => Shown?.Network.IsConnected == true;
-        void Command(string text) => _ = Commands.TypedAsync(_app, Shown!, text);
+        void Command(string name, string rest = "") => _ = Commands.RunOwnAsync(_app, Shown!, name, rest);
 
         if (_window.Editing is { } editing)
         {
@@ -897,10 +897,10 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("network_settings", "Ne_twork settings…", "", () => _ = NetworkPages.EditAsync(_window, _app, Shown!.Network), HasShown);
         Add("connect", "_Connect", "", () => _ = Shown!.Network.ConnectAsync(), () => Shown?.Network.State is ConnectionState.Disconnected or ConnectionState.WaitingToReconnect);
         Add("disconnect", "_Disconnect", "", () => _ = Shown!.Network.DisconnectAsync(), () => Shown is not null && Shown.Network.State != ConnectionState.Disconnected);
-        Add("reconnect", "_Reconnect", "", () => Command("/reconnect"), IsConnected);
+        Add("reconnect", "_Reconnect", "", () => Command("reconnect"), IsConnected);
         Add("change_nick", "Change nic_k…", "", () => _ = ChangeNickAsync(), IsConnected);
         Add("own_profile", "Your _profile…", "", () => _ = ChangeProfileAsync(Shown!.Network), () => Shown?.Network.Profiles.IsOffered == true);
-        Add("away", "_Away", "", () => Command("/away"), IsConnected, () => Shown?.Network.IsAway == true);
+        Add("away", "_Away", "", () => Command("away"), IsConnected, () => Shown?.Network.IsAway == true);
         Add("register", "Re_gister account…", "", () => _ = AccountPages.RegisterAsync(_window, Shown!.Network), () => Shown?.Network is { IsConnected: true, Account: null });
         Add("bouncer", "_Bouncer…", "Ctrl+Shift+B", () => _ = OpenBouncerAsync(),
             () => _app.Bouncers.Count > 0);
@@ -968,12 +968,12 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("channel_modes", "Ch_annel tools…", "Ctrl+Shift+M", () => ChannelPages.Open(_window, Shown!), () => IsChannel() && Shown!.IsIn);
         Add("whois", "W_hois", "", () => _ = Shown!.Network.WhoisAsync(Shown.Nick), () => Shown is { IsPrivate: true, Network.IsConnected: true });
         Add("send_to_person", "DCC _send…", "", () => _ = FilePages.SendAsync(_window, Shown!.Network, Shown.Nick), () => Shown is { IsPrivate: true, Network.IsConnected: true }, group: DirectMenu);
-        Add("direct_chat", "DCC _chat", "", () => Command("/dcc chat " + Shown!.Nick),
+        Add("direct_chat", "DCC _chat", "", () => Command("dcc", "chat " + Shown!.Nick),
             () => Shown is { IsPrivate: true, Network.IsConnected: true } and not { Kind: ConversationKind.Direct, IsIn: true }, group: DirectMenu);
-        Add("mark_read", "Mar_k as read", "", () => Command("/markread"), HasShown);
-        Add("mark_all_read", "Mark a_ll as read", "Ctrl+Shift+R", () => Command("/markread all"), HasShown);
+        Add("mark_read", "Mar_k as read", "", () => Command("markread"), HasShown);
+        Add("mark_all_read", "Mark a_ll as read", "Ctrl+Shift+R", () => Command("markread", "all"), HasShown);
         Add("history", "Load _older messages", "Ctrl+Shift+O", () => _ = Commands.LoadOlderAsync(_app, Shown!, says: true), HasShown);
-        Add("clear", "Clea_r", "", () => Command("/clear"), HasShown);
+        Add("clear", "Clea_r", "", () => Command("clear"), HasShown);
         Add("speech_here", "_Speech here", "Shift+F5", () => SwitchSpeech(Shown!), HasShown, () => Shown?.Speaks == true);
         Add("sounds_here", "Mute _sounds here", "", () => SwitchSounds(Shown!), HasShown, () => Shown?.SoundsMutedUntil is not null, MuteMenu);
         Add("notifications_here", "Mute _notifications here", "", () => SwitchNotifications(Shown!), HasShown, () => Shown?.NotificationsMutedUntil is not null, MuteMenu);
@@ -1018,18 +1018,18 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("earlier_speech", "Repeat _earlier speech", "Shift+F12", _app.Announcer.Earlier);
         Add("status", "Say s_tatus", "Ctrl+I", () => _window.Say(string.Join(". ",
             [Shown is null ? "Not connected" : $"{Shown.Spoken}. {Wording.StateOf(Shown.Network)}", .. _app.Extensions.StatusTexts, .. _window.MissingDevice?.Invoke() is { } missing ? new[] { missing } : Array.Empty<string>()])));
-        Add("lag", "Say _lag", "Ctrl+Shift+G", () => Command("/lag"), HasShown);
+        Add("lag", "Say _lag", "Ctrl+Shift+G", () => Command("lag"), HasShown);
 
         Add("files", "File trans_fers and direct chats…", "Ctrl+Shift+F", () => FilePages.Open(_window, _app));
         Add("scripts", "_Scripts and plugins…", "", () => ExtensionPages.Open(_window, _app, _window.ShowSettingsAsync));
         Add("ignored", "I_gnored, friends, relay bots and nick colors…", "", () => PeoplePages.Open(_window, Shown!.Network), HasShown);
-        Add("message_requests", "Message re_quests…", "", () => Command("/requests"), HasShown);
+        Add("message_requests", "Message re_quests…", "", () => Command("requests"), HasShown);
         Add("timers", "_Timers…", "", () => TimerPages.Open(_window, _app, Shown!), HasShown);
         Add("scheduled", "Sche_duled messages…", "", () => LaterPages.Open(_window, _app));
         Add("saved_history", "Closed buffers and _history…", "", () => HistoryPages.Open(_window, _app));
         Add("import_logs", "Import old _logs…", "", () => ImportLogPages.Open(_window, _app));
         Add("operator", "_IRCop tools…", "", () => OperatorPages.Open(_window, Shown!), IsConnected);
-        Add("capabilities", "Ser_ver features", "", () => Command("/cap info"), HasShown);
+        Add("capabilities", "Ser_ver features", "", () => Command("cap", "info"), HasShown);
         Add("raw", "Ra_w log", "", () => RawPages.Open(_window, _app));
         Add("backup", "Bac_k up…", "", () => _ = _window.BackUpAsync());
         Add("restore", "R_estore a backup…", "", () => _ = _window.RestoreAsync());
@@ -1390,7 +1390,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         var network = Shown!.Network;
         if (await _window.AskAsync($"Nick on {network.Title}", "_Nick", network.Nick) is { Length: > 0 } nick && nick != network.Nick)
         {
-            await Commands.TypedAsync(_app, network.Server, "/nick " + nick);
+            await Commands.RunOwnAsync(_app, network.Server, "nick", nick);
         }
     }
 
@@ -1405,7 +1405,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         TextField message = new("_Message to them", "");
         if (await _window.AskFieldsAsync("Ask for an invite", "The ops of the channel are asked to let you in. Not every server has this.", channel, message))
         {
-            await Commands.TypedAsync(_app, shown, $"/knock {channel.Trimmed} {message.Trimmed}");
+            await Commands.RunOwnAsync(_app, shown, "knock", $"{channel.Trimmed} {message.Trimmed}".TrimEnd());
         }
     }
 
@@ -1417,7 +1417,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         ChoiceField way = new("_Look for", ["Who has it now", "Who had it before"], 0);
         if (await _window.AskFieldsAsync("Look up someone", null, nick, way))
         {
-            await Commands.TypedAsync(_app, shown, $"/{(way.Value == 0 ? "whois" : "whowas")} {nick.Trimmed}");
+            await Commands.RunOwnAsync(_app, shown, way.Value == 0 ? "whois" : "whowas", nick.Trimmed);
         }
     }
 
@@ -1426,7 +1426,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     /// <summary>The bouncer stays in the channel and keeps what is said there.</summary>
     private async Task DetachAsync(Conversation where)
     {
-        if (await Commands.TypedAsync(_app, where, "/detach " + where.Name))
+        if (await Commands.RunOwnAsync(_app, where, "detach", where.Name))
         {
             _window.Say($"Detached from {where.Name}. The bouncer stays in it. Joining it brings it back");
         }
@@ -1455,7 +1455,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         {
             foreach (var nick in nicks.Where(n => channels[picked].FindPerson(n) is null))
             {
-                await Commands.TypedAsync(_app, channels[picked], $"/invite {nick} {channels[picked].Name}");
+                await Commands.RunOwnAsync(_app, channels[picked], "invite", $"{nick} {channels[picked].Name}");
             }
         }
     }
@@ -2155,7 +2155,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
 
         var network = where.Network;
-        void Run(string command) => _ = Commands.TypedAsync(_app, where, "/" + command);
+        void Run(string command, string rest) => _ = Commands.RunOwnAsync(_app, where, command, rest);
         var menu = new List<MenuEntry>
         {
             new($"_Mention {nicks.Count} nicks", () =>
@@ -2188,17 +2188,17 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         {
             if (await _window.AskAsync($"{what} {nicks.Count} nicks", "_Reason (optional)") is { } reason)
             {
-                Run($"{command} {string.Join(',', nicks)} {reason}".TrimEnd());
+                Run(command, $"{string.Join(',', nicks)} {reason}".TrimEnd());
             }
         }
 
         var all = string.Join(' ', nicks);
         menu.Add(new("_Operator", Entries:
         [
-            new("_Op", () => Run($"op {all}")),
-            new("De_op", () => Run($"deop {all}")),
-            new("_Voice", () => Run($"voice {all}")),
-            new("De_voice", () => Run($"devoice {all}")),
+            new("_Op", () => Run("op", all)),
+            new("De_op", () => Run("deop", all)),
+            new("_Voice", () => Run("voice", all)),
+            new("De_voice", () => Run("devoice", all)),
             new("_Kick…", () => _ = AskAsync("Kick", "kick")),
             new("Kick and _ban…", () => _ = AskAsync("Kick and ban", "kickban")),
         ]));
@@ -2213,7 +2213,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
 
         var network = where.Network;
-        void Run(string command) => _ = Commands.TypedAsync(_app, where, "/" + command);
+        void Run(string command, string rest) => _ = Commands.RunOwnAsync(_app, where, command, rest);
         MenuEntry Switch(string title, bool isOn, Action<bool> set, string on, string off) => new(title, () => Told(() => set(!isOn), () => isOn ? off : on), isOn);
         var menu = new List<MenuEntry>
         {
@@ -2227,7 +2227,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             }),
             new("_Copy nick", () => _window.Copy(nick, "Copied")),
             new("DCC _send…", () => _ = FilePages.SendAsync(_window, network, nick)),
-            new("DCC c_hat", () => _ = Commands.TypedAsync(_app, Shown?.Network == network ? Shown : network.Server, "/dcc chat " + nick)),
+            new("DCC c_hat", () => _ = Commands.RunOwnAsync(_app, Shown?.Network == network ? Shown : network.Server, "dcc", "chat " + nick)),
             Switch("_Friend", network.Config.Friends.Contains(nick, network.Names), v => network.SetFriend(nick, v), $"{nick} is a friend", $"{nick} is no longer a friend"),
             Switch("I_gnore", network.HasIgnored(nick), v => network.SetIgnored(nick, v), $"Ignoring {nick}", $"No longer ignoring {nick}"),
             Switch("_Allow during Do not disturb", _app.Quiet.Lets(nick), v => _app.Quiet.Let(nick, v), $"{nick} allowed during Do not disturb", $"{nick} no longer allowed during Do not disturb"),
@@ -2235,7 +2235,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
                 $"{nick} is marked as a relay bot. Its messages show who wrote them", $"{nick} is no longer marked as a relay bot"),
             new("Sou_nd…", () => _ = ChoosePersonSoundAsync(where.Network, nick)),
             new("Nick co_lor…", () => _ = NickColorPages.AskAsync(_window, network, nick)),
-            new("C_TCP", Entries: [new("_Ping", () => Run($"ping {nick}")), new("_Version", () => Run($"version {nick}")), new("_Time", () => Run($"time {nick}"))]),
+            new("C_TCP", Entries: [new("_Ping", () => Run("ping", nick)), new("_Version", () => Run("version", nick)), new("_Time", () => Run("time", nick))]),
         };
         if (ToInviteTo(network, nick).Count > 0)
         {
@@ -2249,14 +2249,14 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             {
                 if (await _window.AskAsync($"{what} {nick}", "_Reason (optional)") is { } reason)
                 {
-                    Run($"{command} {nick} {reason}".TrimEnd());
+                    Run(command, $"{nick} {reason}".TrimEnd());
                 }
             }
 
             menu.Add(new("_Operator", Entries:
             [
-                status.Contains('@', StringComparison.Ordinal) ? new("De_op", () => Run($"deop {nick}")) : new("_Op", () => Run($"op {nick}")),
-                status.Contains('+', StringComparison.Ordinal) ? new("De_voice", () => Run($"devoice {nick}")) : new("_Voice", () => Run($"voice {nick}")),
+                status.Contains('@', StringComparison.Ordinal) ? new("De_op", () => Run("deop", nick)) : new("_Op", () => Run("op", nick)),
+                status.Contains('+', StringComparison.Ordinal) ? new("De_voice", () => Run("devoice", nick)) : new("_Voice", () => Run("voice", nick)),
                 new("_Kick…", () => _ = AskAsync("Kick", "kick")),
                 new("Kick and _ban…", () => _ = AskAsync("Kick and ban", "kickban")),
                 new("_More…", () => ChannelPages.Open(_window, where, nick)),
