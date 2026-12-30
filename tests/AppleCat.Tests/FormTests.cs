@@ -80,10 +80,17 @@ internal class Answers : IDialogs
 
     public void OpenPath(string folder) => Asked.Add(folder);
 
-    public Task<bool> AgreesAsync(string question, bool isRisky = false, string yes = "")
+    public Func<bool, Task>? WhenAsked { get; set; }
+
+    public async Task<bool> AgreesAsync(string question, bool isRisky = false, string yes = "")
     {
         Asked.Add(question);
-        return Task.FromResult(Agrees.Count > 0 && Agrees.Dequeue());
+        if (WhenAsked is not null)
+        {
+            await WhenAsked(isRisky);
+        }
+
+        return Agrees.Count > 0 && Agrees.Dequeue();
     }
 
     /// <summary>The next answers to questions with two choices. Null for neither.</summary>

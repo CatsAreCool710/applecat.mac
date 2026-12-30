@@ -57,7 +57,7 @@ Enter on a message opens its link. When there are several, you choose from a lis
 
 A message's menu can look up the title of its link, and so does `/title`. Under Privacy and security, Links in Settings, AppleCat can look up all new links, and show their pictures small under the message, with or without the titles. That is off at first, because the sites see your address, or that of your proxy. Links in encrypted messages are never looked up by themselves.
 
-Show picture in a message's menu, or `/picture`, opens the picture of its link in a window, with what the page says is in it. There you can copy it, save it or see it in full size. A click on a small picture opens it too, and Hide picture in the message's menu, or `/picture -hide`, puts it away. When a message has several links, all of their pictures are shown.
+Show picture in a message's menu, or `/picture`, opens the picture of its link in a window, with what the page says is in it. There you can copy it, save it or see it in full size. A click on a small picture opens it too, and Hide picture in the message's menu, or `/picture -hide`, puts it away. When a message has several links, all of their pictures are shown. Show picture lists them by title and file size so you can choose one.
 
 ### Links that may be fake
 

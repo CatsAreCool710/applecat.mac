@@ -821,8 +821,118 @@ public sealed class MorePagesTests
     {
         public TaskCompletionSource<HttpResponseMessage> Answer { get; } = new();
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Answer.Task;
+        public bool WasAsked { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            WasAsked = true;
+            return Answer.Task;
+        }
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_paste_stops_if_the_buffer_closes_before_it_can_start(bool beforeQuestion) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        using var web = new SlowPlace();
+        await using var app = new TestApp(server.Config(), web: web) { Server = server };
+        app.App.Preferences.UploadSite = "https://files.example.org/";
+        _ = app.Network.ConnectAsync();
+        await server.Accept();
+        await app.Until(() => app.Network.IsConnected, "connected");
+        var first = app.Network.OpenChat("ann");
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        app.App.Current = first;
+        window.Agrees.Enqueue(true);
+        if (beforeQuestion)
+        {
+            await app.Network.CloseAsync(first);
+        }
+        else
+        {
+            window.WhenAsked = _ => app.Network.CloseAsync(first);
+        }
+
+        web.Answer.SetResult(new HttpResponseMessage { Content = new StringContent("https://files.example.org/photo") });
+        await actions.OfferPictureAsync(first, [1, 2, 3]);
+        Assert.True(first.IsClosed);
+        Assert.Equal(beforeQuestion ? 0 : 1, window.Asked.Count);
+        Assert.Contains("The buffer closed, so nothing was sent", window.Said);
+        Assert.False(web.WasAsked);
+    });
+
+    [Fact]
+    public void A_folder_is_not_a_file_to_send() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        app.App.Current = app.Network.OpenChat("ann");
+        var folder = Directory.CreateDirectory(app.App.DataFolder);
+        await actions.OfferAsync([folder.FullName]);
+        Assert.Contains("Folders can't be sent", window.Said);
+        Assert.Empty(window.Asked);
+    });
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public void A_paste_names_and_reaches_the_buffer_it_started_in(bool isPicture, bool beforeQuestion) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        using var web = new SlowPlace();
+        await using var app = new TestApp(server.Config(), web: web) { Server = server };
+        app.App.Preferences.UploadSite = "https://files.example.org/";
+        _ = app.Network.ConnectAsync();
+        await server.Accept();
+        await app.Until(() => app.Network.IsConnected, "connected");
+        var first = app.Network.OpenChat("ann");
+        var second = app.Network.OpenChat("bob");
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        app.App.Current = first;
+        window.Agrees.Enqueue(true);
+        window.WhenAsked = _ =>
+        {
+            app.App.Current = second;
+            return Task.CompletedTask;
+        };
+        Conversation? received = null;
+        app.App.Uploads.Finished += (where, _) => received = where;
+        web.Answer.SetResult(new HttpResponseMessage { Content = new StringContent("https://files.example.org/photo") });
+        var where = window.Shown;
+        if (beforeQuestion)
+        {
+            app.App.Current = second;
+        }
+
+        if (isPicture)
+        {
+            await actions.OfferPictureAsync(where, [1, 2, 3]);
+        }
+        else
+        {
+            var file = Path.Combine(Directory.CreateDirectory(app.App.DataFolder).FullName, "cats.txt");
+            await File.WriteAllTextAsync(file, "Cats");
+            await actions.OfferAsync(where, [file]);
+        }
+
+        Assert.Same(second, app.App.Current);
+        if (!beforeQuestion)
+        {
+            await app.Until(() => received is not null, "the agreed upload started");
+        }
+
+        var description = isPicture ? "the picture, 3 bytes," : "cats.txt";
+        Assert.StartsWith($"Send {description} to ann through files.example.org?", Assert.Single(window.Asked), StringComparison.Ordinal);
+        await app.Until(() => received is not null, "the upload is done");
+        Assert.Same(first, received);
+    });
 
     [Theory]
     [InlineData(false)]

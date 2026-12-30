@@ -107,7 +107,7 @@ The open buffers can be tabs above or below the messages, besides the list at th
 - **Jump to latest** shows once a screen and 50 newer messages are below you. Set another number under General, Scrolling and mouse in Settings, or with `/set scroll_jump_latest 20`. 0 never shows it.
 - **Jump to first unread** shows when that message is out of sight and you haven't been there, with the time it is from. It goes away once you go there or write something. `/set scroll_jump_unread off` never shows it.
 - **Drag a buffer**, in the list or in the tabs, to put it in another place. A line shows where it will be. Escape cancels.
-- **Drop files** anywhere on the window to send them. With buffers beside each other, they go to the one that you drop them on.
+- **Drop files** anywhere on the window to send them. With buffers beside each other, they go to the one that you drop them on. The question names the buffer and where the files will be uploaded. You can drop files but not folders.
 - **Point at a time** for the whole date, at a link for where it goes, or at a nick for details.
 
 What these clicks do is under General, Scrolling and mouse in Settings. The same tab has whether Page up and Page down scroll the messages while you are in the message box, and whether they go only half a page.

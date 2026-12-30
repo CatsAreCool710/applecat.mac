@@ -1172,10 +1172,22 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private async Task ChangeTopicAsync()
     {
         var shown = Shown!;
-        if (await _window.AskAsync($"Topic of {shown.Name}", "_Topic", shown.FormattedTopic) is { } topic && topic != shown.FormattedTopic)
+        var before = shown.FormattedTopic;
+        if (await _window.AskAsync($"Topic of {shown.Name}", "_Topic", before) is not { } topic || topic == before.Trim())
         {
-            await shown.Network.SetTopicAsync(shown.Name, topic);
+            return;
         }
+
+        while (shown.FormattedTopic != before)
+        {
+            before = shown.FormattedTopic;
+            if (topic == before || !await _window.AgreesAsync($"The topic was changed meanwhile to: {shown.Topic}\n\nReplace it?", isRisky: true))
+            {
+                return;
+            }
+        }
+
+        await shown.Network.SetTopicAsync(shown.Name, topic);
     }
 
     private async Task ChangeLevelsAsync(Conversation c)
@@ -1195,9 +1207,21 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }.Select(b => (_all.First(a => a.Id == b.Id), b.Sign, b.Code)),
     ];
 
+    private bool CanInsertIn(Conversation? where)
+    {
+        if (where is not null && where == Shown)
+        {
+            return true;
+        }
+
+        _window.Say("The buffer changed, so nothing was put in");
+        return false;
+    }
+
     private async Task ChooseColorAsync()
     {
-        if (await ColorPages.AskForTextAsync(_window, _app.Preferences) is { } color)
+        var where = Shown;
+        if (await ColorPages.AskForTextAsync(_window, _app.Preferences) is { } color && CanInsertIn(where))
         {
             _window.FocusBox();
             _window.Format(color.Code, color.Said, color.Value);
@@ -1206,7 +1230,8 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     private async Task ChooseEmojiAsync()
     {
-        if (await EmojiPages.AskAsync(_window, "Emoji", _app.Preferences.SkinTone) is { } emoji)
+        var where = Shown;
+        if (await EmojiPages.AskAsync(_window, "Emoji", _app.Preferences.SkinTone) is { } emoji && CanInsertIn(where))
         {
             _window.FocusBox();
             _window.InsertAsIs(emoji);
@@ -1235,35 +1260,44 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     }
 
     /// <summary>Asks about files that were dropped or pasted, and sends them. It asks as anyone with the link can see them.</summary>
-    public async Task OfferAsync(IReadOnlyList<string> files)
+    public Task OfferAsync(IReadOnlyList<string> files) => OfferAsync(Shown, files);
+
+    /// <summary>The place that was open before waiting for the clipboard.</summary>
+    public async Task OfferAsync(Conversation? where, IReadOnlyList<string> files)
     {
         ArgumentNullException.ThrowIfNull(files);
-        var where = Shown;
+        if (files.Any(Directory.Exists))
+        {
+            _window.Say("Folders can't be sent");
+        }
+
         List<string> there = [.. files.Where(File.Exists)];
-        if (there.Count > 0 && await MaySendAsync(there.Count == 1 ? Path.GetFileName(there[0]) : $"{there.Count} files"))
+        if (where is not null && there.Count > 0 && await MaySendAsync(where, there.Count == 1 ? Path.GetFileName(there[0]) : $"{there.Count} files"))
         {
             foreach (var file in there)
             {
-                _ = _app.Uploads.SendFileAsync(where!, file);
+                _ = _app.Uploads.SendFileAsync(where, file);
             }
         }
     }
 
     /// <summary>The same for a picture that was copied, as a PNG file.</summary>
-    public async Task OfferPictureAsync(byte[] picture)
+    public Task OfferPictureAsync(byte[] picture) => OfferPictureAsync(Shown, picture);
+
+    public async Task OfferPictureAsync(Conversation? where, byte[] picture)
     {
         ArgumentNullException.ThrowIfNull(picture);
-        var where = Shown;
-        if (await MaySendAsync($"the picture, {Uploads.Size(picture.Length)},"))
+        if (where is not null && await MaySendAsync(where, $"the picture, {Uploads.Size(picture.Length)},"))
         {
-            await _app.Uploads.SendPictureAsync(where!, picture, "picture.png");
+            await _app.Uploads.SendPictureAsync(where, picture, "picture.png");
         }
     }
 
-    private async Task<bool> MaySendAsync(string what)
+    private bool CanSendTo(Conversation where)
     {
-        if (Shown is not { } where)
+        if (where.IsClosed)
         {
+            _window.Say("The buffer closed, so nothing was sent");
             return false;
         }
 
@@ -1273,8 +1307,12 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             return false;
         }
 
-        return await _window.AgreesAsync($"Send {what} to {_app.Uploads.Place(where.Network)}?\n\nAnyone who has the link can see it.") && Shown == where;
+        return true;
     }
+
+    private async Task<bool> MaySendAsync(Conversation where, string what) =>
+        CanSendTo(where) && await _window.AgreesAsync($"Send {what} to {where.Title} through {_app.Uploads.Place(where.Network)}?\n\nAnyone who has the link can see it.")
+        && CanSendTo(where);
 
     private async Task ChangeNickAsync()
     {
@@ -1477,14 +1515,17 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private void CopyText(string text) => _window.Copy(text, "Copied " + Wording.Shorten(text, 100) + _app.CopyNotice(text));
 
     /// <summary>One message, to read by letter, word and line, and to copy a part of.</summary>
-    public void View(ChatLine line)
+    public void View(ChatLine line) => View(line, Shown);
+
+    private void View(ChatLine line, Conversation? shown)
     {
         ArgumentNullException.ThrowIfNull(line);
         var (title, text) = Wording.Viewed(line);
         List<ButtonAction> buttons = [new("_Copy message", () => Copy(line))];
-        if (LinksOf(line) is { Count: > 0 } links)
+        if (shown is not null && LinksOf(line, shown) is { Count: > 0 } links)
         {
-            buttons.Add(new("Open _link", () => OpenOneOfAsync(links, line)));
+            var home = ChatApp.HomeOf(shown, line);
+            buttons.Add(new("Open _link", () => OpenOneOfAsync(links, line, home)));
         }
 
         _window.Open(_ => Pages.Reading(title, f =>
@@ -1522,9 +1563,28 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         _window.Copy(text, "Copied" + _app.CopyNotice(text));
     }
 
-    private async Task ShowPictureAsync(ChatLine line)
+    private async Task ShowPictureAsync(ChatLine line, Conversation? home = null)
     {
-        if (Shown is { } shown && await _app.ShowPictureAsync(ChatApp.HomeOf(shown, line), line) is { } problem)
+        var pictures = PicturePages.Below(line).ToList();
+        if (pictures.Count > 1)
+        {
+            var names = pictures.Select(p => $"{PicturePages.Shown(p).Title}, {Uploads.Size(p.Image.Length)}").ToList();
+            if (await _window.PickAsync("Pictures", "_Pictures", names) is { } picked && !line.IsDeleted)
+            {
+                Enlarge(pictures[picked]);
+            }
+
+            return;
+        }
+
+        if (pictures is [var only])
+        {
+            Enlarge(only);
+            return;
+        }
+
+        home ??= Shown is { } shown ? ChatApp.HomeOf(shown, line) : null;
+        if (home is not null && await _app.ShowPictureAsync(home, line) is { } problem)
         {
             _window.Say(problem);
         }
@@ -1638,25 +1698,31 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     // ---- Links.
 
-    private List<string> LinksOf(ChatLine line) => [.. _app.LinksOf(line, ChatApp.HomeOf(Shown!, line).Network.Rules).Select(l => l.Target).Distinct()];
+    private List<string> LinksOf(ChatLine line, Conversation? shown = null) => [.. _app.LinksOf(line, ChatApp.HomeOf(shown ?? Shown!, line).Network.Rules).Select(l => l.Target).Distinct()];
 
     /// <summary>
     /// Enter on a message: its link, a list when it has more, and its menu when it has none. A
     /// channel's name only counts in the menu, since a slip of the finger would join it.
     /// </summary>
-    public void ChooseMessage()
+    public void ChooseMessage(ChatLine? chosen = null)
     {
-        if (Message is { } closed && Unfold(closed))
+        var line = chosen ?? Message;
+        if (line is not null && Unfold(line))
         {
             return;
         }
 
-        if (Message is { } line && Shown is { } shown && LinksOf(line).Where(l => !ChatApp.HomeOf(shown, line).Network.Rules.IsChannel(l)).ToList() is { Count: > 0 } links)
+        if (line is not null && Shown is { } shown && LinksOf(line).Where(l => !ChatApp.HomeOf(shown, line).Network.Rules.IsChannel(l)).ToList() is { Count: > 0 } links)
         {
             _ = OpenOneOfAsync(links, line);
         }
         else
         {
+            if (chosen is not null && _window.Selected != chosen)
+            {
+                _window.GoToLine(chosen);
+            }
+
             _window.ShowMessageMenu();
         }
     }
@@ -1693,26 +1759,28 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
     }
 
-    private async Task OpenOneOfAsync(List<string> links, ChatLine line)
+    private async Task OpenOneOfAsync(List<string> links, ChatLine line, Conversation? home = null)
     {
+        home ??= ChatApp.HomeOf(Shown!, line);
         if (links.Count == 0)
         {
             _window.Say("No link in this message");
         }
         else if ((links.Count == 1 ? 0 : await _window.PickAsync("Links", "_Links", links)) is { } picked)
         {
-            await OpenTargetAsync(links[picked], line);
+            await OpenTargetAsync(links[picked], line, home);
         }
     }
 
     /// <summary>Opens a link. A channel is one of the network that the line with the link is from.</summary>
-    public async Task OpenTargetAsync(string target, ChatLine? line = null)
+    public async Task OpenTargetAsync(string target, ChatLine? line = null, Conversation? home = null)
     {
+        home ??= line is not null && Shown is { } shown ? ChatApp.HomeOf(shown, line) : Shown;
         if (target == LineComposer.More && line is not null)
         {
             Unfold(line);
         }
-        else if (Shown is { } shown && (line is null ? shown : ChatApp.HomeOf(shown, line)).Network is var network && network.Rules.IsChannel(target))
+        else if (home?.Network is { } network && network.Rules.IsChannel(target))
         {
             await _app.JoinAsync(network, target);
         }
@@ -1853,7 +1921,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
 
         var links = LinksOf(line);
-        menu.AddRange(links.Take(20).Select(l => new MenuEntry("Open " + Field.Escape(Wording.Shorten(l, 80)), () => _ = OpenTargetAsync(l, line))));
+        menu.AddRange(links.Take(20).Select(l => new MenuEntry("Open " + Field.Escape(Wording.Shorten(l, 80)), () => _ = OpenTargetAsync(l, line, home))));
         if (LinkPreviews.LinkIn(line) is not null && line.Preview is null)
         {
             menu.Add(new("Look up the link's _title", () => _ = LookUpTitleAsync(home, line)));
@@ -1861,14 +1929,14 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
         if (PicturePages.Has(line))
         {
-            menu.Add(new("Show pictu_re", () => _ = ShowPictureAsync(line)));
+            menu.Add(new("Show pictu_re", () => _ = ShowPictureAsync(line, home)));
             if (line.Preview is { Image.IsEmpty: false })
             {
                 menu.Add(new("_Hide picture", () => LinkPreviews.Hide(line)));
             }
         }
 
-        menu.Add(new("_View message", () => View(line)));
+        menu.Add(new("_View message", () => View(line, home)));
         menu.Add(new("_Copy", () => Copy(line)));
         List<MenuEntry> copies = [.. _app.Wording.CopiesOf(line).Select(c => new MenuEntry(Field.Escape($"{c.Name}, {Wording.Shorten(c.Text, 80)}"), () => CopyText(c.Text)))];
         if (links.Count > 0)

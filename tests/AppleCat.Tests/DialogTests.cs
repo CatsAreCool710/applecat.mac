@@ -36,6 +36,59 @@ public sealed class DialogTests
     private static Task Press(Pages pages, Field near, string name) => pages.All.SelectMany(p => p.Tabs).First(t => t.Fields.Contains(near))
         .Fields.OfType<ButtonsField>().SelectMany(b => b.Buttons).First(b => Field.Plain(b.LabelNow?.Invoke() ?? b.Label) == name).Run();
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Another_topic_while_the_question_is_open_stays_unless_replaced(bool edits, bool agrees) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var app = new TestApp(server.Config("#cats")) { Server = server };
+        _ = app.Network.ConnectAsync();
+        await server.Accept();
+        await server.Expect("JOIN #cats");
+        await server.Send(":me!u@h JOIN #cats", ":s 332 me #cats :Tea", ":s 353 me = #cats :@me", ":s 366 me #cats :End");
+        await app.Until(() => app.Network.Find("#cats") is { Topic: "Tea", IsOperator: true }, "the topic is there");
+        app.App.Current = app.Conversation("#cats");
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        window.Next.Enqueue(dialog =>
+        {
+            var topic = Find<TextField>(dialog, "Topic");
+            if (edits)
+            {
+                topic.Value = "Fresh coffee";
+            }
+
+            app.Network.Handle(new AppleCat.Irc.Session.TopicEvent("#cats", "Cake", "ann", true));
+            return true;
+        });
+        bool? startsOnNo = null;
+        window.WhenAsked = risky =>
+        {
+            startsOnNo = risky;
+            return Task.CompletedTask;
+        };
+        window.Agrees.Enqueue(agrees);
+        Assert.True(actions.Press(KeyChord.Parse("F2")!.Value));
+        var sent = await server.Rest(app);
+        if (agrees)
+        {
+            Assert.Contains("TOPIC #cats :Fresh coffee", sent);
+        }
+        else
+        {
+            Assert.DoesNotContain(sent, line => line.StartsWith("TOPIC #cats ", StringComparison.Ordinal));
+        }
+
+        Assert.Equal(edits ? 2 : 1, window.Asked.Count);
+        if (edits)
+        {
+            Assert.True(startsOnNo);
+            Assert.Contains("Cake", window.Asked[1], StringComparison.Ordinal);
+        }
+    });
+
     [Fact]
     public void A_topic_keeps_its_colors_and_follows_those_that_others_set() => OneThread.Run(async () =>
     {
