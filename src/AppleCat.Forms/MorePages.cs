@@ -396,6 +396,8 @@ public static partial class MorePages
 
     // ---- Backups.
 
+    public static string BackupName(DateTimeOffset now) => string.Create(CultureInfo.InvariantCulture, $"AppleCat backup {now:yyyy-MM-dd}.zip");
+
     public static async Task BackUpAsync(IDialogs dialogs, ChatApp app)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
@@ -415,7 +417,7 @@ public static partial class MorePages
             }, "_Back up…");
             pages.WhyNot = () => password!.Value == again!.Value ? null : new(again, "The two passwords are not the same");
             return pages;
-        }) || await dialogs.SaveFileAsync("Back up", $"AppleCat backup {app.Clock.GetLocalNow():yyyy-MM-dd}.zip") is not { } path)
+        }) || await dialogs.SaveFileAsync("Back up", BackupName(app.Clock.GetLocalNow())) is not { } path)
         {
             return;
         }

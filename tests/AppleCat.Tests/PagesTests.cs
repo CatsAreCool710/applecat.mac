@@ -139,6 +139,21 @@ public sealed class PagesTests
         Directory.Delete(Path.GetDirectoryName(file)!, recursive: true);
     });
 
+    [Fact]
+    public void A_backup_has_the_same_date_in_its_name_on_every_calendar()
+    {
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("th-TH");
+            Assert.Equal("AppleCat backup 2026-05-23.zip", MorePages.BackupName(new(2026, 5, 23, 14, 0, 0, TimeSpan.Zero)));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = before;
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
