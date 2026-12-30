@@ -56,6 +56,10 @@ Buffers are on the left, messages with the message box below them in the middle,
 
 The [guide](docs/guide/01-getting-started.md) has more. In AppleCat, F1 opens it.
 
+## Getting help
+
+Report a problem on [GitHub](https://github.com/CatsAreCool710/applecat.mac/issues). You can also ask in [#applecat on irc.stormux.org](ircs://irc.stormux.org:6697/applecat). The channel is public. Don't post passwords there.
+
 ## Tests
 
 ```sh
