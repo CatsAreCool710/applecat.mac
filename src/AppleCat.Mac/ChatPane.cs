@@ -114,7 +114,7 @@ internal sealed class ChatPane
     public NSButton ToLatest { get; private set; } = null!;
 
     /// <summary>Older messages are on their way.</summary>
-    public bool IsLoadingOlder { get; set; }
+    public OlderMessages Older { get; } = new();
 
     /// <summary>Takes it out of the window, for the mouse. Keys and commands do the same, so Tab passes it by.</summary>
     public NSButton Closer { get; }

@@ -253,24 +253,9 @@ internal sealed partial class MainWindow
         areas[at < 0 ? areas.FindIndex(a => a.Area == _box.View) : (at + by + areas.Count) % areas.Count].Focus();
     }
 
-    private async Task LoadOlderAsync(ChatPane pane, bool isAsked)
-    {
-        if (pane.IsLoadingOlder || pane.Shown is not { } shown)
-        {
-            return;
-        }
-
-        pane.IsLoadingOlder = true;
-        try
-        {
-            // The list itself keeps what is on the screen where it is.
-            await Commands.LoadOlderAsync(_app, shown, says: isAsked);
-        }
-        finally
-        {
-            pane.IsLoadingOlder = false;
-        }
-    }
+    private Task LoadOlderAsync(ChatPane pane, bool isAsked) => pane.Shown is { } shown
+        ? pane.Older.LoadAsync(shown, isAsked, () => Commands.LoadOlderAsync(_app, shown, says: isAsked), Say)
+        : Task.CompletedTask;
 
     // ---- The message box.
 
