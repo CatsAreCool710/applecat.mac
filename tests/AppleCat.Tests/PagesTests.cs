@@ -876,6 +876,28 @@ public sealed class PagesTests
         folder.Delete(recursive: true);
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_backup_window_names_a_file_it_could_not_copy(bool busy) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var folder = Directory.CreateDirectory(Path.Combine(app.App.DataFolder, "plugins"));
+        var path = Path.Combine(app.App.DataFolder, "saved.zip");
+        var file = Path.Combine(folder.FullName, "data.txt");
+        File.WriteAllText(file, "data");
+        using var writing = busy ? new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.None) : null;
+        var missing = busy ? ". AppleCat couldn't read plugins/data.txt and left it out" : "";
+        var answers = new Answers { SavesTo = _ => path };
+        answers.Next.Enqueue(pages =>
+        {
+            Assert.Single(FieldsOf(pages).OfType<CheckField>()).Value = false;
+            return true;
+        });
+        await MorePages.BackUpAsync(answers, app.App).WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+        Assert.Equal(["Backing up", $"Backup saved, without saved passwords{missing}"], answers.Said);
+    });
+
     private sealed class RestoreFile(string path) : Answers, IDialogs
     {
         Task<string?> IDialogs.OpenFileAsync(string title, params string[] types) => Task.FromResult<string?>(path);
