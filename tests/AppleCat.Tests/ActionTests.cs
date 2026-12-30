@@ -30,6 +30,8 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public Conversation? Shown => app.Current;
 
+    public Func<string?>? MissingDevice { get; init; }
+
     public WindowTraits Traits { get; set; } = (WindowTraits)(-1);
 
     public ChatLine? Selected { get; set; }
@@ -245,6 +247,20 @@ public sealed class ActionTests
 
         public void Edit(EditCommand command) => Done.Add(command);
     }
+
+    [Fact]
+    public void Status_says_once_that_a_device_is_not_connected() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        string? problem = "Headset is not connected";
+        var window = new TestWindow(app.App) { MissingDevice = () => Interlocked.Exchange(ref problem, null) };
+        using var actions = new ChatActions(app.App, window);
+        var status = actions.All.Single(a => a.Id == "status");
+        status.Run();
+        Assert.Contains("Headset is not connected", window.Said.Last(), StringComparison.Ordinal);
+        status.Run();
+        Assert.DoesNotContain("Headset is not connected", window.Said.Last(), StringComparison.Ordinal);
+    });
 
     [Fact]
     public void The_menu_can_send_what_is_in_the_box() => OneThread.Run(async () =>

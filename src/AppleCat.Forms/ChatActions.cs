@@ -65,6 +65,8 @@ public interface IChatWindow : IDialogs
     /// <summary>What the system remembers about AppleCat.</summary>
     IReadOnlyList<SystemSwitch> Switches => [];
 
+    Func<string?>? MissingDevice => null;
+
     /// <summary>What does the usual editing in the menus. Null where the system puts that there.</summary>
     IEditing? Editing => null;
 
@@ -960,7 +962,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("repeat", "_Repeat last speech", "F12", _app.Announcer.Repeat);
         Add("earlier_speech", "Repeat _earlier speech", "Shift+F12", _app.Announcer.Earlier);
         Add("status", "Say s_tatus", "Ctrl+I", () => _window.Say(string.Join(". ",
-            [Shown is null ? "Not connected" : $"{Shown.Spoken}. {Wording.StateOf(Shown.Network)}", .. _app.Extensions.StatusTexts])));
+            [Shown is null ? "Not connected" : $"{Shown.Spoken}. {Wording.StateOf(Shown.Network)}", .. _app.Extensions.StatusTexts, .. _window.MissingDevice?.Invoke() is { } missing ? new[] { missing } : Array.Empty<string>()])));
         Add("lag", "Say _lag", "Ctrl+Shift+G", () => Command("/lag"), HasShown);
 
         Add("files", "File trans_fers and direct chats…", "Ctrl+Shift+F", () => FilePages.Open(_window, _app));

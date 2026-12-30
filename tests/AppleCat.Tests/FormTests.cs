@@ -348,6 +348,89 @@ public sealed class FormTests
         Assert.Equal(["cat", "dog"], p.MentionWords);
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Voices_arrive_after_Settings_open_without_changing_the_choice(bool changes) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.Preferences.Voice = "Bea";
+        var found = new TaskCompletionSource<IReadOnlyList<string>>();
+        var host = new SettingsHost(app.App, []) { Voice = new([], (_, _, _, _) => { }) { More = found.Task } };
+        var pages = SettingsPages.Make(host, new Answers());
+        var voice = Find<ChoiceField>(pages, "Voice");
+        Assert.Equal(["Default", "Bea"], voice.Choices);
+        Assert.Equal(1, voice.Value);
+        if (changes)
+        {
+            voice.Value = 0;
+        }
+
+        found.SetResult(["Anna", "Bea"]);
+        await Task.Yield();
+        Assert.Equal(["Default", "Anna", "Bea"], voice.Choices);
+        Assert.Equal(changes ? 0 : 2, voice.Value);
+        pages.Accept();
+        Assert.Equal(changes ? "" : "Bea", app.App.Preferences.Voice);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_settings_open_while_the_desktop_is_looking_for_links(bool first) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var about = new TaskCompletionSource<bool?>();
+        var changed = false;
+        var host = new SettingsHost(app.App, [])
+        {
+            Switches = [new("links", "_Links", () => false, _ => { changed = true; return null; }) { Looking = about.Task }],
+        };
+        var pages = first ? SettingsPages.FirstSteps(host, new Answers()) : SettingsPages.Make(host, new Answers());
+        var links = Find<CheckField>(pages, "Links");
+        Assert.False(links.IsEnabled);
+        about.SetResult(true);
+        await Task.Yield();
+        Assert.True(links.IsEnabled);
+        Assert.True(links.Value);
+        pages.Accept();
+        Assert.False(changed);
+    });
+
+    [Fact]
+    public void The_list_of_devices_keeps_a_choice_while_it_is_being_read() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.Preferences.SoundDevice = "Headset";
+        var list = new TaskCompletionSource<IReadOnlyList<string>?>();
+        var host = new SettingsHost(app.App, []) { Devices = ["Speakers", "Headset"], MoreDevices = list.Task };
+        var pages = SettingsPages.Make(host, new Answers());
+        var devices = Find<ChoiceField>(pages, "Play sounds on");
+        Assert.False(devices.IsEnabled);
+        Assert.Equal("Headset", devices.Choices[devices.Value]);
+        devices.Value = 1;
+        list.SetResult(["Desk", "Speakers"]);
+        await Task.Yield();
+        Assert.True(devices.IsEnabled);
+        Assert.Equal("Speakers", devices.Choices[devices.Value]);
+        Assert.Contains("Headset (not connected)", devices.Choices);
+        pages.Accept();
+        Assert.Equal("Speakers", app.App.Preferences.SoundDevice);
+    });
+
+    [Fact]
+    public void An_unplugged_device_keeps_its_saved_name() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.Preferences.SoundDevice = "Headset";
+        var host = new SettingsHost(app.App, []) { Devices = [], MoreDevices = Task.FromResult<IReadOnlyList<string>?>(["Speakers"]) };
+        var pages = SettingsPages.Make(host, new Answers());
+        var devices = Find<ChoiceField>(pages, "Play sounds on");
+        Assert.Equal("Headset (not connected)", devices.Choices[devices.Value]);
+        pages.Accept();
+        Assert.Equal("Headset", app.App.Preferences.SoundDevice);
+    });
+
     [Fact]
     public void A_person_gets_a_sound_that_was_imported() => OneThread.Run(async () =>
     {
