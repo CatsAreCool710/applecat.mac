@@ -180,6 +180,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- Empty lists show why they are empty, such as No timers running, and more of them say it to VoiceOver
 - macOS asks whether AppleCat may show notifications when AppleCat starts, and no longer with the first one. If you say no, "Show system notifications" in Settings is off too. Turning it on again offers to open System Settings, as macOS asks only once
 - A script that you remove goes to the Trash, so you can get it back. AppleCat says so
 - What's new, and what the pages of builds tell, are by development build with its number and date, and then by kind of change. After an update you only see the builds that you haven't had

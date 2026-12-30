@@ -37,7 +37,7 @@ public sealed class ImportLogPages
     {
         (_dialogs, _app, _logs) = (dialogs, app, new LogList(app));
         var f = new Form();
-        _list = f.Add(new ListField("_Logs") { TakesSeveral = true, Empty = "None yet" });
+        _list = f.Add(new ListField("_Logs") { TakesSeveral = true, Empty = "No logs yet" });
         _progress = f.Add(new NoteField(""));
         f.Note(Field.Escape("Text logs from other chat programs, and AppleCat's own logs and text exports, can be put into the history. What is there already isn't added again."
             + (_logs.Limits.Length > 0 ? " " + _logs.Limits : "")));

@@ -1202,7 +1202,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private async Task GoToAsync()
     {
         var found = new List<Conversation>();
-        var list = new ListField("_Buffers");
+        var list = new ListField("_Buffers") { Empty = "Nothing found" };
         Pause? pause = null;
         if (await _window.ShowAsync(_ => Pages.Of("Go to buffer", f =>
         {

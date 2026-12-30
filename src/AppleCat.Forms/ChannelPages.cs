@@ -194,7 +194,7 @@ public sealed class ChannelPages
 
         _kind = f.Choice("_List", [.. _kinds.Select(k => k.Name)], 0);
         _kind.Changed += Load;
-        _entries = f.Add(new ListField("_Entries"));
+        _entries = f.Add(new ListField("_Entries") { Empty = "No entries" });
         _entries.Removed = () => _ = RemoveAsync();
         _forOps.Add(f.Buttons(
             new ButtonAction("_Add…", async () =>

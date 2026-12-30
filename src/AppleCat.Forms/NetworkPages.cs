@@ -137,7 +137,7 @@ public sealed class NetworkPages
         Pages? pages = null;
         var isAgreed = await dialogs.ShowAsync(own => pages = Pages.Of("Networks", f =>
         {
-            list = f.Add(new ListField("_Networks"));
+            list = f.Add(new ListField("_Networks") { Empty = "No networks yet" });
             var atStart = f.Check("Auto-connect at _startup", false);
             var onlyUsed = f.Check("On_ly networks that I use", app.Preferences.ListsOnlyUsedNetworks);
             onlyUsed.Changed += () =>
@@ -414,7 +414,7 @@ public sealed class NetworkPages
         kind.Changed += Changed;
         local.Changed += Changed;
         var others = c.Servers.Skip(1).Select(s => new ServerRow(s, Secret(NetworkEdits.PasswordName(c, s)) ?? "")).ToList();
-        var list = f.Add(new ListField("_Other servers, tried in turn when that one can't be reached") { IsShort = true });
+        var list = f.Add(new ListField("_Other servers, tried in turn when that one can't be reached") { IsShort = true, Empty = "No other servers" });
         void Fill(int selected, bool focuses) => list.Fill(others.Select(o => o.Server.Describe(tls.Value) + (o.Password.Length > 0 ? ", with a password" : "")), selected, focuses);
 
         // The server in the fields, or null while there is none.
@@ -758,7 +758,7 @@ public sealed class NetworkPages
         var (f, c) = (new Form(), _config);
         var channels = c.Channels.Where(channel => !channel.IsLeft)
             .Select(one => new ChannelRow(one.Name, one.HasKey, NetworkEdits.JoinsOnConnect(c, one.Name), one.Bots, Secret(Secrets.ChannelCommand(c.Id, one.Name)) ?? "")).ToList();
-        var list = f.Add(new ListField("C_hannels"));
+        var list = f.Add(new ListField("C_hannels") { Empty = "No channels" });
         void Fill(int selected, bool focuses) => list.Fill(channels.Select(one => one.ToString()), selected, focuses);
         void Forget(ChannelRow gone) => _newSecrets[Secrets.ChannelKey(c.Id, gone.Name)] = _newSecrets[Secrets.ChannelCommand(c.Id, gone.Name)] = "";
         ChannelConfig? Kept(string name) => c.Channels.Find(channel => channel.IsLeft && _names.Equals(channel.Name, name));

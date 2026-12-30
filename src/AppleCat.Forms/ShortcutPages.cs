@@ -270,7 +270,7 @@ internal static class ShortcutPages
         {
             var text = f.Text("_Find", "");
             var place = f.Choice("_Show", ["Everything", .. all.Select(c => c.Place).Distinct()], 0);
-            list = text.Finds = f.Add(new ListField("_Actions and commands"));
+            list = text.Finds = f.Add(new ListField("_Actions and commands") { Empty = "Nothing found" });
             void Fill()
             {
                 found = [.. FoundField.Matching(all.Where(c => place.Value == 0 || c.Place == place.Choices[place.Value]), text.Trimmed, c => $"{c.Text} {c.Name}", c => c.Place)];

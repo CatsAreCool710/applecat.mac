@@ -147,7 +147,7 @@ public static partial class GuidePages
         var isAgreed = await dialogs.ShowAsync(own => Pages.Of("Find in the guide", f =>
         {
             var text = f.Text("_Find", "");
-            list = text.Finds = f.Add(new ListField("_Parts"));
+            list = text.Finds = f.Add(new ListField("_Parts") { Empty = "Nothing found" });
             void Fill()
             {
                 found = [.. Find(chapters, text.Trimmed)];

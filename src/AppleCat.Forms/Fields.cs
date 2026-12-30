@@ -335,7 +335,7 @@ public sealed class ListField(string label) : Field(label)
         }
     }
 
-    /// <summary>Why there is nothing in it, to read with its name when it has no rows. Otherwise nobody would hear of it.</summary>
+    /// <summary>Why there is nothing in it, shown in it and read with its name when it has no rows.</summary>
     public string Empty
     {
         get;

@@ -78,7 +78,7 @@ public static class LaterPages
 
     private static Pages Make(IDialogs dialogs, ChatApp app)
     {
-        var list = new ListField("_Messages") { Empty = "None" };
+        var list = new ListField("_Messages") { Empty = "No messages waiting" };
         Action look = () => { };
         var pages = Pages.Reading("Scheduled messages", f => look = Fill(f, list, dialogs, app));
         pages.StartField = list;

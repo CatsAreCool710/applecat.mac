@@ -71,6 +71,9 @@ internal static class Painting
                 box.TextColor = Pick(box.Enabled ? c.Text : c.Dim, NSColor.ControlText);
                 Edge(box);
                 return;
+            case EmptyNote why:
+                why.TextColor = Pick(c.Dim, NSColor.SecondaryLabel);
+                return;
             case NSTextField label:
                 label.TextColor = Pick(c.Text, NSColor.Label);
                 return;

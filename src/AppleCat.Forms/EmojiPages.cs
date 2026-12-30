@@ -38,7 +38,7 @@ public static class EmojiPages
             var find = new TextField("_Find", "");
 
             // The name alone is read, since screen readers have names of their own for the picture.
-            list = find.Finds = new ListField("_Emoji") { Signs = i => [new(found[i].Text)] };
+            list = find.Finds = new ListField("_Emoji") { Empty = "Nothing found", Signs = i => [new(found[i].Text)] };
             void Fill()
             {
                 found = [.. Matching(find.Trimmed).Select(e => (e.Text, SkinTones.Apply(e.Text, tone), e.Name))];

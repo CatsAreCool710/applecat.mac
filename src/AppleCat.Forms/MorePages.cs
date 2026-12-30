@@ -240,6 +240,7 @@ public static partial class MorePages
                 }
 
                 (found, words) = (now, sought);
+                list.Empty = "Nothing found";
                 var same = text.Trimmed == sought && sender.Trimmed == fromNick && place.Value == selected;
                 list.Fill(found.Select(o => RowOf(app, o)), 0, focuses: found.Length > 0 && same && pages?.IsStillAt(from, list) != false);
                 Tell(found.Length == 0 ? "Nothing found" : (found.Length == Most ? "The newest " : "") + Wording.Count(found.Length, "message found", "messages found"));
@@ -297,7 +298,7 @@ public static partial class MorePages
             text.Finds = list;
             void Tell(string what)
             {
-                state.Text = what;
+                list.Empty = state.Text = what;
                 own.Say(what);
             }
 
@@ -309,6 +310,7 @@ public static partial class MorePages
                     found = [.. network.FindChannels(text.Trimmed, isByName.Value == 1)];
                     var at = selected is null ? 0 : found.FindIndex(c => network.Names.Equals(c.Channel, selected));
                     selected = null;
+                    list.Empty = "Nothing found";
                     list.Fill(found.Select(c => $"{c.Channel}, {Wording.Count(c.Users, "user", "users")}{(c.Topic.Length > 0 ? ": " + c.Topic : "")}"), Math.Max(0, at));
                     state.Text = Wording.Count(found.Count, "channel", "channels");
                 }

@@ -540,7 +540,13 @@ internal sealed class FormView
         }
 
         // There is no row to read in an empty list, so the list itself says why.
-        void TellEmpty() => rows.Table.Name(field is { Rows.Count: 0, Empty.Length: > 0 } ? $"{field.Name}, {field.Empty}" : field.Name);
+        void TellEmpty()
+        {
+            var why = field.Rows.Count == 0 ? field.Empty : "";
+            rows.Table.Name(why.Length > 0 ? $"{field.Name}, {why}" : field.Name);
+            rows.ShowWhyEmpty(why);
+        }
+
         Fill(focuses: false);
         field.Filled += Fill;
         field.Filled += _ => TellEmpty();

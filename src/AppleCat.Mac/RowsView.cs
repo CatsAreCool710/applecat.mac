@@ -910,6 +910,30 @@ internal sealed class RowsView<T>
 
     public NSScrollView Scroll { get; }
 
+    private EmptyNote? _why;
+
+    /// <summary>Has the list show why it is empty, or nothing. VoiceOver has it from the name of the list.</summary>
+    public void ShowWhyEmpty(string why)
+    {
+        if (_why is null && why.Length > 0)
+        {
+            _why = new EmptyNote();
+            Scroll.AddSubview(_why);
+            NSLayoutConstraint.ActivateConstraints(
+            [
+                _why.CenterXAnchor.ConstraintEqualTo(Scroll.CenterXAnchor),
+                _why.CenterYAnchor.ConstraintEqualTo(Scroll.CenterYAnchor),
+                _why.WidthAnchor.ConstraintLessThanOrEqualTo(Scroll.WidthAnchor, 1, -24),
+            ]);
+        }
+
+        if (_why is not null)
+        {
+            _why.StringValue = why;
+            _why.Hidden = why.Length == 0;
+        }
+    }
+
     public IReadOnlyList<T> Items => _items;
 
     public int IndexOf(T item) => _items.IndexOf(item);
@@ -1216,4 +1240,22 @@ internal sealed class HeadedSource(Func<int> count, Action<RowCell, int> show, A
     : TableSource(count, show, selected, back, nameOf)
 {
     public override NFloat GetRowHeight(NSTableView tableView, nint row) => height((int)row);
+}
+
+/// <summary>Why a list is empty, in the middle of it. It lies over the list, which still gets the clicks.</summary>
+internal sealed class EmptyNote : NSTextField
+{
+    public EmptyNote()
+    {
+        (Editable, Selectable, Bordered, Bezeled, DrawsBackground) = (false, false, false, false, false);
+        Font = Theme.Control;
+        Alignment = NSTextAlignment.Center;
+        TranslatesAutoresizingMaskIntoConstraints = false;
+        MaximumNumberOfLines = 0;
+        LineBreakMode = NSLineBreakMode.ByWordWrapping;
+        TextColor = Theme.IsPainted ? Theme.Colors.Dim.ToColor() : NSColor.SecondaryLabel;
+        this.HideFromVoiceOver();
+    }
+
+    public override NSView? HitTest(CGPoint aPoint) => null;
 }

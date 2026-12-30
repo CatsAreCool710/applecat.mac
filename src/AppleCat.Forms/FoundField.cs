@@ -88,7 +88,7 @@ public sealed record FoundField(string Name, string Place, Field Field)
         var isAgreed = await dialogs.ShowAsync(own => Pages.Of("Find a setting", f =>
         {
             var text = f.Text("_Find", "");
-            list = text.Finds = f.Add(new ListField("_Settings"));
+            list = text.Finds = f.Add(new ListField("_Settings") { Empty = "Nothing found" });
             void Fill()
             {
                 found = [.. Matching(all, text.Trimmed)];

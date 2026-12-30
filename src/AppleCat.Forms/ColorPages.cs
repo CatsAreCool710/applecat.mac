@@ -179,7 +179,7 @@ public static class ColorPages
             var f = new Form();
             _example = f.Add(new ThemeField(Readable));
             _group = f.Choice("_Show", [.. Groups.Select(g => g.Name)], 0);
-            _list = f.Add(new ListField("_Colors") { Signs = i => [new(NowOf(_shown[i], _now, WindowColors.Of(_now, _isSystemDark)))] });
+            _list = f.Add(new ListField("_Colors") { Empty = "Nothing found", Signs = i => [new(NowOf(_shown[i], _now, WindowColors.Of(_now, _isSystemDark)))] });
             f.Add(_typed);
             List<ButtonAction> buttons = [];
             if (own.HasColorPicker)
