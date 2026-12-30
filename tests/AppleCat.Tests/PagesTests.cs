@@ -478,6 +478,53 @@ public sealed class PagesTests
         folder.Delete(recursive: true);
     });
 
+    private sealed class RestoreFile(string path) : Answers, IDialogs
+    {
+        Task<string?> IDialogs.OpenFileAsync(string title, params string[] types) => Task.FromResult<string?>(path);
+    }
+
+    [Fact]
+    public void Restoring_settings_explains_the_limits_and_keeps_the_ones_agreed_to_here() => OneThread.Run(async () =>
+    {
+        var limit = TimeSpan.FromSeconds(15);
+        var folder = Directory.CreateTempSubdirectory("applecat-backup-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "saved.zip");
+            var source = Directory.CreateDirectory(Path.Combine(folder.FullName, "one")).FullName;
+            await using (var saved = new TestApp(folder: source))
+            {
+                saved.App.Preferences.HistoryDays = 7;
+                saved.App.Preferences.LogDays = 3;
+                await Backup.CreateAsync(saved.App, path, false, null).WaitAsync(limit, TestContext.Current.CancellationToken);
+            }
+
+            var here = Directory.CreateDirectory(Path.Combine(folder.FullName, "two")).FullName;
+            await using var app = new TestApp(folder: here);
+            app.App.Settings.AgreedLimits = new HistoryLimits(90, 14, 10, 30);
+            app.App.Preferences.HistoryDays = 1;
+            var answers = new RestoreFile(path);
+            answers.Next.Enqueue(pages =>
+            {
+                var text = string.Join(" ", FieldsOf(pages).OfType<NoteField>().Select(n => n.Text));
+                Assert.Contains("Your history stays", text, StringComparison.Ordinal);
+                Assert.Contains("keeps history for 7 days", text, StringComparison.Ordinal);
+                Assert.Contains("keeps text logs for 3 days", text, StringComparison.Ordinal);
+                Assert.Contains("wait for your agreement", text, StringComparison.Ordinal);
+                return true;
+            });
+            Assert.True(await MorePages.RestoreAsync(answers, here, _ => throw new InvalidOperationException(), app.App.Settings.AgreedLimits).WaitAsync(limit, TestContext.Current.CancellationToken));
+            Backup.Finish(here);
+            var restored = new SettingsStore(here).Load();
+            Assert.Equal((7, 3), (restored.Preferences.HistoryDays, restored.Preferences.LogDays));
+            Assert.Equal(app.App.Settings.AgreedLimits, restored.AgreedLimits);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    });
+
     [Fact]
     public void Settings_ask_before_they_delete_history() => OneThread.Run(async () =>
     {
