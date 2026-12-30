@@ -26,6 +26,15 @@ internal sealed class NotificationHistory
     private readonly Dictionary<Conversation, string> _shown = [];
     private readonly Queue<string> _old = [];
 
+    /// <summary>Whether a message deserves a notification as well. Test notifications always get through.</summary>
+    public static bool ShouldShow(Alert alert)
+    {
+        var app = alert.Conversation.Network.App;
+        var p = app.Preferences;
+        return alert.Kind == AlertKind.Test || (!alert.IsSeen && (!app.IsActive || (p.NotifiesInFront && !app.Sees(alert.Conversation)))
+            && p.ShowsNotifications && (p.PopsUpSpoken || !alert.IsSpoken));
+    }
+
     public string Show(Alert alert, Func<string> next)
     {
         if (!_shown.TryGetValue(alert.Conversation, out var id))

@@ -706,7 +706,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
         // What is said in a dialog answers no command, so it isn't a line in the messages.
         _listeners.Add(NSWindow.Notifications.ObserveWillBeginSheet((_, _) => _app.HasDialog = true));
-        _listeners.Add(NSWindow.Notifications.ObserveDidEndSheet((_, _) => _app.HasDialog = All.Any(w => w._window.IsKeyWindow && w._window.AttachedSheet is not null)));
+        _listeners.Add(NSWindow.Notifications.ObserveDidEndSheet((_, _) => OnSheetChanged(All.Any(w => w._window.AttachedSheet?.IsKeyWindow == true))));
 
         _app.Networks.CollectionChanged += OnNetworksChanged;
         _app.Windows.CollectionChanged += OnConversationsChanged;

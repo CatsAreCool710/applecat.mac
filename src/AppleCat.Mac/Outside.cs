@@ -83,22 +83,15 @@ internal sealed class Outside : IDisposable
     private void OnAlert(Alert alert)
     {
         var p = _app.Preferences;
-        if (alert.Kind == AlertKind.Test)
-        {
-            // The user waits for it, wherever they are.
-            _ = _notifications.ShowAsync(alert, hasSeveralNetworks: false);
-            return;
-        }
-
-        if (p.FlashesTaskbar && !_app.IsActive)
+        if (alert.Kind != AlertKind.Test && p.FlashesTaskbar && !_app.IsActive)
         {
             // It bounces once. The other way goes on until the user comes.
             NSApplication.SharedApplication.RequestUserAttention(NSRequestUserAttentionType.InformationalRequest);
         }
 
-        if (!alert.IsSeen && (!_app.IsActive || (p.NotifiesInFront && !_app.IsAt(alert.Conversation))) && p.ShowsNotifications && (p.PopsUpSpoken || !alert.IsSpoken))
+        if (NotificationHistory.ShouldShow(alert))
         {
-            _ = _notifications.ShowAsync(alert, _app.Networks.Count(n => n.IsConnected) > 1);
+            _ = _notifications.ShowAsync(alert, alert.Kind != AlertKind.Test && _app.Networks.Count(n => n.IsConnected) > 1);
         }
     }
 
