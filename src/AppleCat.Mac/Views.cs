@@ -105,10 +105,8 @@ internal static class Views
     {
         var label = Label(text);
         label.Font = Theme.Bold(Theme.Control);
-        if (OperatingSystem.IsMacOSVersionAtLeast(26))
-        {
-            label.AccessibilityRole = NSAccessibilityRoles.HeadingRole;
-        }
+        // The name of this role was added in macOS 26.
+        label.AccessibilityRole = OperatingSystem.IsMacOSVersionAtLeast(26) ? NSAccessibilityRoles.HeadingRole : new NSString("AXHeading");
 
         return label;
     }

@@ -87,6 +87,14 @@ public sealed class DialogTests
         Assert.Contains("button.HasDestructiveAction = original.HasDestructiveAction", questions, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void The_heading_role_also_has_its_earlier_name()
+    {
+        var heading = MessageActionTests.Read("Views.cs");
+        Assert.Contains("NSAccessibilityRoles.HeadingRole", heading, StringComparison.Ordinal);
+        Assert.Contains("new NSString(\"AXHeading\")", heading, StringComparison.Ordinal);
+    }
+
     private static IEnumerable<Field> FieldsOf(Pages pages) => pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields);
 
     private static T Find<T>(Pages pages, string name)
