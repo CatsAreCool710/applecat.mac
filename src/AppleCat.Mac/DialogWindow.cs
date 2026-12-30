@@ -305,7 +305,17 @@ internal sealed class DialogWindow
     private void Paint()
     {
         Painting.Paint(_window);
-        _views.ForEach(v => Painting.Paint(v.View));
+        _above?.ShowFormatting();
+        _below?.ShowFormatting();
+        foreach (var (view, _, forms) in _views)
+        {
+            Painting.Paint(view);
+            foreach (var form in forms)
+            {
+                form.ShowFormatting();
+            }
+        }
+
         _categories?.Refresh();
     }
 

@@ -18,6 +18,7 @@
 using AppleCat.Core;
 using AppleCat.Forms;
 using AppleCat.Irc.Protocol;
+using AppleCat.Irc.Text;
 
 namespace AppleCat.Mac;
 
@@ -78,6 +79,27 @@ internal static class MessageText
 
     /// <summary>What comes up when the mouse points at it.</summary>
     public static readonly NSString Tip = new("AppleCatTip");
+
+    /// <summary>Give VoiceOver the formatting without changing any letter, line break or selection.</summary>
+    public static void ForReading(NSTextStorage storage, IReadOnlyList<TextSpan> parts)
+    {
+        var ink = new Ink(Theme.Colors.Text, Theme.Colors.Back, Theme.Messages, ColorsEmoji: true);
+        storage.BeginEditing();
+        try
+        {
+            nint at = 0;
+            foreach (var part in parts)
+            {
+                var attributes = ink.Attributes(Theme.Written.ForReading(part.Style));
+                storage.SetAttributes(attributes.Dictionary, new NSRange(at, part.Text.Length));
+                at += part.Text.Length;
+            }
+        }
+        finally
+        {
+            storage.EndEditing();
+        }
+    }
 
     /// <returns>The text, where the nick of whoever wrote it is in there, and the pictures.</returns>
     public static (NSAttributedString Text, NSRange Nick, IReadOnlyList<PictureIn> Pictures) Of(ChatLine line, MessageLook look)
@@ -321,7 +343,7 @@ internal static class MessageText
             return measured.Size.Width;
         }
 
-        private NSStringAttributes Attributes(Look look)
+        public NSStringAttributes Attributes(Look look)
         {
             var (front, back) = look.IsReversed ? (look.Back ?? Back, look.Front ?? Text) : (look.Front ?? Text, look.Back);
             var font = look.IsBold ? Fonts.Bold : Fonts.Plain;

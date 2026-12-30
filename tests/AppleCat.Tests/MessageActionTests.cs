@@ -84,6 +84,17 @@ public sealed class MessageActionTests
     }
 
     [Fact]
+    public void A_message_keeps_its_attributes_after_the_window_is_painted()
+    {
+        var dialog = Read("DialogWindow.cs");
+        Assert.Contains("form.ShowFormatting();", dialog, StringComparison.Ordinal);
+        Assert.Contains("MessageText.ForReading", Read("FormView.cs"), StringComparison.Ordinal);
+        var code = Read("MessageText.cs");
+        Assert.Contains("Theme.Written.ForReading(part.Style)", code, StringComparison.Ordinal);
+        Assert.Contains("storage.SetAttributes", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_press_in_a_split_uses_that_pane_and_the_line_that_was_pressed()
     {
         var window = Read("MainWindow.cs");

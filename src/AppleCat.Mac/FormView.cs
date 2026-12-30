@@ -310,6 +310,19 @@ internal sealed class FormView
         return Labeled(field, box);
     }
 
+    /// <summary>Painting sets the text color of the whole box. Restore each word's color afterwards.</summary>
+    public void ShowFormatting()
+    {
+        foreach (var (field, control) in _controls)
+        {
+            if (field is TextField { IsReadOnly: true, Parts.Count: > 0 } message
+                && control is NSTextView { TextStorage: { } storage } box && box.Value == message.Value)
+            {
+                MessageText.ForReading(storage, message.Parts);
+            }
+        }
+    }
+
     private static (NSView View, NSView? Control) Lines(TextField field)
     {
         var (box, scroll) = Views.TextBox(field.Name, field.Value, isReadOnly: field.IsReadOnly);

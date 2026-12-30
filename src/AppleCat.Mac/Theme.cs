@@ -111,6 +111,9 @@ internal static partial class Theme
     /// <summary>The font of messages, plain and bold.</summary>
     public static (NSFont Plain, NSFont Bold) Messages { get; private set; } = (Control, NSFont.BoldSystemFontOfSize(NSFont.SystemFontSize)!);
 
+    /// <summary>A message by itself, on the background of a text box.</summary>
+    public static LineComposer Written { get; private set; } = new(new(), hasColors: true, WindowColors.Light.Back);
+
     public static void Use(Preferences p)
     {
         var app = NSApplication.SharedApplication;
@@ -121,7 +124,9 @@ internal static partial class Theme
         OutlineWidth = (p.HasHighContrast ? 3 : 2) * (p.HasThickFocus ? 2 : 1);
         SelectionWidth = p.HasThickFocus ? 6 : 4;
         (Colors, IsPainted) = (ColorsOf(p), Follows(p));
-        Rows = RowsOf(Shown(p), Colors, IsPainted);
+        var shown = Shown(p);
+        Rows = RowsOf(shown, Colors, IsPainted);
+        Written = new(shown, hasColors: true, Colors.Back);
 
         // With the colors of the system, the title bar has them already.
         TitleBar = IsPainted ? TitleBarColors.Of(p, Colors, isContrast: false) : null;
