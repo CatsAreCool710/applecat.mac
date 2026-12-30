@@ -104,9 +104,9 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         {
             DialogSizes.App = _app;
             _updates.Arrived += found => _ = RunAsync(ShowUpdateAsync(found));
+            static Func<Preferences?> From(ChatApp app) => () => app.Preferences;
+            speaker.Preferences = From(_app);
         }
-
-        speaker.Preferences = () => _app.Preferences;
 
         _conversations = new ConversationList(_tree, (cell, c) =>
             cell.Show($"{_tree.UnreadOf(c)} {MorePages.NameOf(c)}".TrimStart(), _tree.Spoken(c), new()

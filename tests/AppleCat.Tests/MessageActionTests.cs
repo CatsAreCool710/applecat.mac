@@ -95,6 +95,16 @@ public sealed class MessageActionTests
     }
 
     [Fact]
+    public void Only_the_main_window_gives_the_voice_its_preferences()
+    {
+        var source = Read("MainWindow.cs");
+        var start = source.IndexOf("if (main is null)", StringComparison.Ordinal);
+        var before = source[start..source.IndexOf("_conversations = new", start, StringComparison.Ordinal)];
+        Assert.Contains("static Func<Preferences?> From(ChatApp app) => () => app.Preferences;", before, StringComparison.Ordinal);
+        Assert.Contains("speaker.Preferences = From(_app);", before[..before.IndexOf('}')], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_press_in_a_split_uses_that_pane_and_the_line_that_was_pressed()
     {
         var window = Read("MainWindow.cs");
