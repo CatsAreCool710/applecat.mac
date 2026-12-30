@@ -588,6 +588,49 @@ public sealed class FormTests
         Assert.Equal(((int)NumberKeys.None, (int)NumberKeys.None), (to.Value, of.Value));
     });
 
+    [Theory]
+    [InlineData("abc", false)]
+    [InlineData("", true)]
+    [InlineData("99999", false)]
+    [InlineData("42", true)]
+    public void A_bad_number_no_longer_in_use_does_not_stop_the_form(string text, bool hidden)
+    {
+        var number = 8;
+        var after = false;
+        var pages = Pages.Of("Settings", form =>
+        {
+            var field = form.Number("Limit", number, 1, 50, v => number = v);
+            field.Value = text;
+            field.IsShown = !hidden;
+            field.IsEnabled = hidden;
+            form.Check("Keep", false, v => after = v).Value = true;
+        });
+        Assert.Null(pages.Check());
+        pages.Accept();
+        Assert.Equal(text == "42" ? 42 : 8, number);
+        Assert.True(after);
+    }
+
+    [Fact]
+    public void Turned_off_text_and_lines_must_still_be_right_to_be_kept()
+    {
+        var word = "old";
+        List<string> lines = ["one"];
+        var pages = Pages.Of("Settings", form =>
+        {
+            var field = form.Text("Word", word, v => word = v, Parts.Word);
+            field.Value = "two words";
+            field.IsShown = false;
+            var list = form.Lines("Lines", lines, v => lines = v, t => t.Length == 0 ? "No lines" : null);
+            list.Value = "";
+            list.IsEnabled = false;
+        });
+        Assert.Null(pages.Check());
+        pages.Accept();
+        Assert.Equal("old", word);
+        Assert.Equal(["one"], lines);
+    }
+
     [Fact]
     public void A_wrong_text_is_found_only_where_it_is_shown() => OneThread.Run(async () =>
     {

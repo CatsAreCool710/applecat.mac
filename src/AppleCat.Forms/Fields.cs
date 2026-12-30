@@ -433,12 +433,22 @@ public sealed class Form(string title = "")
         return added;
     }
 
+    // Fields hidden or turned off since they were filled in weren't checked with the rest.
+    private static bool CanKeep(TextField field) =>
+        (field.IsShown && field.IsEnabled) || field.WhyNot?.Invoke(field.Trimmed) is null;
+
     public TextField Text(string label, string value, Action<string>? keep = null, Func<string, string?>? whyNot = null)
     {
         var added = Add(new TextField(label, value) { WhyNot = whyNot });
         if (keep is not null)
         {
-            Keep(() => keep(added.Trimmed));
+            Keep(() =>
+            {
+                if (CanKeep(added))
+                {
+                    keep(added.Trimmed);
+                }
+            });
         }
 
         return added;
@@ -452,7 +462,13 @@ public sealed class Form(string title = "")
         var added = Add(new TextField(label, string.Join('\n', value)) { HasLines = true, WhyNot = whyNot });
         if (keep is not null)
         {
-            Keep(() => keep(added.Lines));
+            Keep(() =>
+            {
+                if (CanKeep(added))
+                {
+                    keep(added.Lines);
+                }
+            });
         }
 
         return added;
@@ -461,9 +477,14 @@ public sealed class Form(string title = "")
     public TextField Number(string label, int value, int least, int most, Action<int> keep)
     {
         ArgumentNullException.ThrowIfNull(keep);
-        static int? Read(string text) => int.TryParse(text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var number) ? number : null;
-        return Text(label, value.ToString(CultureInfo.CurrentCulture), t => keep(Read(t)!.Value),
-            t => Read(t) is { } number && number >= least && number <= most ? null : $"{Field.Plain(label)}: a number from {least} to {most}");
+        int? Read(string text) => int.TryParse(text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var number) && number >= least && number <= most ? number : null;
+        return Text(label, value.ToString(CultureInfo.CurrentCulture), t =>
+        {
+            if (Read(t) is { } number)
+            {
+                keep(number);
+            }
+        }, t => Read(t) is not null ? null : $"{Field.Plain(label)}: a number from {least} to {most}");
     }
 
     public void Heading(string text) => Add(new HeadingField(text));
