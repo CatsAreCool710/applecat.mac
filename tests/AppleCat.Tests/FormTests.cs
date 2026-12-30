@@ -570,6 +570,116 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void Ok_keeps_changes_from_commands_and_takes_the_fields_I_edited() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var p = app.App.Preferences;
+        p.MessageSize = 100;
+        p.NotifiesMentions = true;
+        p.CommandKeys["Ctrl+F7"] = "/me waves";
+        app.App.Settings.Aliases = new() { ["first"] = "/me waves" };
+        var answers = new Answers();
+        var pages = SettingsPages.Make(new(app.App, []), answers);
+        var aliases = Find<ListField>(pages, "Aliases");
+        aliases.Removed!();
+        Find<ListField>(pages, "Keyboard shortcuts").Removed!();
+        Find<TextField>(pages, "And ask whether friends").Value = "14";
+
+        p.MessageSize = 135;
+        p.NotifiesMentions = false;
+        p.FriendCheckMinutes = 7;
+        p.LogName = "current.log";
+        p.MentionWords = ["new"];
+        p.Colors["link"] = "#223344";
+        p.SoundTheme = "elsewhere";
+        p.Keys["join"] = "Ctrl+F12";
+        p.CommandKeys["Ctrl+F10"] = "/me smiles";
+        app.App.Settings.Aliases["second"] = "/me smiles";
+        pages.Accept();
+
+        Assert.Equal(135, p.MessageSize);
+        Assert.False(p.NotifiesMentions);
+        Assert.Equal((7, 14), (p.FriendCheckMinutes, p.FriendWhoisMinutes));
+        Assert.Equal("current.log", p.LogName);
+        Assert.Equal(["new"], p.MentionWords);
+        Assert.Equal("#223344", p.Colors["link"]);
+        Assert.Equal("elsewhere", p.SoundTheme);
+        Assert.Equal("Ctrl+F12", p.Keys["join"]);
+        Assert.Equal("/me smiles", p.CommandKeys["Ctrl+F10"]);
+        Assert.False(p.CommandKeys.ContainsKey("Ctrl+F7"));
+        Assert.Equal("/me smiles", app.App.Settings.Aliases["second"]);
+        Assert.False(app.App.Settings.Aliases.ContainsKey("first"));
+    });
+
+    [Fact]
+    public void The_limits_agreed_elsewhere_stay_unless_they_were_edited() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var pages = SettingsPages.Make(new(app.App, []), new Answers());
+        Find<TextField>(pages, "Keep those events").Value = "5";
+        Find<TextField>(pages, "Largest history").Value = "00";
+        var latest = new HistoryLimits(90, 20, 300, 30);
+        var change = await app.App.WouldForgetAsync(latest);
+        Assert.Null(await app.App.KeepLessAsync(change));
+        Assert.True(await pages.MayAccept!().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        pages.Accept();
+        var wanted = latest with { EventDays = 5 };
+        Assert.Equal(wanted, HistoryLimits.Of(app.App.Preferences));
+        Assert.Equal(wanted, app.App.Settings.AgreedLimits);
+    });
+
+    [Fact]
+    public void An_edit_after_the_system_answers_counts_even_at_the_old_position() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.Preferences.Voice = "Bea";
+        var voices = new TaskCompletionSource<IReadOnlyList<string>>();
+        var state = new TaskCompletionSource<bool?>();
+        bool? changed = null;
+        var host = new SettingsHost(app.App, [])
+        {
+            Voice = new([], (_, _, _, _) => { }) { More = voices.Task },
+            Switches = [new("links", "_Links", () => false, v => { changed = v; return null; }) { Looking = state.Task }],
+        };
+        var pages = SettingsPages.Make(host, new Answers());
+        var voice = Find<ChoiceField>(pages, "Voice");
+        var links = Find<CheckField>(pages, "Links");
+        Assert.Equal(1, voice.Value);
+        voices.SetResult(["Anna", "Bea"]);
+        state.SetResult(true);
+        await Task.Yield();
+        Assert.Equal(2, voice.Value);
+        Assert.True(links.Value);
+        voice.Value = 1;
+        links.Value = false;
+        pages.Accept();
+        Assert.Equal("Anna", app.App.Preferences.Voice);
+        Assert.False(changed);
+    });
+
+    [Theory]
+    [InlineData("/me waves")]
+    [InlineData("/me smiles")]
+    public void Changing_the_case_of_an_alias_does_not_leave_two(string command) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.Settings.Aliases = new() { ["hi"] = "/me waves" };
+        var answers = new Answers();
+        answers.Next.Enqueue(asking =>
+        {
+            Find<TextField>(asking, "Name").Value = "Hi";
+            Find<TextField>(asking, "Command").Value = command;
+            return true;
+        });
+        var pages = SettingsPages.Make(new(app.App, []), answers);
+        await Find<ListField>(pages, "Aliases").Chosen!().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        pages.Accept();
+        var alias = Assert.Single(app.App.Settings.Aliases);
+        Assert.Equal(("Hi", command), (alias.Key, alias.Value));
+        Assert.Single(Find<ListField>(SettingsPages.Make(new(app.App, []), answers), "Aliases").Rows);
+    });
+
+    [Fact]
     public void Settings_are_changed_with_ok_and_not_before() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

@@ -418,12 +418,34 @@ public sealed class Form(string title = "")
     /// <summary>Does something with OK.</summary>
     public void Keep(Action keep) => _keep.Add(keep);
 
+    /// <summary>Settings stay open while a command can change the same setting elsewhere.</summary>
+    internal bool KeepsOnlyChanges { get; set; }
+
+    internal void KeepChanged<T>(Func<T> read, Action<T> keep)
+    {
+        var before = read();
+        Keep(() =>
+        {
+            var now = read();
+            if (!EqualityComparer<T>.Default.Equals(before, now))
+            {
+                keep(now);
+            }
+        });
+    }
+
     public CheckField Check(string label, bool value, Action<bool>? keep = null)
     {
         var added = Add(new CheckField(label, value));
         if (keep is not null)
         {
-            Keep(() => keep(added.Value));
+            Keep(() =>
+            {
+                if (!KeepsOnlyChanges || added.Value != value)
+                {
+                    keep(added.Value);
+                }
+            });
         }
 
         return added;
@@ -434,7 +456,13 @@ public sealed class Form(string title = "")
         var added = Add(new ChoiceField(label, choices, value));
         if (keep is not null)
         {
-            Keep(() => keep(added.Value));
+            Keep(() =>
+            {
+                if (!KeepsOnlyChanges || added.Value != value)
+                {
+                    keep(added.Value);
+                }
+            });
         }
 
         return added;
@@ -464,7 +492,7 @@ public sealed class Form(string title = "")
         {
             Keep(() =>
             {
-                if (CanKeep(added))
+                if ((!KeepsOnlyChanges || added.Value != value) && CanKeep(added))
                 {
                     keep(added.Trimmed);
                 }
@@ -480,11 +508,12 @@ public sealed class Form(string title = "")
     public TextField Lines(string label, IEnumerable<string> value, Action<List<string>>? keep = null, Func<string, string?>? whyNot = null)
     {
         var added = Add(new TextField(label, string.Join('\n', value)) { HasLines = true, WhyNot = whyNot });
+        var before = added.Value;
         if (keep is not null)
         {
             Keep(() =>
             {
-                if (CanKeep(added))
+                if ((!KeepsOnlyChanges || added.Value != before) && CanKeep(added))
                 {
                     keep(added.Lines);
                 }
@@ -500,7 +529,7 @@ public sealed class Form(string title = "")
         int? Read(string text) => int.TryParse(text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var number) && number >= least && number <= most ? number : null;
         return Text(label, value.ToString(CultureInfo.CurrentCulture), t =>
         {
-            if (Read(t) is { } number)
+            if (Read(t) is { } number && (!KeepsOnlyChanges || number != value))
             {
                 keep(number);
             }
