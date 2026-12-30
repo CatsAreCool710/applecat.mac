@@ -51,3 +51,11 @@ If you have an account already, open the network's settings and fill it in under
 ## If something doesn't work
 
 [Troubleshooting](troubleshooting) has the usual reasons, and how to report a problem. [With a screen reader](screen-readers) says what AppleCat does with VoiceOver.
+
+## Removing AppleCat
+
+In Settings, turn off Start AppleCat when I log in. If AppleCat opens irc: links, choose another program for them. Quit AppleCat with Command+Q, then move it from Applications to the Trash.
+
+Your settings and saved history stay in ~/Library/Application Support/AppleCat. To find Library, hold Option and open the Go menu in the Finder. Open Application Support. Delete the AppleCat folder only if you want to lose all those settings and messages. Emptying the Trash makes that permanent.
+
+If you chose a different data folder at startup, look there instead. Text logs stay in the folder you chose for them, usually AppleCat logs in Documents.
