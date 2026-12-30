@@ -40,6 +40,7 @@ rm -rf "$app" "$zip"
 mkdir -p artifacts/release
 # shellcheck disable=SC2086 # Several options.
 dotnet build src/AppleCat.Mac --configuration Release "-p:Version=$version" -p:DebugType=none $quiet "$@"
+sh scripts/check-download.sh "$app/Contents/Resources"
 if [ -n "${APPLECAT_SIGN:-}" ]; then
     codesign --force --deep --options runtime --timestamp --entitlements src/AppleCat.Mac/Entitlements.plist --sign "$APPLECAT_SIGN" "$app"
 fi
