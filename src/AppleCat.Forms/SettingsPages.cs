@@ -2171,6 +2171,11 @@ public sealed class SettingsPages
         f.Check("Read FiSH messages in the older, weaker _ECB form", _p.ReadsFishEcb, v => _p.ReadsFishEcb = v);
         List<string> keys = [.. _app.Networks.Where(n => n.Otr.Fingerprint.Length > 0).Select(n => $"{n.Title}: {n.Otr.Fingerprint}")];
         f.Reading("Your OTR _fingerprints", keys.Count > 0 ? string.Join('\n', keys) : "None yet. A key is made with your first OTR chat");
+        if (_app.PasswordChoice is { } secrets)
+        {
+            // This isn't among the settings, and a new password for it is asked for when this window has closed.
+            f.Choice("_Key to your saved passwords", [.. secrets.Choices.Select(c => c.Label)], (int)secrets.Storage, v => _ = _app.ChoosePasswordsAsync(v));
+        }
     });
 
     private Form Replies() => new("CTCP replies", f =>
