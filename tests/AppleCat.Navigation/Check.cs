@@ -52,6 +52,7 @@ internal static class Check
         using var speaker = new Speaker();
         using var actions = new ChatActions(t.App, host);
         CheckMenus(actions);
+        CheckLongText();
         using var window = (OrderedWindow)Views.Window("Test", 1400, 1000);
         using var area = new SplitArea(t.App, _ => { });
         using var tree = Views.Button("Buffers", () => { });
@@ -147,6 +148,16 @@ internal static class Check
         app.Update();
         help.Update();
         Require(!settings.Enabled && !networks.Enabled && !guide.Enabled, "A sheet must be answered before opening another.");
+    }
+
+    private static void CheckLongText()
+    {
+        var (view, scroll) = TextWindow.ForReading("Text", "One two");
+        using (view)
+        using (scroll)
+        {
+            Require(view.UsesFindBar && view.IsIncrementalSearchingEnabled && view.Editable, "Long text needs a caret and a find bar.");
+        }
     }
 
     private static void CheckOrder(OrderedWindow window, ChatPane pane)

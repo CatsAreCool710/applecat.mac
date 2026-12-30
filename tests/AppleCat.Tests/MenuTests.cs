@@ -83,4 +83,14 @@ public sealed class MenuTests
         var text = Source("Menus");
         Assert.Contains("\"settings\"", text[text.IndexOf("private static void AddProgram", StringComparison.Ordinal)..], StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Long_text_has_its_own_find_bar()
+    {
+        var text = Source("TextWindow");
+        Assert.Contains("UsesFindBar = true", text, StringComparison.Ordinal);
+        Assert.Contains("IsIncrementalSearchingEnabled = true", text, StringComparison.Ordinal);
+        Assert.Contains("\"performTextFinderAction:\"", text, StringComparison.Ordinal);
+        Assert.Contains("HideFindInterface", text, StringComparison.Ordinal);
+    }
 }
