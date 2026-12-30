@@ -135,13 +135,42 @@ public sealed class ScriptEditor
     /// <summary>The scripts with changes that aren't saved, and that can't be kept for the next time either.</summary>
     public static IReadOnlyList<string> NotKept() => [.. _open.Where(e => !e.Keep()).Select(e => e._name)];
 
-    /// <summary>AppleCat closes: what isn't saved is there again the next time, and nothing is asked.</summary>
-    public static void KeepAll()
+    /// <summary>Keep the editors open if even one of them still has changes that would be lost.</summary>
+    public static IReadOnlyList<string> KeepAll()
     {
-        foreach (var editor in _open)
+        var lost = NotKept();
+        if (lost.Count == 0)
         {
-            editor.Keep();
-            editor._isDone = true;
+            foreach (var editor in _open)
+            {
+                editor._isDone = true;
+            }
+        }
+
+        return lost;
+    }
+
+    /// <summary>After a signal there is no time to ask. Leave a separate file for each editor that couldn't save its draft.</summary>
+    public static void KeepElsewhere(string? folder = null)
+    {
+        foreach (var editor in _open.Where(e => !e.Keep()))
+        {
+            try
+            {
+                folder ??= Directory.CreateTempSubdirectory("applecat-").FullName;
+                var path = Path.Combine(folder, $"{Guid.NewGuid():N}.unsaved");
+                using (var file = new StreamWriter(File.Open(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)))
+                {
+                    file.Write(editor.WithEndings());
+                }
+
+                ErrorLog.Write($"The changes to {editor._name} are in {path}");
+                editor._isDone = true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                ErrorLog.Write(e);
+            }
         }
     }
 

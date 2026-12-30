@@ -545,6 +545,70 @@ public sealed class OpenWindowTests : IDisposable
     });
 
     [Fact]
+    public void A_draft_that_went_away_is_kept_again_on_exit() => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// script\n");
+        var path = app.App.Extensions.ScriptPath("own");
+        var draft = path + ".unsaved";
+        new ScriptDraft(path).Keep("// kept\n");
+        var (pages, text, _) = Edit(app, new Answers());
+        try
+        {
+            Assert.Equal("// kept\n", text.Value);
+            File.Delete(draft);
+            Assert.Empty(ScriptEditor.KeepAll());
+            Assert.Equal("// kept\n", new ScriptDraft(path).Text);
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+    });
+
+    [Fact]
+    public void When_there_is_no_time_to_ask_another_folder_can_keep_the_changes() => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// one\n");
+        var (pages, text, _) = Edit(app, new Answers());
+        try
+        {
+            var folder = app.App.Extensions.ScriptFolder;
+            var elsewhere = Directory.CreateDirectory(Path.Combine(_folder, "elsewhere"));
+            Directory.Move(folder, folder + "-aside");
+            text.Value = "// two\n";
+            Assert.Equal("own", Assert.Single(ScriptEditor.KeepAll()));
+            ScriptEditor.KeepElsewhere(elsewhere.FullName);
+            Assert.Equal("// two\n", File.ReadAllText(Assert.Single(elsewhere.GetFiles()).FullName));
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+    });
+
+    [Fact]
+    public void Ending_a_session_keeps_the_editor_open_if_the_disk_cannot_keep_its_changes() => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// script\n");
+        var dialogs = new Answers();
+        var (pages, text, _) = Edit(app, dialogs);
+        try
+        {
+            var folder = app.App.Extensions.ScriptFolder;
+            Directory.Move(folder, folder + "-aside");
+            text.Value = "// mine\n";
+            Assert.Equal("own", Assert.Single(ScriptEditor.KeepAll()));
+            Assert.False(await pages.MayClose!());
+            Assert.Equal("Save the changes to own?", Assert.Single(dialogs.Asked));
+            Assert.Equal("// mine\n", text.Value);
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+    });
+
+    [Fact]
     public void Changes_that_cannot_be_kept_are_asked_about_and_the_older_copy_stays() => OneThread.Run(async () =>
     {
         await using var app = WithScript("// one\n");
