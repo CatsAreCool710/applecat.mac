@@ -310,7 +310,8 @@ public sealed class BouncerPages
         TextField Same(string label, string key) => new(label, Now(key));
         TextField name = new("_Name", its.Name) { WhyNot = Parts.Needed };
         TextField host = new("Server _address", Now("host")) { WhyNot = Parts.Word };
-        TextField port = new("_Port", Now("port") is { Length: > 0 } p ? p : "6697") { WhyNot = Parts.Port };
+        var shownPort = Now("port") is { Length: > 0 } given ? given : new ServerEntry(its.Name).PortIn(Now("tls") != "0").ToString(CultureInfo.InvariantCulture);
+        TextField port = new("_Port", shownPort) { WhyNot = Parts.Port };
         CheckField tls = new("_Encrypt connection (TLS)", Now("tls") != "0");
         TextField nick = Same("Ni_ck", "nickname"), user = Same("_Username", "username"), real = Same("_Real name", "realname");
         TextField password = new("New server pass_word (blank to keep it)", "") { IsSecret = true };
@@ -334,7 +335,7 @@ public sealed class BouncerPages
         {
             Name = Changed(name, its.Name),
             Address = Changed(host, Now("host")),
-            Port = Changed(port, Now("port")) is { } changed ? ushort.Parse(changed, CultureInfo.InvariantCulture) : null,
+            Port = Changed(port, shownPort) is { } changed ? ushort.Parse(changed, CultureInfo.InvariantCulture) : null,
             UsesTls = tls.Value == (Now("tls") != "0") ? null : tls.Value,
             Nick = Changed(nick, Now("nickname")),
             UserName = Changed(user, Now("username")),

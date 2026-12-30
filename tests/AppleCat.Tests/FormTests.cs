@@ -1434,6 +1434,62 @@ public sealed class FormTests
         Assert.False(await NetworkPages.AgreesToRemoveAsync(answers, app.App, app.Network));
     });
 
+    private static async Task<Pages> BouncerAsync(TestApp app, ScriptedServer server, Answers answers, string mode)
+    {
+        _ = app.Network.ConnectAsync();
+        await server.Accept("batch labeled-response soju.im/bouncer-networks soju.im/bouncer-networks-notify");
+        await app.Until(() => app.Network.IsConnected, "connected");
+        (app.Network.Config.Bouncer, app.Network.Config.BouncerNetwork) = (BouncerKind.Soju, "Net");
+        var details = System.Collections.Immutable.ImmutableSortedDictionary<string, string>.Empty
+            .Add("name", "Net").Add("host", "one.test").Add("state", "connected").Add("tls", mode);
+        app.Network.Handle(new BouncerNetworkEvent(new BouncerNetwork("7", details), IsRemoved: false));
+        BouncerPages.Open(answers, app.Network);
+        await server.Expect("PING applecat-networks");
+        await server.Send(":s PONG s applecat-networks");
+        return Assert.Single(answers.Opened);
+    }
+
+    [Theory]
+    [InlineData("0", "6667", false)]
+    [InlineData("1", "6697", false)]
+    [InlineData("0", "6667", true)]
+    public void Changing_the_bouncer_nick_leaves_an_unset_port_alone(string mode, string shown, bool changes) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var app = new TestApp(server.Config()) { Server = server };
+        var answers = new Answers();
+        var pages = await BouncerAsync(app, server, answers, mode);
+        answers.Next.Enqueue(asking =>
+        {
+            var port = Find<TextField>(asking, "Port");
+            Assert.Equal(shown, port.Value);
+            if (changes)
+            {
+                port.Value = "7000";
+            }
+
+            Find<TextField>(asking, "Nick").Value = "ann";
+            return true;
+        });
+        var change = Button(pages, "Edit…").Run();
+        if (change.IsCompleted)
+        {
+            await change;
+        }
+
+        var sent = await server.Expect("BOUNCER CHANGENETWORK 7 ");
+        await server.Send(":s BOUNCER CHANGENETWORK 7");
+        await change.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Contains("nickname=ann", sent, StringComparison.Ordinal);
+        Assert.Equal(changes, sent.Contains("port=", StringComparison.Ordinal));
+        if (changes)
+        {
+            Assert.Contains("port=7000", sent, StringComparison.Ordinal);
+        }
+
+        pages.OnClosed();
+    });
+
     [Fact]
     public void A_removed_network_goes_from_the_list_too() => OneThread.Run(async () =>
     {
