@@ -92,23 +92,17 @@ public static class WebPages
             page.Remove(title);
         }
 
-        foreach (var link in page.Descendants<LinkInline>().ToList())
+        HashSet<string> chapters = [];
+        foreach (var link in page.Descendants<LinkInline>().Where(l => !l.IsImage && !MarkdownPages.IsForUs(l.Url)))
         {
-            if (!link.IsImage && !MarkdownPages.IsForUs(link.Url) && chapterOf?.Invoke(link.Url ?? "") is { } chapter)
+            if (chapterOf?.Invoke(link.Url ?? "") is { } chapter)
             {
                 link.Url = chapter;
-            }
-            else if (link.IsImage || (!MarkdownPages.IsForUs(link.Url) && link.Url?.StartsWith('#') != true))
-            {
-                link.ReplaceBy(new ContainerInline());
+                chapters.Add(chapter);
             }
         }
 
-        foreach (var link in page.Descendants<AutolinkInline>().Where(l => l.IsEmail || !MarkdownPages.IsForUs(l.Url)).ToList())
-        {
-            link.ReplaceBy(new LiteralInline(link.Url));
-        }
-
+        HelpPage.TakeOut(page, address => MarkdownPages.IsForUs(address) || (address is not null && (address.StartsWith('#') || chapters.Contains(address))));
         return page.ToHtml(Pipeline);
     }
 

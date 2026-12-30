@@ -406,7 +406,7 @@ public sealed class PagesTests
     [InlineData("3C73766720786D6C6E73", false)]
     [InlineData("424D0000", false)]
     [InlineData("", false)]
-    public void Only_the_usual_pictures_are_read(string file, bool isRead) => Assert.Equal(isRead, PicturePages.IsUsual(Convert.FromHexString(file)));
+    public void Only_the_usual_pictures_are_read(string file, bool isRead) => Assert.Equal(isRead, LinkPreviews.IsUsualPicture(Convert.FromHexString(file)));
 
     [Theory]
     [InlineData("CN=irc.example.org", "CN=irc.example.org")]
