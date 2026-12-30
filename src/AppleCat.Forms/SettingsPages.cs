@@ -158,11 +158,13 @@ public sealed class SettingsPages
     private int[] _days = [];
     private TextField? _eventDays;
     private TextField? _megabytes;
+    private TextField? _logDays;
     private string _theme;
     private readonly List<string> _problems = [];
 
     /// <summary>Is told which section to put back once the window is accepted, and null when it isn't after all.</summary>
     private readonly Action<string?>? _reset;
+    private string? _resetting;
 
     private SettingsPages(SettingsHost host, IDialogs dialogs, string start, Action<string?>? reset)
     {
@@ -217,14 +219,39 @@ public sealed class SettingsPages
     private async Task<bool> MayKeepLessAsync()
     {
         static int Read(TextField? field) => int.Parse(field!.Trimmed, NumberStyles.Integer, CultureInfo.CurrentCulture);
-        var count = await _app.WouldForgetAsync(_days[_keeping!.Value], Read(_eventDays), Read(_megabytes));
-        if (count == 0 || await _dialogs.AgreesAsync($"With these settings, {Wording.Count(count, "older line", "older lines")} of your saved history will be deleted now. This can't be undone. Go on?", isRisky: true))
+        // A reset puts that section back to keeping everything, whatever the fields still say.
+        HistoryLimits Limits() => new(_resetting == "history" ? 0 : _days[_keeping!.Value],
+            _resetting == "history" ? 0 : Read(_eventDays), _resetting == "history" ? 0 : Read(_megabytes),
+            _resetting == "logs" ? 0 : Read(_logDays));
+
+        var limits = Limits();
+        bool StillWanted() => !_pages.IsClosed && _pages.Check() is null && Limits() == limits;
+
+        bool Stay()
         {
-            return true;
+            _resetting = null;
+            _reset?.Invoke(null);
+            return false;
         }
 
-        _reset?.Invoke(null);
-        return false;
+        var change = await _app.WouldForgetAsync(limits);
+        if (!StillWanted())
+        {
+            return Stay();
+        }
+
+        if (change.Question is { } question && (!await _dialogs.AgreesAsync(question + " Go on?", isRisky: true) || !StillWanted()))
+        {
+            return Stay();
+        }
+
+        if ((change.Problem ?? await _app.KeepLessAsync(change)) is { } problem)
+        {
+            await _dialogs.TellAsync(problem);
+            return Stay();
+        }
+
+        return true;
     }
 
     private async Task FindAsync()
@@ -255,7 +282,8 @@ public sealed class SettingsPages
         {
             if (_pages.Check() is null)
             {
-                reset(changed[picked]);
+                _resetting = changed[picked];
+                reset(_resetting);
             }
 
             _pages.Agree();
@@ -2065,7 +2093,7 @@ public sealed class SettingsPages
         f.Folder(_dialogs, $"Log _folder (blank for {Field.Escape(_app.UsualLogFolder)})", _p.LogFolder, v => _p.LogFolder = v);
         LogNames(f);
         f.Number("Start a new file after (M_B, 0 for no limit)", _p.LogMegabytes, 0, 10000, v => _p.LogMegabytes = v);
-        f.Number("Delete log files not written to for (d_ays, 0 for never)", _p.LogDays, 0, 36500, v => _p.LogDays = v);
+        _logDays = f.Number("Delete log files not written to for (d_ays, 0 for never)", _p.LogDays, 0, 36500, v => _p.LogDays = v);
         f.Text("_Timestamp format (blank for none)", _p.LogTime, v => _p.LogTime = v, LogStyle.WhyNotTime);
         f.Levels(_dialogs, "Logged le_vels", _p.LogLevels, v => _p.LogLevels = v);
         f.Check("Log se_rver messages", _p.LogsNetworks, v => _p.LogsNetworks = v);

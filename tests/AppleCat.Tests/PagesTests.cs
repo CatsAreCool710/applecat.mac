@@ -525,6 +525,198 @@ public sealed class PagesTests
         }
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Shortening_the_time_for_logs_asks_about_files_too(bool pending) => OneThread.Run(async () =>
+    {
+        var limit = TimeSpan.FromSeconds(15);
+        var folder = Directory.CreateTempSubdirectory("applecat-logs-");
+        try
+        {
+            var files = new[] { 2, 10, 31 }.Select(days =>
+            {
+                var path = Path.Combine(folder.FullName, $"{days}.txt");
+                File.WriteAllText(path, "from the log");
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-days));
+                return path;
+            }).ToArray();
+            File.WriteAllLines(Path.Combine(folder.FullName, "own-logs.txt"), files);
+            await using var app = new TestApp(folder: folder.FullName);
+            var answers = new Answers();
+            var host = new SettingsHost(app.App, []);
+            if (pending)
+            {
+                app.App.Preferences.HistoryDays = 7;
+                app.App.Preferences.LogDays = 3;
+                app.App.History.Add(app.Network.Config.Id, "#old", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", "old"));
+            }
+
+            bool Change(Pages pages)
+            {
+                var field = FieldsOf(pages).OfType<TextField>().Single(f => f.Name.StartsWith("Delete log files", StringComparison.Ordinal));
+                Assert.Equal(pending ? "3" : "0", field.Value);
+                field.Value = "3";
+                return true;
+            }
+
+            answers.Next.Enqueue(Change);
+            await MorePages.ShowSettingsAsync(answers, host, "").WaitAsync(limit, TestContext.Current.CancellationToken);
+            Assert.Equal(pending ? "That deletes 1 line of history and 2 log files for good. Go on?" : "That deletes 2 log files for good. Go on?", answers.Asked[^1]);
+            Assert.Equal(pending ? 3 : 0, app.App.Preferences.LogDays);
+            Assert.Equal(new HistoryLimits(0, 0, 0, 0), app.App.Settings.AgreedLimits);
+            Assert.All(files, path => Assert.True(File.Exists(path)));
+            Assert.Equal(pending ? 1 : 0, (await app.App.KeptAsync()).Count);
+
+            answers.Next.Enqueue(Change);
+            answers.Agrees.Enqueue(true);
+            await MorePages.ShowSettingsAsync(answers, host, "").WaitAsync(limit, TestContext.Current.CancellationToken);
+            Assert.Equal(new HistoryLimits(pending ? 7 : 0, 0, 0, 3), app.App.Settings.AgreedLimits);
+            Assert.Equal(3, app.App.Preferences.LogDays);
+            Assert.Empty(await app.App.KeptAsync());
+            await app.Until(() => !File.Exists(files[1]) && !File.Exists(files[2]), "the two old logs", 10);
+            Assert.True(File.Exists(files[0]));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    });
+
+    [Fact]
+    public void Settings_stay_as_they_are_when_the_history_cannot_be_counted() => OneThread.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("applecat-count-");
+        try
+        {
+            await using var app = new TestApp(folder: folder.FullName, history: new HistoryStore(folder.FullName));
+            var answers = new Answers();
+            answers.Next.Enqueue(pages =>
+            {
+                var keep = FieldsOf(pages).OfType<ChoiceField>().Single(f => f.Name == "Keep history for");
+                keep.Value = keep.Choices.ToList().IndexOf("1 week");
+                return true;
+            });
+            await MorePages.ShowSettingsAsync(answers, new SettingsHost(app.App, []), "").WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+            Assert.StartsWith("The history can't be read", Assert.Single(answers.Said), StringComparison.Ordinal);
+            Assert.Equal(0, app.App.Preferences.HistoryDays);
+            Assert.Equal(new HistoryLimits(0, 0, 0, 0), app.App.Settings.AgreedLimits);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    });
+
+    [Theory]
+    [InlineData("history", "History:")]
+    [InlineData("logs", "Logs:")]
+    public void Resetting_a_limit_does_not_apply_the_pending_shorter_one(string section, string title) => OneThread.Run(async () =>
+    {
+        var limit = TimeSpan.FromSeconds(10);
+        var folder = Directory.CreateTempSubdirectory("applecat-reset-");
+        try
+        {
+            var log = Path.Combine(folder.FullName, "old.txt");
+            File.WriteAllText(log, "old log");
+            File.SetLastWriteTimeUtc(log, DateTime.UtcNow.AddDays(-10));
+            File.WriteAllLines(Path.Combine(folder.FullName, "own-logs.txt"), [log]);
+            await using var app = new TestApp(folder: folder.FullName);
+            app.App.History.Add(app.Network.Config.Id, "#old", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", "old"));
+            var p = app.App.Preferences;
+            (p.HistoryDays, p.LogDays) = section == "history" ? (7, 0) : (0, 3);
+            var answers = new Answers();
+            string? reset = null;
+            var pages = SettingsPages.Make(new SettingsHost(app.App, []), answers, reset: name => reset = name);
+            answers.Next.Enqueue(pick =>
+            {
+                var list = FieldsOf(pick).OfType<ListField>().Single();
+                list.Selected = list.Rows.ToList().FindIndex(row => row.StartsWith(title, StringComparison.Ordinal));
+                return true;
+            });
+            answers.Agrees.Enqueue(true);
+            await pages.Extras.Single(a => a.Label.StartsWith("Reset settings", StringComparison.Ordinal)).Run().WaitAsync(limit, TestContext.Current.CancellationToken);
+            Assert.Equal(section, reset);
+            Assert.True(await pages.MayAccept!().WaitAsync(limit, TestContext.Current.CancellationToken));
+            Assert.DoesNotContain(answers.Asked, text => text.Contains("deletes", StringComparison.Ordinal));
+            pages.Accept();
+            SettingSections.Reset(app.App, p, section);
+            app.App.ApplyPreferences();
+            Assert.Equal(new HistoryLimits(0, 0, 0, 0), HistoryLimits.Of(p));
+            Assert.Equal(HistoryLimits.Of(p), app.App.Settings.AgreedLimits);
+            Assert.Single(await app.App.KeptAsync());
+            Assert.True(File.Exists(log));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Editing_limits_without_saving_does_not_change_them(bool invalidField) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var answers = new Answers();
+        app.App.History.Add(app.Network.Config.Id, "#old", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", "old"));
+        answers.Next.Enqueue(pages =>
+        {
+            var keep = FieldsOf(pages).OfType<ChoiceField>().Single(f => f.Name == "Keep history for");
+            keep.Value = keep.Choices.ToList().IndexOf("1 week");
+            var logs = FieldsOf(pages).OfType<TextField>().Single(f => f.Name.StartsWith("Delete log files", StringComparison.Ordinal));
+            logs.Value = invalidField ? "many" : "3";
+            Assert.Equal(invalidField, pages.Check() is not null);
+            return false;
+        });
+        await MorePages.ShowSettingsAsync(answers, new SettingsHost(app.App, []), "").WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(new HistoryLimits(0, 0, 0, 0), HistoryLimits.Of(app.App.Preferences));
+        Assert.Equal(HistoryLimits.Of(app.App.Preferences), app.App.Settings.AgreedLimits);
+        Assert.Single(await app.App.KeptAsync());
+        Assert.Equal(["Settings"], answers.Asked);
+    });
+
+    private sealed class BeforeAnswer : Answers, IDialogs
+    {
+        public TaskCompletionSource<bool> Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Task<bool> IDialogs.AgreesAsync(string question, bool isRisky, string yes)
+        {
+            Asked.Add(question);
+            return Answer.Task;
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_question_lapses_when_the_window_closes_or_the_limit_changes(bool closes) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.History.Add(app.Network.Config.Id, "#old", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", "old"));
+        var answers = new BeforeAnswer();
+        var pages = SettingsPages.Make(new SettingsHost(app.App, []), answers);
+        var keep = FieldsOf(pages).OfType<ChoiceField>().Single(f => f.Name == "Keep history for");
+        keep.Value = keep.Choices.ToList().IndexOf("1 week");
+        var accepting = pages.MayAccept!();
+        await app.Until(() => answers.Asked.Count > 0, "the question", 10);
+        if (closes)
+        {
+            pages.OnClosed();
+        }
+        else
+        {
+            keep.Value = 0;
+        }
+
+        answers.Answer.SetResult(true);
+        Assert.False(await accepting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.Equal(new HistoryLimits(0, 0, 0, 0), HistoryLimits.Of(app.App.Preferences));
+        Assert.Equal(HistoryLimits.Of(app.App.Preferences), app.App.Settings.AgreedLimits);
+        Assert.Single(await app.App.KeptAsync());
+    });
+
     [Fact]
     public void Settings_ask_before_they_delete_history() => OneThread.Run(async () =>
     {
@@ -541,7 +733,7 @@ public sealed class PagesTests
 
         answers.Next.Enqueue(ForAWeek);
         await MorePages.ShowSettingsAsync(answers, host, "");
-        Assert.Equal("With these settings, 1 older line of your saved history will be deleted now. This can't be undone. Go on?", answers.Asked[^1]);
+        Assert.Equal("That deletes 1 line of history for good. Go on?", answers.Asked[^1]);
         Assert.Equal((0, 1), (app.App.Preferences.HistoryDays, (await app.App.KeptAsync()).Count));
 
         answers.Next.Enqueue(ForAWeek);
