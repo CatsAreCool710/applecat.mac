@@ -242,6 +242,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- With flood protection on, a sound no longer keeps a different one from playing. When someone quits, you hear the quit along with the server notice about it. The same sound still plays once, and up to four different ones play at once
 - `/plugin update` and `/script update` take in what you installed before the last version, unless its files look changed. A copy of the old one is kept
 - With `autofocus_query` on, `/msg` goes to the new chat even when the message takes a moment to go out
 - Old changes to a script that you chose not to use go once the newer script is saved, and AppleCat no longer asks about them each time
