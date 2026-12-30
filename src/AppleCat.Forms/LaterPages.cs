@@ -170,21 +170,36 @@ public static class LaterPages
             }
         }
 
-        void Remove()
+        async Task RemoveAsync()
         {
-            if (Its() is { } message)
+            if (Its() is not { } message)
             {
-                app.Later.Remove(message);
-                dialogs.Say("Removed");
-                Back();
+                return;
             }
+
+            var choice = (message.Network, message.Name, message.At, message.Text);
+            if (!await dialogs.AgreesAsync($"Remove this scheduled message?\n\n{app.Later.Describe(message)}", isRisky: true, yes: "Remove"))
+            {
+                return;
+            }
+
+            if (choice != (message.Network, message.Name, message.At, message.Text))
+            {
+                dialogs.Say("The message changed and wasn't removed");
+            }
+            else
+            {
+                dialogs.Say(app.Later.Remove(message) ? "Removed" : "The message was sent or removed already");
+            }
+
+            Back();
         }
 
-        list.Removed = Remove;
+        list.Removed = () => _ = RemoveAsync();
         buttons = f.Buttons(
             new ButtonAction("_Edit…", EditAsync) { CanRun = () => shown.Count > 0 },
             new ButtonAction("_Send now", SendAsync) { CanRun = () => shown.Count > 0 },
-            new ButtonAction("_Remove", Remove) { CanRun = () => shown.Count > 0 });
+            new ButtonAction("_Remove", RemoveAsync) { CanRun = () => shown.Count > 0 });
         Look();
         return Look;
     }

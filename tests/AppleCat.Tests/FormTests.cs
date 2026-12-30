@@ -190,6 +190,28 @@ public sealed class FormTests
     private static string Text<T>(T value) => JsonSerializer.Serialize(value, Numbers);
 
     [Fact]
+    public void A_sound_profile_stays_selected_until_removal_is_confirmed() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        SoundProfiles.Save(t.App.Preferences, "coffee");
+        var dialogs = new Answers();
+        var pages = SettingsPages.Make(new(t.App, []), dialogs);
+        var profiles = pages.All.Single(g => g.Title == "Sounds").Tabs.Single(f => f.Title == "Profiles");
+        var list = Assert.Single(profiles.Fields.OfType<ListField>());
+        var remove = profiles.Fields.OfType<ButtonsField>().SelectMany(f => f.Buttons).Single(b => Field.Plain(b.Label) == "Remove");
+        var selected = list.Selected;
+        Assert.Contains("coffee", list.Rows[selected], StringComparison.Ordinal);
+        dialogs.Agrees.Enqueue(false);
+        await remove.Run();
+        Assert.Equal(selected, list.Selected);
+        Assert.Contains("coffee", Assert.Single(dialogs.Asked), StringComparison.Ordinal);
+        dialogs.Agrees.Enqueue(true);
+        await remove.Run();
+        Assert.DoesNotContain(list.Rows, s => s.Contains("coffee", StringComparison.Ordinal));
+        pages.OnClosed();
+    });
+
+    [Fact]
     public void People_sounds_and_aliases_say_when_they_are_empty() => OneThread.Run(async () =>
     {
         await using var t = new TestApp();
@@ -225,6 +247,8 @@ public sealed class FormTests
         // It ended while the window was open.
         app.App.Timers.RemoveAt(0);
         list.Selected = 1;
+        dialogs.Agrees.Enqueue(true);
+        dialogs.Agrees.Enqueue(true);
         await Button(pages, "Stop").Run();
         Assert.Equal("cats", Assert.Single(app.App.Timers).Name);
         Assert.Contains("cats", Assert.Single(list.Rows), StringComparison.Ordinal);

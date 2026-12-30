@@ -554,6 +554,72 @@ public sealed class PagesTests
         pages.OnClosed();
     });
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("for Friday")]
+    public void Removing_a_bookmark_asks_only_when_it_has_a_note(string note) => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var dialogs = new Answers();
+        var chat = t.Network.OpenChat("ann");
+        Assert.Null(t.App.Bookmarks.Add(chat, new ChatLine(t.App.Wording) { Time = DateTimeOffset.UtcNow, Kind = LineKind.Message, Sender = "ann", Text = "tea" }, note));
+        await BookmarkPages.ShowAsync(dialogs, t.App, _ => { }).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var pages = Assert.Single(dialogs.Opened);
+        var list = Assert.Single(FieldsOf(pages).OfType<ListField>());
+        if (note.Length > 0)
+        {
+            dialogs.Agrees.Enqueue(false);
+            list.Removed!();
+            Assert.Contains(note, Assert.Single(dialogs.Asked), StringComparison.Ordinal);
+            Assert.Single(await t.App.Bookmarks.ListAsync());
+            Assert.Equal(0, list.Selected);
+            dialogs.Agrees.Enqueue(true);
+        }
+
+        list.Removed!();
+        await t.Until(() => list.Rows.Count == 0, "removed");
+        Assert.Equal(note.Length == 0 ? 0 : 2, dialogs.Asked.Count);
+        Assert.Contains("tea", dialogs.Said[^1], StringComparison.Ordinal);
+        Assert.NotEmpty(list.Empty);
+        pages.OnClosed();
+    });
+
+    [Fact]
+    public void A_layout_stays_selected_when_the_user_changes_their_mind() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var dialogs = new Answers();
+        t.App.Layouts.Save("day");
+        t.App.Layouts.Save("night");
+        LayoutPages.Open(dialogs, t.App);
+        var pages = Assert.Single(dialogs.Opened);
+        var list = Assert.Single(FieldsOf(pages).OfType<ListField>());
+        list.Selected = 1;
+        dialogs.Agrees.Enqueue(false);
+        list.Removed!();
+        Assert.Equal(1, list.Selected);
+        Assert.Equal(2, t.App.Layouts.Names.Count);
+        Assert.Contains("night", Assert.Single(dialogs.Asked), StringComparison.Ordinal);
+        pages.OnClosed();
+    });
+
+    [Fact]
+    public void Removing_an_ignored_person_says_who_without_asking() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var dialogs = new Answers();
+        t.Network.Config.Ignored.Add("ann");
+        PeoplePages.Open(dialogs, t.Network);
+        var pages = Assert.Single(dialogs.Opened);
+        var list = Assert.Single(FieldsOf(pages).OfType<ListField>());
+        Assert.Single(list.Rows);
+        list.Removed!();
+        Assert.Empty(list.Rows);
+        Assert.Empty(dialogs.Asked);
+        Assert.Contains("ann", dialogs.Said[^1], StringComparison.Ordinal);
+        pages.OnClosed();
+    });
+
     [Fact]
     public void A_layout_is_saved_and_used_again() => OneThread.Run(async () =>
     {
@@ -593,6 +659,7 @@ public sealed class PagesTests
         Assert.True(app.App.Numbered.ToList().IndexOf(ann) > app.App.Numbered.ToList().IndexOf(bob));
         await list.Chosen!();
         Assert.True(app.App.Numbered.ToList().IndexOf(ann) < app.App.Numbered.ToList().IndexOf(bob));
+        window.Agrees.Enqueue(true);
         list.Removed!();
         Assert.Empty(app.App.Layouts.Names);
     });

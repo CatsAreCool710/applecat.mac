@@ -148,6 +148,26 @@ public sealed class OpenWindowTests : IDisposable
     });
 
     [Fact]
+    public void Keeping_a_timer_leaves_it_selected() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        t.App.StartTimer("tea", "/echo tea", TimeSpan.FromHours(1), 1, t.Network.Server);
+        var dialogs = new Answers();
+        TimerPages.Open(dialogs, t.App, t.Network.Server);
+        var pages = Assert.Single(dialogs.Opened);
+        var list = Assert.Single(pages.All[0].Tabs[0].Fields.OfType<ListField>());
+        dialogs.Agrees.Enqueue(false);
+        list.Removed!();
+        Assert.Single(t.App.Timers);
+        Assert.Equal(0, list.Selected);
+        Assert.Contains("tea", Assert.Single(dialogs.Asked), StringComparison.Ordinal);
+        dialogs.Agrees.Enqueue(true);
+        list.Removed!();
+        Assert.Empty(t.App.Timers);
+        pages.OnClosed();
+    });
+
+    [Fact]
     public void Only_the_newest_search_counts_and_the_keyboard_stays_with_the_user() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

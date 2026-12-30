@@ -77,9 +77,10 @@ public static class TimerPages
             }
         }
 
-        void Stop()
+        async Task StopAsync()
         {
-            if (shown.ElementAtOrDefault(list.Selected) is { } timer)
+            if (shown.ElementAtOrDefault(list.Selected) is { } timer
+                && await dialogs.AgreesAsync($"Stop timer {timer.Name}?", isRisky: true, yes: "Stop"))
             {
                 var isStopped = app.Timers.Remove(timer);
                 Show(list.Selected, focuses: true);
@@ -87,7 +88,7 @@ public static class TimerPages
             }
         }
 
-        list.Removed = Stop;
+        list.Removed = () => _ = StopAsync();
         buttons = f.Buttons(
             new ButtonAction("_Add…", async () =>
             {
@@ -96,7 +97,7 @@ public static class TimerPages
                     Show(app.Timers.Count - 1, focuses: true);
                 }
             }),
-            new ButtonAction("_Stop", Stop) { CanRun = () => shown.Count > 0 });
+            new ButtonAction("_Stop", StopAsync) { CanRun = () => shown.Count > 0 });
         Show(0, focuses: false);
         return Look;
     }

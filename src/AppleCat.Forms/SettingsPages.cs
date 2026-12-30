@@ -1794,11 +1794,13 @@ public sealed class SettingsPages
                     Show($"Renamed to {name}");
                 }
             })),
-            new ButtonAction("_Remove", () => WithOwnAsync("removed", old =>
+            new ButtonAction("_Remove", () => WithOwnAsync("removed", async old =>
             {
-                SoundProfiles.Rename(_choice, old, null);
-                Show($"{old} removed. {SoundProfiles.Current(_choice).Name} is selected");
-                return Task.CompletedTask;
+                if (await _dialogs.AgreesAsync($"Remove sound profile {old}?", isRisky: true, yes: "Remove"))
+                {
+                    SoundProfiles.Rename(_choice, old, null);
+                    Show($"{old} removed. {SoundProfiles.Current(_choice).Name} is selected");
+                }
             })));
         f.Note("The Events tab has every sound of this profile. Changing one of AppleCat's profiles there makes it Custom, and changing your own changes that.");
         return f;
