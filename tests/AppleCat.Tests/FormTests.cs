@@ -532,6 +532,23 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void Resetting_the_accent_also_stops_following_the_system() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var answers = new Answers();
+        answers.Next.Enqueue(pages =>
+        {
+            Find<ListField>(pages, "Colors").Selected = ChatColors.Every.ToList().FindIndex(c => c.Name == "accent");
+            Assert.Equal("", Find<TextField>(pages, "Color name").Value);
+            Press(pages, "Reset to default");
+            return true;
+        });
+        var changed = await ColorPages.ChangeAsync(answers, new() { FollowsSystemAccent = true }, isSystemDark: false)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.False(changed!.FollowsSystemAccent);
+    });
+
+    [Fact]
     public void Settings_are_changed_with_ok_and_not_before() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

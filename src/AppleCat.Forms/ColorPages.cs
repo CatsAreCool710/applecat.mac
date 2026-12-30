@@ -193,7 +193,15 @@ public static class ColorPages
                 new("_Darker", () => Mix(Rgb.Black)),
                 new("_Reset to default", () =>
                 {
-                    _typed.Value = "";
+                    if (_typed.Value.Length == 0)
+                    {
+                        Take();
+                    }
+                    else
+                    {
+                        _typed.Value = "";
+                    }
+
                     _own.Say(Selected is { } color ? RowOf(color, WindowColors.Of(_now, _isSystemDark)) : "");
                 }),
                 new("Reset _all", () =>
