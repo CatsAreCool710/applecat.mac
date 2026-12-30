@@ -240,6 +240,7 @@ internal sealed partial class MainWindow
         if (changed.Contains(_active))
         {
             ShowConversation(splits.Here.Shown?.Talk, isQuiet);
+            _untold = isQuiet && !isNamed && _active == before && _active.Shown != shown ? _active.Shown : null;
         }
         else if (_active.Shown != splits.Here.Shown?.Talk)
         {
@@ -269,6 +270,12 @@ internal sealed partial class MainWindow
             pane.Close();
         }
     }
+
+    /// <summary>
+    /// It came into the open pane before the core said that the user is there, as when the channel they
+    /// were at is taken out of a buffer. Its name is said when they are.
+    /// </summary>
+    private Conversation? _untold;
 
     /// <summary>Everything around the panes is about the open conversation.</summary>
     private void ShowOpen(bool isQuiet)

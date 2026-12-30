@@ -45,19 +45,18 @@ public sealed class ConversationTree
         _staying = [.. staying ?? []];
         List<Conversation> rows = [.. all.Where(IsWanted)];
         _closed.IntersectWith(rows.Select(c => c.Network));
-        return [.. rows.Where(c => PlaceOf(c).Level == 1 || !_closed.Contains(c.Network))];
+        return [.. rows.Where(c => c.Above is null || !_closed.Contains(c.Network))];
     }
 
     public TreePlace PlaceOf(Conversation conversation)
     {
         ArgumentNullException.ThrowIfNull(conversation);
-        return conversation.Kind switch
-        {
-            ConversationKind.Server => new(1, conversation.Network.Conversations.Count(IsInList) > 1 ? !_closed.Contains(conversation.Network) : null),
-            ConversationKind.Window => new(1, null),
-            _ => new(2, null),
-        };
+        return conversation.Above is not null ? new(2, null) : new(1, Below(conversation).Any() ? !_closed.Contains(conversation.Network) : null);
     }
+
+    /// <summary>The rows that belong to one. Those of a network whose Status window is closed are at the top, below nothing.</summary>
+    private IEnumerable<Conversation> Below(Conversation row) =>
+        row.Kind == ConversationKind.Server ? row.Network.Conversations.Where(c => c.Above == row && IsInList(c)) : [];
 
     /// <summary>It has a place of its own. Bouncers seldom do, and what is in a buffer of the user's is only there.</summary>
     private bool IsInList(Conversation conversation) => conversation is { IsListed: true, IsPart: false } && IsWanted(conversation);
@@ -79,7 +78,7 @@ public sealed class ConversationTree
 
     /// <summary>The row that stands for a conversation: its own, or that of its network while it is put away.</summary>
     public Conversation RowOf(Conversation conversation) =>
-        PlaceOf(conversation).Level > 1 && _closed.Contains(conversation.Network) ? conversation.Network.Server : conversation;
+        conversation is { Above: { } above } && _closed.Contains(conversation.Network) ? above : conversation;
 
     /// <summary>What a screen reader says for a row.</summary>
     public string Spoken(Conversation conversation)
@@ -101,7 +100,7 @@ public sealed class ConversationTree
     public ActivityKind ActivityOf(Conversation conversation)
     {
         ArgumentNullException.ThrowIfNull(conversation);
-        return conversation.Kind == ConversationKind.Server && _closed.Contains(conversation.Network) ? conversation.Network.Conversations.Where(IsInList).Append(conversation).Max(c => c.Activity) : conversation.Activity;
+        return _closed.Contains(conversation.Network) ? Below(conversation).Append(conversation).Max(c => c.Activity) : conversation.Activity;
     }
 
     /// <summary>What is unread in what is put away isn't what it was. For now and then.</summary>
@@ -115,7 +114,7 @@ public sealed class ConversationTree
     /// <summary>What is unread in the conversations that a row stands for besides itself.</summary>
     private (int Unread, int Mentions) Inside(Conversation row)
     {
-        var inside = row.Kind == ConversationKind.Server && _closed.Contains(row.Network) ? row.Network.Conversations.Where(c => c != row && IsInList(c)) : [];
+        var inside = _closed.Contains(row.Network) ? Below(row) : [];
         return inside.Aggregate((Unread: 0, Mentions: 0), (sum, c) => (sum.Unread + c.Unread, sum.Mentions + c.Mentions));
     }
 }

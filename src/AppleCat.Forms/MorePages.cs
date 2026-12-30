@@ -30,7 +30,7 @@ namespace AppleCat.Forms;
 public static partial class MorePages
 {
     /// <summary>What an address bar would show, and what the title of the window is.</summary>
-    public static string TitleOf(Conversation? shown) => shown is null ? "AppleCat" : shown.IsTalk ? $"{shown.Name}, {shown.Network.Title}{(shown.IsPart ? " in " + shown.Buffer.Name : "")} - AppleCat" : $"{shown.Title} - AppleCat";
+    public static string TitleOf(Conversation? shown) => shown is null ? "AppleCat" : shown.IsTalk ? $"{shown.Name}, {shown.Network.Title}{(shown.IsPart ? " in " + shown.Buffer.Name : "")} - AppleCat" : $"{shown.Title}{(shown.Kind == ConversationKind.Server ? " status" : "")} - AppleCat";
 
     public static string StatusOf(ChatApp app, Conversation? shown)
     {
@@ -50,10 +50,10 @@ public static partial class MorePages
     {
         ArgumentNullException.ThrowIfNull(conversation);
         var c = conversation;
-        return c.Kind == ConversationKind.Server
-            ? c.Network.Title + (c.Network.IsConnected ? "" : $" ({Wording.State(c.Network.State).ToLowerInvariant()})")
-            : c.Name + (c.Kind == ConversationKind.Channel && !c.IsIn ? " (not joined)" : c.IsOnline == false ? " (offline)" : c.Away is not null ? " (away)" : "")
-                + (c.Encryption is { Length: > 0 } encryption ? $" ({encryption})" : "");
+        return c.ListedName + (c.Kind == ConversationKind.Server ? c.Network.IsConnected ? "" : $" ({Wording.State(c.Network.State).ToLowerInvariant()})"
+            : c.IsStatus ? c.Parts.Where(p => !p.Network.IsConnected).Select(p => p.Network.Title).ToList() is { Count: > 0 } away ? $" (not connected to {Wording.Names(away)})" : ""
+            : (c.Kind == ConversationKind.Channel && !c.IsIn ? " (not joined)" : c.IsOnline == false ? " (offline)" : c.Away is not null ? " (away)" : "")
+                + (c.Encryption is { Length: > 0 } encryption ? $" ({encryption})" : ""));
     }
 
     public static string UnreadOf(Conversation conversation)

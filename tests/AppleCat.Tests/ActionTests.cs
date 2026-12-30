@@ -382,9 +382,9 @@ public sealed class ActionTests
         Assert.Equal("own window ann", window.Did[^1]);
         app.App.Preferences.MiddleClick = MiddleClick.Close;
         actions.MiddleClick(app.Network.Server);
+        Assert.DoesNotContain(app.Network.Server, app.App.Conversations);
         actions.MiddleClick(chat);
         Assert.DoesNotContain(chat, app.App.Conversations);
-        Assert.Contains(app.Network.Server, app.App.Conversations);
     });
 
     [Fact]

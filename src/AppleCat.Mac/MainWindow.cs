@@ -116,7 +116,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
                 Mark = Theme.Rows.MarkOf(c),
                 Scale = _app.Preferences.TreeSize / (NFloat)100,
                 Picture = (c.Kind == ConversationKind.Server ? Pictures.ReadRound(_app.Avatars.OfNetwork(c.Network)) : null)
-                    ?? (_app.Preferences.ShowsIcons ? Pictures.OfIcon(Icons.Of(c.Kind), Theme.Colors.Dim) : null),
+                    ?? (_app.Preferences.ShowsIcons ? Pictures.OfIcon(Icons.Of(c), Theme.Colors.Dim) : null),
             }));
         _people = new RowsView<Person>("Nick list", (cell, p) =>
             cell.Show(MorePages.TextOf(p, _app.Preferences), p.Spoken, new()
@@ -1220,7 +1220,11 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
                 ShowTyping();
                 break;
             case nameof(Conversation.TalkName):
+                // What it is in can have another name with it.
                 _pane.NameBox();
+                _messages.ShowName();
+                NamePanes();
+                ShowState();
                 break;
             case nameof(Conversation.ReplyingTo):
                 ShowReply();

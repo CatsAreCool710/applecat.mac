@@ -22,8 +22,8 @@ namespace AppleCat.Forms;
 
 /// <summary>
 /// Tells when conversations come into the list or leave it without being opened or closed: a channel is
-/// put in a buffer of the user's or taken out of it, a bouncer has something to show, or the user only
-/// wants to see what has something new.
+/// put in a buffer with others or taken out of it, a Status window is closed, a bouncer has something to
+/// show, or the user only wants to see what has something new.
 /// </summary>
 public sealed class ListWatch
 {
@@ -89,7 +89,7 @@ public sealed class ListWatch
             _watched[(Conversation)sender!] ^= true;
         }
 
-        if (isOther || e.PropertyName is nameof(Conversation.IsListed) or nameof(Conversation.Buffer) or nameof(Conversation.Parts))
+        if (isOther || e.PropertyName is nameof(Conversation.IsListed) or nameof(Conversation.Buffer) or nameof(Conversation.Parts) or nameof(Conversation.IsPinned) or nameof(Conversation.ListedName))
         {
             _changed();
         }

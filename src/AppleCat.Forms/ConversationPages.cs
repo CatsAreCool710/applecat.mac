@@ -184,6 +184,7 @@ public static class ConversationPages
             Check(f, "_Pin above other buffers", c.IsPinned, v => c.IsPinned = v);
         }
 
+        Check(f, "Prote_ct from closing", c.IsProtected, v => c.IsProtected = v);
         f.Text("Window n_umber (0 for the next free one)", c.Number.ToString(CultureInfo.CurrentCulture), v =>
         {
             if (Number(v) is { } chosen && chosen != c.Number)

@@ -922,6 +922,7 @@ public sealed class NetworkPages
         Own(f, "Show hosts in joins, parts and _quits", "show_hosts");
         Own(f, "_Group joins, parts and quits in a row into one line", "group_traffic");
         Own(f, "Show a quit in only one channel, with the names o_f all of them", "show_quit_once");
+        Own(f, "In a buffer with several channels, tell once who joins or leaves more than one of them", "show_joins_once");
         Own(f, "Show in channels when people go away and come bac_k", "show_away");
         Own(f, "_Tell the away message too, also my own", "show_away_message");
         Own(f, "Only in the open _channel, and not in all that you share", "show_away_once");

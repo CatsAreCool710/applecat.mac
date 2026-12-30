@@ -255,7 +255,7 @@ internal sealed partial class TabStrip
             var news = isOpen && !Theme.IsPainted ? null : Theme.Rows.Of(c.Activity);
             Painting.Title(this, text, news ?? Theme.Colors.Text, isOwn: news is not null);
             var icon = (c.Kind == ConversationKind.Server ? Pictures.ReadRound(c.Network.App.Avatars.OfNetwork(c.Network)) : null)
-                ?? (c.Network.App.Preferences.ShowsIcons ? Pictures.OfIcon(Icons.Of(c.Kind), Theme.Colors.Dim) : null);
+                ?? (c.Network.App.Preferences.ShowsIcons ? Pictures.OfIcon(Icons.Of(c), Theme.Colors.Dim) : null);
             Image = icon is null ? null! : Small(icon);
             FocusRingType = Theme.IsPainted ? NSFocusRingType.None : NSFocusRingType.Default;
             ToolTip = text;

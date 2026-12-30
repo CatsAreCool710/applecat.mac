@@ -943,6 +943,8 @@ public sealed class SettingsPages
     {
         var f = new Form("Reading");
         f.Check("Open buffers at the first _unread message", _p.OpensAtUnread, v => _p.OpensAtUnread = v);
+        f.Check("Close a buffer of your own with the last channel in it", _p.ClosesEmptyWindows, v => _p.ClosesEmptyWindows = v);
+        f.Check("In a buffer with several channels, also name the one you type to", _p.NamesActiveChannel, v => _p.NamesActiveChannel = v);
         f.Choice("Closing a channel that you are _in", ["Leaves and closes it", "Asks first", "Leaves it but keeps it open, and closes it the next time"], (int)_p.JoinedClosing, v => _p.JoinedClosing = (JoinedClosing)v);
         _closing = f.Choice(KeyStyle.In("Ctrl+_W closes"), ["The buffer", "The window"], (int)_p.CloseKey);
         f.Choice("_Closing a buffer goes to", ["The one you used last", "The next in the list"], (int)_p.AfterClosing, v => _p.AfterClosing = (AfterClosing)v);
@@ -1232,6 +1234,7 @@ public sealed class SettingsPages
         f.Check("Hide _joins, parts, quits and nick changes from inactive nicks", _p.HidesIdleTraffic, v => _p.HidesIdleTraffic = v);
         f.Check("_Group joins, parts and quits in a row into one line", _p.GroupsTraffic, v => _p.GroupsTraffic = v);
         f.Check("Show a quit in only one channel, with the names of all of them", _p.ShowsQuitOnce, v => _p.ShowsQuitOnce = v);
+        f.Check("In a buffer with several channels, tell once who joins or leaves more than one of them", _p.ShowsJoinsOnce, v => _p.ShowsJoinsOnce = v);
         f.Number("Name at most so many who quit in a netsplit (0 for all)", _p.MostSplitNicks, 0, 1000, v => _p.MostSplitNicks = v);
         f.Number("And so many who are back (0 for all)", _p.MostNetjoinNicks, 0, 1000, v => _p.MostNetjoinNicks = v);
         f.Check("Combine netspli_ts into one line", _p.FoldsNetsplits, v => _p.FoldsNetsplits = v);
@@ -1272,6 +1275,7 @@ public sealed class SettingsPages
         f.Check("Show the account and _real name of who joins", _p.ShowsExtendedJoins, v => _p.ShowsExtendedJoins = v);
         f.Check("Show who _logs in to an account or out of it", _p.ShowsAccounts, v => _p.ShowsAccounts = v);
         f.Check("Show _your own new nick only once", _p.ShowsOwnNickOnce, v => _p.ShowsOwnNickOnce = v);
+        f.Check("Tell once that I'm away or back on several networks, and not for each", _p.ShowsOwnAwayOnce, v => _p.ShowsOwnAwayOnce = v);
         f.Check("Show a _notice to you about a channel, such as [#cats], in that channel", _p.PutsNoticesInChannels, v => _p.PutsNoticesInChannels = v);
         f.Check("Say when I write to someone who has le_ft the channel", _p.WarnsOfAbsent, v => _p.WarnsOfAbsent = v);
         f.Check("Look for who left when /_whois finds nobody", _p.AsksWhowas, v => _p.AsksWhowas = v);
@@ -1321,6 +1325,7 @@ public sealed class SettingsPages
     private Form Routes()
     {
         var f = new Form("Routing");
+        f.Check("One St_atus window for all networks", _p.UsesStatusWindow, v => _p.UsesStatusWindow = v);
         f.Choice("Show _errors in", Parts.Routes, (int)_p.ErrorsGo, v => _p.ErrorsGo = (RoutePlace)v);
         f.Choice("Also show _channel errors in", Parts.ErrorRoutes, (int)_p.ChannelErrorsGo, v => _p.ChannelErrorsGo = (RoutePlace)v);
         f.Choice("Show _invites in", Parts.Routes, (int)_p.InvitesGo, v => _p.InvitesGo = (RoutePlace)v);
@@ -1406,7 +1411,7 @@ public sealed class SettingsPages
         f.Check("_Speech", _p.Speaks, v => _p.Speaks = v);
         f.Check("Messages in the _current buffer", _p.SpeaksOpenConversation, v => _p.SpeaksOpenConversation = v);
         var places = (int)_p.SpokenPlaces;
-        f.Choice("Also _read messages from", ["Nowhere else", "Server windows", "All other buffers", "All other buffers except server windows"], places, v =>
+        f.Choice("Also _read messages from", ["Nowhere else", "Status windows", "All other buffers", "All other buffers except Status windows"], places, v =>
         {
             if (v != places)
             {

@@ -10,7 +10,7 @@ On the Speech page of Settings you choose what is spoken, in which words and in 
 - Shift+F5 turns the open buffer on or off.
 - Option+F5 turns speech on or off for while another program is in front.
 
-On the tab What is spoken, one setting is for messages in the current buffer, and Also read messages from is for the others: none of them, server windows, all of them, or all except server windows. Mentions and private messages have settings of their own, and each buffer can differ from this in its own settings: everything, only mentions, or nothing, whether your own messages are read there, and whether many at once are summarized.
+On the tab What is spoken, one setting is for messages in the current buffer, and Also read messages from is for the others: none of them, Status windows, all of them, or all except Status windows. Mentions and private messages have settings of their own, and each buffer can differ from this in its own settings: everything, only mentions, or nothing, whether your own messages are read there, and whether many at once are summarized.
 
 The Speech page has a tab for each question:
 

@@ -214,7 +214,7 @@ public sealed class OperatorPages
         HashSet<char> letters = ['C'];
         foreach (var kind in ServerNotices.Kinds)
         {
-            var choice = f.Choice(Parts.WithLetter(ServerNotices.NameOf(kind), letters), ["Server window", "A window of its own", "Hidden"], (int)_app.Preferences.NoticePlaces.GetValueOrDefault(kind));
+            var choice = f.Choice(Parts.WithLetter(ServerNotices.NameOf(kind), letters), ["Status window", "A window of its own", "Hidden"], (int)_app.Preferences.NoticePlaces.GetValueOrDefault(kind));
             choice.Changed += () =>
             {
                 _app.Preferences.NoticePlaces[kind] = (NoticePlace)choice.Value;
@@ -228,7 +228,7 @@ public sealed class OperatorPages
     private Form Server()
     {
         var f = new Form();
-        f.Note("The answers come in the server window.");
+        f.Note("The answers come in the Status window.");
         f.Buttons(Run("Who _runs it", "admin"), Run("_Program", "info"), Run("_Uptime", "uptime"), Run("_Links", "links"), Run("_Map", "map"));
         var letter = f.Text("_Statistics letter, such as u or k", "");
         f.Buttons(

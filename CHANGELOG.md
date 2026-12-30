@@ -6,6 +6,13 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- In a buffer with several channels, a quit or new nick of someone in more than one of them is one line. `/set show_joins_once on` does that for joins and parts too
+- Command+W closes a network's Status window until you open it again from the Go menu or with `/buffer status`, and errors come where you are meanwhile
+- One Status window can have what the servers of all networks write. See Settings, Messages, Routing, or `/set use_status_window on`
+- Any channel or private chat can take others into its buffer, with `/buffer add #dogs`, or with Change buffer or Put in buffer in its menu
+- `/buffer protect`, or Protect from closing in the Buffer menu under Order and view, keeps a buffer from being closed by hand
+- `/buffer close 5 10` closes the buffers from 5 to 10
+- A buffer of your own can close with the last channel in it, with `/set autoclose_windows on`, and leave out the name of the channel you type to, with `/set print_active_channel off`
 - Send a message from the menu of the message box or the Edit menu
 - Removing a script or plugin asks what happens to its data, and you can clean up what removed ones left behind
 - Struck-out words are named when messages are read. `/set speech_formatting all` has the other formatting told too, and `none` only the words
@@ -169,11 +176,12 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- Pinned, Change buffer and Layouts are under Order and view in the Buffer menu
 - For new users closing the main window leaves AppleCat running in the Dock
 - AppleCat opens ftp and gemini links too, after a question that names the site
 - Once a server has taken your password in a safer way, AppleCat doesn't send the password itself there any more, unless you allow it with `/network set sasl_method plain`
 - When very many people or unknown channels write at once, only the first 50 get buffers of their own, and the rest goes to the server's buffer
-- When you go away or come back on several networks at once, by yourself or with `/aaway`, it is said once, such as "You are away on 3 networks", with one sound
+- When you go away or come back on several networks, each line says which network it is about. `/set show_own_away_once on` tells it once for all of them, such as "You are away on 3 networks"
 - Joining several channels at once, as with `/join #a,#b`, uses the keys that are saved for them
 - Command+D, the key for the last private chat, goes back to where you were after the last one. With one private chat, it goes there and back.
 - When the key to your saved passwords isn't in the keychain, AppleCat also says why that may be, and how to take passwords along from another computer.

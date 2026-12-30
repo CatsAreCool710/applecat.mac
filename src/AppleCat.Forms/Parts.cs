@@ -30,7 +30,7 @@ public static class Parts
     /// <summary>In the order of <see cref="AppleCat.Irc.Net.RejoinKind"/>.</summary>
     internal static readonly string[] RejoinKinds = ["All that you were in", "Only those that are joined on connecting", "None"];
 
-    internal static readonly string[] Routes = ["Server window", "Server window and current buffer", "All buffers"];
+    internal static readonly string[] Routes = ["Status window", "Status window and current buffer", "All buffers"];
     internal static readonly string[] ErrorRoutes = ["None", "Current buffer", "All buffers"];
 
     /// <summary>The file of a picture behind the messages, with a button to look for it. One that was set stays, also when it is gone.</summary>

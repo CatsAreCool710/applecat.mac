@@ -187,7 +187,7 @@ internal sealed partial class ConversationList
             added.PropertyChanged += OnChanged;
         }
 
-        var from = Table.SelectedRow;
+        var (from, selected) = (Table.SelectedRow, Selected);
         _isChanging = true;
         Table.BeginUpdates();
         Change(null, _roots, [.. all.Where(IsRoot).Select(c => _nodes[c])]);
@@ -196,7 +196,7 @@ internal sealed partial class ConversationList
         {
             var had = root.Inside.Count;
             Table.BeginUpdates();
-            Change(root, root.Inside, root.Item.Kind == ConversationKind.Server ? [.. all.Where(c => !IsRoot(c) && c.Network == root.Item.Network).Select(c => _nodes[c])] : []);
+            Change(root, root.Inside, [.. all.Where(c => c.Above == root.Item).Select(c => _nodes[c])]);
             Table.EndUpdates();
             if (had > 0 != root.Inside.Count > 0)
             {
@@ -213,6 +213,12 @@ internal sealed partial class ConversationList
         foreach (var gone in _nodes.Keys.Except(all).ToList())
         {
             _nodes.Remove(gone);
+        }
+
+        if (selected is not null && Selected != selected && _nodes.TryGetValue(selected, out var moved) && Table.RowForItem(moved) is >= 0 and var at)
+        {
+            // It is below its network now, or no longer, and AppKit takes that for another one.
+            Table.SelectRow(at, false);
         }
 
         if (from >= 0 && Table.SelectedRow < 0 && Table.RowCount > 0)
@@ -277,7 +283,8 @@ internal sealed partial class ConversationList
         return NFloat.Ceiling(widest + Views.BarOf(Scroll));
     }
 
-    private bool IsRoot(Conversation c) => _tree.PlaceOf(c).Level == 1;
+    /// <summary>A network, a buffer of the user's, or a channel whose network has no row.</summary>
+    private static bool IsRoot(Conversation c) => c.Above is null;
 
     private Conversation? ItemAt(int row) => row >= 0 && Table.ItemAtRow(row) is Node node ? node.Item : null;
 

@@ -31,13 +31,19 @@ public static class OwnBufferPages
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(app);
+
+        // A channel or chat that is alone in its buffer. Others can come into it.
+        var talk = buffer is { IsTalk: true } ? buffer : null;
+        var title = buffer is null ? "New buffer" : "Change " + buffer.Name;
+        (first, buffer) = talk is null ? (first, buffer) : (talk, null);
+        var isNamedByParts = talk is not null || buffer?.Window is { IsFromTalk: true };
         List<Conversation> chosen = buffer is not null ? [.. buffer.Parts] : first is { IsTalk: true } ? [first] : [];
         List<ChatNetwork> networks = [.. app.Networks.Where(n => n.IsShown)];
         List<Conversation> all = [.. networks.SelectMany(n => n.Conversations).Where(c => c.IsTalk)];
-        var (name, levels, from) = (buffer?.Name ?? "", buffer?.Levels ?? Levels.None, 0);
-        if (!await dialogs.ShowAsync(own => Pages.Of(buffer is null ? "New buffer" : "Change " + buffer.Name, f =>
+        var (name, levels, from) = (isNamedByParts ? "" : buffer?.Name ?? "", buffer?.Levels ?? Levels.None, 0);
+        if (!await dialogs.ShowAsync(own => Pages.Of(title, f =>
         {
-            f.Text("_Name", name, v => name = v.Trim(), t => t.Trim().Length == 0 ? "Type a name for the buffer"
+            f.Text(isNamedByParts ? "_Name, or nothing to call it after what is in it" : "_Name", name, v => name = v.Trim(), t => t.Trim().Length == 0 ? isNamedByParts ? null : "Type a name for the buffer"
                 : app.Windows.Any(w => w != buffer && w.Name.Equals(t.Trim(), StringComparison.OrdinalIgnoreCase)) ? $"There is a buffer called {t.Trim()} already" : null);
             var list = f.Add(new ListField("_Channels and chats to show in it") { Empty = "No channel or chat is open" });
 
@@ -74,7 +80,18 @@ public static class OwnBufferPages
             return null;
         }
 
-        var made = buffer ?? app.AddWindow(name, levels);
+        // Some can have been closed meanwhile.
+        chosen.RemoveAll(c => !app.Networks.Contains(c.Network) || !c.Network.Conversations.Contains(c));
+        if (talk is not null)
+        {
+            foreach (var part in chosen.Where(c => c != talk).ToList())
+            {
+                app.Share(talk, part);
+            }
+        }
+
+        var made = buffer ?? (talk is null || (talk.Buffer == talk && (name.Length > 0 || levels != Levels.None))
+            ? app.AddWindow(name.Length > 0 ? name : talk!.Title, levels) : talk.Buffer);
         if (made is null)
         {
             // One of that name came while the question was open.
@@ -82,7 +99,13 @@ public static class OwnBufferPages
             return null;
         }
 
-        if (made.Name != name)
+        if (made == talk)
+        {
+            // It is alone in its own buffer, as it was.
+            return made;
+        }
+
+        if (name.Length > 0 && made.Name != name)
         {
             app.RenameWindow(made, name);
         }
@@ -94,15 +117,15 @@ public static class OwnBufferPages
             app.BindWindow(made, network);
         }
 
+        foreach (var part in chosen)
+        {
+            app.Hold(made, part);
+        }
+
+        // One that AppleCat made goes with the last but one of them, so the new ones came first.
         foreach (var gone in made.Parts.Except(chosen).ToList())
         {
             app.Release(gone);
-        }
-
-        // Some can have been closed meanwhile.
-        foreach (var part in chosen.Where(c => c.Network.Conversations.Contains(c)))
-        {
-            app.Hold(made, part);
         }
 
         return made;

@@ -102,6 +102,13 @@ public static class Icons
         _ => null,
     };
 
+    /// <summary>The icon of a row in the list. The one Status window for all networks is a buffer of AppleCat's, and has the icon of a network.</summary>
+    public static string Of(Conversation conversation)
+    {
+        ArgumentNullException.ThrowIfNull(conversation);
+        return conversation.IsStatus ? "network" : Of(conversation.Kind);
+    }
+
     public static string Of(ConversationKind kind) => kind switch
     {
         ConversationKind.Server => "network",

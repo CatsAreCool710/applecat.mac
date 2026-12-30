@@ -26,7 +26,7 @@ public sealed class BufferTests
 {
     private static string Plain(MenuEntry entry) => Field.Plain(entry.Title);
 
-    private static MenuEntry In(IReadOnlyList<MenuEntry> menu, params string[] path)
+    internal static MenuEntry In(IReadOnlyList<MenuEntry> menu, params string[] path)
     {
         var at = menu.Single(e => Plain(e) == path[0]);
         return path.Length == 1 ? at : In(at.Entries!, path[1..]);
@@ -40,12 +40,12 @@ public sealed class BufferTests
         var own = app.App.AddWindow("pets", Levels.None)!;
         (string Name, Conversation Where, string[] Has, string[] Lacks)[] all =
         [
-            ("server", app.Network.Server, ["New buffer…", "Join channel…", "Connection", "Server features", "Server settings…", "Network settings…"],
-                ["Say topic", "Channel tools…", "Whois", "Encryption…", "Pinned", "Close", "Leave and close", "Change buffer…"]),
-            ("channel", app.Network.Open("#cats", ConversationKind.Channel), ["Join channel…", "Encryption…", "Pinned", "Mute", "Window order", "Channel settings…", "Close"],
-                ["Connection", "Server features", "Network settings…", "Whois", "Change buffer…", "Type to"]),
+            ("server", app.Network.Server, ["New buffer…", "Join channel…", "Connection", "Server features", "Server settings…", "Network settings…", "Order and view", "Close"],
+                ["Say topic", "Channel tools…", "Whois", "Encryption…", "Pinned", "Leave and close", "Change buffer…"]),
+            ("channel", app.Network.Open("#cats", ConversationKind.Channel), ["Join channel…", "Encryption…", "Mute", "Order and view", "Channel settings…", "Close"],
+                ["Connection", "Server features", "Network settings…", "Whois", "Pinned", "Change buffer…", "Type to"]),
             ("chat", app.Network.OpenChat("bob"), ["Encryption…", "Chat settings…", "Close"], ["Connection", "Say topic", "Channel tools…", "Leave but keep open", "Change buffer…"]),
-            ("own buffer", own, ["New buffer…", "Change buffer…", "Buffer settings…", "Close"], ["Connection", "Say topic", "Encryption…", "Whois", "Channel settings…"]),
+            ("own buffer", own, ["New buffer…", "Order and view", "Buffer settings…", "Close"], ["Connection", "Say topic", "Encryption…", "Whois", "Channel settings…"]),
         ];
         // So that there is something to open again, and its letter is looked at too.
         await app.Network.CloseAsync(app.Network.OpenChat("ann"));
@@ -62,11 +62,14 @@ public sealed class BufferTests
             Assert.DoesNotContain(menu.Zip(menu.Skip(1)), pair => pair.First == MenuEntry.Line && pair.Second == MenuEntry.Line);
             Assert.Contains("Reopen closed buffer", there);
             Assert.Equal("", Doubled(menu));
+            var order = In(menu, "Order and view").Entries!.Select(Plain).ToList();
+            Assert.Contains("Protect from closing", order);
+            Assert.Equal((where.IsTalk, where.Kind != ConversationKind.Server), (order.Contains("Pinned"), order.Contains("Change buffer…")));
         }
     });
 
     /// <summary>The letters that two entries of a menu have.</summary>
-    private static string Doubled(IReadOnlyList<MenuEntry> menu) => string.Join('\n', menu
+    internal static string Doubled(IReadOnlyList<MenuEntry> menu) => string.Join('\n', menu
         .Select(e => (e.Title, At: e.Title.Replace("__", "  ", StringComparison.Ordinal).IndexOf('_', StringComparison.Ordinal))).Where(e => e.At >= 0)
         .GroupBy(e => char.ToUpperInvariant(e.Title[e.At + 1])).Where(g => g.Count() > 1).Select(g => string.Join(" / ", g.Select(e => e.Title)))
         .Concat(menu.Where(e => e.Entries is not null).Select(e => Doubled(e.Entries!)).Where(d => d.Length > 0)));
@@ -168,7 +171,7 @@ public sealed class BufferTests
             list.Toggled?.Invoke();
             return true;
         });
-        In(actions.BufferMenu(), "Change buffer…").Run!();
+        In(actions.BufferMenu(), "Order and view", "Change buffer…").Run!();
         Assert.Equal([cats], own.Parts);
         Assert.Contains(dogs, app.App.Conversations);
         Assert.True(actions.Press(actions.KeysOf(actions.All.First(a => a.Id == "next_channel"))!.Value));

@@ -28,7 +28,7 @@ public sealed partial class ChatActions
     public const string BufferMenuTitle = "_Buffer";
 
     /// <summary>The connection of a server. In a menu of its own, as its letters are taken in that of the buffer.</summary>
-    private const string ConnectionMenu = "_Connection";
+    private const string ConnectionMenu = "Co_nnection";
 
     private static readonly string[] ConnectionIds = ["connect", "disconnect", "reconnect", "log_in", "change_nick", "away"];
 
@@ -41,8 +41,8 @@ public sealed partial class ChatActions
     private static readonly string[] BufferIds =
     [
         "new_window", "join", "chat", "channels", "look_up", "", .. ConnectionIds, "capabilities", "", .. TalkIds, "",
-        "mark_read", "mark_all_read", "history", "clear", "", .. HereIds, "pinned", "move_up", "move_down", "layouts", "",
-        "change_window", "conversation_settings", "network_settings", "", "leave", "detach_channel", "close", "reopen",
+        "mark_read", "mark_all_read", "history", "clear", "", .. HereIds, "pinned", "move_up", "move_down", "layouts", "change_window", "protected", "",
+        "conversation_settings", "network_settings", "", "leave", "detach_channel", "close", "reopen",
     ];
 
     /// <summary>
@@ -51,7 +51,7 @@ public sealed partial class ChatActions
     /// </summary>
     public IReadOnlyList<MenuEntry> BufferMenu()
     {
-        var (shown, own) = (Shown, Shown?.Buffer.Window is null ? null : Shown.Buffer);
+        var (shown, own) = (Shown, Shown?.Buffer.Window is { IsStatus: false } ? Shown.Buffer : null);
         var kind = own is null ? shown?.Kind : ConversationKind.Window;
         var part = own is not null && shown != own ? shown : null;
         bool Fits(string id) => id switch
@@ -132,6 +132,12 @@ public sealed partial class ChatActions
             Put(menu, ConnectionIds, ConnectionMenu);
             Put(menu, ["capabilities", ""]);
         }
+        else if (shown is { IsTalk: true, Network.Server.IsListed: false })
+        {
+            // Its server has no place in the list where this would be.
+            Put(menu, ConnectionIds, ConnectionMenu);
+            Line();
+        }
 
         if (part is not null)
         {
@@ -147,10 +153,10 @@ public sealed partial class ChatActions
         }
 
         Put(menu, ["mark_read", "mark_all_read", "history", "clear", ""]);
-        Put(menu, [.. part is null ? HereIds : [], "pinned", "move_up", "move_down", "layouts", "", "change_window"]);
-        if (own is { Parts.Count: > 0 })
+        Put(menu, [.. part is null ? HereIds : [], "pinned", "move_up", "move_down", "layouts", "change_window", "protected", ""]);
+        if (shown?.Buffer is { Parts.Count: > 0 } several)
         {
-            menu.Add(TypeToEntries(own));
+            menu.Add(TypeToEntries(several));
         }
 
         if (part is not null)
@@ -180,14 +186,19 @@ public sealed partial class ChatActions
         _ => "Chat s_ettings…",
     };
 
-    /// <summary>The channels and chats in a buffer of the user's, to choose which one to type to.</summary>
+    /// <summary>The channels and chats in a buffer, or the servers in the Status window, to choose which one to type to.</summary>
     private MenuEntry TypeToEntries(Conversation own) =>
-        new("_Type to", Entries: [.. own.Parts.Select(p => new MenuEntry(Field.Escape(p.TalkName), () => _window.Go(p, focusesBox: true), p == own.Talk))]);
+        new("T_ype to", Entries: [.. own.Parts.Select(p => new MenuEntry(Field.Escape(p.TalkName), () => _window.Go(p, focusesBox: true), p == own.Talk))]);
 
-    /// <summary>The user's own buffers, to put a channel or chat in one of them.</summary>
+    /// <summary>The buffer that is open and the user's own ones, to put a channel or chat in one of them.</summary>
     private MenuEntry PutInEntries(Conversation conversation) => new("Put _in buffer", Entries:
     [
-        .. _app.Windows.Select(w => new MenuEntry(Field.Escape(w.Name), () =>
+        .. Shown is { Buffer: { IsTalk: true } here } && here != conversation ? [new MenuEntry(Field.Escape(here.Title), () =>
+        {
+            _app.Share(here, conversation);
+            _window.Say($"{conversation.Title} and {here.Title} are in one buffer");
+        })] : Array.Empty<MenuEntry>(),
+        .. _app.Windows.Where(w => !w.IsStatus).Select(w => new MenuEntry(Field.Escape(w.Name), () =>
         {
             _app.Hold(w, conversation);
             _window.Say($"{conversation.Title} is in {w.Name}");
@@ -213,7 +224,7 @@ public sealed partial class ChatActions
         }
         else
         {
-            _window.Say("There is no other channel in this buffer");
+            _window.Say(Shown!.Buffer.IsStatus ? "There is no other server in this window" : "There is no other channel in this buffer");
         }
     }
 

@@ -102,6 +102,13 @@ internal sealed partial class MainWindow
     {
         var next = _app.Current;
         ShowSplits();
+        var untold = _untold;
+        _untold = null;
+        if (untold is not null && untold == next && untold == _shown)
+        {
+            ShowOpen(isQuiet: false);
+        }
+
         var its = OwnWindowOf(next) ?? this;
         _arriving = null;
         if (!its._window.IsKeyWindow && All.Any(w => w._window.IsKeyWindow))
