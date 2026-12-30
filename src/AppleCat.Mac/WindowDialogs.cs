@@ -164,23 +164,43 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say, Action<st
     {
         var answer = new TaskCompletionSource<KeyChord?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var parent = Front;
-        var window = Views.Window(title, 440, 120, isResizable: false);
+        var window = Views.Window(title, 500, Theme.Page.Scale > 1 ? 290 : 180, isResizable: false);
         var text = Views.Label($"{title}\n\nPress the new keys. Escape cancels.");
-        window.ContentView!.Fill(text, 20);
         IDisposable? listener = null;
         void End(KeyChord? keys)
         {
-            listener?.Dispose();
-            parent.EndSheet(window);
-            window.Close();
-            answer.TrySetResult(keys);
+            if (answer.TrySetResult(keys))
+            {
+                listener?.Dispose();
+                parent.EndSheet(window);
+                window.Close();
+            }
         }
+
+        window.WindowShouldClose = _ =>
+        {
+            End(null);
+            return false;
+        };
+        var cancel = Views.Button("Cancel", () => End(null));
+        cancel.RefusesFirstResponder = true;
+        var body = Views.Column(12);
+        body.AddWide(text);
+        body.AddArrangedSubview(cancel);
+        window.ContentView!.Fill(body, 20);
 
         listener = Views.OnKey(window, e =>
         {
             if (KeyNames.From(e) is not { } keys)
             {
-                // Control belongs to VoiceOver.
+                // Pass VoiceOver's own keys on in silence.
+                const NSEventModifierMask VoiceOver = NSEventModifierMask.ControlKeyMask | NSEventModifierMask.AlternateKeyMask;
+                if ((e.ModifierFlags & VoiceOver) != VoiceOver)
+                {
+                    text.StringValue = "These keys can't be used. Press other keys, or Escape to cancel.";
+                    say(text.StringValue);
+                }
+
                 return false;
             }
 

@@ -51,6 +51,19 @@ public sealed class DialogTests
         Assert.Contains("owner.MakeFirstResponder(before)", color[current..], StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Choosing_a_shortcut_has_a_cancel_button_and_leaves_voiceover_alone()
+    {
+        var code = MessageActionTests.Read("WindowDialogs.cs");
+        var keys = code[code.IndexOf("AskKeysAsync", StringComparison.Ordinal)..code.IndexOf("HasColorPicker", StringComparison.Ordinal)];
+        Assert.Contains("Views.Button(\"Cancel\", () => End(null))", keys, StringComparison.Ordinal);
+        Assert.Contains("cancel.RefusesFirstResponder = true", keys, StringComparison.Ordinal);
+        Assert.Contains("window.WindowShouldClose", keys, StringComparison.Ordinal);
+        Assert.DoesNotContain("cancel.KeyEquivalent", keys, StringComparison.Ordinal);
+        Assert.Contains("NSEventModifierMask.ControlKeyMask | NSEventModifierMask.AlternateKeyMask", keys, StringComparison.Ordinal);
+        Assert.Contains("These keys can't be used", keys, StringComparison.Ordinal);
+    }
+
     private static IEnumerable<Field> FieldsOf(Pages pages) => pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields);
 
     private static T Find<T>(Pages pages, string name)
