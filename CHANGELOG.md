@@ -180,6 +180,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- If you leave the message list on its last message, you come back to the newest one. Choose "Last position" for "Return to the list at" in Settings, or `/set list_newest off`, to always come back to the same message
 - Empty lists show why they are empty, such as No timers running, and more of them say it to VoiceOver
 - macOS asks whether AppleCat may show notifications when AppleCat starts, and no longer with the first one. If you say no, "Show system notifications" in Settings is off too. Turning it on again offers to open System Settings, as macOS asks only once
 - A script that you remove goes to the Trash, so you can get it back. AppleCat says so
@@ -245,6 +246,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- Tab and Shift+Tab follow the choice for "Return to the list at"
 - AppleCat's window no longer waits while a sound starts. After a few quiet seconds that took up to a third of a second each time
 - With flood protection on, a sound no longer keeps a different one from playing. When someone quits, you hear the quit along with the server notice about it. The same sound still plays once, and up to four different ones play at once
 - `/plugin update` and `/script update` take in what you installed before the last version, unless its files look changed. A copy of the old one is kept

@@ -27,6 +27,7 @@ Each message is one item, read in one go: who, what, and whatever else you chose
 - Return opens a link in the message, or lets you choose when there are several. On a message without one, it opens the menu.
 - Press VO+Command+Space on a message for its actions. These can include Reply, React, Copy and More for the message menu.
 - When new messages come while you read older ones, you stay where you are.
+- If you leave the list on its last message, you come back to the newest one, and otherwise to the message you were on. To always come back to the same message, choose "Last position" for "Return to the list at" in Settings, or `/set list_newest off`.
 - F4 or Command+Option+V opens the message as text, to go through by word and letter. Press VO+T on a word to hear its formatting, such as bold or struck out, and its colors. Copying gives plain text. Shift+F4 opens all messages of the buffer as text with their formatting. Links and emoji stay as written, even when speech leaves something out. Command+F searches the text. Press Escape to go back to the text and Escape again to close the window.
 
 ## Without leaving the message box

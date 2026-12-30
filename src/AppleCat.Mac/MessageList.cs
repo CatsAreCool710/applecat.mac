@@ -39,6 +39,9 @@ internal sealed class MessageList
     private bool _isFollowing = true;
     private bool _isReading;
 
+    /// <summary>Coming into the list goes to the newest message: nobody was reading an older one, and the user didn't choose otherwise.</summary>
+    private bool StartsAtNewest => Rows.Index < 0 || (!_isReading && _conversation?.Network.App.Preferences.ListStartsAtNewest != false);
+
     /// <summary>Something went to a line, or to another conversation, since <see cref="Answering"/>.</summary>
     private bool _hasMoved;
     private bool _isScrollWaiting;
@@ -88,10 +91,11 @@ internal sealed class MessageList
         };
         Rows.Table.Focused = isIn =>
         {
+            var startsAtNewest = isIn && StartsAtNewest;
             _isReading = isIn || (_isReading && Rows.Index != Rows.Items.Count - 1);
-            if (isIn && Rows.Index < 0)
+            if (startsAtNewest)
             {
-                // Tab only goes to the table. Commands, and going on from there, need a row.
+                // Tab only goes to the table. Commands, and going on from there, need a row. A click goes to its own.
                 Rows.Select(Rows.Items.Count - 1, scrolls: false);
             }
 
@@ -516,8 +520,7 @@ internal sealed class MessageList
     /// <summary>Goes into the list, to the last place there or the newest message.</summary>
     public void Focus()
     {
-        var startsAtNewest = _conversation?.Network.App.Preferences.ListStartsAtNewest == true;
-        if (startsAtNewest && !_isReading)
+        if (StartsAtNewest)
         {
             Rows.Select(Rows.Items.Count - 1);
         }
