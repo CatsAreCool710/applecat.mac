@@ -84,7 +84,7 @@ internal sealed class DialogWindow
             _views.Add((tabs, tabs, views));
         }
 
-        var cancel = Views.Button(_pages.IsReading ? "Close" : "Cancel", () => _ = CloseAsync());
+        var cancel = Views.Button(_pages.IsReading ? Field.Plain(_pages.Leave) : "Cancel", () => _ = CloseAsync());
         cancel.KeyEquivalent = "\u001b";
         var buttons = Views.Row(8);
         foreach (var extra in _pages.Extras)

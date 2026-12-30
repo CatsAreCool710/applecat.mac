@@ -12,7 +12,7 @@ For that, AppleCat has to be in the Applications folder, or in another one that 
 
 A development build updates to the next development build, and a finished release to the next release. Update AppleCat to, on the Updates tab, changes that, and so does `/set update_channel dev` or `stable`. Development builds have the newest changes and may have bugs. `/update -install` installs it, and `/update -skip` leaves that version out.
 
-Scripts and plugins have a check of their own there: never, when AppleCat starts, every day or every week. When some of yours have a newer version, you are told which. Update them in Scripts and plugins, or with `/script update` and `/plugin update`.
+Scripts and plugins have a check of their own there: never, when AppleCat starts, every day or every week. When some of yours have a newer version, you are told which. Update them in Scripts and plugins, or with `/script update` and `/plugin update`. What you wrote yourself or changed stays as it is, unless you say otherwise for that one.
 
 Setup in the Help menu has one choice for both, once a day or never. When you chose something else in Settings, it says what, and nothing changes unless you change it there.
 

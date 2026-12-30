@@ -29,6 +29,9 @@ public sealed class ExtensionPages
     private readonly Func<string, Task>? _openSettings;
     private readonly Pages _pages;
     private readonly Kind[] _kinds;
+
+    /// <summary>Closing the window stops what is on its way.</summary>
+    private readonly CancellationToken _stop;
     private bool _isBusy;
 
     private ExtensionPages(IDialogs dialogs, ChatApp app, Func<string, Task>? openSettings)
@@ -45,11 +48,11 @@ public sealed class ExtensionPages
             {
                 if (app.Catalog.Updates.Count > 0)
                 {
-                    await UpdateAsync(app.Catalog.Updates);
+                    await UpdateAsync(app.Catalog.Updates, isAll: true);
                 }
                 else
                 {
-                    dialogs.Say("No updates");
+                    dialogs.Say(Installing.Stay(app) is { Length: > 0 } stay ? stay : "No updates");
                 }
             }),
             new("_Get more…", async () =>
@@ -70,13 +73,18 @@ public sealed class ExtensionPages
                 Directory.CreateDirectory(folder);
                 dialogs.OpenPath(folder);
             }),
+            new("Clean up da_ta…", () => LeftBehindPages.ShowAsync(dialogs, app)),
         ]);
+        var stop = new CancellationTokenSource();
+        _stop = stop.Token;
         app.Extensions.Changed += Refresh;
         app.Catalog.Changed += Refresh;
         _pages.Closed += () =>
         {
             app.Extensions.Changed -= Refresh;
             app.Catalog.Changed -= Refresh;
+            stop.Cancel();
+            stop.Dispose();
         };
 
         // Files can have come or gone while another program was in front.
@@ -114,54 +122,62 @@ public sealed class ExtensionPages
         {
             _app.Announcer.Hint("Couldn't look for updates. " + problem);
         }
-        else if (_app.Catalog.Updates is { Count: > 0 } updates)
+        else if ((CatalogItem[])[.. _app.Catalog.Updates, .. _app.Catalog.UpdatesToAsk] is { Length: > 0 } updates)
         {
-            _app.Announcer.Hint($"{Wording.Count(updates.Count, "update", "updates")}: {string.Join(", ", updates.Select(u => $"{u.Info.Name} {u.Info.Version}"))}");
+            var stay = Installing.Stay(_app);
+            _app.Announcer.Hint($"{Wording.Count(updates.Length, "update", "updates")}: {string.Join(", ", updates.Select(u => $"{u.Info.Name} {u.Info.Version}"))}{(stay.Length > 0 ? ". " + stay : "")}");
         }
     }
 
     private void Refresh() => Array.ForEach(_kinds, k => k.Refresh());
 
-    private async Task UpdateAsync(IReadOnlyList<CatalogItem> items)
+    /// <param name="isAll">These are all that can be updated without a question.</param>
+    /// <param name="replaces">The user agreed that it takes the place of theirs.</param>
+    private async Task UpdateAsync(IReadOnlyList<CatalogItem> items, bool isAll = false, bool replaces = false)
     {
-        if (_isBusy)
+        if (_pages.IsClosed || IsStillBusy())
         {
-            _dialogs.Say("Still busy with the last one");
             return;
         }
 
         _isBusy = true;
-        List<string> problems = [];
+        (int Count, List<string> Problems) done;
         try
         {
             _dialogs.Say("Updating");
-            foreach (var item in items)
-            {
-                if (await _app.Catalog.InstallAsync(item, loads: false) is { } problem)
-                {
-                    problems.Add(problem);
-                }
-            }
+            done = await Installing.UpdateAsync(_app, items, replaces, _stop);
         }
         finally
         {
             _isBusy = false;
         }
 
+        var said = Installing.Updated(_app, items, done.Count, isAll, _stop.IsCancellationRequested);
         if (_pages.IsClosed)
         {
+            _app.Announcer.Answer(string.Join(". ", [.. done.Problems, said]));
             return;
         }
 
         Refresh();
-        if (problems.Count > 0)
+        if (done.Problems.Count > 0)
         {
-            await _dialogs.TellAsync(string.Join('\n', problems));
+            await _dialogs.TellAsync(string.Join('\n', (string[])[.. done.Problems, .. done.Count > 0 ? [said] : (string[])[]]));
         }
         else
         {
-            _dialogs.Say(items.Count == 1 ? $"{items[0].Info.Name} updated to {items[0].Info.Version}" : $"{items.Count} updates installed");
+            _dialogs.Say(said);
         }
+    }
+
+    private bool IsStillBusy()
+    {
+        if (_isBusy)
+        {
+            _dialogs.Say("Still busy with the last one");
+        }
+
+        return _isBusy;
     }
 
     /// <summary>What an update brings, or without one, what changed until now. True when the user wants the update.</summary>
@@ -194,6 +210,7 @@ public sealed class ExtensionPages
         private readonly bool _isPlugin;
         private readonly TextField _about;
         private readonly ButtonsField[] _buttons;
+        private readonly NoteField _removed;
 
         public Kind(ExtensionPages all, bool isPlugin)
         {
@@ -215,6 +232,8 @@ public sealed class ExtensionPages
             // All of them in one row would be wider than the window.
             const int InRow = 4;
             _buttons = [.. every.Chunk(InRow).Select(row => Form.Buttons(row))];
+            _removed = Form.Note("");
+            _removed.IsShown = false;
             List.Changed += Show;
             List.Chosen = ToggleAsync;
             List.Removed = () => _ = RemoveAsync();
@@ -236,9 +255,11 @@ public sealed class ExtensionPages
         public void Refresh()
         {
             var before = Selected?.Name;
+            List<CatalogItem> own = [.. App.Catalog.UpdatesToAsk.Where(i => i.Info.IsPlugin == _isPlugin)];
             List<Row> rows = [.. App.Extensions.Available(_isPlugin).Select(n => new Row(n, App.Extensions.InfoOf(n, _isPlugin).Version,
                 App.Extensions.Find(n) is { } found && found.IsPlugin == _isPlugin,
-                App.Catalog.Find(n, _isPlugin) is { } item && App.Catalog.IsUpdate(item) ? item.Info.Version : null, App.Extensions.InfoOf(n, _isPlugin).IsLibrary))];
+                App.Catalog.Find(n, _isPlugin) is { } item && App.Catalog.IsUpdate(item) ? item.Info.Version : null, App.Extensions.InfoOf(n, _isPlugin).IsLibrary,
+                own.Any(i => i.Info.Name.Equals(n, StringComparison.OrdinalIgnoreCase))))];
             Form.Title = (_isPlugin ? "Plugins" : "Scripts") + (rows.Count(r => r.Update is not null) is > 0 and var updates ? $" ({Wording.Count(updates, "update", "updates")})" : "");
             if (!rows.SequenceEqual(Rows))
             {
@@ -266,7 +287,13 @@ public sealed class ExtensionPages
         /// <summary>What is new in the one that is here, as far as it is for this program.</summary>
         private IReadOnlyList<ExtensionChange> ChangesOf(Row row) => [.. ExtensionChange.For(App.Extensions.InfoOf(row.Name, _isPlugin).Changes, App.Kind)];
 
-        private Task UpdateAsync() => Selected is { Update: not null } row ? _all.UpdateAsync([ItemOf(row)]) : Task.CompletedTask;
+        private async Task UpdateAsync()
+        {
+            if (Selected is { Update: not null } row && !_all.IsStillBusy() && ItemOf(row) is var item && await Installing.MayReplaceAsync(Dialogs, App, item) is not false and var agreed)
+            {
+                await _all.UpdateAsync([item], replaces: agreed == true);
+            }
+        }
 
         private async Task ShowNewsAsync()
         {
@@ -459,26 +486,47 @@ public sealed class ExtensionPages
 
         private async Task RemoveAsync()
         {
-            if (Selected is not { } row || !await Dialogs.AgreesAsync($"Delete {row.Name} from this computer?\n\nIts settings are kept, and so are keys and passwords that it has.", isRisky: true))
+            if (Selected is not { } row)
+            {
+                return;
+            }
+
+            var asked = App.Extensions.AskRemoval(row.Name, _isPlugin);
+            var question = $"Remove {row.Name}?\n\n{asked.Text}.";
+            var deletesData = false;
+            if (asked.Delete is { } delete)
+            {
+                if (await Dialogs.ChooseAsync($"Remove {row.Name}", question + " What is deleted can't be brought back.", asked.Keep.Replace("keep", "_keep", StringComparison.Ordinal),
+                    delete.Replace("delete", "_delete", StringComparison.Ordinal)) is not { } keeps)
+                {
+                    return;
+                }
+
+                deletesData = !keeps;
+            }
+            else if (!await Dialogs.AgreesAsync(question, isRisky: true, "_" + asked.Keep))
             {
                 return;
             }
 
             var gone = App.Extensions.InfoOf(row.Name, _isPlugin);
-            if (App.Extensions.Remove(row.Name, _isPlugin) is { } problem)
+            var problem = App.Extensions.Remove(row.Name, _isPlugin, deletesData);
+            _removed.Text = problem is null ? App.Extensions.Farewell(gone) : "";
+            _removed.IsShown = problem is null;
+            if (problem is not null)
             {
                 await Dialogs.TellAsync(problem);
             }
             else
             {
-                Dialogs.Say(App.Extensions.Farewell(gone));
+                Dialogs.Say(_removed.Text);
             }
         }
     }
 
-    private sealed record Row(string Name, string Version, bool IsLoaded, string? Update, bool IsLibrary)
+    private sealed record Row(string Name, string Version, bool IsLoaded, string? Update, bool IsLibrary, bool IsOwn)
     {
-        public override string ToString() => $"{Name}{(Version.Length > 0 ? " " + Version : "")}, {(IsLibrary ? "library" : IsLoaded ? "loaded" : "not loaded")}{(Update is null ? "" : $", update to {Update} available")}";
+        public override string ToString() => $"{Name}{(Version.Length > 0 ? " " + Version : "")}, {(IsLibrary ? "library" : IsLoaded ? "loaded" : "not loaded")}{(Update is null ? "" : $", update to {Update} available")}{(IsOwn ? ", made or changed here" : "")}";
     }
 
     // ---- A package.
@@ -520,9 +568,22 @@ public sealed class ExtensionPages
             return;
         }
 
+        var why = app.Catalog.WhyAsk(package);
+        if (why is not null && !await dialogs.AgreesAsync($"Replace the library {info.Name}?\n\n{why}.", isRisky: true, "_Replace"))
+        {
+            return;
+        }
+
         // Libraries that it needs can have to come from the site first.
-        var failure = await app.Catalog.InstallAsync(package, loads);
-        if (isClosed?.Invoke() == true)
+        List<string> needs = [.. info.Libraries.Where(l => app.Extensions.WhyNoLibrary(l) is not null).Select(l => l.Name)];
+        var (failure, wasStopped) = await Installing.ShowWhileAsync(dialogs, $"Getting {info.Name}",
+            needs.Count == 0 ? $"Installing {info.Name}" : $"Getting the {(needs.Count == 1 ? "library" : "libraries")} {Wording.Names(needs)} from AppleCat's site",
+            stop => app.Catalog.InstallAsync(package, loads, replaces: why is not null, stop));
+        if (wasStopped)
+        {
+            app.Announcer.Answer(failure!);
+        }
+        else if (isClosed?.Invoke() == true)
         {
             app.Announcer.Answer(failure ?? $"{info.Name} installed");
         }
@@ -552,7 +613,7 @@ public sealed class ExtensionPages
             lines.Add("Website: " + info.Website);
         }
 
-        lines.Add("Uses: " + (info.IsPlugin ? "anything, as every plugin can" : package.Uses.Count == 0 ? "nothing outside AppleCat" : string.Join(", ", package.Uses)));
+        lines.Add("Uses: " + (info.IsPlugin ? "anything, as every plugin can" : ExtensionPackage.UsesInWords(package.Uses)));
         if (info.Places.Length > 0)
         {
             lines.Add(info.Places);
@@ -587,7 +648,7 @@ public sealed class CatalogPages
     private readonly TextField _about;
     private readonly ButtonsField _buttons;
     private string _state = "Getting the list…";
-    private bool _isBusy;
+    private CancellationTokenSource? _work;
 
     private CatalogPages(IDialogs dialogs, ChatApp app, bool isAtScripts)
     {
@@ -600,7 +661,8 @@ public sealed class CatalogPages
         _buttons = f.Buttons(
             new ButtonAction("_Install", InstallAsync) { CanRun = () => Selected is not null, LabelNow = InstallLabel },
             new ButtonAction("Update _all", UpdateAllAsync) { CanRun = () => app.Catalog.Updates.Count > 0 },
-            new ButtonAction("Open _web page", OpenPage) { CanRun = () => Selected is not null });
+            new ButtonAction("Open _web page", OpenPage) { CanRun = () => Selected is not null },
+            new ButtonAction("Ca_ncel", () => _work?.Cancel()) { CanRun = () => _work is not null });
         _pages = new("Get scripts and plugins") { IsReading = true, Above = top, Below = f, StartField = _search, OpenForm = _groups[isAtScripts ? 1 : 0].Form, OpenFormChanged = Show };
         _pages.Add("", [.. _groups.Select(g => g.Form)]);
         foreach (var group in _groups)
@@ -617,6 +679,7 @@ public sealed class CatalogPages
             dialogs.Say(Found());
         };
         _pages.Closed += Pause.Saying(_search, dialogs, Found).Stop;
+        _pages.Closed += () => _work?.Cancel();
         Refresh();
         _ = LoadAsync();
     }
@@ -654,7 +717,7 @@ public sealed class CatalogPages
         _state = problem ?? "";
         Refresh();
         var count = Wording.Count(_app.Catalog.Items.Length, "script or plugin", "scripts and plugins");
-        _dialogs.Say(problem ?? (_app.Catalog.Updates.Count is > 0 and var updates ? $"{count}, {Wording.Count(updates, "update", "updates")}" : count));
+        _dialogs.Say(problem ?? (_app.Catalog.Updates.Count + _app.Catalog.UpdatesToAsk.Count is > 0 and var updates ? $"{count}, {Wording.Count(updates, "update", "updates")}" : count));
     }
 
     /// <summary>On each tab those to update first, then the rest by name. The tabs say how many there are of what was looked for.</summary>
@@ -663,8 +726,9 @@ public sealed class CatalogPages
         var text = _search.Trimmed;
         var category = _category.Value > 0 ? Categories.All[_category.Value - 1] : null;
         var isNarrowed = text.Length > 0 || category is not null;
+        var own = _app.Catalog.UpdatesToAsk;
         List<Row> all = [.. _app.Catalog.Items.Where(i => Categories.IsListed(i.Info, category, text, _app.Catalog.IsUpdate(i)))
-            .Select(i => new Row(i, _app.Catalog.VersionHere(i), _app.Catalog.IsUpdate(i))).OrderByDescending(r => r.IsUpdate)];
+            .Select(i => new Row(i, _app.Catalog.VersionHere(i), _app.Catalog.IsUpdate(i), own.Contains(i))).OrderByDescending(r => r.IsUpdate)];
         foreach (var group in _groups)
         {
             var before = group.Rows.ElementAtOrDefault(group.List.Selected)?.Item.Info.Name;
@@ -706,7 +770,7 @@ public sealed class CatalogPages
         [
             info.About, "", $"Version: {info.Version}{(row.Here is { Length: > 0 } here && here != info.Version ? $" (you have {here})" : "")}",
             "Category: " + (info.Group.Length > 0 ? info.Group : "none"), "Author: " + info.Author, "License: " + info.License,
-            "Uses: " + (info.IsPlugin ? "anything, as every plugin can" : row.Item.Uses.IsEmpty ? "nothing outside AppleCat" : string.Join(", ", row.Item.Uses)),
+            "Uses: " + (info.IsPlugin ? "anything, as every plugin can" : ExtensionPackage.UsesInWords(row.Item.Uses)),
         ];
         if (info.Needs.Length > 0)
         {
@@ -736,65 +800,77 @@ public sealed class CatalogPages
         return string.Join('\n', lines);
     }
 
-    private Task InstallAsync() => Selected is not { } row ? Task.CompletedTask : WorkAsync(async () =>
+    private async Task InstallAsync()
     {
-        var name = row.Item.Info.Name;
-        _dialogs.Say($"Getting {name}");
-        if (await _app.Catalog.InstallAsync(row.Item, loads: row.Here is null) is { } problem)
+        if (Selected is not { } row || IsStillBusy() || await Installing.MayReplaceAsync(_dialogs, _app, row.Item) is var agreed && agreed == false)
         {
-            return problem;
-        }
-
-        _dialogs.Say(row.IsUpdate ? $"{name} updated to {row.Item.Info.Version}" : _app.Extensions.Find(name) is null ? $"{name} installed" : $"{name} installed and loaded");
-        return null;
-    });
-
-    private Task UpdateAllAsync() => WorkAsync(async () =>
-    {
-        List<string> problems = [];
-        var updates = _app.Catalog.Updates;
-        _dialogs.Say("Updating");
-        foreach (var item in updates)
-        {
-            if (await _app.Catalog.InstallAsync(item, loads: false) is { } problem)
-            {
-                problems.Add(problem);
-            }
-        }
-
-        _dialogs.Say(Wording.Count(updates.Count - problems.Count, "update installed", "updates installed"));
-        return problems.Count > 0 ? string.Join('\n', problems) : null;
-    });
-
-    /// <summary>One at a time. The buttons stay on meanwhile, so that none loses the keyboard.</summary>
-    private async Task WorkAsync(Func<Task<string?>> work)
-    {
-        if (_isBusy)
-        {
-            _dialogs.Say("Still busy with the last one");
             return;
         }
 
-        _isBusy = true;
-        string? problem;
+        await WorkAsync(async stop =>
+        {
+            var name = row.Item.Info.Name;
+            _dialogs.Say($"Getting {name}");
+            return await _app.Catalog.InstallAsync(row.Item, loads: row.Here is null, replaces: agreed == true, stop) is { } problem ? ("", problem)
+                : (row.IsUpdate ? $"{name} updated to {row.Item.Info.Version}" : _app.Extensions.Find(name) is null ? $"{name} installed" : $"{name} installed and loaded", null);
+        });
+    }
+
+    private Task UpdateAllAsync() => WorkAsync(async stop =>
+    {
+        var updates = _app.Catalog.Updates;
+        _dialogs.Say("Updating");
+        var (count, problems) = await Installing.UpdateAsync(_app, updates, replaces: false, stop);
+        return (Installing.Updated(_app, updates, count, isAll: true, stop.IsCancellationRequested), problems.Count > 0 ? string.Join('\n', problems) : null);
+    });
+
+    private bool IsStillBusy()
+    {
+        if (_work is not null)
+        {
+            _dialogs.Say("Still busy with the last one");
+        }
+
+        return _work is not null;
+    }
+
+    /// <summary>One at a time. The buttons stay on meanwhile, so that none loses the keyboard. Cancel and closing the window stop it.</summary>
+    /// <param name="work">Gives what to say, and what went wrong or null.</param>
+    private async Task WorkAsync(Func<CancellationToken, Task<(string Said, string? Problem)>> work)
+    {
+        if (IsStillBusy())
+        {
+            return;
+        }
+
+        using var stop = new CancellationTokenSource();
+        _work = stop;
+        _buttons.Refresh();
+        (string Said, string? Problem) done;
         try
         {
-            problem = await work();
+            done = await work(stop.Token);
         }
         finally
         {
-            _isBusy = false;
+            _work = null;
         }
 
         if (_pages.IsClosed)
         {
+            _app.Announcer.Answer(done.Problem ?? done.Said);
             return;
         }
 
         Refresh();
-        if (problem is not null)
+        if (done.Said.Length > 0 || stop.IsCancellationRequested)
         {
-            await _dialogs.TellAsync(problem);
+            _dialogs.Say(done.Said.Length > 0 ? done.Said : done.Problem!);
+        }
+
+        if (done.Problem is not null && !stop.IsCancellationRequested)
+        {
+            await _dialogs.TellAsync(done.Problem);
         }
     }
 
@@ -816,8 +892,8 @@ public sealed class CatalogPages
         public List<Row> Rows { get; set; } = [];
     }
 
-    private sealed record Row(CatalogItem Item, string? Here, bool IsUpdate)
+    private sealed record Row(CatalogItem Item, string? Here, bool IsUpdate, bool IsOwn)
     {
-        public override string ToString() => $"{Item.Info.Name} {Item.Info.Version}, {Item.Info.Kind}{(IsUpdate ? $", update{(Here is { Length: > 0 } ? $", you have {Here}" : "")}" : Here is not null ? ", installed" : "")}";
+        public override string ToString() => $"{Item.Info.Name} {Item.Info.Version}, {Item.Info.Kind}{(IsUpdate ? $", update{(Here is { Length: > 0 } ? $", you have {Here}" : "")}{(IsOwn ? ", made or changed here" : "")}" : Here is not null ? ", installed" : "")}";
     }
 }

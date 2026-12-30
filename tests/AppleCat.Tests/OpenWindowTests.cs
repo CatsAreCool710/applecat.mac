@@ -35,7 +35,7 @@ public sealed class OpenWindowTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     /// <summary>A window that stays until the test closes it, with the keyboard where the test says.</summary>
-    private sealed class Held : Answers, IDialogs
+    internal sealed class Held : Answers, IDialogs
     {
         private readonly TaskCompletionSource<bool> _answer = new();
 
@@ -435,7 +435,7 @@ public sealed class OpenWindowTests : IDisposable
     // ---- Scripts and plugins.
 
     /// <summary>AppleCat's site, without a web server.</summary>
-    private sealed class Site : HttpMessageHandler
+    internal sealed class Site : HttpMessageHandler
     {
         public Dictionary<string, byte[]> Files { get; } = new() { ["plugins/index.json"] = """{ "items": [] }"""u8.ToArray() };
 
@@ -452,7 +452,7 @@ public sealed class OpenWindowTests : IDisposable
         foreach (var name in new[] { "purr", "meow" })
         {
             var file = Path.Combine(_folder, name + ".js");
-            await File.WriteAllTextAsync(file, $"// Says {name}.\n// @version 2.0.0\n", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(file, $"// Says {name}.\n// @author cats\n// @version 2.0.0\n", TestContext.Current.CancellationToken);
             var package = ExtensionPackage.OfScript(file);
             package.Save(file + ".zip");
             var bytes = await File.ReadAllBytesAsync(file + ".zip", TestContext.Current.CancellationToken);
@@ -462,7 +462,7 @@ public sealed class OpenWindowTests : IDisposable
         site.Files["scripts/index.json"] = Encoding.UTF8.GetBytes(new CatalogIndex([.. items]).Write());
         await using var app = new TestApp(folder: Path.Combine(_folder, "data"), web: site);
         Directory.CreateDirectory(app.App.Extensions.ScriptFolder);
-        await File.WriteAllTextAsync(app.App.Extensions.ScriptPath("purr"), "// Says purr.\n// @version 1.0.0\n", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(app.App.Extensions.ScriptPath("purr"), "// Says purr.\n// @author cats\n// @version 1.0.0\n", TestContext.Current.CancellationToken);
 
         var held = new Held();
         _ = CatalogPages.ShowAsync(held, app.App);

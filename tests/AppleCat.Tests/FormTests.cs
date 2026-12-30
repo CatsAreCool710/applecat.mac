@@ -83,8 +83,16 @@ internal class Answers : IDialogs
     public Task<bool> AgreesAsync(string question, bool isRisky = false, string yes = "")
     {
         Asked.Add(question);
+        if (isRisky)
+        {
+            Risky.Add(question);
+        }
+
         return Task.FromResult(Agrees.Count > 0 && Agrees.Dequeue());
     }
+
+    /// <summary>Those questions that Enter alone doesn't agree to.</summary>
+    public List<string> Risky { get; } = [];
 
     /// <summary>The next answers to questions with two choices. Null for neither.</summary>
     public Queue<bool?> Chooses { get; } = [];

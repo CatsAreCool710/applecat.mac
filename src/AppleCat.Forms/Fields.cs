@@ -503,6 +503,9 @@ public sealed class Pages(string title, [CallerFilePath] string file = "", [Call
     /// <summary>It is only to read, so there is nothing to agree to.</summary>
     public bool IsReading { get; init; }
 
+    /// <summary>What the button that closes such a window is called.</summary>
+    public string Leave { get; init; } = "_Close";
+
     /// <summary>The categories. A window with only one form shows just that.</summary>
     public IReadOnlyList<(string Title, IReadOnlyList<Form> Tabs)> All => _all;
 

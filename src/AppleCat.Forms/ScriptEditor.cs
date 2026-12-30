@@ -64,7 +64,7 @@ public sealed class ScriptEditor
         form.Add(_text);
         form.Add(_place);
         _state = form.Reading("_Problems", File.Exists(Draft) ? "This has the changes from last time, which weren't saved"
-            : app.Catalog.Find(name, isPlugin: false) is not null ? "This script is from AppleCat's site, and an update to it replaces your changes. To keep them, copy it into a new script" : "None");
+            : app.Catalog.Find(name, isPlugin: false) is not null ? "This script is from AppleCat's site, and you can change it. Updates leave it alone then unless you say so, and your files are kept" : "None");
         form.Buttons(
             new ButtonAction("_Save", () => WithAsync(() => SaveAsync())) { Keys = Keys.Save },
             new ButtonAction("Save and _load", () => WithAsync(SaveAndLoadAsync)) { Keys = Keys.Load },

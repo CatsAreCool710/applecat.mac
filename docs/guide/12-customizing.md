@@ -64,6 +64,10 @@ Some scripts use a library, which is a script with functions for others. It is i
 
 That window has a tab for plugins and one for scripts. Each tab tells how many have updates. What's new says what an update brings before you install it with Update or Update all. Shift+F10 has what you can do with the selected one. Their settings are in Settings, on a page for each. What one has for a single channel or private chat, such as announcing new tracks there, is on its page in Buffer settings, which Option+Enter opens.
 
+Update all leaves alone what you wrote yourself or changed, and the list says which ones those are. Update does one of them after a question. Your files are then kept in the folder `before-update`, among your scripts or plugins. While something is on its way, Cancel stops it, and nothing is installed. So does closing the window.
+
+Remove asks what happens to the data of a script or plugin: its settings, shortcuts and files. Keep it if you want to install that one again later. Passwords and keys that it had are always deleted. Clean up data, in the same window, lists what removed ones left behind and how much that is. You can delete it for one, for several or for all of them. That can't be undone, but a [backup](history) from before still has it. `/script cleanup` and `/plugin cleanup` do the same.
+
 `/help plugin` and the name of a plugin tells how to use it, and `/help script` does that for a script. How to use it, in the window for them, shows the same as a page. All of it can be set by typing:
 
 - `/help plugin NowPlaying`: its commands, settings, texts and variables, with examples
