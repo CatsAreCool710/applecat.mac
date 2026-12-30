@@ -22,6 +22,7 @@
     <Compile Include="../../src/AppleCat.Mac/Keychain.cs" Link="Keychain.cs" />
     <Compile Include="../../src/AppleCat.Mac/KeyNames.cs" Link="KeyNames.cs" />
     <Compile Include="../../src/AppleCat.Mac/MacSecrets.cs" Link="MacSecrets.cs" />
+    <Compile Include="../../src/AppleCat.Mac/NotificationHistory.cs" Link="NotificationHistory.cs" />
     <Compile Include="../../src/AppleCat.Mac/SavedPlaces.cs" Link="SavedPlaces.cs" />
     <Compile Include="../../src/AppleCat.Mac/SingleInstance.cs" Link="SingleInstance.cs" />
     <Compile Include="../../src/AppleCat.Mac/Theme.Colors.cs" Link="Theme.Colors.cs" />

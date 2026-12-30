@@ -47,7 +47,7 @@ internal sealed class Outside : IDisposable
     /// <summary>Takes away the notifications about what was read since, and counts mentions and private messages at the icon.</summary>
     public void Update()
     {
-        _notifications.Clean(_app.IsActive);
+        _notifications.Clean();
         var count = _app.Preferences.ShowsWaitingOnTaskbar ? MorePages.WaitingIn(_app.AllConversations) : 0;
         if (count != _count)
         {

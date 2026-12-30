@@ -30,10 +30,7 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
     private const string TalkOnly = "talk-only";
     private const string Other = "other";
 
-    /// <summary>What each of them is about, by the name that the system has for it. That stays, whatever the conversation is called later.</summary>
-    private readonly Dictionary<string, Alert> _alerts = [];
-    private readonly Dictionary<Conversation, string> _shown = [];
-    private readonly Queue<string> _old = [];
+    private readonly NotificationHistory _history = new();
     private readonly UNUserNotificationCenter _center = UNUserNotificationCenter.Current;
 
     public Notifications()
@@ -64,12 +61,7 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
             }
 
             var where = alert.Conversation;
-            if (!_shown.TryGetValue(where, out var id))
-            {
-                _shown[where] = id = Guid.NewGuid().ToString();
-            }
-
-            _alerts[id] = alert;
+            var id = _history.Show(alert, static () => Guid.NewGuid().ToString());
             using var content = new UNMutableNotificationContent
             {
                 Title = hasSeveralNetworks && where.Kind != ConversationKind.Server ? $"{alert.Title} ({where.Network.Title})" : alert.Title,
@@ -79,7 +71,7 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
             };
             using var request = UNNotificationRequest.FromIdentifier(id, content, null);
             await _center.AddNotificationRequestAsync(request);
-            if (_shown.GetValueOrDefault(where) != id)
+            if (!_history.IsShown(where, id))
             {
                 // Read in the meantime.
                 _center.RemovePendingNotificationRequests([id]);
@@ -95,38 +87,24 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
     /// <summary>The system lets us show them. Null until it was asked.</summary>
     public bool? IsAllowed { get; private set; }
 
-    /// <summary>Takes away those about what was read since.</summary>
-    public void Clean(bool isActive)
+    /// <summary>Takes away those about what was read or closed since.</summary>
+    public void Clean()
     {
-        foreach (var (where, id) in _shown.ToList())
+        var gone = _history.Clean();
+        if (gone.Length > 0)
         {
-            var alert = _alerts[id];
-            if (alert.Kind == AlertKind.Test)
-            {
-                continue;
-            }
-
-            if (where.IsTalk ? (where.Unread == 0 && alert.Kind != AlertKind.Reaction) || (isActive && where == where.Network.App.Current) : isActive)
-            {
-                _shown.Remove(where);
-                _center.RemoveDeliveredNotifications([id]);
-                _old.Enqueue(id);
-            }
-        }
-
-        // Someone can be typing an answer in one of the last.
-        while (_old.Count > 50)
-        {
-            _alerts.Remove(_old.Dequeue());
+            _center.RemoveDeliveredNotifications(gone);
         }
     }
 
     public void RemoveAll()
     {
-        _shown.Clear();
-        _alerts.Clear();
-        _old.Clear();
-        _center.RemoveAllDeliveredNotifications();
+        var ids = _history.Clear();
+        if (ids.Length > 0)
+        {
+            _center.RemovePendingNotificationRequests(ids);
+            _center.RemoveDeliveredNotifications(ids);
+        }
     }
 
     public override void WillPresentNotification(UNUserNotificationCenter center, UNNotification notification, Action<UNNotificationPresentationOptions> completionHandler) =>
@@ -141,17 +119,9 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
         // Which thread this comes on isn't promised.
         BeginInvokeOnMainThread(() =>
         {
-            if (_alerts.Remove(id, out var alert))
+            if (_history.Take(id) is { } alert && what.Length > 0)
             {
-                if (_shown.GetValueOrDefault(alert.Conversation) == id)
-                {
-                    _shown.Remove(alert.Conversation);
-                }
-
-                if (what.Length > 0)
-                {
-                    Chosen?.Invoke(alert, what, text);
-                }
+                Chosen?.Invoke(alert, what, text);
             }
         });
         completionHandler();
