@@ -740,6 +740,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         // While AppleCat has a look of its own, its appearance doesn't follow the system's, but its colors can.
         _listeners.Add(system.AddObserver(new NSString("AppleInterfaceThemeChangedNotification"), _ => Views.Later(OnSystemLook)));
         _listeners.Add(NSApplication.SharedApplication.AddObserver("effectiveAppearance", NSKeyValueObservingOptions.New, _ => Views.Later(OnSystemLook)));
+        _listeners.Add(NSLocale.Notifications.ObserveCurrentLocaleDidChange((_, _) => Views.Later(OnSystemTime)));
         _listeners.Add(NSColor.Notifications.ObserveSystemColorsChanged((_, _) => Views.Later(OnSystemLook)));
         _listeners.Add(NSWorkspace.SharedWorkspace.NotificationCenter.AddObserver(NSWorkspace.DisplayOptionsDidChangeNotification, _ => Views.Later(OnSystemLook)));
     }
@@ -867,6 +868,18 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             pane.Box.View.PasteAsPlainText(null);
         };
         table.MenuWanted = () => Menus.Of(_actions.MessageMenu(pane.Messages.Rows.Selected));
+    }
+
+    /// <summary>The region or the switch for 24-hour time is another.</summary>
+    private static void OnSystemTime()
+    {
+        if (SystemTime.Follow(AppDelegate.Hours))
+        {
+            foreach (var window in All)
+            {
+                window.UsePreferences();
+            }
+        }
     }
 
     /// <summary>The system is dark or light now, or its contrast or its accent color is another.</summary>

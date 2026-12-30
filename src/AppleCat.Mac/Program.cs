@@ -132,6 +132,9 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
     private bool _hasBegun;
     private bool _isAsked;
 
+    /// <summary>How the system writes an hour, which has the switch for 24 hours in it.</summary>
+    public static string Hours => NSDateFormatter.GetDateFormatFromTemplate("j", 0, NSLocale.CurrentLocale) ?? "";
+
     /// <summary>What to open once everything is there.</summary>
     public List<string> Links { get; init; } = [];
 
@@ -147,6 +150,8 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
             NSApplication.SharedApplication.Terminate(this);
             return;
         }
+
+        _ = SystemTime.Follow(Hours);
 
         // The menu has its own entry for this, with keys that can be changed.
         NSUserDefaults.StandardUserDefaults.SetBool(false, "NSFullScreenMenuItemEverywhere");
