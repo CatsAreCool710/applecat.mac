@@ -182,7 +182,7 @@ public sealed partial class ChatActions
 
     /// <summary>The channels and chats in a buffer of the user's, to choose which one to type to.</summary>
     private MenuEntry TypeToEntries(Conversation own) =>
-        new("_Type to", Entries: [.. own.Parts.Select(p => new MenuEntry(Field.Escape(p.Title), () => _window.Go(p, focusesBox: true), p == own.Talk))]);
+        new("_Type to", Entries: [.. own.Parts.Select(p => new MenuEntry(Field.Escape(p.TalkName), () => _window.Go(p, focusesBox: true), p == own.Talk))]);
 
     /// <summary>The user's own buffers, to put a channel or chat in one of them.</summary>
     private MenuEntry PutInEntries(Conversation conversation) => new("Put _in buffer", Entries:

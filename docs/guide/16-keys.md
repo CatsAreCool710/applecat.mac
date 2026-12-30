@@ -62,6 +62,7 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 
 ## View menu
 
+- **Control+Command+F**: Enter or exit full screen
 - **Command+Shift+F**: Full screen
 - **Command+Shift+W**: Own window
 - **Command+F6**: Next split

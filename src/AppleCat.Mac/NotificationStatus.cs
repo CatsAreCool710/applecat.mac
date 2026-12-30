@@ -1,0 +1,29 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+namespace AppleCat.Mac;
+
+internal static class NotificationStatus
+{
+    public static string Describe(bool? allowed, bool banners, bool inList) => allowed switch
+    {
+        true when !banners && !inList => "macOS lets AppleCat show notifications, but banners and the list are off in System Settings, Notifications, AppleCat",
+        true => "macOS lets AppleCat show notifications",
+        false => "macOS doesn't let AppleCat show notifications. System Settings, Notifications, AppleCat changes that",
+        _ => "macOS hasn't been asked yet whether AppleCat may show notifications. It asks with the first one",
+    };
+}

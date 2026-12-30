@@ -42,7 +42,7 @@ public static partial class MorePages
     public static string SpokenOf(Conversation conversation)
     {
         ArgumentNullException.ThrowIfNull(conversation);
-        return conversation.IsPart ? $"{conversation.Buffer.Spoken}. To {conversation.Title}" : conversation.Spoken;
+        return conversation.IsPart ? $"{conversation.Buffer.Spoken}. To {conversation.TalkName}" : conversation.Spoken;
     }
 
     /// <summary>What a conversation is called in the list of them, without its number of unread messages.</summary>

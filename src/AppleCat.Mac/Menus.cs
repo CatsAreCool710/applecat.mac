@@ -60,6 +60,14 @@ internal static class Menus
                 }
 
                 AddAll(menu, Items(own, actions, isUsable));
+                if (own.Exists(e => e?.Id == "full_screen"))
+                {
+                    // Keep the system's key as well as the one the user can change.
+                    var full = System("Full Screen", "toggleFullScreen:", "f", NSEventModifierMask.ControlKeyMask | NSEventModifierMask.CommandKeyMask);
+                    full.Hidden = true;
+                    full.AllowsKeyEquivalentWhenHidden = true;
+                    menu.AddItem(full);
+                }
             }
 
             isFirst = false;
@@ -183,9 +191,20 @@ internal static class Menus
     private static NSMenuItem Item(AppAction action, ChatActions actions, Func<bool> isUsable)
     {
         // The window looks at the keys before the menu does. Here they are mostly to be seen.
-        var item = new NSMenuItem(Field.Plain(actions.TitleOf(action)), "", (_, _) => Views.Later(action.Run), item =>
+        var full = action.Id == "full_screen";
+        var title = full ? KeyNames.FullScreenTitle(action.IsOn?.Invoke() == true) : Field.Plain(actions.TitleOf(action));
+        var item = new NSMenuItem(title, "", (_, _) => Views.Later(action.Run), item =>
         {
-            item.State = action.IsOn?.Invoke() == true ? NSCellStateValue.On : NSCellStateValue.Off;
+            var isOn = action.IsOn?.Invoke() == true;
+            if (full)
+            {
+                item.Title = KeyNames.FullScreenTitle(isOn);
+            }
+            else
+            {
+                item.State = isOn ? NSCellStateValue.On : NSCellStateValue.Off;
+            }
+
             var canRun = isUsable() && action.CanRun();
 
             // What a script has for other conversations would only be in the way here.

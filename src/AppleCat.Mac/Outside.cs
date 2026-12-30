@@ -25,15 +25,20 @@ internal sealed class Outside : IDisposable
 {
     private readonly ChatApp _app;
     private readonly Action<Conversation?> _open;
-    private readonly Notifications _notifications = new();
+    private readonly Action<string, string> _copy;
+    private readonly Notifications _notifications;
     private IReadOnlyDictionary<SoundEvent, string>? _files;
     private int _count;
 
     /// <param name="open">Brings AppleCat to the front, with a conversation if one is given.</param>
-    public Outside(ChatApp app, Action<Conversation?> open)
+    /// <param name="copy">Copies an unsent reply and tells the user where it is.</param>
+    public Outside(ChatApp app, Action<Conversation?> open, Action<string, string> copy)
     {
-        (_app, _open) = (app, open);
+        (_app, _open, _copy) = (app, open, copy);
+        _notifications = new Notifications(app.DataFolder);
         _notifications.Chosen += Chosen;
+        _notifications.Forgotten += Forgotten;
+        Look();
         app.Alerted += OnAlert;
         app.Sounded += OnSound;
         app.SoundTried += OnSoundTried;
@@ -47,7 +52,7 @@ internal sealed class Outside : IDisposable
     /// <summary>Takes away the notifications about what was read since, and counts mentions and private messages at the icon.</summary>
     public void Update()
     {
-        _notifications.Clean(_app.IsActive);
+        _notifications.Clean();
         var count = _app.Preferences.ShowsWaitingOnTaskbar ? MorePages.WaitingIn(_app.AllConversations) : 0;
         if (count != _count)
         {
@@ -63,38 +68,30 @@ internal sealed class Outside : IDisposable
         _app.SoundTried -= OnSoundTried;
         _app.FileSounded -= OnFileSound;
         _app.PreferencesChanged -= UsePreferences;
+        _notifications.Chosen -= Chosen;
+        _notifications.Forgotten -= Forgotten;
         _notifications.RemoveAll();
         _notifications.Dispose();
         Player.Dispose();
     }
 
     /// <summary>What is known here about notifications.</summary>
-    public string Describe() => _notifications.IsAllowed switch
-    {
-        true => "macOS lets AppleCat show notifications",
-        false => "macOS doesn't let AppleCat show notifications. System Settings, Notifications, AppleCat changes that",
-        _ => "macOS hasn't been asked yet whether AppleCat may show notifications. It asks with the first one",
-    };
+    public string Describe() => _notifications.Status;
+
+    public void Look() => _ = _notifications.LookAsync();
 
     private void OnAlert(Alert alert)
     {
         var p = _app.Preferences;
-        if (alert.Kind == AlertKind.Test)
-        {
-            // The user waits for it, wherever they are.
-            _ = _notifications.ShowAsync(alert, hasSeveralNetworks: false);
-            return;
-        }
-
-        if (p.FlashesTaskbar && !_app.IsActive)
+        if (alert.Kind != AlertKind.Test && p.FlashesTaskbar && !_app.IsActive)
         {
             // It bounces once. The other way goes on until the user comes.
             NSApplication.SharedApplication.RequestUserAttention(NSRequestUserAttentionType.InformationalRequest);
         }
 
-        if (!alert.IsSeen && (!_app.IsActive || (p.NotifiesInFront && !_app.IsAt(alert.Conversation))) && p.ShowsNotifications && (p.PopsUpSpoken || !alert.IsSpoken))
+        if (NotificationHistory.ShouldShow(alert))
         {
-            _ = _notifications.ShowAsync(alert, _app.Networks.Count(n => n.IsConnected) > 1);
+            _ = _notifications.ShowAsync(alert, alert.Kind != AlertKind.Test && _app.Networks.Count(n => n.IsConnected) > 1);
         }
     }
 
@@ -108,6 +105,15 @@ internal sealed class Outside : IDisposable
     private void OnFileSound(string path, string about) => Player.Play(path, _app.Preferences.SoundVolume);
 
     private void UsePreferences() => (_files, Player.Device) = (null, _app.Preferences.SoundDevice);
+
+    private void Forgotten(string text)
+    {
+        _open(null);
+        if (text.Length > 0)
+        {
+            _copy(text, "AppleCat no longer knows what this notification was about, so your reply wasn't sent. It is on the clipboard");
+        }
+    }
 
     private void Chosen(Alert alert, string what, string text)
     {

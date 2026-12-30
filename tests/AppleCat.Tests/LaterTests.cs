@@ -32,6 +32,27 @@ public sealed class LaterTests
 
     private static AppAction Action(ChatActions actions, string id) => actions.All.Single(a => a.Id == id);
 
+    [Theory]
+    [InlineData("Good morning", "Good morning https://example.org/link ", "https://example.org/link ")]
+    [InlineData("Good morning", "Another message", "Another message")]
+    [InlineData("Good morning ", "Good morning  next", " next")]
+    public void Sending_later_keeps_what_came_to_the_box_in_the_meantime(string before, string during, string after) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.Current = app.Network.Open("#cats", ConversationKind.Channel);
+        var window = new TestWindow(app.App) { Input = before };
+        using var actions = new ChatActions(app.App, window);
+        window.Next.Enqueue(asked =>
+        {
+            Texts(asked)[1].Value = "2h";
+            window.Input = during;
+            return true;
+        });
+        Action(actions, "send_later").Run();
+        Assert.Equal("Good morning", Assert.Single(app.App.Later.All).Text);
+        Assert.Equal(after, window.Input);
+    });
+
     [Fact]
     public void What_is_in_the_message_box_can_go_out_later() => OneThread.Run(async () =>
     {

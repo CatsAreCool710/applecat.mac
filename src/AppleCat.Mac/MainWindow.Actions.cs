@@ -149,8 +149,8 @@ internal sealed partial class MainWindow
     {
         switch (_window.FirstResponder)
         {
-            case KeyTable table:
-                table.ShowMenu();
+            case IRowTable list:
+                list.ShowMenu();
                 return true;
             case TabStrip.TabButton tab:
                 tab.ShowMenu();
@@ -253,24 +253,9 @@ internal sealed partial class MainWindow
         areas[at < 0 ? areas.FindIndex(a => a.Area == _box.View) : (at + by + areas.Count) % areas.Count].Focus();
     }
 
-    private async Task LoadOlderAsync(ChatPane pane, bool isAsked)
-    {
-        if (pane.IsLoadingOlder || pane.Shown is not { } shown)
-        {
-            return;
-        }
-
-        pane.IsLoadingOlder = true;
-        try
-        {
-            // The list itself keeps what is on the screen where it is.
-            await Commands.LoadOlderAsync(_app, shown, says: isAsked);
-        }
-        finally
-        {
-            pane.IsLoadingOlder = false;
-        }
-    }
+    private Task LoadOlderAsync(ChatPane pane, bool isAsked) => pane.Shown is { } shown
+        ? pane.Older.LoadAsync(shown, isAsked, () => Commands.LoadOlderAsync(_app, shown, says: isAsked), Say)
+        : Task.CompletedTask;
 
     // ---- The message box.
 
@@ -303,18 +288,11 @@ internal sealed partial class MainWindow
         return false;
     }
 
+    public Task SendAsync() => RunAsync(_box.Writing.SendAsync());
+
     private void OnUploaded(Conversation where, string link)
     {
-        // Another channel of the same buffer can be the one that is typed to.
-        if (All.Select(w => w.PaneOf(where)).FirstOrDefault(p => p?.Shown == where) is { } pane)
-        {
-            pane.Box.Writing.InsertText(link);
-        }
-        else
-        {
-            Writing.AddTo(where, link);
-        }
-
+        Writing.AddTo(where, link);
         Say($"The link is in the message box{(where == _app.Current ? "" : " of " + where.Title)}");
     }
 

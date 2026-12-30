@@ -141,8 +141,16 @@ public static class SplitLook
     }
 
     /// <summary>What the message box is called: what is written in it, and to whom where that isn't clear by itself.</summary>
-    public static string BoxName(Conversation? shown, string of) =>
-        Name(shown?.ReplyingTo is { } line ? $"Reply to {line.Sender}" : shown?.IsPart == true ? $"Message to {shown.Title}" : "Message", of);
+    public static string BoxName(Conversation? shown, string of)
+    {
+        if (shown?.ReplyingTo is { } line)
+        {
+            var where = shown.TalkName != shown.Title ? " in " + shown.TalkName : "";
+            return Name($"Reply to {line.Sender}{where}", of);
+        }
+
+        return Name(shown?.IsPart == true ? $"Message to {shown.TalkName}" : "Message", of);
+    }
 
     /// <summary>What is between one and the next.</summary>
     /// <param name="isGrid">They are on the screen in two rows. The first is then between the columns, and the second between the rows.</param>

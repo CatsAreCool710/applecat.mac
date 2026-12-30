@@ -30,15 +30,15 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
     private const string TalkOnly = "talk-only";
     private const string Other = "other";
 
-    /// <summary>What each of them is about, by the name that the system has for it. That stays, whatever the conversation is called later.</summary>
-    private readonly Dictionary<string, Alert> _alerts = [];
-    private readonly Dictionary<Conversation, string> _shown = [];
-    private readonly Queue<string> _old = [];
+    private readonly NotificationHistory _history = new();
     private readonly UNUserNotificationCenter _center = UNUserNotificationCenter.Current;
+    private readonly Task<NotificationIds> _ids;
+    private bool _ended;
 
-    public Notifications()
+    public Notifications(string folder)
     {
         _center.Delegate = this;
+        _ids = RemoveEarlierAsync(folder);
         var reply = UNTextInputNotificationAction.FromIdentifier("reply", "Reply", UNNotificationActionOptions.None, "Send", "Message");
         var read = UNNotificationAction.FromIdentifier("read", "Mark as read", UNNotificationActionOptions.None);
         var mute = UNNotificationAction.FromIdentifier("mute", "Mute for 1 hour", UNNotificationActionOptions.None);
@@ -50,6 +50,31 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
     /// <summary>One was opened, or one of its buttons pressed: what it was about, what to do ("open", "reply", "read" or "mute"), and what was typed.</summary>
     public event Action<Alert, string, string>? Chosen;
 
+    /// <summary>A notification that has no conversation any more, with whatever was typed in it.</summary>
+    public event Action<string>? Forgotten;
+
+    private async Task<NotificationIds> RemoveEarlierAsync(string folder)
+    {
+        // A reply may be what started us. Let it come in before taking old notifications away.
+        await Task.Yield();
+        var ids = await NotificationIds.OpenAsync(folder);
+        try
+        {
+            var delivered = await _center.GetDeliveredNotificationsAsync();
+            var old = ids.Earlier(delivered.Select(n => n.Request.Identifier));
+            if (old.Length > 0)
+            {
+                _center.RemoveDeliveredNotifications(old);
+            }
+        }
+        catch (NSErrorException e)
+        {
+            ErrorLog.Write(e);
+        }
+
+        return ids;
+    }
+
     /// <summary>
     /// Shows it. The system asks the user the first time whether it may, and after that answers by
     /// itself, with what is in System Settings by then.
@@ -58,18 +83,19 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
     {
         try
         {
-            if (!await AskAsync())
+            var ids = await _ids;
+            if (_ended || !await AskAsync())
+            {
+                return;
+            }
+
+            if (_ended || alert.IsOver)
             {
                 return;
             }
 
             var where = alert.Conversation;
-            if (!_shown.TryGetValue(where, out var id))
-            {
-                _shown[where] = id = Guid.NewGuid().ToString();
-            }
-
-            _alerts[id] = alert;
+            var id = _history.Show(alert, ids.Next);
             using var content = new UNMutableNotificationContent
             {
                 Title = hasSeveralNetworks && where.Kind != ConversationKind.Server ? $"{alert.Title} ({where.Network.Title})" : alert.Title,
@@ -79,7 +105,7 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
             };
             using var request = UNNotificationRequest.FromIdentifier(id, content, null);
             await _center.AddNotificationRequestAsync(request);
-            if (_shown.GetValueOrDefault(where) != id)
+            if (!_history.IsShown(where, id))
             {
                 // Read in the meantime.
                 _center.RemovePendingNotificationRequests([id]);
@@ -92,41 +118,56 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
         }
     }
 
-    /// <summary>The system lets us show them. Null until it was asked.</summary>
-    public bool? IsAllowed { get; private set; }
+    private int _look;
 
-    /// <summary>Takes away those about what was read since.</summary>
-    public void Clean(bool isActive)
+    public string Status { get; private set; } = NotificationStatus.Describe(null, false, false);
+
+    /// <summary>Reads System Settings without asking for permission. The user can change it while we are away.</summary>
+    public async Task LookAsync()
     {
-        foreach (var (where, id) in _shown.ToList())
+        var turn = ++_look;
+        try
         {
-            var alert = _alerts[id];
-            if (alert.Kind == AlertKind.Test)
+            var settings = await _center.GetNotificationSettingsAsync();
+            if (turn != _look || _ended)
             {
-                continue;
+                return;
             }
 
-            if (where.IsTalk ? (where.Unread == 0 && alert.Kind != AlertKind.Reaction) || (isActive && where == where.Network.App.Current) : isActive)
+            bool? allowed = settings.AuthorizationStatus switch
             {
-                _shown.Remove(where);
-                _center.RemoveDeliveredNotifications([id]);
-                _old.Enqueue(id);
-            }
+                UNAuthorizationStatus.NotDetermined => null,
+                UNAuthorizationStatus.Denied => false,
+                _ => true,
+            };
+            Status = NotificationStatus.Describe(allowed, settings.AlertSetting == UNNotificationSetting.Enabled,
+                settings.NotificationCenterSetting == UNNotificationSetting.Enabled);
         }
-
-        // Someone can be typing an answer in one of the last.
-        while (_old.Count > 50)
+        catch (NSErrorException e)
         {
-            _alerts.Remove(_old.Dequeue());
+            ErrorLog.Write(e);
+        }
+    }
+
+    /// <summary>Takes away those about what was read or closed since.</summary>
+    public void Clean()
+    {
+        var gone = _history.Clean();
+        if (gone.Length > 0)
+        {
+            _center.RemoveDeliveredNotifications(gone);
         }
     }
 
     public void RemoveAll()
     {
-        _shown.Clear();
-        _alerts.Clear();
-        _old.Clear();
-        _center.RemoveAllDeliveredNotifications();
+        _ended = true;
+        var ids = _history.Clear();
+        if (ids.Length > 0)
+        {
+            _center.RemovePendingNotificationRequests(ids);
+            _center.RemoveDeliveredNotifications(ids);
+        }
     }
 
     public override void WillPresentNotification(UNUserNotificationCenter center, UNNotification notification, Action<UNNotificationPresentationOptions> completionHandler) =>
@@ -141,17 +182,18 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
         // Which thread this comes on isn't promised.
         BeginInvokeOnMainThread(() =>
         {
-            if (_alerts.Remove(id, out var alert))
+            var alert = _history.Take(id);
+            switch (NotificationChoice.OnResponse(alert is not null, what, text))
             {
-                if (_shown.GetValueOrDefault(alert.Conversation) == id)
-                {
-                    _shown.Remove(alert.Conversation);
-                }
-
-                if (what.Length > 0)
-                {
-                    Chosen?.Invoke(alert, what, text);
-                }
+                case NotificationReply.Known:
+                    Chosen?.Invoke(alert!, what, text);
+                    break;
+                case NotificationReply.Copy:
+                    Forgotten?.Invoke(text);
+                    break;
+                case NotificationReply.Show:
+                    Forgotten?.Invoke("");
+                    break;
             }
         });
         completionHandler();
@@ -160,7 +202,11 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
     private async Task<bool> AskAsync()
     {
         var (isAllowed, _) = await _center.RequestAuthorizationAsync(UNAuthorizationOptions.Alert);
-        IsAllowed = isAllowed;
+        if (!_ended)
+        {
+            _ = LookAsync();
+        }
+
         return isAllowed;
     }
 }

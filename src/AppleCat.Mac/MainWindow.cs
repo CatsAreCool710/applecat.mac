@@ -94,7 +94,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         {
             Front.Present();
             Go(where, focusesBox: true);
-        });
+        }, Copy);
         _watch = main?._watch ?? new ConnectionWatch(_app);
         _updates = main?._updates ?? new Updater(_app, ProgramVersion.Of(typeof(MainWindow).Assembly), NSBundle.MainBundle.BundlePath, () =>
             // The command that asked for it tells first that it is ready.
@@ -582,6 +582,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         if (place == TabPlace.None)
         {
             Hide(_tabs.View);
+            FillTabs();
             return;
         }
 
@@ -593,8 +594,15 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             _whole.InsertArrangedSubview(_tabs.View, at);
         }
 
-        _tabs.View.Hidden = false;
-        _tabs.Refresh();
+        if (_tabs.View.Hidden)
+        {
+            _tabs.View.Hidden = false;
+            FillTabs();
+        }
+        else
+        {
+            _tabs.Refresh();
+        }
     }
 
     /// <summary>
@@ -709,7 +717,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
         // What is said in a dialog answers no command, so it isn't a line in the messages.
         _listeners.Add(NSWindow.Notifications.ObserveWillBeginSheet((_, _) => _app.HasDialog = true));
-        _listeners.Add(NSWindow.Notifications.ObserveDidEndSheet((_, _) => _app.HasDialog = All.Any(w => w._window.IsKeyWindow && w._window.AttachedSheet is not null)));
+        _listeners.Add(NSWindow.Notifications.ObserveDidEndSheet((_, _) => OnSheetChanged(All.Any(w => w._window.AttachedSheet?.IsKeyWindow == true))));
 
         _app.Networks.CollectionChanged += OnNetworksChanged;
         _app.Windows.CollectionChanged += OnConversationsChanged;
@@ -718,6 +726,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         WatchNetworks();
         _listeners.Add(NSApplication.Notifications.ObserveDidBecomeActive((_, _) =>
         {
+            _outside.Look();
             OnActive();
             Views.Later(ComeBack);
         }));
@@ -749,6 +758,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         // A click opens a conversation at once. The arrow keys only look through the list.
         _conversations.Clicked += c => Go(c);
         _conversations.MiddleClicked += c => Views.Later(() => _actions.MiddleClick(c));
+        _tabs.LeftTabs += FocusBox;
         _tabs.Chosen += c => Go(c, focusesBox: true);
         _tabs.MiddleClicked += c => Views.Later(() => _actions.MiddleClick(c));
         _tabs.MenuWanted = c => Menus.Of(_actions.ConversationMenu(c));
@@ -1138,9 +1148,10 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             SelectShown();
         }
 
-        _tabs.Fill([.. _app.Conversations]);
-        _tabs.Open(_shown?.Buffer);
+        FillTabs();
     }
+
+    private void FillTabs() => _tabs.Fill(_tabs.View.Hidden ? [] : [.. _app.Conversations], _shown?.Buffer);
 
     private void SelectShown() => _conversations.Select(_shown is null ? null : _tree.RowOf(_shown.Buffer));
 
@@ -1194,6 +1205,9 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
                 break;
             case nameof(Conversation.TypingText):
                 ShowTyping();
+                break;
+            case nameof(Conversation.TalkName):
+                _pane.NameBox();
                 break;
             case nameof(Conversation.ReplyingTo):
                 ShowReply();
@@ -1283,7 +1297,11 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private void ShowTopic()
     {
         var topic = FormattedText.Strip(_shown?.Topic ?? "");
-        _topic.Value = topic;
+        if (_topic.Value != topic)
+        {
+            _topic.Value = topic;
+        }
+
         if (_app.Preferences.ShowsTopic && topic.Length > 0)
         {
             _topicPart.Hidden = false;

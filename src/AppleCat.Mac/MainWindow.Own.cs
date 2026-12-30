@@ -79,10 +79,22 @@ internal sealed partial class MainWindow
             _app.Current = shown;
         }
 
-        _app.HasDialog = _window.AttachedSheet is not null;
+        OnSheetChanged(_window.AttachedSheet is not null);
         _app.Client = _actions;
         NSApplication.SharedApplication.MainMenu = MakeMenus();
         Measure();
+    }
+
+    private void OnSheetChanged(bool isOpen)
+    {
+        if (_app.HasDialog != isOpen)
+        {
+            _app.HasDialog = isOpen;
+            if (!isOpen)
+            {
+                _app.LookedAgain();
+            }
+        }
     }
 
     /// <summary>The open conversation changed. The window that has it shows it, and comes to the front if another is there.</summary>

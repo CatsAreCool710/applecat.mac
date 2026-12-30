@@ -55,17 +55,22 @@ internal sealed partial class TabStrip
 
     public event Action<Conversation>? MiddleClicked;
 
+    /// <summary>The tab with the keyboard went away and no other one is left.</summary>
+    public event Action? LeftTabs;
+
     public Func<Conversation, NSMenu?>? MenuWanted { get; set; }
 
     /// <summary>The tab that has the keyboard.</summary>
     public Conversation? Focused => (_scroll.Window?.FirstResponder as TabButton)?.Conversation;
 
     /// <summary>Has these tabs from now on. Those that stay keep the keyboard.</summary>
-    public void Fill(IReadOnlyList<Conversation> conversations)
+    public void Fill(List<Conversation> conversations, Conversation? open)
     {
-        if (!_order.SequenceEqual(conversations))
+        var change = TabChanges.For(_order, _open, conversations, open, Focused, View.Hidden);
+        _open = open;
+        if (change.Order != _order)
         {
-            foreach (var gone in _order.Except(conversations).ToList())
+            foreach (var gone in _order.Except(change.Order).ToList())
             {
                 gone.PropertyChanged -= OnChanged;
                 _row.RemoveArrangedSubview(_all[gone]);
@@ -73,7 +78,7 @@ internal sealed partial class TabStrip
                 _all.Remove(gone);
             }
 
-            _order = [.. conversations];
+            _order = change.Order;
             foreach (var (at, conversation) in _order.Index())
             {
                 if (!_all.TryGetValue(conversation, out var tab))
@@ -89,17 +94,23 @@ internal sealed partial class TabStrip
             }
         }
 
-        Refresh();
-    }
-
-    /// <summary>Marks the conversation that is in the window.</summary>
-    public void Open(Conversation? conversation)
-    {
-        _open = conversation;
-        Refresh();
-        if (Focused is null)
+        foreach (var conversation in change.Draw)
         {
-            Stop(conversation);
+            _all[conversation].Show(conversation == _open);
+        }
+
+        if (change.Next is { } next)
+        {
+            Focus(next);
+        }
+        else if (change.Moves)
+        {
+            Stop(null);
+            LeftTabs?.Invoke();
+        }
+        else if (Focused is null)
+        {
+            Stop(View.Hidden ? null : _open);
         }
     }
 

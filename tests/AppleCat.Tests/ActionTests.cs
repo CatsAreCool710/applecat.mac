@@ -60,6 +60,12 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public string Input { get; set; } = "";
 
+    public Task SendAsync()
+    {
+        Did.Add("send " + Input);
+        return Task.CompletedTask;
+    }
+
     public bool IsInMessages { get; set; }
 
     Task<KeyChord?> IDialogs.AskKeysAsync(string title) => Task.FromResult(Keys);
@@ -152,6 +158,23 @@ public sealed class ActionTests
     };
 
     [Fact]
+    public void The_number_of_a_buffer_that_is_open_says_its_name() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var cats = app.Network.Open("#cats", ConversationKind.Channel);
+        var dogs = app.Network.Open("#dogs", ConversationKind.Channel);
+        var own = app.App.AddWindow("pets", Levels.None)!;
+        app.App.Hold(own, cats);
+        app.App.Hold(own, dogs);
+        app.App.Current = cats;
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        var number = app.App.Numbered.ToList().IndexOf(own) + 1;
+        Assert.True(actions.Press(Keys("Alt+" + number)));
+        Assert.Equal(own.Spoken, Assert.Single(window.Said));
+    });
+
+    [Fact]
     public void Keys_go_to_conversations_and_say_messages() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
@@ -222,6 +245,21 @@ public sealed class ActionTests
 
         public void Edit(EditCommand command) => Done.Add(command);
     }
+
+    [Fact]
+    public void The_menu_can_send_what_is_in_the_box() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        var send = Assert.Single(actions.Menus[1].Actions.OfType<AppAction>(), a => a.Id == "send");
+        Assert.Null(actions.KeysOf(send));
+        Assert.False(send.CanRun());
+        window.Input = "hello";
+        Assert.True(send.CanRun());
+        send.Run();
+        Assert.Equal("send hello", Assert.Single(window.Did));
+    });
 
     [Fact]
     public void The_usual_editing_is_in_a_menu_with_its_keys_and_leaves_them_to_the_fields() => OneThread.Run(async () =>
