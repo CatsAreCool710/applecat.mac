@@ -1115,6 +1115,101 @@ public sealed class PagesTests
         Assert.Single(await app.App.KeptAsync());
     });
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("Speech")]
+    public void Settings_open_on_the_last_tab_unless_a_page_was_asked_for(string requested) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var dialogs = new Answers();
+        var host = new SettingsHost(app.App, []);
+        dialogs.Next.Enqueue(pages =>
+        {
+            pages.Open(pages.All.Single(g => g.Title == "Sounds").Tabs[2]);
+            return false;
+        });
+        var limit = TimeSpan.FromSeconds(10);
+        await MorePages.ShowSettingsAsync(dialogs, host, "").WaitAsync(limit, TestContext.Current.CancellationToken);
+        dialogs.Next.Enqueue(pages =>
+        {
+            Assert.Equal(requested.Length == 0 ? "Sounds" : requested, pages.Start);
+            var tabs = pages.All.Single(g => g.Title == pages.Start).Tabs;
+            if (requested.Length == 0)
+            {
+                Assert.Same(tabs[2], pages.OpenForm);
+            }
+            else
+            {
+                Assert.True(pages.OpenForm is null || pages.OpenForm == tabs[0]);
+            }
+
+            return false;
+        });
+        await MorePages.ShowSettingsAsync(dialogs, host, requested).WaitAsync(limit, TestContext.Current.CancellationToken);
+        Assert.Equal(["Settings", "Settings"], dialogs.Asked);
+    });
+
+    private sealed class Separate : Answers, IDialogs
+    {
+        public Pages? Window { get; private set; }
+
+        public Task<bool> ShowApartAsync(Func<IDialogs, Pages> make)
+        {
+            Window = make(this);
+            return Task.FromResult(false);
+        }
+    }
+
+    [Fact]
+    public void Each_copy_remembers_only_its_own_settings() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        await using var other = new TestApp();
+        var dialogs = new Answers();
+        var elsewhere = new Separate();
+        var limit = TimeSpan.FromSeconds(10);
+        dialogs.Next.Enqueue(pages =>
+        {
+            pages.Open(pages.All.Single(g => g.Title == "Sounds").Tabs[1]);
+            Assert.True(MorePages.HasSettingsOpen(app.App));
+            Assert.False(MorePages.HasSettingsOpen(other.App));
+            return false;
+        });
+        await MorePages.ShowSettingsAsync(dialogs, new(app.App, []), "").WaitAsync(limit, TestContext.Current.CancellationToken);
+        Assert.False(MorePages.HasSettingsOpen(app.App));
+        await MorePages.ShowSettingsAsync(elsewhere, new(other.App, []), "", isApart: true).WaitAsync(limit, TestContext.Current.CancellationToken);
+        Assert.Empty(elsewhere.Asked);
+        Assert.Equal("", elsewhere.Window!.Start);
+        Assert.Null(elsewhere.Window.OpenForm);
+        elsewhere.Window.OnClosed();
+    });
+
+    [Fact]
+    public void A_second_request_for_settings_brings_back_the_open_window() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var dialogs = new Answers();
+        var again = new Answers();
+        var host = new SettingsHost(app.App, []);
+        var raised = 0;
+        dialogs.Next.Enqueue(pages =>
+        {
+            pages.Rising += () => raised++;
+            pages.Open(pages.All.Single(g => g.Title == "Sounds").Tabs[2]);
+            Assert.True(MorePages.ShowSettingsAsync(again, new(app.App, []), "").IsCompletedSuccessfully);
+            Assert.Empty(again.Asked);
+            Assert.Equal(1, raised);
+            Assert.Same(pages.All.Single(g => g.Title == "Sounds").Tabs[2], pages.OpenForm);
+
+            Assert.True(MorePages.ShowSettingsAsync(again, host, "Speech").IsCompletedSuccessfully);
+            Assert.Equal(2, raised);
+            Assert.Same(pages.All.Single(g => g.Title == "Speech").Tabs[0], pages.OpenForm);
+            return false;
+        });
+        await MorePages.ShowSettingsAsync(dialogs, host, "").WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Single(dialogs.Asked);
+    });
+
     [Fact]
     public void Settings_ask_before_they_delete_history() => OneThread.Run(async () =>
     {

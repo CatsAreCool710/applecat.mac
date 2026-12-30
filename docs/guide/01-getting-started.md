@@ -18,6 +18,8 @@ If IRC itself is new to you, [IRC basics](irc-basics) explains the words and the
 
 Setup asks for your nick, how AppleCat looks, and what it speaks and plays. It also asks whether to keep your messages on this computer, start AppleCat when you log in, and open `irc:` links in it. Nothing in it is final: Setup in the Help menu opens it again, and Settings (Command+Comma) has much more.
 
+Settings stays beside the chat. Command+Comma brings that window back to the front. Choose OK to keep your changes or Cancel to leave them. Until you quit AppleCat, Settings opens at the page and tab you last used.
+
 If most networks would refuse your nick, Setup asks whether to use it anyway. Changing your nick here changes it for the next connection on every network that used the old one. Networks with a nick of their own keep it.
 
 When the first notification comes, macOS asks whether AppleCat may show them. If your keychain is locked when there is a password to keep or to read, macOS asks for the password of the keychain.

@@ -32,7 +32,7 @@ How it is used here:
 
 - **What is in a window is written once,** in `AppleCat.Forms`, which knows no toolkit: fields, pages, menus and shortcuts. AppKit only shows it, as GTK does on Linux.
 - **Lists are table views** with one column, which only have the rows that are in sight, so thousands of messages stay quick.
-- **Settings and questions are sheets** on the main window. What is only to read has a window of its own, which can stay open.
+- **Questions are sheets** on the window they belong to. Settings and text to read have windows of their own, which can stay open beside the chat.
 - **What is only to read is a web page,** where it has headings and links: the guide, the commands, what is new, pages of scripts. VoiceOver is good at those. The system's WebKit shows them without page scripts and without the network, and a link goes to AppleCat, which opens it as any other.
 - **Tabs are AppKit's,** and Control+Tab says the name of the tab it goes to.
 - **Command stands for Ctrl and Option for Alt.** Settings keep the names of Windows, so a backup works on every system. The window looks at the keys before the menus do, because the user can change them.

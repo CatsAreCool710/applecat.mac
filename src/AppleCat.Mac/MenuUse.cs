@@ -15,11 +15,15 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using AppleCat.Forms;
+
 namespace AppleCat.Mac;
 
 /// <summary>Menus about AppleCat still work while someone is reading a guide or a message.</summary>
 internal sealed class MenuUse(Func<bool> isFree, Func<bool> isFront, Action present)
 {
+    public static bool IsSettings(Pages pages) => pages.Kind.StartsWith("SettingsPages.", StringComparison.Ordinal) && pages.Title == "Settings";
+
     public bool Allows(string id) => isFree() && (isFront() || id is
         "settings" or "networks" or "network_settings" or "away" or "change_nick" or "do_not_disturb"
         or "speech" or "speech_background" or "backup" or "scripts" or "help" or "commands" or "shortcuts"
@@ -33,7 +37,7 @@ internal sealed class MenuUse(Func<bool> isFree, Func<bool> isFront, Action pres
             return;
         }
 
-        if (!isFront() && id is "settings" or "networks" or "network_settings" or "change_nick" or "backup" or "setup" or "update")
+        if (!isFront() && id is "networks" or "network_settings" or "change_nick" or "backup" or "setup" or "update")
         {
             present();
         }

@@ -15,6 +15,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using AppleCat.Core.Tests;
+using AppleCat.Forms;
 using AppleCat.Mac;
 
 namespace AppleCat.Tests;
@@ -57,6 +59,41 @@ public sealed class MenuTests
         free = false;
         menu.Run("networks", () => ran++);
         Assert.Equal(2, ran);
+    }
+
+    [Fact]
+    public void Settings_stays_beside_the_chat_and_keeps_links_from_opening()
+    {
+        Assert.Contains("ShowSettingsAsync(this, Host, page, isApart: true)", Source("MainWindow.Actions"), StringComparison.Ordinal);
+        Assert.Contains("!MorePages.HasSettingsOpen(_app)", Source("MainWindow"), StringComparison.Ordinal);
+        Assert.Contains("NSWindowStyle.Miniaturizable", Source("DialogWindow"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Only_the_settings_pages_make_the_settings_window() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var pages = SettingsPages.Make(new(t.App, []), new Answers());
+        Assert.True(MenuUse.IsSettings(pages));
+        Assert.False(MenuUse.IsSettings(new Pages("Settings")));
+        pages.OnClosed();
+    });
+
+    [Fact]
+    public void The_settings_window_names_the_open_page()
+    {
+        Assert.Contains("_window.Title", Source("DialogWindow").Split("private void FindOpenForm()", StringSplitOptions.None)[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Returning_to_settings_keeps_the_chat_behind_it()
+    {
+        var presented = false;
+        var menu = new MenuUse(() => true, () => false, () => presented = true);
+        var ran = false;
+        menu.Run("settings", () => ran = true);
+        Assert.True(ran);
+        Assert.False(presented);
     }
 
     private static string Source(string name)

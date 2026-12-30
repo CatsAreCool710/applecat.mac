@@ -16,6 +16,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using AppleCat.Core;
 using AppleCat.Core.Extensions;
@@ -576,15 +577,69 @@ public static partial class MorePages
         }
     }
 
-    public static async Task ShowSettingsAsync(IDialogs dialogs, SettingsHost host, string page)
+    // Keep titles for this run only. Settings can also be opened from another chat window.
+    private sealed class Visit
+    {
+        public Pages? Open { get; set; }
+        public string Page { get; set; } = "";
+        public string Tab { get; set; } = "";
+    }
+
+    private static readonly ConditionalWeakTable<ChatApp, Visit> Visits = new();
+
+    /// <summary>Whether a link coming from outside could get in the way of changing the settings.</summary>
+    public static bool HasSettingsOpen(ChatApp app) => Visits.TryGetValue(app, out var visit) && visit.Open is { IsClosed: false };
+
+    public static async Task ShowSettingsAsync(IDialogs dialogs, SettingsHost host, string page, bool isApart = false)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(host);
+        var visit = Visits.GetValue(host.App, static _ => new());
+        if (visit.Open is { IsClosed: false } existing)
+        {
+            existing.BringUp();
+            if (page.Length > 0 && existing.All.FirstOrDefault(g => g.Title == page).Tabs is [var first, ..])
+            {
+                existing.Open(first);
+            }
+
+            return;
+        }
+
         while (true)
         {
             string? reset = null;
             Pages? pages = null;
-            if (!await dialogs.ShowAsync(own => pages = SettingsPages.Make(host, own, page, section => reset = section)))
+            Pages Make(IDialogs own)
+            {
+                pages = SettingsPages.Make(host, own, page.Length == 0 ? visit.Page : page, section => reset = section);
+                if (page.Length == 0 && visit.Page.Length > 0)
+                {
+                    pages.OpenForm = pages.All.FirstOrDefault(g => g.Title == visit.Page).Tabs?.FirstOrDefault(t => t.Title == visit.Tab);
+                }
+
+                return visit.Open = pages;
+            }
+
+            bool accepted;
+            try
+            {
+                accepted = await (isApart ? dialogs.ShowApartAsync(Make) : dialogs.ShowAsync(Make));
+            }
+            finally
+            {
+                if (pages?.OpenForm is { } last && pages.All.FirstOrDefault(g => g.Tabs.Contains(last)).Title is { } title)
+                {
+                    (visit.Page, visit.Tab) = (title, last.Title);
+                }
+
+                if (visit.Open == pages)
+                {
+                    visit.Open = null;
+                }
+            }
+
+            if (!accepted)
             {
                 return;
             }
@@ -599,7 +654,7 @@ public static partial class MorePages
 
             // Back to the settings, which show what they are now.
             dialogs.Say($"{Wording.Count(changed.Length, "setting", "settings")} put back");
-            page = pages!.All.FirstOrDefault(p => pages.OpenForm is { } open && p.Tabs.Contains(open)).Title ?? "";
+            page = "";
         }
     }
 }

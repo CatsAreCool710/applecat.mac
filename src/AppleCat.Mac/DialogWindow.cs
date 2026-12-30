@@ -39,6 +39,7 @@ internal sealed class DialogWindow
 
     /// <summary>It stays beside the others. Otherwise it is a sheet, and what it comes down from waits.</summary>
     private readonly bool _isApart;
+    private readonly bool _isSettings;
     private bool _isAsking;
     private bool _isAccepting;
     private readonly IDisposable _keys;
@@ -58,6 +59,12 @@ internal sealed class DialogWindow
         _pages = make(_dialogs);
         _window.Title = _pages.Title;
         _isApart = isApart || _pages.IsReading;
+        _isSettings = _isApart && MenuUse.IsSettings(_pages);
+        if (_isSettings)
+        {
+            _window.StyleMask &= ~NSWindowStyle.Miniaturizable;
+        }
+
         var isLarge = _pages.All.Count > 1;
 
         foreach (var (title, forms) in _pages.All)
@@ -483,7 +490,12 @@ internal sealed class DialogWindow
 
     private void FindOpenForm()
     {
-        var tabs = _pages.All[_page].Tabs;
+        var (title, tabs) = _pages.All[_page];
+        if (_isSettings)
+        {
+            _window.Title = $"{title} — Settings";
+        }
+
         _pages.OpenForm = tabs[_views[_page].Tabs is { Selected: { } open } view ? Math.Clamp((int)view.IndexOf(open), 0, tabs.Count - 1) : 0];
     }
 

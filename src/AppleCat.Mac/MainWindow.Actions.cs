@@ -309,7 +309,7 @@ internal sealed partial class MainWindow
 
     public void ShowChannels(ChatNetwork network, string text) => _ = RunAsync(MorePages.ListChannelsAsync(this, network, text));
 
-    public Task ShowSettingsAsync(string page = "") => MorePages.ShowSettingsAsync(this, Host, page);
+    public Task ShowSettingsAsync(string page = "") => MorePages.ShowSettingsAsync(this, Host, page, isApart: true);
 
     public Task SetUpAsync() => MorePages.SetUpAsync(this, Host);
 
