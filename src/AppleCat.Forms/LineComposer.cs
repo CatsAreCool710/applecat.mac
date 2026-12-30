@@ -426,6 +426,9 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
         return pieces.Any(p => p.Look != default) ? pieces : [];
     }
 
+    /// <summary>A word in View message has the same formatting as in the list.</summary>
+    public Look ForReading(TextStyle style) => Dress(default, style);
+
     private Look Dress(Look look, TextStyle style)
     {
         if (preferences.ShowsFormatting)

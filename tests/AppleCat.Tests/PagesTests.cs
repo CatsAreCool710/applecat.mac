@@ -342,6 +342,44 @@ public sealed class PagesTests
     });
 
     [Fact]
+    public void View_message_keeps_the_styles_on_the_words_they_belong_to() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        var chat = app.Network.OpenChat("ann");
+        app.App.Current = chat;
+        var line = new ChatLine(app.App.Wording)
+        {
+            Time = app.App.Clock.GetUtcNow(),
+            Kind = LineKind.Message,
+            Level = Levels.Public,
+            Sender = "ann",
+            Text = "Meet at \u001efive\u001e \u0002six\u0002 in \u000304red\u000f \u001dink\u001d \u001fon\u001f \u000301,09green",
+        };
+        chat.Lines.Add(window.Selected = line);
+        actions.All.Single(a => a.Id == "view_message").Run();
+        var message = Assert.Single(FieldsOf(Assert.Single(window.Opened)).OfType<TextField>(), t => t.HasLines);
+        Assert.True(message.IsReadOnly);
+        Assert.StartsWith("Meet at five six in red ink on green", message.Value, StringComparison.Ordinal);
+        Assert.Equal(message.Value, string.Concat(message.Parts.Select(p => p.Text)));
+        Assert.Equal("five", Assert.Single(message.Parts, p => p.Style.Strikethrough).Text);
+        Assert.Equal("six", Assert.Single(message.Parts, p => p.Style.Bold).Text);
+        Assert.Equal("red", Assert.Single(message.Parts, p => p.Style.Foreground?.Value == 4).Text);
+
+        var composer = new LineComposer(new() { ShowsColors = true, ShowsFormatting = true }, hasColors: true, Rgb.White);
+        var words = message.Parts.Select(p => (p.Text, Look: composer.ForReading(p.Style))).ToList();
+        Assert.Equal("five", Assert.Single(words, p => p.Look.IsStruck).Text);
+        Assert.Equal("six", Assert.Single(words, p => p.Look.IsBold).Text);
+        Assert.Equal("red", Assert.Single(words, p => p.Look.Front is not null && p.Look.Back is null).Text);
+        Assert.Equal("ink", Assert.Single(words, p => p.Look.IsItalic).Text);
+        Assert.Equal("on", Assert.Single(words, p => p.Look.IsUnderlined).Text);
+        Assert.Equal("green", Assert.Single(words, p => p.Look.Back is not null).Text);
+        var plain = new LineComposer(new() { ShowsColors = false, ShowsFormatting = false }, hasColors: true, Rgb.White);
+        Assert.All(message.Parts, p => Assert.Equal(default, plain.ForReading(p.Style)));
+    });
+
+    [Fact]
     public void Status_tells_what_a_plugin_has_in_the_status_bar() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

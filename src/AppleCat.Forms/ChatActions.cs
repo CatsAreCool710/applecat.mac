@@ -1536,7 +1536,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private void View(ChatLine line, Conversation? shown)
     {
         ArgumentNullException.ThrowIfNull(line);
-        var (title, text) = Wording.Viewed(line);
+        var (title, text) = Wording.Viewed(line, out var parts);
         List<ButtonAction> buttons = [new("_Copy message", () => Copy(line))];
         if (shown is not null && LinksOf(line, shown) is { Count: > 0 } links)
         {
@@ -1546,7 +1546,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
         _window.Open(_ => Pages.Reading(title, f =>
         {
-            f.Reading("_Message", text, fills: true);
+            f.Reading("_Message", text, fills: true).Parts = parts;
             f.Buttons([.. buttons]);
         }));
     }

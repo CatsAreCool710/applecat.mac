@@ -18,6 +18,7 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using AppleCat.Core;
+using AppleCat.Irc.Text;
 
 namespace AppleCat.Forms;
 
@@ -110,6 +111,9 @@ public sealed class TextField(string label, string value) : Field(label)
         get;
         set => Set(ref field, value);
     } = value;
+
+    /// <summary>For reading a message with its formatting. Together the parts have the same text as Value.</summary>
+    public IReadOnlyList<TextSpan> Parts { get; internal set; } = [];
 
     /// <summary>It can have several lines.</summary>
     public bool HasLines { get; init; }
