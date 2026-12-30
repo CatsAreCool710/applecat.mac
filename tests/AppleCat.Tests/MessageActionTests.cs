@@ -22,7 +22,7 @@ namespace AppleCat.Tests;
 /// <summary>That the AppKit event handlers pass on what the user chose.</summary>
 public sealed class MessageActionTests
 {
-    private static string Read(string file)
+    internal static string Read(string file)
     {
         var at = AppContext.BaseDirectory;
         while (at is not null && !Directory.Exists(Path.Combine(at, "applecat.core", "src")))
@@ -32,6 +32,19 @@ public sealed class MessageActionTests
 
         Assert.SkipWhen(at is null, "The tests run without the files they were made from");
         return File.ReadAllText(Path.Combine(at!, "src", "AppleCat.Mac", file));
+    }
+
+    [Fact]
+    public void Suggestions_have_rows_to_press_while_the_keyboard_stays_in_the_box()
+    {
+        var source = Read("SuggestionList.cs");
+        Assert.DoesNotContain("AccessibilityHidden = true", source, StringComparison.Ordinal);
+        Assert.Contains("NSAccessibilityRoles.ListRole", source, StringComparison.Ordinal);
+        Assert.Contains("NSAccessibilityRoles.RowRole", source, StringComparison.Ordinal);
+        Assert.Contains("override bool AccessibilityPerformPress()", source, StringComparison.Ordinal);
+        Assert.Contains("AccessibilitySharedFocusElements = [_rows]", source, StringComparison.Ordinal);
+        Assert.Contains("AccessibilitySharedFocusElements = null", source, StringComparison.Ordinal);
+        Assert.Contains("SelectedChildrenChangedNotification", source, StringComparison.Ordinal);
     }
 
     [Fact]
