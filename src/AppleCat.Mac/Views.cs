@@ -304,6 +304,8 @@ internal static class Views
         if (window is OrderedWindow ordered)
         {
             ordered.Parts = null;
+            ordered.Panes = null;
+            ordered.OrderForVoiceOver();
         }
 
         if (window.ContentView is { } content)
@@ -568,9 +570,70 @@ internal sealed class OrderedWindow(CGRect place, NSWindowStyle style) : NSWindo
     /// <summary>What is always in this order, wherever it is. The system goes by the place on the screen.</summary>
     public Func<IReadOnlyList<NSView>>? Parts { get; set; }
 
+    public Func<IEnumerable<ChatPane>>? Panes { get; set; }
+
+    private readonly HashSet<NSObject> _ordered = [];
+
+    // The binding types this as NSAccessibilityElement[], but the children include ordinary NSViews.
+    // Use the property by name so the array keeps the objects that AppKit actually gave us.
+    internal static readonly NSString OrderKey = new("accessibilityChildrenInNavigationOrder");
+
+    public void OrderForVoiceOver()
+    {
+        Dictionary<NSObject, List<NSObject>> orders = [];
+        foreach (var pane in Panes?.Invoke() ?? [])
+        {
+            var nick = pane.Nick;
+            if (nick.IsHiddenOrHasHiddenAncestor || nick.Superview is not { } row
+                || NSAccessibility.GetUnignoredAncestor(row) is not { } parent)
+            {
+                continue;
+            }
+
+            // The row itself is usually ignored. Several splits can share the same parent.
+            if (!orders.TryGetValue(parent, out var order))
+            {
+                if (parent is not INSAccessibility { AccessibilityChildren: { } children })
+                {
+                    continue;
+                }
+
+                order = [.. children];
+            }
+
+            var button = order.FindIndex(o => o == nick || o == nick.Cell);
+            var box = order.FindLastIndex(o => o is NSView v && (v == pane.Box.Scroll || v.IsDescendantOf(pane.Box.Scroll)));
+            if (button >= 0 && box >= 0)
+            {
+                var item = order[button];
+                order.RemoveAt(button);
+                order.Insert(button < box ? box : box + 1, item);
+                orders[parent] = order;
+            }
+        }
+
+        foreach (var old in _ordered.Except(orders.Keys))
+        {
+            ((INSAccessibility)old).AccessibilityChildrenInNavigationOrder = null;
+        }
+
+        _ordered.Clear();
+        foreach (var (parent, order) in orders)
+        {
+            using var array = NSArray.FromNSObjects(order.ToArray());
+            parent.SetValueForKey(array, OrderKey);
+            _ordered.Add(parent);
+        }
+    }
+
     public override void RecalculateKeyViewLoop()
     {
         base.RecalculateKeyViewLoop();
+        if (Panes is not null)
+        {
+            OrderForVoiceOver();
+        }
+
         if (Parts?.Invoke() is not { Count: > 1 } parts || Follow(parts) is not { } all)
         {
             return;

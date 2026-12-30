@@ -1,0 +1,177 @@
+// AppleCat, an accessible IRC client for macOS
+// Copyright (C) 2026 Jeremiah Ticket
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free Software
+// Foundation, either version 3 of the License, or (at your option) any later
+// version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+// PARTICULAR PURPOSE. See the GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with
+// this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using AppKit;
+using AppleCat.Core;
+using AppleCat.Core.Tests;
+using AppleCat.Forms;
+using AppleCat.Mac;
+using AppleCat.Tests;
+using Foundation;
+
+namespace AppleCat.Navigation;
+
+/// <summary>Ask AppKit itself about the order in a window that never comes on screen.</summary>
+internal static class Check
+{
+    public static void Main()
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            throw new PlatformNotSupportedException("This test needs AppKit.");
+        }
+
+        RunOnMac();
+    }
+
+    private static void RunOnMac()
+    {
+        NSApplication.Init();
+        _ = NSApplication.SharedApplication;
+        OneThread.Run(OffScreenAsync);
+    }
+
+    private static async Task OffScreenAsync()
+    {
+        await using var t = new TestApp(new NetworkConfig { Name = "Net", Host = "server.test", Nick = "ann", ConnectAtStart = false });
+        var host = new TestWindow(t.App);
+        using var speaker = new Speaker();
+        using var actions = new ChatActions(t.App, host);
+        using var window = (OrderedWindow)Views.Window("Test", 1400, 1000);
+        using var area = new SplitArea(t.App, _ => { });
+        using var tree = Views.Button("Buffers", () => { });
+        using var people = Views.Button("People", () => { });
+        using var sides = new SideArea(t.App, _ => { }, area, (tree, () => 150), (people, () => 150)) { Wants = (true, true) };
+        var content = window.ContentView!;
+        content.Fill(sides);
+        window.Parts = () => sides.Order;
+        window.Panes = () => area.Seen;
+        var one = Make();
+        var two = Make();
+        try
+        {
+            Compare([one]);
+            one.ShowNick(new OwnNick("ann", "You are ann"));
+            Compare([one]);
+            one.ShowNick(new OwnNick("ann (away)", "You are ann (away)"));
+            Require(one.Nick.AccessibilityLabel == "Your nick, ann (away)", "The name must include the away state.");
+            one.ReplyBar.Hidden = false;
+            one.FormatBar.View.Hidden = false;
+            two.ShowNick(new OwnNick("bob", "You are bob"));
+            Compare([one, two]);
+            t.App.Preferences.NickListSide = Side.Left;
+            one.ShowNick(null);
+            Compare([one, two]);
+            two.ShowNick(null);
+            Compare([one, two]);
+            one.ShowNick(new OwnNick("ann", "You are ann"));
+            Compare([one]);
+        }
+        finally
+        {
+            one.Close();
+            two.Close();
+        }
+
+        ChatPane Make()
+        {
+            var pane = new ChatPane(t.App, host, speaker, task => task, _ => false, pane => new FileDrop(_ => pane, _ => { }, (_, _, _) => { }))
+            {
+                Look = new MessageLook(t.App.Preferences, WindowColors.Light, _ => null),
+            };
+            pane.Build(actions, run => run(), () => { }, _ => { });
+            return pane;
+        }
+
+        void Compare(ChatPane[] panes)
+        {
+            area.Show(panes, one);
+            foreach (var pane in panes)
+            {
+                var name = panes.Length == 1 ? "" : pane == one ? "First" : "Second";
+                pane.Call(name, name, pane == one);
+            }
+
+            sides.Lay();
+            content.LayoutSubtreeIfNeeded();
+            area.Lay();
+            content.LayoutSubtreeIfNeeded();
+            window.RecalculateKeyViewLoop();
+            Require(!window.IsVisible && area.Seen.SequenceEqual(panes), "The splits must fit without showing the window.");
+            Require(sides.Order.SequenceEqual([tree, .. panes.Select(p => p.View), people]), "The nick list must follow the panes on either side.");
+            foreach (var pane in panes)
+            {
+                Require(pane.Nick.RefusesFirstResponder && pane.Closer.RefusesFirstResponder, "Tab must pass both buttons by.");
+                Require(pane.Closer.AccessibilityLabel == "Close split", "The close button needs a name.");
+                var messages = pane.Around;
+                var box = pane.Box.Scroll;
+                Require(messages.Superview is NSStackView column && box.Superview is NSStackView row && row.Superview == column
+                    && Array.IndexOf(column.ArrangedSubviews, messages) < Array.IndexOf(column.ArrangedSubviews, row), "The messages must come before the box.");
+                CheckOrder(window, pane);
+            }
+        }
+    }
+
+    private static void CheckOrder(OrderedWindow window, ChatPane pane)
+    {
+        var nick = pane.Nick;
+        int found = 0;
+        HashSet<NSObject> seen = [];
+        Visit(window);
+        Require(found == (nick.Hidden ? 0 : 1), "The nick should be found exactly once while shown, and never while hidden.");
+
+        void Visit(NSObject parent)
+        {
+            if (!seen.Add(parent))
+            {
+                return;
+            }
+
+            if (parent is not INSAccessibility { AccessibilityChildren: { } children })
+            {
+                return;
+            }
+
+            if (children.Any(c => c == nick || c == nick.Cell))
+            {
+                found++;
+                Require(nick.AccessibilityRole == NSAccessibilityRoles.MenuButtonRole && nick.AccessibilityLabel == $"Your nick, {nick.Title}",
+                    "The nick must be a named menu button.");
+                using var array = parent.ValueForKey(OrderedWindow.OrderKey) as NSArray;
+                var order = array is null ? [] : NSArray.ArrayFromHandle<NSObject>(array.Handle)!;
+                Require(order.Length == children.Length && order.Distinct().Count() == children.Length && order.ToHashSet().SetEquals(children),
+                    "Navigation must keep all the children exactly once.");
+                var at = Array.FindIndex(order, c => c == nick || c == nick.Cell);
+                Require(at > 0 && order[at - 1] is NSView box && (box == pane.Box.Scroll || box.IsDescendantOf(pane.Box.Scroll)),
+                    "VoiceOver must reach the nick immediately after the message box.");
+            }
+
+            foreach (var child in children)
+            {
+                Visit(child);
+            }
+        }
+    }
+
+    private static void Require(bool condition, string reason)
+    {
+        if (!condition)
+        {
+            throw new InvalidOperationException(reason);
+        }
+    }
+}

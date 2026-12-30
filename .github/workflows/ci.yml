@@ -54,6 +54,10 @@ jobs:
       - name: Every part is there for Apple silicon and Intel
         run: scripts/processors.sh src/AppleCat.Mac/bin/Release/net11.0-macos/AppleCat.app
       - run: scripts/test.sh
+      - name: VoiceOver order in an offscreen window
+        run: |
+          dotnet build tests/AppleCat.Navigation --configuration Release -p:ValidateXcodeVersion=false
+          tests/AppleCat.Navigation/bin/Release/net11.0-macos/osx-arm64/AppleCat.Navigation.app/Contents/MacOS/AppleCat.Navigation
 
   repository:
     name: Secrets, scripts and commit messages

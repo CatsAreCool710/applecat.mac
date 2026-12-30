@@ -464,6 +464,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         if (_window is OrderedWindow window)
         {
             window.Parts = () => _sides.Order;
+            window.Panes = () => _area.Seen;
         }
 
         var content = new DropView { Upload = new FileDrop(place => PaneAt(place) ?? _active, Say, Offer) };

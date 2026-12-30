@@ -72,6 +72,7 @@
     <None Include="Licenses/*.txt" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../AppleCat.Forms/AppleCat.Forms.csproj" />
     <InternalsVisibleTo Include="AppleCat.Tests" />
+    <InternalsVisibleTo Include="AppleCat.Navigation" />
   </ItemGroup>
   <!-- Files of other projects, such as the sounds and fonts, get into the app only when their place in it is given. -->
   <Target Name="PlaceFiles" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(IsOnMac)' == 'true'">

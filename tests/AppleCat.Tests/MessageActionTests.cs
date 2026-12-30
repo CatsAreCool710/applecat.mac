@@ -48,6 +48,17 @@ public sealed class MessageActionTests
     }
 
     [Fact]
+    public void The_nick_button_opens_a_menu_without_taking_tab()
+    {
+        var source = Read("ChatPane.cs");
+        Assert.Contains("NSAccessibilityRoles.MenuButtonRole", source, StringComparison.Ordinal);
+        Assert.Contains("override bool AccessibilityPerformShowMenu()", source, StringComparison.Ordinal);
+        Assert.Contains("Nick.RefusesFirstResponder", source, StringComparison.Ordinal);
+        Assert.Contains("Closer.RefusesFirstResponder", source, StringComparison.Ordinal);
+        Assert.Contains("accessibilityChildrenInNavigationOrder", Read("Views.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void An_answer_waits_for_both_typing_and_ten_seconds()
     {
         var answer = new AnswerCaption();
