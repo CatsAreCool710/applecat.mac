@@ -30,7 +30,7 @@ public static class ImportPages
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(app);
-        var files = await dialogs.OpenFilesAsync("Settings file of another IRC program");
+        var files = await dialogs.OpenFilesAsync("File with the list of servers");
         return files.Count == 0 ? [] : await AskAsync(dialogs, app, files);
     }
 
@@ -40,9 +40,10 @@ public static class ImportPages
         ArgumentNullException.ThrowIfNull(app);
         IReadOnlyList<ImportedNetwork> read = [];
         string? problem = null;
+        var notice = "";
         try
         {
-            read = await Importing.ReadAsync(files);
+            (read, notice) = await Importing.PreviewAsync(files);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -53,7 +54,7 @@ public static class ImportPages
             : read.All(n => Importing.Known(app, n) is not null) ? "All of its networks are in your list already." : null;
         if (problem is not null)
         {
-            await dialogs.TellAsync(problem);
+            await dialogs.TellAsync(notice.Length > 0 ? $"{problem} {notice}." : problem);
             return [];
         }
 
@@ -98,6 +99,11 @@ public static class ImportPages
                 };
                 f.Buttons(new ButtonAction("_Turn on or off", Turn), new ButtonAction("_All on", () => TurnAll(true)), new ButtonAction("All _off", () => TurnAll(false)));
                 f.Choice("_Connect now", ["To those that connected by themselves there", "To all that are on", "To none"], (int)connects, v => connects = (ImportConnect)v);
+                if (notice.Length > 0)
+                {
+                    f.Note(Field.Escape(notice + "."));
+                }
+
                 if (read.Count > found.Count)
                 {
                     f.Note($"{Wording.Count(read.Count - found.Count, "network is", "networks are")} in your list already.");
