@@ -180,6 +180,32 @@ public sealed class BufferTests
     });
 
     [Fact]
+    public void Channels_with_the_same_name_say_which_network_they_are_on() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var other = app.App.AddNetwork(new NetworkConfig { Name = "Other", Host = "irc.example.org", Nick = "me" });
+        var one = app.Network.Open("#cats", ConversationKind.Channel);
+        var two = other.Open("#cats", ConversationKind.Channel);
+        var dogs = other.Open("#dogs", ConversationKind.Channel);
+        var own = app.App.AddWindow("pets", Levels.None)!;
+        app.App.Hold(own, one);
+        app.App.Hold(own, two);
+        app.App.Hold(own, dogs);
+        app.App.Current = one;
+        using var actions = new ChatActions(app.App, new TestWindow(app.App));
+        var menu = actions.BufferMenu();
+        foreach (var part in new[] { one, two, dogs })
+        {
+            var name = part == dogs ? "#dogs" : $"#cats on {part.Network.Title}";
+            Assert.Equal("Message to " + name, SplitLook.BoxName(part, ""));
+            Assert.EndsWith(". To " + name, MorePages.SpokenOf(part), StringComparison.Ordinal);
+            Assert.NotNull(In(menu, "Type to", name).Run);
+            part.ReplyingTo = new(app.App.Wording) { Time = DateTimeOffset.UtcNow, Kind = LineKind.Message, Level = Levels.Public, Sender = "ann", Text = "hi" };
+            Assert.Equal(part == dogs ? "Reply to ann" : "Reply to ann in " + name, SplitLook.BoxName(part, ""));
+        }
+    });
+
+    [Fact]
     public void Writing_goes_on_when_another_channel_of_the_buffer_is_typed_to() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

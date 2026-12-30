@@ -1192,6 +1192,9 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             case nameof(Conversation.TypingText):
                 ShowTyping();
                 break;
+            case nameof(Conversation.TalkName):
+                _pane.NameBox();
+                break;
             case nameof(Conversation.ReplyingTo):
                 ShowReply();
                 break;
