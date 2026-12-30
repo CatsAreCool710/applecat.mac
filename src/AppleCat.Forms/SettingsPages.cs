@@ -2491,7 +2491,8 @@ public sealed class SettingsPages
             changed |= ApplyChanges(original.OfCommands, edits.OfCommands, latest.OfCommands);
             if (changed)
             {
-                (_p.Keys, _p.CommandKeys) = (latest.OfActions, latest.OfCommands);
+                _p.Keys = latest.OfActions;
+                Shortcuts.SetCommands(_p, ClientKind.Gui, latest.OfCommands);
             }
 
             // It is another way to change two of them, so it comes after what was done in the list.

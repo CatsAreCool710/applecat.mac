@@ -494,6 +494,71 @@ public sealed class ActionTests
     });
 
     [Fact]
+    public void Resetting_a_key_with_no_usual_action_gives_close_its_own_keys_back() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        using var actions = new ChatActions(t.App, new TestWindow(t.App));
+        IClientActions client = actions;
+        t.App.Client = client;
+        Assert.True(await Commands.TypedAsync(t.App, t.Network.Server, "/bind close F9"));
+        Assert.Equal("close", client.ActionWith("F9")?.Name);
+        Assert.True(await Commands.TypedAsync(t.App, t.Network.Server, "/bind -reset F9"));
+        Assert.Null(client.ActionWith("F9"));
+        Assert.Equal("close", client.ActionWith("Ctrl+W")?.Name);
+        Assert.DoesNotContain("close", t.App.Preferences.Keys.Keys);
+    });
+
+    [Theory]
+    [InlineData("none", "")]
+    [InlineData("default", "Ctrl+W")]
+    [InlineData("F8", "F8")]
+    [InlineData("Ctrl+F12", "Ctrl+F12")]
+    [InlineData("Ctrl+F12, C, D", "Ctrl+F12, C, D")]
+    public void Rebinding_an_action_replaces_the_longer_keys_too(string what, string expected) => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        using var actions = new ChatActions(t.App, new TestWindow(t.App));
+        IClientActions client = actions;
+        t.App.Client = client;
+        var before = t.App.Preferences.CommandKeys;
+        before["terminal/Ctrl+F12, C"] = "/close";
+        Assert.True(await Commands.TypedAsync(t.App, t.Network.Server, "/bind close Ctrl+F12, C"));
+        Assert.Equal("/close", t.App.Preferences.CommandKeys["Ctrl+F12, C"]);
+        Assert.False(await Commands.TypedAsync(t.App, t.Network.Server, "/bind close Ctrl+C"));
+        Assert.Equal("/close", t.App.Preferences.CommandKeys["Ctrl+F12, C"]);
+        Assert.True(await Commands.TypedAsync(t.App, t.Network.Server, "/bind close " + what));
+        Assert.False(t.App.Preferences.CommandKeys.ContainsKey("Ctrl+F12, C"));
+        Assert.Equal("/close", t.App.Preferences.CommandKeys["terminal/Ctrl+F12, C"]);
+        Assert.Equal(expected, client.Actions.Single(a => a.Name == "close").Keys);
+        if (!what.StartsWith("Ctrl+F12", StringComparison.Ordinal))
+        {
+            Assert.False(actions.Press(Keys("Ctrl+F12")));
+        }
+    });
+
+    [Fact]
+    public void The_desktop_shows_and_changes_only_its_own_shortcuts() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var p = t.App.Preferences;
+        p.Keys["terminal/close"] = "F9";
+        p.CommandKeys["terminal/Ctrl+F12, C"] = "/close";
+        p.CommandKeys["terminal/F8"] = "/say ours";
+        using var actions = new ChatActions(t.App, new TestWindow(t.App));
+        IClientActions client = actions;
+        t.App.Client = client;
+        Assert.Null(client.Bind("close", ""));
+        Assert.Empty(client.Actions.Single(a => a.Name == "close").Keys);
+        Assert.DoesNotContain(new ShortcutEdits(actions.All, p).All, s => s.Keys.StartsWith("terminal/", StringComparison.Ordinal));
+        Assert.True(await Commands.TypedAsync(t.App, t.Network.Server, "/bind F8 /say theirs"));
+        Assert.True(await Commands.TypedAsync(t.App, t.Network.Server, "/bind -reset -all -yes"));
+        Assert.Equal("F9", p.Keys["terminal/close"]);
+        Assert.Equal("/say ours", p.CommandKeys["terminal/F8"]);
+        Assert.Equal("/say theirs", p.CommandKeys["F8"]);
+        Assert.Equal("/close", p.CommandKeys["terminal/Ctrl+F12, C"]);
+    });
+
+    [Fact]
     public void A_shortcut_can_be_bound_with_a_command() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

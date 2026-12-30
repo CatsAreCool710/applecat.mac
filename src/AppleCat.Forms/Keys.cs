@@ -255,7 +255,7 @@ public sealed class KeyMap
 
     /// <summary>Actions that were given several keys, as other versions of AppleCat save them. Here these are kept as commands.</summary>
     public static IEnumerable<(string Keys, string Command)> Longer(IReadOnlyDictionary<string, string> changed) =>
-        changed.Where(k => Shortcuts.Split(k.Value).Length > 1).Select(k => (KeyChord.Sequence(k.Value, saved: true, keep: true), "/" + k.Key)).Where(k => k.Item1 is not null)!;
+        changed.Where(k => !k.Key.StartsWith(Shortcuts.TerminalPrefix, StringComparison.Ordinal) && Shortcuts.Split(k.Value).Length > 1).Select(k => (KeyChord.Sequence(k.Value, saved: true, keep: true), "/" + k.Key)).Where(k => k.Item1 is not null)!;
 
     public AppAction? Find(KeyChord keys) => _byKeys.GetValueOrDefault(keys);
 

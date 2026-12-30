@@ -215,6 +215,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private readonly List<AppAction> _all = [];
     private readonly RecentMessages _recent = new(TimeProvider.System);
     private KeyMap _keys;
+    private Dictionary<string, string> _commands = [];
 
     public ChatActions(ChatApp app, IChatWindow window)
     {
@@ -223,7 +224,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         (_app, _window) = (app, window);
         KeyStyle.Numbers = (app.Preferences.ConversationKeys, app.Preferences.MessageKeys, app.Preferences.OtherMessageKeys);
         Make();
-        _keys = new KeyMap(_all, app.Preferences.Keys, app.Preferences.CommandKeys.Keys);
+        _keys = new KeyMap(_all, app.Preferences.Keys);
         AddExtensions();
         app.Extensions.Changed += AddExtensions;
         app.PreferencesChanged += ReadKeys;
@@ -291,7 +292,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     }
 
     private string? SeveralKeysOf(AppAction action) =>
-        _app.Preferences.CommandKeys.Concat(KeyMap.Longer(_app.Preferences.Keys).Select(k => KeyValuePair.Create(k.Keys, k.Command)))
+        _commands.Concat(_longer)
             .Where(k => k.Value == "/" + action.Id).Select(k => k.Key).Order(StringComparer.Ordinal).FirstOrDefault();
 
     private Conversation? Shown => _window.Shown;
@@ -413,9 +414,9 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     /// <summary>What was saved for actions with several keys, beside the commands.</summary>
     private Dictionary<string, string> _longer = [];
 
-    private string? CommandOf(string keys) => _app.Preferences.CommandKeys.GetValueOrDefault(keys) ?? _longer.GetValueOrDefault(keys);
+    private string? CommandOf(string keys) => _commands.GetValueOrDefault(keys) ?? _longer.GetValueOrDefault(keys);
 
-    private bool IsStart(string keys) => _app.Preferences.CommandKeys.Keys.Concat(_longer.Keys).Any(k => Shortcuts.IsStart(keys, k));
+    private bool IsStart(string keys) => _commands.Keys.Concat(_longer.Keys).Any(k => Shortcuts.IsStart(keys, k));
 
     private void Begin(string keys)
     {
@@ -494,7 +495,8 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     {
         var p = _app.Preferences;
         KeyStyle.Numbers = (p.ConversationKeys, p.MessageKeys, p.OtherMessageKeys);
-        _keys = new KeyMap(_all, p.Keys, p.CommandKeys.Keys);
+        _commands = Shortcuts.CommandsFor(p, ClientKind.Gui);
+        _keys = new KeyMap(_all, p.Keys, _commands.Keys);
         _longer = KeyMap.Longer(p.Keys).GroupBy(k => k.Keys).ToDictionary(k => k.Key, k => k.First().Command);
         Changed?.Invoke();
     }
@@ -558,6 +560,8 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     string? IClientActions.Bind(string action, string? keys)
     {
         var changed = _app.Preferences.Keys;
+        var commands = Shortcuts.CommandsFor(_app.Preferences, ClientKind.Gui);
+        RemoveAction(commands, action);
         if (keys is null)
         {
             changed.Remove(action);
@@ -575,7 +579,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
             // Those of several keys are kept as those of a command, which every action is.
             changed[action] = "";
-            return ((IClientActions)this).BindCommand(several, "/" + action);
+            commands[several] = "/" + action;
         }
         else if ((WhyNot(keys, out var chord) ?? WhyBlocked(chord.ToString(), action)) is { } problem)
         {
@@ -589,10 +593,11 @@ public sealed partial class ChatActions : IClientActions, IDisposable
                 changed[other.Id] = "";
             }
 
-            _app.Preferences.CommandKeys.Remove(chord.ToString());
+            commands.Remove(chord.ToString());
             changed[action] = chord.ToString();
         }
 
+        Shortcuts.SetCommands(_app.Preferences, ClientKind.Gui, commands);
         _app.ApplyPreferences();
         return null;
     }
@@ -633,8 +638,21 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private string? WhyBlocked(string known, string? action = null)
     {
         var all = new ShortcutEdits(_all, _app.Preferences);
+        if (action is not null)
+        {
+            RemoveAction(all.OfCommands, action);
+        }
+
         return all.Blocker(known, action is null ? null : all.All.FirstOrDefault(s => s.Action?.Id == action)) is { } other
             ? KeyStyle.In($"{other} is a shortcut, so {known} can't be one. To free it, type /bind -delete {other}") : null;
+    }
+
+    private static void RemoveAction(Dictionary<string, string> commands, string action)
+    {
+        foreach (var key in commands.Where(k => k.Value.Equals("/" + action, StringComparison.OrdinalIgnoreCase)).Select(k => k.Key).ToList())
+        {
+            commands.Remove(key);
+        }
     }
 
     // A previously saved command can still be looked up and removed.
@@ -645,19 +663,25 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     ClientAction? IClientActions.ResetKeys(string keys)
     {
-        if (KeyChord.Parse(keys) is not { } chord || _all.Find(a => KeyChord.Parse(a.UsualKeys) == chord) is not { } usual)
+        if (KeyChord.Parse(keys) is not { } chord)
         {
             return null;
         }
 
+        var usual = _all.Find(a => KeyChord.Parse(a.UsualKeys) == chord);
         if (_keys.Find(chord) is { } other && other != usual)
         {
-            _app.Preferences.Keys[other.Id] = "";
+            _app.Preferences.Keys.Remove(other.Id);
         }
 
-        _app.Preferences.Keys.Remove(usual.Id);
+        _app.Preferences.CommandKeys.Remove(chord.ToString());
+        if (usual is not null)
+        {
+            _app.Preferences.Keys.Remove(usual.Id);
+        }
+
         _app.ApplyPreferences();
-        return ((IClientActions)this).Actions.First(a => a.Name == usual.Id);
+        return usual is null ? null : ((IClientActions)this).Actions.First(a => a.Name == usual.Id);
     }
 
     async Task<string?> IClientActions.PickFolderAsync(string title)

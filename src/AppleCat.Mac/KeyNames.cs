@@ -15,6 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using AppleCat.Core;
 using AppleCat.Forms;
 
 namespace AppleCat.Mac;
@@ -101,6 +102,15 @@ internal static partial class KeyNames
     public static bool CanType(KeyChord keys, string typed) =>
         (keys.Modifiers & ~KeyModifiers.Shift) == KeyModifiers.Alt && keys.Key.Length == 1 && char.IsAsciiLetter(keys.Key[0])
         && (typed.Length == 0 || typed[0] is > ' ' and not '\u007f' and not (>= '\uF700' and <= '\uF8FF'));
+
+    /// <summary>Only a shortcut chosen for the window can take a letter from the message box.</summary>
+    public static bool IsChosen(Preferences p, KeyChord keys)
+    {
+        var first = keys.ToString();
+        bool Begins(string text) => text == first || Shortcuts.IsStart(first, text);
+        return p.Keys.Any(k => !k.Key.StartsWith(Shortcuts.TerminalPrefix, StringComparison.Ordinal) && Begins(k.Value))
+            || p.CommandKeys.Keys.Any(Begins);
+    }
 
     /// <summary>AppKit has a letter of its own for every key.</summary>
     internal static string Letter(string key) => key switch

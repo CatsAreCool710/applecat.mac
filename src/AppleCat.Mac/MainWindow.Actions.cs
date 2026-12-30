@@ -127,12 +127,9 @@ internal sealed partial class MainWindow
                 return ShowMenu();
             default:
                 // Option types letters and signs, which is what it is for in a text. Only keys that the user chose go first.
-                return (!(IsIn(_box.View) && KeyNames.CanType(keys, pressed.Characters ?? "") && !IsChosen(keys)) && _actions.Press(keys, pressed.IsARepeat)) || GoOnInBox(pressed);
+                return (!(IsIn(_box.View) && KeyNames.CanType(keys, pressed.Characters ?? "") && !KeyNames.IsChosen(_app.Preferences, keys)) && _actions.Press(keys, pressed.IsARepeat)) || GoOnInBox(pressed);
         }
     }
-
-    private bool IsChosen(KeyChord keys) => _app.Preferences.Keys.ContainsValue(keys.ToString())
-        || _app.Preferences.CommandKeys.Keys.Any(k => Shortcuts.Split(k)[0] == keys.ToString());
 
     /// <summary>What is typed in the messages is meant for the message box.</summary>
     private bool GoOnInBox(NSEvent pressed)

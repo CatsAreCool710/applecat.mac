@@ -80,6 +80,24 @@ public sealed class KeyTests
         Assert.Equal(expected, KeyNames.CanType(KeyChord.Parse(keys)!.Value, typed));
 
     [Fact]
+    public void Terminal_shortcuts_leave_option_for_typing()
+    {
+        var p = new Core.Preferences();
+        var chord = new KeyChord("L", KeyModifiers.Alt);
+        Assert.True(KeyNames.CanType(chord, "ł"));
+        p.Keys["terminal/next_conversation"] = "Alt+L";
+        p.CommandKeys["terminal/Alt+L, C"] = "/echo terminal";
+        Assert.False(KeyNames.IsChosen(p, chord));
+        p.Keys["bold"] = "Alt+L";
+        Assert.True(KeyNames.IsChosen(p, chord));
+        p.Keys["bold"] = "Alt+L, B";
+        Assert.True(KeyNames.IsChosen(p, chord));
+        p.Keys.Remove("bold");
+        p.CommandKeys["Alt+L, C"] = "/echo mac";
+        Assert.True(KeyNames.IsChosen(p, chord));
+    }
+
+    [Fact]
     public void Control_belongs_to_VoiceOver_except_with_Tab()
     {
         Assert.Null(KeyNames.From(0, "a", "\u0001", KeyModifiers.None, hasControl: true));
