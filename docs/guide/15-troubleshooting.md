@@ -59,7 +59,9 @@ While VoiceOver is off, nothing is spoken unless the Mac's own voice is on, unde
 
 **AppleCat forgets passwords.** It keeps the key to them in your keychain. When the keychain can't be used or doesn't give the key, AppleCat says so, and forgets new passwords when it closes. [Updates and privacy](updates-privacy) has more.
 
-**macOS asks about "AppleCat: key for saved passwords".** Versions from before December 28, 2026 kept this key in another way. The first start after the update reads it once, and macOS asks one last time whether AppleCat may do that. Type the password of your keychain, usually the one you log in to your Mac with, and choose Allow. If you deny it, nothing is lost: AppleCat forgets new passwords when it closes, and asks again at the next start.
+**AppleCat waits for the keychain.** When the keychain is locked, or macOS asks whether AppleCat's key may be used, AppleCat starts with a small window that says so. Nothing is connected until you have answered macOS. If the keychain doesn't give the key within two minutes, or you say no, AppleCat asks whether to try again or to go on without your passwords. They stay saved either way.
+
+**macOS asks about "AppleCat: key for saved passwords".** Versions from before December 28, 2026 kept this key in another way. The first start after the update reads it once, and macOS asks one last time whether AppleCat may do that. Type the password of your keychain, usually the one you log in to your Mac with, and choose Allow. If you deny it, nothing is lost: AppleCat offers to try again. If you go on without, it forgets new passwords when it closes, and asks again at the next start.
 
 **The key for the passwords isn't in the keychain.** That happens when the folder with your data was moved, or came from another computer. AppleCat then leaves the file with your passwords as it is, and forgets new ones when it closes. Put the folder back where it was, or close AppleCat, take `secrets.json` out of the folder, and type your passwords again. To take passwords along from another computer, use `/backup create -password PASSWORD` there, and restore that backup here.
 

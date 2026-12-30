@@ -123,9 +123,13 @@ internal sealed class MainThread : SynchronizationContext
 /// <param name="isChosen">The folder was given at the start.</param>
 internal sealed class AppDelegate(string folder, SingleInstance instance, bool isChosen) : NSApplicationDelegate
 {
+    private readonly WaitingWindow _waiting = new(static () => NSApplication.SharedApplication.Terminate(null));
     private MainWindow? _window;
     private NSObject? _activity;
     private bool _hasEnded;
+
+    /// <summary>What to open was looked at. What comes later is looked at when it comes.</summary>
+    private bool _hasBegun;
     private bool _isAsked;
 
     /// <summary>What to open once everything is there.</summary>
@@ -154,21 +158,59 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
             e.SetObserved();
             BeginInvokeOnMainThread(() => Survived(e.Exception.GetBaseException()));
         };
+        _hasBegun = true;
+        if (Links.Count > 0 || !IsLogin)
+        {
+            _waiting.Want();
+        }
+
+        _ = instance.ListenAsync(text => BeginInvokeOnMainThread(() => Called(text)));
+        _ = OpenAsync();
+    }
+
+    /// <summary>Opens the window as soon as the passwords are there. Until then, nothing connects.</summary>
+    private async Task OpenAsync()
+    {
         try
         {
-            _window = MainWindow.Open(folder, End);
+            var problem = Start.Finish(folder);
+            var secrets = await KeychainWait.OpenAsync(() => Start.Secrets(folder), _waiting.Wait, _waiting.TriesAgain, TimeProvider.System);
+            _waiting.Close();
+            if (_hasEnded)
+            {
+                return;
+            }
+
+            _window = MainWindow.Open(folder, secrets, problem, End);
         }
 #pragma warning disable CA1031 // Whatever it is, it has to be told.
         catch (Exception e)
 #pragma warning restore CA1031
         {
+            _waiting.Close();
             Program.Fail(e, folder);
             End();
             return;
         }
 
-        _ = _window.BeginAsync(Links, isQuiet: Links.Count == 0 && IsLogin);
-        _ = instance.ListenAsync(text => BeginInvokeOnMainThread(() => _window.Called(text)));
+        _ = _window.BeginAsync(Links, isQuiet: Links.Count == 0 && !_waiting.IsWanted);
+    }
+
+    /// <summary>AppleCat was opened again while it was running, or a link was.</summary>
+    private void Called(string text)
+    {
+        if (_window is not null)
+        {
+            _window.Called(text);
+            return;
+        }
+
+        if (text.Length > 0 && !Links.Contains(text))
+        {
+            Links.Add(text);
+        }
+
+        _waiting.Want();
     }
 
     /// <summary>The system opened AppleCat when the user logged in, and nobody asked for its window.</summary>
@@ -206,7 +248,7 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
     public override void OpenUrls(NSApplication application, NSUrl[] urls)
     {
         // This one can run with another folder than the one that links belong to.
-        var other = _window is null ? null : Registration.PlaceOfLinks(folder);
+        var other = _hasBegun ? Registration.PlaceOfLinks(folder) : null;
         var away = new List<string>();
         foreach (var url in urls)
         {
@@ -216,7 +258,7 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
                 continue;
             }
 
-            if (_window is null)
+            if (!_hasBegun)
             {
                 Links.Add(text);
             }
@@ -226,7 +268,7 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
             }
             else
             {
-                _window.Called(text);
+                Called(text);
             }
         }
 
@@ -245,6 +287,11 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
     /// <summary>The icon in the Dock was clicked.</summary>
     public override bool ApplicationShouldHandleReopen(NSApplication sender, bool hasVisibleWindows)
     {
+        if (_window is null && !_hasEnded)
+        {
+            _waiting.Want();
+        }
+
         if (_window is null || _window.IsLeaving)
         {
             return false;
@@ -269,6 +316,16 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
     /// <summary>From the Dock, or because the user logs out. It waits until everything is saved.</summary>
     public override NSApplicationTerminateReply ApplicationShouldTerminate(NSApplication sender)
     {
+        if (_window is null && !_hasEnded)
+        {
+            // It still waits for the keychain. Nothing was changed yet.
+            _hasEnded = true;
+            Start.Keychain.Stop();
+            _waiting.Close();
+            instance.StopListening();
+            instance.Dispose();
+        }
+
         if (_hasEnded || _window is null)
         {
             return NSApplicationTerminateReply.Now;

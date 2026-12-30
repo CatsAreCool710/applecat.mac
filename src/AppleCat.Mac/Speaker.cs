@@ -103,7 +103,7 @@ internal sealed class Speaker : ISpeaker, IDisposable
     }
 
     /// <summary>From the program and not from a window: what comes from a window that isn't in front is dropped.</summary>
-    private static void Announce(string text, NSAccessibilityPriorityLevel priority)
+    internal static void Announce(string text, NSAccessibilityPriorityLevel priority)
     {
         using var said = new NSString(text);
         using var level = NSNumber.FromNInt((nint)(long)priority);

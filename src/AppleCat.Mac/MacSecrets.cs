@@ -38,8 +38,8 @@ internal sealed partial class MacSecrets : SecretFile
         : base(folder) => _key = key;
 
     /// <summary>
-    /// Opens the passwords of a data folder. While none is saved, the keychain is left alone: macOS can
-    /// ask the user about it, and AppleCat has no window until that is answered.
+    /// Opens the passwords of a data folder. While none is saved, the keychain is left alone, as macOS can
+    /// ask the user about it.
     /// </summary>
     /// <param name="folder">Where the file with them is.</param>
     /// <param name="owner">The data folder that they are for. A backup is made ready in another one first, and its key has to be that of the data folder.</param>
@@ -48,6 +48,9 @@ internal sealed partial class MacSecrets : SecretFile
     /// <param name="oldPaths">The paths to ask for there.</param>
     public static ISecretStore Open(string folder, string owner, IKeychain keychain, Func<string, KeyAnswer> old, params IReadOnlyList<string> oldPaths) =>
         Saved(folder) is { Count: 0 } ? new LateSecrets(() => OpenKey(folder, owner, keychain, old, oldPaths)) : OpenKey(folder, owner, keychain, old, oldPaths);
+
+    /// <summary>The keychain didn't give the key, which can be another matter the next time.</summary>
+    public static bool CanAskAgain(ISecretStore secrets) => secrets is ForgetfulSecrets { IsUnreachable: true };
 
     private static ISecretStore OpenKey(string folder, string owner, IKeychain keychain, Func<string, KeyAnswer> old, IReadOnlyList<string> oldPaths)
     {
@@ -98,7 +101,7 @@ internal sealed partial class MacSecrets : SecretFile
             {
                 if (isNew)
                 {
-                    return new ForgetfulSecrets($"The keychain didn't take the key for saved passwords ({trouble}), so passwords are forgotten when AppleCat closes");
+                    return new ForgetfulSecrets($"The keychain didn't take the key for saved passwords ({trouble}), so passwords are forgotten when AppleCat closes") { HasNone = true };
                 }
 
                 // The old one is still there, and does it until the next start.
@@ -109,7 +112,7 @@ internal sealed partial class MacSecrets : SecretFile
         return new MacSecrets(folder, key!);
 
         static ForgetfulSecrets Unreachable(string why) =>
-            new($"Your saved passwords can't be reached, because the keychain didn't give their key ({why}). Until it does, new ones are forgotten when AppleCat closes");
+            new($"Your saved passwords can't be reached, because the keychain didn't give their key ({why}). Until it does, new ones are forgotten when AppleCat closes") { IsUnreachable = true };
     }
 
     /// <summary>Puts a key into the keychain. It only counts when the same one comes back.</summary>
@@ -196,6 +199,11 @@ internal sealed partial class MacSecrets : SecretFile
 
         public string? Find(string name) => _real?.Find(name);
 
+        /// <summary>The file was read before, and has none.</summary>
+        public bool MayHave(string name) => _real?.MayHave(name) ?? false;
+
+        public bool IsKept(string name) => _real?.IsKept(name) ?? false;
+
         public void Keep(string name, string? value)
         {
             if (_real is null && !string.IsNullOrEmpty(value))
@@ -215,11 +223,21 @@ internal sealed partial class MacSecrets : SecretFile
     {
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _secrets = new();
 
+        /// <summary>None were saved before. Otherwise there are some that can't be read now, and nobody can tell which.</summary>
+        public bool HasNone { get; init; }
+
+        /// <summary>The keychain didn't answer, or said no.</summary>
+        public bool IsUnreachable { get; init; }
+
         public string? Problem => problem;
 
         public IReadOnlyCollection<string> Names => [.. _secrets.Keys];
 
         public string? Find(string name) => _secrets.GetValueOrDefault(name);
+
+        public bool MayHave(string name) => !HasNone || _secrets.ContainsKey(name);
+
+        public bool IsKept(string name) => false;
 
         public void Keep(string name, string? value)
         {

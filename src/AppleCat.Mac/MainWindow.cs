@@ -189,10 +189,12 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
     private static bool IsActive => NSApplication.SharedApplication.Active;
 
-    public static MainWindow Open(string folder, Action left)
+    /// <param name="secrets">The passwords of the data folder.</param>
+    /// <param name="problem">What went wrong before, or null.</param>
+    public static MainWindow Open(string folder, ISecretStore secrets, string? problem, Action left)
     {
         var speaker = new Speaker();
-        var opened = Start.Open(folder, speaker);
+        var opened = Start.Open(folder, speaker, secrets, problem);
         return new MainWindow(Frame(opened.App.Settings.Window), speaker, opened, folder, left, null, opened.App.Current, opened.App.Settings.Window);
     }
 

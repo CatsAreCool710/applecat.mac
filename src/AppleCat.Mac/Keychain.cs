@@ -46,8 +46,29 @@ internal sealed class SecurityTool(string tool = "/usr/bin/security", string? ke
     private const int KeyLength = 32;
     private const int Missing = 44;
 
-    /// <summary>By hand it takes some seconds, but AppleCat has no window until then and must not wait forever.</summary>
+    /// <summary>By hand it takes some seconds, but AppleCat connects to nothing until then and must not wait forever.</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(2);
+
+    private readonly Lock _lock = new();
+    private Process? _running;
+    private bool _isOver;
+
+    /// <summary>AppleCat ends. What was asked is asked no longer, and nothing is asked any more.</summary>
+    public void Stop()
+    {
+        lock (_lock)
+        {
+            _isOver = true;
+            try
+            {
+                _running?.Kill();
+            }
+            catch (Exception e) when (e is Win32Exception or InvalidOperationException)
+            {
+                // It has just ended by itself.
+            }
+        }
+    }
 
     public KeyAnswer Find(string account)
     {
@@ -90,6 +111,14 @@ internal sealed class SecurityTool(string tool = "/usr/bin/security", string? ke
         _ => $"error {code}",
     };
 
+    private Process? Begin(ProcessStartInfo start)
+    {
+        lock (_lock)
+        {
+            return _isOver ? null : _running = Process.Start(start);
+        }
+    }
+
     private (int Code, string Text, string? Problem) Run(IEnumerable<string> arguments, string input = "")
     {
         var start = new ProcessStartInfo(tool, arguments)
@@ -103,7 +132,12 @@ internal sealed class SecurityTool(string tool = "/usr/bin/security", string? ke
         };
         try
         {
-            using var process = Process.Start(start)!;
+            using var process = Begin(start);
+            if (process is null)
+            {
+                return (0, "", "AppleCat is closing");
+            }
+
             try
             {
                 var text = process.StandardOutput.ReadToEndAsync();
@@ -121,6 +155,11 @@ internal sealed class SecurityTool(string tool = "/usr/bin/security", string? ke
             }
             finally
             {
+                lock (_lock)
+                {
+                    _running = null;
+                }
+
                 if (!process.HasExited)
                 {
                     process.Kill();

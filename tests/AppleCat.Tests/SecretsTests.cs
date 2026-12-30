@@ -21,6 +21,7 @@ using AppleCat.Core;
 using AppleCat.Core.Tests;
 using AppleCat.Forms;
 using AppleCat.Mac;
+using Microsoft.Extensions.Time.Testing;
 
 namespace AppleCat.Tests;
 
@@ -141,6 +142,111 @@ public sealed class SecretsTests : IDisposable
         File.Delete(SavedFile);
         Open().Keep("two", "more");
         Assert.Equal("more", Open().Find("two"));
+    }
+
+    /// <summary>The keychain asks its user first, which takes as long as it takes.</summary>
+    [Fact]
+    public async Task What_AppleCat_waits_for_is_told_before_the_keychain_answers()
+    {
+        Open().Keep("one", "secret");
+        var clock = new FakeTimeProvider();
+        using var answers = new ManualResetEventSlim();
+        _keychain.Waits = answers;
+        var told = 0;
+        var opening = KeychainWait.OpenAsync(() => Open(), () => told++, _ => throw new InvalidOperationException("It worked"), clock);
+        clock.Advance(TimeSpan.FromSeconds(0.9));
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.Equal((0, false), (told, opening.IsCompleted));
+        clock.Advance(TimeSpan.FromSeconds(0.2));
+        await Eventually(() => told == 1);
+        clock.Advance(TimeSpan.FromSeconds(10));
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.Equal((1, false), (told, opening.IsCompleted));
+
+        answers.Set();
+        var secrets = await opening.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        Assert.Equal(("secret", null, 1), (secrets.Find("one"), secrets.Problem, told));
+
+        // One that answers at once is nothing to tell of.
+        secrets = await KeychainWait.OpenAsync(() => Open(), () => told++, _ => false, clock);
+        Assert.Equal(("secret", 1), (secrets.Find("one"), told));
+    }
+
+    [Fact]
+    public async Task A_keychain_that_does_not_answer_is_asked_again_when_the_user_wants_that()
+    {
+        Open().Keep("one", "secret");
+        var before = File.ReadAllText(SavedFile);
+        _keychain.Problem = "it didn't answer in time";
+        List<string> why = [];
+        var secrets = await KeychainWait.OpenAsync(() => Open(), () => { }, problem =>
+        {
+            why.Add(problem);
+            return why.Count < 3;
+        }, TimeProvider.System);
+        Assert.Equal(3, why.Count);
+        Assert.All(why, w => Assert.Contains("it didn't answer in time", w, StringComparison.Ordinal));
+        Forgets(secrets, "it didn't answer in time");
+        Assert.Equal(before, File.ReadAllText(SavedFile));
+
+        // The second time it works.
+        secrets = await KeychainWait.OpenAsync(() => Open(), () => { }, _ =>
+        {
+            _keychain.Problem = null;
+            return true;
+        }, TimeProvider.System);
+        Assert.Equal(("secret", null), (secrets.Find("one"), secrets.Problem));
+
+        // A key that is gone doesn't come back by asking.
+        _keychain.Keys.Clear();
+        secrets = await KeychainWait.OpenAsync(() => Open(), () => { }, _ => throw new InvalidOperationException("Nothing to ask"), TimeProvider.System);
+        Forgets(secrets, "their key isn't in the keychain");
+    }
+
+    private static async Task Eventually(Func<bool> isSo)
+    {
+        for (var i = 0; i < 400 && !isSo(); i++)
+        {
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(isSo());
+    }
+
+    /// <summary>The core makes no key of its own while there may be one that can't be read.</summary>
+    [Fact]
+    public void Whether_there_may_be_passwords_from_before_is_known()
+    {
+        var first = Open();
+        Assert.False(first.MayHave("otr/key"));
+        first.Keep("one", "secret");
+        Assert.Equal((true, true, false), (first.MayHave("one"), first.IsKept("one"), first.MayHave("otr/key")));
+        _keychain.Problem = "it is locked";
+        var locked = Open();
+        Assert.True(locked.MayHave("otr/key"));
+        locked.Keep("two", "more");
+        Assert.False(locked.IsKept("two"));
+
+        // Nothing was saved, and nothing can be.
+        File.Delete(SavedFile);
+        _keychain.Keys.Clear();
+        (_keychain.Problem, _keychain.WhyNotAdded) = (null, "it is full");
+        var none = Open();
+        none.Keep("one", "secret");
+        Assert.NotNull(none.Problem);
+        Assert.Equal((false, true, false), (none.MayHave("otr/key"), none.MayHave("one"), none.IsKept("one")));
+    }
+
+    [Fact]
+    public async Task Closing_does_not_leave_the_tool_waiting()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "It is a shell script");
+        var tool = new SecurityTool(Tool("exec sleep 60"));
+        var asking = Task.Run(() => tool.Find("/x"), TestContext.Current.CancellationToken);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        tool.Stop();
+        Assert.NotNull((await asking.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).Problem);
+        Assert.Equal("AppleCat is closing", tool.Find("/x").Problem);
     }
 
     private static void Forgets(ISecretStore secrets, string why)
@@ -324,9 +430,13 @@ public sealed class SecretsTests : IDisposable
 
         public bool GivesAnother { get; set; }
 
+        /// <summary>It answers when this is set.</summary>
+        public ManualResetEventSlim? Waits { get; set; }
+
         public KeyAnswer Find(string account)
         {
             Asked++;
+            Waits?.Wait(TimeSpan.FromSeconds(30));
             return Problem is not null ? new(null, Problem) : new(Keys.GetValueOrDefault(account));
         }
 

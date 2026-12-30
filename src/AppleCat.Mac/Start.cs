@@ -46,32 +46,40 @@ internal static class Start
         }
     }
 
-    /// <summary>The passwords of a data folder.</summary>
+    /// <summary>What asks the keychain.</summary>
+    public static SecurityTool Keychain { get; } = new();
+
+    /// <summary>The passwords of a data folder. The keychain can take minutes for its answer.</summary>
     /// <param name="ready">The folder that a backup is made ready in, for them to be written there.</param>
     public static ISecretStore Secrets(string folder, string? ready = null) =>
-        MacSecrets.Open(ready ?? folder, folder, new SecurityTool(), OldKeychain.Find,
+        MacSecrets.Open(ready ?? folder, folder, Keychain, OldKeychain.Find,
 
             // It was kept by the path that AppleCat was started with, and for restored passwords by that of their folder.
             folder, Folder([.. Environment.GetCommandLineArgs().Skip(1)]), Path.Combine(folder, "restore.new"));
 
-    /// <summary>Opens what is in a data folder. Its settings, passwords and history are read, but nothing is connected to yet.</summary>
-    public static Opened Open(string folder, ISpeaker speaker)
+    /// <summary>Puts the rest of a restored backup in its place, before anything is read. Gives what to tell the user when that didn't work.</summary>
+    public static string? Finish(string folder)
     {
-        string? problem = null;
         try
         {
             Backup.Finish(folder);
+            return null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // What it has done so far stays, and the next start goes on with the rest.
             ErrorLog.Write(e);
-            problem = "The backup isn't completely restored yet\n\nAppleCat tries again when it next starts. " + e.Message;
+            return "The backup isn't completely restored yet\n\nAppleCat tries again when it next starts. " + e.Message;
         }
+    }
 
+    /// <summary>Opens what is in a data folder. Its settings and history are read, but nothing is connected to yet.</summary>
+    /// <param name="secrets">Its passwords. They have to be there first, as some of the settings are kept with them.</param>
+    /// <param name="problem">What <see cref="Finish"/> said.</param>
+    public static Opened Open(string folder, ISpeaker speaker, ISecretStore secrets, string? problem)
+    {
         var store = new SettingsStore(folder);
         var settings = store.Load();
-        var secrets = Secrets(folder);
         var app = new ChatApp(settings, store, secrets, new PromiseStore(folder), new HistoryStore(Path.Combine(folder, "history.db")), speaker)
         {
             DataFolder = folder,
