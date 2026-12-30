@@ -6,6 +6,10 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- Send a message from the menu of the message box or the Edit menu
+- Removing a script or plugin asks what happens to its data, and you can clean up what removed ones left behind
+- Struck-out words are named when messages are read. `/set speech_formatting all` has the other formatting told too, and `none` only the words
+- `/history repair` saves the messages that can still be read from a damaged history
 - **Two fonts come with AppleCat:** OpenDyslexic, made for people with dyslexia, and Atkinson Hyperlegible, for people with low vision. Choose one in Settings, or with `/set font OpenDyslexic` for messages and `/set window_font OpenDyslexic` for everything else. Nothing has to be installed.
 - **Send later,** in the Buffer menu or with `/schedule 18:30 hello`: a message goes out at a time, or after one, such as 10m. Scheduled messages in the Tools menu lists those that wait. One that couldn't go out in time isn't sent late: you are told, and it stays in the list.
 - **Hidden data in pictures is removed before you upload them,** such as where and when a photo was taken. Your own file stays as it is. `/upload -keep FILE` sends one as it is, and Settings has a check box for it.
@@ -165,6 +169,12 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- For new users closing the main window leaves AppleCat running in the Dock
+- AppleCat opens ftp and gemini links too, after a question that names the site
+- Once a server has taken your password in a safer way, AppleCat doesn't send the password itself there any more, unless you allow it with `/network set sasl_method plain`
+- When very many people or unknown channels write at once, only the first 50 get buffers of their own, and the rest goes to the server's buffer
+- When you go away or come back on several networks at once, by yourself or with `/aaway`, it is said once, such as "You are away on 3 networks", with one sound
+- Joining several channels at once, as with `/join #a,#b`, uses the keys that are saved for them
 - Command+D, the key for the last private chat, goes back to where you were after the last one. With one private chat, it goes there and back.
 - When the key to your saved passwords isn't in the keychain, AppleCat also says why that may be, and how to take passwords along from another computer.
 - Control+Tab in Settings, and in other windows with pages, goes round the tabs of the open page. After the last tab it went on to the next page. That is Command+Page down. Command+Shift+[ and Command+Shift+] go through the tabs too.
@@ -210,6 +220,55 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- Times follow the switch for 24-hour time in System Settings, also when it is changed while AppleCat is open
+- Control+Command+F enters and leaves full screen
+- Asking for older messages while they load now gets an answer
+- Closing a tab keeps the keyboard on the next tab or in the message box
+- Changing a setting keeps your place in the topic
+- Shift+F10 opens the menu in the buffer list
+- A notification can appear while a dialog covers the open chat
+- The notifications status command checks what macOS allows at startup and on returning to AppleCat
+- If the notification is no longer known, AppleCat copies your unsent reply to the clipboard
+- Closing a chat takes its notification out of the list
+- The shortcut for the open buffer says its name even with several channels
+- Send later keeps text that arrived while choosing the time
+- The message box and Type to menu name the network when two channels have the same name
+- Replies that could not be sent and links from uploads stay in the right message box
+- Say formatting can be chosen for all messages, a network or a buffer
+- Starting an update twice uses the same download
+- An update reports if AppleCat took too long to close
+- An update waits while another copy uses the same app
+- Canceling an update leaves the new version ready and says so
+- Logging out asks about script changes that could not be kept
+- An unreadable sound no longer interrupts connecting or quitting
+- Before a file is sent while Off-the-Record is only asked for, AppleCat says that the file itself isn't encrypted
+- Settings asks before deleting old log files and applies only the limits you agreed to
+- Restoring a backup keeps the limits you agreed to for the history and log files that stay here
+- Off-the-Record waits for a locked keychain, and doesn't make another key meanwhile
+- While macOS asks about the keychain at the start, AppleCat says what it waits for, and offers to try again when it doesn't get the key
+- Commands say what was wrong with a mistyped option, a missing name or a word too many, before anything changes
+- `/back` stays in effect after reconnecting, also during Do not disturb
+- Friends who are online already are announced together, and those who are back after a short break aren't announced again
+- A message to a nick that only looks like yours no longer counts as a mention
+- Links leave out quotes and punctuation around them, and titles of pages come in the right letters
+- Search finds formatted words, smileys and emoji
+- The spam guard no longer hides you or your friends because others repeat what was said
+- A private chat no longer goes on with someone else who writes from the same address. They get a chat of their own
+- Two mistakes in the same script no longer interrupt every message in a busy channel, and a busy computer no longer turns a script off
+- Restoring a backup can finish after a file was in use, and names the commands and keys that it leaves out
+- A damaged or very large settings file no longer costs the settings that can still be read, and what a newer version added stays when you save
+- Starting with the wrong date no longer deletes old messages and text logs at once
+- Shorter limits for the history and text logs wait until you agree, and say how much would go
+- `/schedule at 9` means nine in the morning, and `/schedule in 9` nine minutes from now
+- Scheduled messages follow someone who changes nick, and wait for you when that person can't be found or somebody else has the nick
+- A renamed channel keeps its earlier lines, draft, bookmarks and settings
+- Channels that you close, or leave on another device, stay closed after reconnecting
+- Messages that were still waiting to go out when you quit or lose the connection are kept as not sent
+- A message that is played again after reconnecting shows only once, in the history and the text log too
+- Missed messages also come when there are more than one page of them, and AppleCat says when it couldn't check every private chat
+- A login that can't be imported no longer sends the password of your account to the server in its place. AppleCat says how the network logged in, and doesn't connect to it by itself
+- Importing old text logs finds the right day more often, keeps messages of several lines together, and brings nothing in twice
+- Importing from other programs reads more server lists and older files, keeps your own network settings, brings proxies along, tells bouncers on the same computer apart, and counts what it left out
 - With a high font, the lists cut off the lower ends of letters and the underscores in nicks. Rows are as high as the font needs now.
 - Italic text in messages is in the font's own italics. It was the upright letters, slanted, also where a font has italics.
 - With a clock that is fast, answers from just after one of your own messages could be left out when AppleCat connected again, on servers that keep a history but don't confirm your messages. Your own messages aren't there twice any more either.
@@ -333,3 +392,23 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - Notifications come as soon as you allow them in System Settings, and don't stay when you read the buffer at that moment.
 - `irc:` links open with the data folder of the AppleCat that you turned them on in.
 - `/input` puts its text where the cursor is.
+
+### Security
+
+- A link to an e-mail address opens with only the address
+- AppleCat tells you when looking for updates hasn't worked for two weeks
+- Whoever builds a version again gets the same files, and can check that a download was made from the published source
+- The guide says how to check that a download is really from there, and what is left in the keychain when you remove AppleCat
+- In an encrypted chat, the question before sending a file says that the file isn't encrypted
+- Before a picture or film with hidden data that can't be removed goes out, AppleCat asks
+- Installing a library from a file says which scripts it is for, and installing can be canceled until everything is there
+- Updating leaves scripts and plugins alone that you made or changed, unless you agree for each one, and then your files are kept
+- When someone connects to your computer for a file or a direct chat, only the address that the server shows for them is let in
+- Passwords stay out of more places: debug reports, `/connect` in aliases and on keys, what you tell services, and the Up key
+- Programs that AppleCat starts are found only where the system has them
+- Links and pictures that others send can no longer make AppleCat fail, and aren't looked up in the network of your proxy
+- Scripts can't change who gets to see encrypted messages, can't put words of others into commands that `/exec` starts, and are looked at more closely for what they use
+- Files, pictures and texts go only to the site in your settings, and lose more of what is hidden in them, such as a name with the date
+- While Off-the-Record starts, ends or waits for a locked keyring, nothing that you type goes out without encryption or with old keys unless you say so. When a chat was closed on one side, both people are told
+- What AppleCat sends to a bot after joining a channel goes away when you close the channel, and is never sent while no bot is set for it. AppleCat names the commands that closed channels left behind. If one has a password, change it to be safe
+- A network that you added from your bouncer had the commands on connecting, friends and logs of the network that it was added from. AppleCat takes no more of them along, and names those that send the same password on connecting. Take the commands away there and change that password, as another network may have got it
