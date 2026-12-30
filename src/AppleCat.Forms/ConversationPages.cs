@@ -191,7 +191,9 @@ public static class ConversationPages
                 c.Network.App.SetNumber(c, chosen);
             }
         }, static t => Number(t) is null ? "Type a number from 0 to 999" : null);
-        f.Note($"{(KeyStyle.Range(KeyStyle.Numbers.Conversations) is { } digits ? $"{digits} go to 1 to 10, " : "")}{KeyStyle.In("Alt+Q to Alt+P to 11 to 20, and Alt+A to Alt+Semicolon to 21 to 30")}, unless you chose other keys.");
+        var first = KeyStyle.Range(KeyStyle.Numbers.Conversations) is { } digits ? $"{digits} go to 1 to 10. " : "";
+        var next = KeyStyle.Range(KeyStyle.Numbers.More) is { } more ? $"{more} go to 11 to 20. " : "";
+        f.Note(first + next + "Use Go to buffer for any number." + (c.Network.App.Preferences.HasNumberCommands ? " You can also type /21 for buffer 21." : ""));
         Levels(f, dialogs, "Hidden _levels", c.AllHidden, v => c.AllHidden = v);
         Levels(f, dialogs, "_Spoken levels", c.SpokenLevels, v => c.SpokenLevels = v);
         Levels(f, dialogs, "_Window levels (lines from elsewhere shown here)", c.Levels, v => c.Levels = v);

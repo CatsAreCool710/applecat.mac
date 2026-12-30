@@ -222,7 +222,6 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(window);
         (_app, _window) = (app, window);
-        KeyStyle.Numbers = (app.Preferences.ConversationKeys, app.Preferences.MessageKeys, app.Preferences.OtherMessageKeys);
         Make();
         _keys = new KeyMap(_all, app.Preferences.Keys);
         AddExtensions();
@@ -376,11 +375,6 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
                 _window.Go(wanted);
             }
-            else if (number > 10)
-            {
-                // The letter can open a menu then.
-                return false;
-            }
             else
             {
                 _window.Say("There is no buffer " + number);
@@ -503,7 +497,8 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private void ReadKeys()
     {
         var p = _app.Preferences;
-        KeyStyle.Numbers = (p.ConversationKeys, p.MessageKeys, p.OtherMessageKeys);
+        NumberKeyUses.CheckMore(p);
+        KeyStyle.Numbers = (p.ConversationKeys, p.MessageKeys, p.OtherMessageKeys, p.MoreConversationKeys);
         _commands = Shortcuts.CommandsFor(p, ClientKind.Gui);
 
         // Earlier versions let one save Shift+Plus. Leave it alone if Plus already has a command.
@@ -1760,8 +1755,11 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             numbers.Add((conversations, "Buffers 1 to 10"));
         }
 
-        numbers.Add((KeyStyle.In("Alt+Q to Alt+P"), "Buffers 11 to 20"));
-        numbers.Add((KeyStyle.In("Alt+A to Alt+Semicolon"), "Buffers 21 to 30"));
+        if (KeyStyle.Range(KeyStyle.Numbers.More) is { } more)
+        {
+            numbers.Add((more, "Buffers 11 to 20"));
+        }
+
         if (KeyStyle.Numbers.Messages != KeyStyle.Numbers.Conversations && KeyStyle.Range(KeyStyle.Numbers.Messages) is { } messages)
         {
             numbers.Add((messages, "The last ten messages, the newest first. " + MessageActions.About(p, isOther: false)));

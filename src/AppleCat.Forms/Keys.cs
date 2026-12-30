@@ -49,7 +49,7 @@ public static class KeyStyle
     public static bool HasAltGr { get; set; } = true;
 
     /// <summary>What is held with a number to go to a conversation, to read a message, and for more of those.</summary>
-    public static (NumberKeys Conversations, NumberKeys Messages, NumberKeys Others) Numbers { get; set; } = (NumberKeys.Alt, NumberKeys.Ctrl, NumberKeys.CtrlShift);
+    public static (NumberKeys Conversations, NumberKeys Messages, NumberKeys Others, NumberKeys More) Numbers { get; set; } = (NumberKeys.Alt, NumberKeys.Ctrl, NumberKeys.CtrlShift, NumberKeys.AltShift);
 
     /// <summary>Such as "Ctrl+1 to Ctrl+0", or null when the numbers do nothing.</summary>
     public static string? Range(NumberKeys keys) => Held(keys) is { } held ? In($"{new KeyChord("1", held)} to {new KeyChord("0", held)}") : null;
@@ -60,6 +60,7 @@ public static class KeyStyle
         NumberKeys.Ctrl => KeyModifiers.Ctrl,
         NumberKeys.AltShift => KeyModifiers.Alt | KeyModifiers.Shift,
         NumberKeys.CtrlShift => KeyModifiers.Ctrl | KeyModifiers.Shift,
+        NumberKeys.CtrlAlt when OnMac => KeyModifiers.Ctrl | KeyModifiers.Alt,
         _ => null,
     };
 
@@ -86,13 +87,10 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
         ("Up", []), ("Down", []), ("Left", []), ("Right", []), ("Numpad plus", ["Numpad +"]), ("Numpad minus", ["Numpad -"]),
     ];
 
-    /// <summary>Alt with one of these goes to a conversation, in this order.</summary>
-    private const string LettersByRow = "1234567890QWERTYUIOPASDFGHJKL";
-
     /// <summary>The conversation that the keys go to, from 1, or 0.</summary>
-    public int ConversationNumber => Modifiers == KeyStyle.Held(KeyStyle.Numbers.Conversations) && Number > 0 ? Number
-        : Modifiers != KeyModifiers.Alt ? 0
-        : Key == "Semicolon" ? 30 : Key.Length == 1 && !char.IsAsciiDigit(Key[0]) ? LettersByRow.IndexOf(Key[0], StringComparison.Ordinal) + 1 : 0;
+    public int ConversationNumber => Number == 0 ? 0
+        : Modifiers == KeyStyle.Held(KeyStyle.Numbers.Conversations) ? Number
+        : Modifiers == KeyStyle.Held(KeyStyle.Numbers.More) ? Number + 10 : 0;
 
     /// <summary>The message that the keys are about, from 1 for the newest, or 0.</summary>
     public int MessageNumber => ConversationNumber == 0 && (Modifiers == KeyStyle.Held(KeyStyle.Numbers.Messages) || IsOther) ? Number : 0;

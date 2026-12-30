@@ -23,6 +23,33 @@ namespace AppleCat.Tests;
 [Collection(nameof(KeyStyleTests))]
 public sealed class KeyTests
 {
+    [Theory]
+    [InlineData(18, "&", "&", "1")]
+    [InlineData(19, "é", "ë", "2")]
+    [InlineData(20, "\"", "“", "3")]
+    [InlineData(21, "'", "‘", "4")]
+    [InlineData(23, "(", "(", "5")]
+    [InlineData(22, "§", "¶", "6")]
+    [InlineData(26, "7", "/", "7")]
+    [InlineData(28, "!", "¡", "8")]
+    [InlineData(25, "ç", "Ç", "9")]
+    [InlineData(29, "à", "À", "0")]
+    public void The_number_row_keeps_its_places_with_command_and_option(int place, string letter, string typed, string number)
+    {
+        var keys = KeyNames.From(place, letter, typed, KeyModifiers.Ctrl | KeyModifiers.Alt, hasControl: false);
+        Assert.Equal("Ctrl+Alt+" + number, keys?.ToString());
+        Assert.Null(KeyNames.From(place, letter, typed, KeyModifiers.Ctrl | KeyModifiers.Alt, hasControl: true));
+    }
+
+    [Theory]
+    [InlineData("Buffers 11 to 20", "Command+Option+1 to Command+Option+0")]
+    public void The_guide_names_the_keys_that_work_on_a_mac(string action, string shortcut)
+    {
+        var text = GuidePages.Chapters.Single(c => c.Title == "Keyboard shortcuts").Text;
+        var row = text.Split('\n').Single(line => line.Contains(action, StringComparison.Ordinal));
+        Assert.Contains(shortcut, row, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Full_screen_says_what_the_menu_will_do()
     {

@@ -2368,7 +2368,7 @@ public sealed class SettingsPages
             NumberKeys.Ctrl => "Ctrl",
             NumberKeys.AltShift => "Alt+Shift",
             _ => "Ctrl+Shift",
-        })), "Nothing: the numbers do nothing"];
+        })), "Nothing: the numbers do nothing", .. KeyStyle.OnMac ? new[] { "Command+Option" } : Array.Empty<string>()];
         void Does(string label, MessageAction now, Action<MessageAction> keep) => f.Choice(label, MessageActions.Names, (int)now < MessageActions.Names.Count ? (int)now : 0, v =>
         {
             if (v != (int)now && ((int)now < MessageActions.Names.Count || v > 0))
@@ -2376,7 +2376,9 @@ public sealed class SettingsPages
                 keep((MessageAction)v);
             }
         });
-        var conversations = f.Choice("_Go to buffers with a number and", held, (int)_p.ConversationKeys, v => _p.ConversationKeys = (NumberKeys)v);
+        var conversations = f.Choice("_Go to buffers 1 to 10 with a number and", held, (int)_p.ConversationKeys, v => _p.ConversationKeys = (NumberKeys)v);
+        var next = NumberKeyUses.Taken(_p, _p.MoreConversationKeys, 3) is null ? _p.MoreConversationKeys : NumberKeys.None;
+        var extra = f.Choice("B_uffers 11 to 20 with a number and", held, (int)next, v => _p.MoreConversationKeys = (NumberKeys)v);
         var messages = f.Choice("The newest _messages with a number and", held, (int)_p.MessageKeys, v => _p.MessageKeys = (NumberKeys)v);
         f.Check("/3 goes to buffer 3, an_d so on", _p.HasNumberCommands, v => _p.HasNumberCommands = v);
         Does("Pressed _once", _p.MessageOnce, v => _p.MessageOnce = v);
@@ -2386,7 +2388,9 @@ public sealed class SettingsPages
         Does("Those p_ressed once", _p.OtherMessageOnce, v => _p.OtherMessageOnce = v);
         Does("Those pr_essed twice", _p.OtherMessageTwice, v => _p.OtherMessageTwice = v);
         Does("Tho_se pressed three times", _p.OtherMessageThrice, v => _p.OtherMessageThrice = v);
-        KeepApart((conversations, "Buffers"), (messages, "The newest messages"), (more, "More with the same messages"));
+        KeepApart((conversations, "Buffers 1 to 10"), (extra, "Buffers 11 to 20"), (messages, "The newest messages"), (more, "More with the same messages"));
+        f.Keep(() => NumberKeyUses.CheckMore(_p));
+        f.Note("If you already use one of the keys for buffers 11 to 20 for a shortcut, you keep the shortcut and these buffers have no number keys.");
         f.Note("Two of them can't have the same keys. When you choose what another one has, they change places. Each press does its own thing at once, so pressing three times does all three.");
         return f;
     }

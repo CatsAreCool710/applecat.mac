@@ -18,7 +18,7 @@ The second has two keys: F8, and then A. The third runs two commands. An action 
 
 While you press a shortcut of several keys, each step is spoken, and Escape cancels it. macOS keeps a few for itself, such as Command+Q, Command+H, Command+M, Command+Space, and Command+Shift with 3, 4 or 5, so those can't be chosen. Command+Grave and Command+Shift+Grave go through the windows of an app. macOS also uses Command+Option with H, D, F5 or Space. You keep any shortcuts you already gave those keys. F10 can't be a shortcut either.
 
-The tab Number keys has what to hold with a number to go to a buffer or to read a recent message. Two of these can't have the same keys: choose what another one has, and they change places. A shortcut of your own goes before the numbers, so you can put something else on Option+Q, for example. In the message box, Option with a letter types the sign that your keyboard has there, unless you chose that shortcut yourself.
+The tab Number keys has what to hold with a number to go to a buffer or to read a recent message. Two of these can't have the same keys: choose what another one has, and they change places. If you already use one of Command+Option+1 to Command+Option+0, you keep your shortcut. Buffers 11 to 20 then have no number keys until you choose others for them. You can also use `/set keys_more_buffers` to see the choices. In the message box, Option with a letter types the sign that your keyboard has there, unless you chose that shortcut yourself.
 
 ## Aliases
 

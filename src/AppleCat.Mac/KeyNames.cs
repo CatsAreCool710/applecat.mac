@@ -36,6 +36,9 @@ internal static partial class KeyNames
         (106, "F16"), (64, "F17"), (79, "F18"), (80, "F19"), (90, "F20"),
     }.ToDictionary(p => p.Place, p => p.Name);
 
+    // The row from 1 to 0, including keyboards where a key on its own gives a sign.
+    private static ReadOnlySpan<int> NumberRow => [18, 19, 20, 21, 23, 22, 26, 28, 25, 29];
+
     /// <summary>Reserved on the Mac now, but shortcuts saved before this change still work.</summary>
     public static IReadOnlySet<string> Kept { get; } = new HashSet<string>
     {
@@ -87,6 +90,12 @@ internal static partial class KeyNames
         if (modifiers is KeyModifiers.Alt or (KeyModifiers.Alt | KeyModifiers.Shift) && typed is [> ' ' and < '\u007f'] && !char.IsAsciiLetterOrDigit(typed[0]))
         {
             return null;
+        }
+
+        var number = NumberRow.IndexOf(place);
+        if (number >= 0 && (modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt)) != 0)
+        {
+            return new("1234567890"[number].ToString(), modifiers);
         }
 
         // Plus is with Shift on some keyboards and without on others.

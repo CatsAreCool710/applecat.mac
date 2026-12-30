@@ -956,6 +956,33 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void The_next_ten_have_a_choice_and_leave_saved_shortcuts_alone() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var p = t.App.Preferences;
+        p.MoreConversationKeys = NumberKeys.AltShift;
+        p.OtherMessageKeys = NumberKeys.CtrlShift;
+        var dialogs = new Answers();
+        var pages = SettingsPages.Make(new(t.App, []), dialogs);
+        var next = Find<ChoiceField>(pages, "Buffers 11 to 20");
+        Assert.Equal((int)NumberKeys.AltShift, next.Value);
+        Assert.DoesNotContain("Ctrl+Alt", next.Choices);
+        var recent = Find<ChoiceField>(pages, "The newest messages");
+        next.Value = recent.Value;
+        Assert.Equal((int)NumberKeys.AltShift, recent.Value);
+        pages.Accept();
+        Assert.Equal(NumberKeys.Ctrl, p.MoreConversationKeys);
+        Assert.Equal(NumberKeys.AltShift, p.MessageKeys);
+        pages.OnClosed();
+
+        p.CommandKeys["Ctrl+9, A"] = "/echo nine";
+        var again = SettingsPages.Make(new(t.App, []), dialogs);
+        Assert.Equal((int)NumberKeys.None, Find<ChoiceField>(again, "Buffers 11 to 20").Value);
+        Assert.Equal("/echo nine", p.CommandKeys["Ctrl+9, A"]);
+        again.OnClosed();
+    });
+
+    [Fact]
     public void Two_uses_of_the_number_keys_never_have_the_same_ones() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
@@ -2010,8 +2037,10 @@ public sealed class FormTests
     public void Keys_have_their_numbers_and_some_are_reserved()
     {
         Assert.Equal(1, KeyChord.Parse("Alt+1")!.Value.ConversationNumber);
-        Assert.Equal(11, KeyChord.Parse("Alt+Q")!.Value.ConversationNumber);
-        Assert.Equal(30, KeyChord.Parse("Alt+;")!.Value.ConversationNumber);
+        Assert.Equal(0, KeyChord.Parse("Alt+Q")!.Value.ConversationNumber);
+        Assert.Equal(0, KeyChord.Parse("Alt+;")!.Value.ConversationNumber);
+        Assert.Equal(11, KeyChord.Parse("Alt+Shift+1")!.Value.ConversationNumber);
+        Assert.Equal(20, KeyChord.Parse("Alt+Shift+0")!.Value.ConversationNumber);
         Assert.Equal(10, KeyChord.Parse("Ctrl+0")!.Value.MessageNumber);
         Assert.False(KeyChord.Parse("Ctrl+C")!.Value.IsUsable);
         Assert.False(KeyChord.Parse("A")!.Value.IsUsable);

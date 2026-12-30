@@ -1008,6 +1008,63 @@ public sealed class ActionTests
 [Collection(nameof(KeyStyleTests))]
 public sealed class KeyStyleTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_next_ten_buffers_leave_the_letters_for_menus(bool mac) => OneThread.Run(async () =>
+    {
+        var before = (KeyStyle.Numbers, KeyStyle.Names, KeyStyle.HasAltGr);
+        try
+        {
+            await using var t = new TestApp();
+            var p = t.App.Preferences;
+            if (mac)
+            {
+                KeyStyle.Names = ("Command", "Option");
+                KeyStyle.HasAltGr = false;
+            }
+
+            p.MoreConversationKeys = mac ? NumberKeys.CtrlAlt : NumberKeys.AltShift;
+            p.OtherMessageKeys = mac ? NumberKeys.AltShift : NumberKeys.CtrlShift;
+            var window = new TestWindow(t.App);
+            using var actions = new ChatActions(t.App, window);
+            bool Press(string text) => actions.Press(KeyChord.Parse(text)!.Value);
+            for (var i = 1; i <= 30; i++)
+            {
+                t.Network.OpenChat($"nick{i}");
+            }
+
+            var prefix = mac ? "Command+Option+" : "Alt+Shift+";
+            Assert.False(Press("Alt+S"));
+            Assert.False(Press("Alt+Q"));
+            Assert.False(Press("Alt+;"));
+            foreach (var n in Enumerable.Range(1, 20))
+            {
+                Assert.True(Press((n > 10 ? prefix : "Alt+") + n % 10));
+                Assert.Same(t.App.Numbered.ElementAt(n - 1), t.App.Current);
+            }
+
+            Assert.True(Press(mac ? "Command+Slash" : "Ctrl+Shift+Slash"));
+            var page = Assert.Single(window.Opened);
+            var rows = page.All.SelectMany(p => p.Tabs[0].Fields).OfType<ListField>().SelectMany(l => l.Rows).ToList();
+            Assert.Contains(prefix + "1 to " + prefix + "0: Buffers 11 to 20", rows);
+            Assert.DoesNotContain(rows, s => s.Contains("21 to 30", StringComparison.Ordinal));
+            page.OnClosed();
+
+            // Applying or loading a saved shortcut leaves the user's choice in place.
+            p.Keys["bold"] = mac ? "Ctrl+Alt+7" : "Alt+Shift+7";
+            t.App.ApplyPreferences();
+            Assert.Equal(NumberKeys.None, p.MoreConversationKeys);
+            Assert.True(Press(prefix + "7"));
+            Assert.Equal("format Bold", window.Did[^1]);
+            Assert.False(Press(prefix + "8"));
+        }
+        finally
+        {
+            (KeyStyle.Numbers, KeyStyle.Names, KeyStyle.HasAltGr) = before;
+        }
+    });
+
     [Fact]
     public void Control_slash_lists_commands_unless_someone_chose_other_keys() => OneThread.Run(async () =>
     {
@@ -1036,6 +1093,26 @@ public sealed class KeyStyleTests
         using var actions = new ChatActions(t.App, window);
         Assert.True(actions.Press(KeyChord.Parse("Alt+7")!.Value));
         Assert.Equal("There is no buffer 7", window.Said[^1]);
+    });
+
+    [Fact]
+    public void Command_and_option_are_also_a_choice_on_the_mac() => OneThread.Run(async () =>
+    {
+        var before = KeyStyle.Names;
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            await using var t = new TestApp();
+            t.App.Preferences.MoreConversationKeys = NumberKeys.CtrlAlt;
+            var pages = SettingsPages.Make(new(t.App, []), new Answers());
+            var held = pages.All.SelectMany(g => g.Tabs).SelectMany(f => f.Fields).OfType<ChoiceField>().Single(c => c.Name.StartsWith("Buffers 11 to 20", StringComparison.Ordinal));
+            Assert.Equal("Command+Option", held.Choices[held.Value]);
+            pages.OnClosed();
+        }
+        finally
+        {
+            KeyStyle.Names = before;
+        }
     });
 
     [Fact]
