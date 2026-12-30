@@ -1875,6 +1875,27 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     private async Task<bool> IsTrustedAsync(string address) => _app.WarningAbout(address) is not { } warning || await _window.AgreesAsync(warning.Question, isRisky: true);
 
+    /// <summary>When the address fits more than one network, let the user choose one.</summary>
+    public static async Task<LinkPlan?> ChooseNetworkAsync(ChatApp app, IrcLink link, Func<string, IReadOnlyList<string>, Task<int?>> pick)
+    {
+        ArgumentNullException.ThrowIfNull(pick);
+        var plan = LinkPlan.For(app, link);
+        if (plan.Choices.Count == 0)
+        {
+            return plan;
+        }
+
+        if (await pick(plan.Question, [.. plan.Choices.Select(n => n.Title)]) is not { } at || at < 0 || at >= plan.Choices.Count)
+        {
+            return null;
+        }
+
+        // A network may have gone or its address may have changed while the question was open.
+        var chosen = plan.Choices[at];
+        var now = LinkPlan.For(app, link);
+        return now.Network == chosen || now.Choices.Contains(chosen) ? LinkPlan.For(chosen, link) : null;
+    }
+
     /// <summary>Opens an irc: link or a package. They can come from anywhere, so nothing is joined or installed unasked.</summary>
     public async Task OpenLinkAsync(string text)
     {
@@ -1890,7 +1911,11 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             return;
         }
 
-        var plan = LinkPlan.For(_app, link);
+        if (await ChooseNetworkAsync(_app, link, (question, choices) => _window.PickAsync(question, "_Network", choices)) is not { } plan)
+        {
+            return;
+        }
+
         if (plan.Place is { } place)
         {
             _window.Go(place);

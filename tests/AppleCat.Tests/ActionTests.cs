@@ -148,6 +148,44 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 public sealed class ActionTests
 {
     [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void A_channel_link_asks_which_matching_network_to_use(bool agrees, bool changes) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var other = app.App.AddNetwork(new NetworkConfig { Name = "Other", Host = "irc.test", Nick = "me" });
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        window.Next.Enqueue(pages =>
+        {
+            var list = Assert.Single(pages.All[0].Tabs[0].Fields.OfType<ListField>());
+            Assert.Equal(["Net", "Other"], list.Rows);
+            list.Selected = 1;
+            if (changes)
+            {
+                other.Config.Host = "another.test";
+            }
+
+            return agrees;
+        });
+
+        await actions.OpenLinkAsync("irc://irc.test/cats");
+        Assert.Empty(window.Next);
+        Assert.Equal("Open #cats on Net or on Other?", window.Asked[0]);
+        if (agrees && !changes)
+        {
+            Assert.Equal("Connect to Other and join #cats?", window.Asked[1]);
+        }
+        else
+        {
+            Assert.Single(window.Asked);
+        }
+
+        Assert.All(app.App.Networks, n => Assert.False(n.IsConnected));
+    });
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void Typing_while_a_message_is_loading_keeps_the_current_selection(bool types) => OneThread.Run(async () =>
