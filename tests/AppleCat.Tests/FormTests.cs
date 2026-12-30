@@ -1491,6 +1491,27 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void A_semicolon_on_one_line_for_a_bouncer_stays_in_that_command() => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var app = new TestApp(server.Config()) { Server = server };
+        var answers = new Answers();
+        var pages = await BouncerAsync(app, server, answers, "1");
+        answers.Next.Enqueue(asking =>
+        {
+            Find<TextField>(asking, "Commands, one per line").Value = "/msg bot hello; there\n/msg me ready";
+            return true;
+        });
+        var list = Find<ListField>(pages, "Networks");
+        list.Menu!().Single(m => Field.Plain(m.Title) == "Commands on connect…").Run!();
+        var sent = await server.Expect("PRIVMSG BouncerServ :network update ");
+        await server.Expect("PING applecat-networks");
+        await server.Send(":s PONG s applecat-networks");
+        Assert.Equal("PRIVMSG BouncerServ :network update \"Net\" -connect-command \"PRIVMSG bot :hello; there\" -connect-command \"PRIVMSG me :ready\"", sent);
+        pages.OnClosed();
+    });
+
+    [Fact]
     public void A_removed_network_goes_from_the_list_too() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

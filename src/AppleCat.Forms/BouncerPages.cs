@@ -217,7 +217,7 @@ public sealed class BouncerPages
             TextField lines = new("_Commands, one per line", "") { HasLines = true };
             if (await _dialogs.AskFieldsAsync($"Commands of {name}", "These replace the commands the bouncer has for this network.", lines))
             {
-                await RunAsync($"commands {name} {string.Join("; ", lines.Lines)}");
+                await DoAsync(Commands.SetBouncerCommandsAsync(_network, name, lines.Lines));
             }
         }
     }
