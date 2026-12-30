@@ -127,6 +127,7 @@ public sealed record VoiceChoice(IReadOnlyList<string> Names, Action<string, int
 /// <summary>Everything the user can choose. Nothing changes until it is accepted.</summary>
 public sealed class SettingsPages
 {
+    internal static readonly string[] FormattingChoices = ["Off", "Struck out only", "All"];
     private static readonly string[] TimePlaces = ["None", "Before the message", "After the message"];
 
     private readonly SettingsHost _host;
@@ -1484,6 +1485,7 @@ public sealed class SettingsPages
         f.Choice("_Timestamps", TimePlaces, (int)_p.SpokenTime, v => _p.SpokenTime = (TimePlace)v);
         f.Choice("Speak timestamps _when AppleCat is", ["In the foreground or background", "Only in the foreground", "Only in the background"], (int)_p.SpokenTimeWhen, v => _p.SpokenTimeWhen = (TimeWhen)v);
         f.Check("Skip timestamps when reading command o_utput", _p.SkipsAnswerTimes, v => _p.SkipsAnswerTimes = v);
+        f.Choice("Say fo_rmatting", FormattingChoices, (int)_p.SpokenFormatting, v => _p.SpokenFormatting = (SpeechFormatting)v);
         f.Choice("_Emoji", ["Read all", "Count repeats", "Skip"], (int)_p.SpokenEmoji, v => _p.SpokenEmoji = (SpokenEmoji)v);
         f.Choice("Lin_ks", ["Whole address", "Site only", "Only \"link\""], (int)_p.SpokenLinks, v => _p.SpokenLinks = (SpokenLinks)v);
         f.Check("_Quoted message in replies", _p.SpeaksReplies, v => _p.SpeaksReplies = v);

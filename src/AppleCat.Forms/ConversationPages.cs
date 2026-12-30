@@ -100,6 +100,14 @@ public static class ConversationPages
                 c.Speech = (SpokenHere)v;
             }
         });
+        var formatting = (int)c.SpokenFormatting;
+        f.Choice("Say _formatting", SettingsPages.FormattingChoices, formatting, v =>
+        {
+            if (v != formatting)
+            {
+                c.SpokenFormatting = (SpeechFormatting)v;
+            }
+        });
         Check(f, "Speak my o_wn messages", c.SpeaksOwn, v => c.SpeaksOwn = v);
         Check(f, "S_ummarize when many messages come at once", c.SumsUp, v => c.SumsUp = v);
         Check(f, "Don't speak in the _background", !c.SpeaksInBackground, v => c.SpeaksInBackground = !v);

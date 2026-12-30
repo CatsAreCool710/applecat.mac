@@ -988,6 +988,7 @@ public sealed class NetworkPages
         Own(f, "_Mentions", "speech_mentions");
         Own(f, "_Private messages", "speech_private");
         Own(f, "Your o_wn messages", "speech_own");
+        Own(f, "Say formatt_ing", "speech_formatting", SettingsPages.FormattingChoices);
         Own(f, "Connec_tion status", "speech_connection");
         Own(f, "_Friends going online and offline", "speech_friends");
         Own(f, "Topic when you _join a channel", "speech_topic_on_join");
@@ -999,7 +1000,7 @@ public sealed class NetworkPages
         f.Text("Spoken _name (blank for network name)", c.SpokenName, v => c.SpokenName = v);
         f.Check("Don't speak in the _background", c.Spoken.InBackground == false, v => c.Spoken.InBackground = v ? false : null);
         Own(f, "S_ummarize busy channels", "speech_summary");
-        Own(f, "Read th_is many messages of a busy channel before summarizing", "speech_busy_count");
+        Own(f, "Read this many messages of a busy channe_l before summarizing", "speech_busy_count");
         Own(f, "Counted in t_his many seconds", "speech_busy_seconds");
         f.Keep(() => c.SpeechFormats = formats);
         return f;

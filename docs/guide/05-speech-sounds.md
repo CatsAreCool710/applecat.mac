@@ -28,6 +28,8 @@ Who is typing in the current buffer is spoken in the background too, and has a s
 
 The time goes before each message that is spoken. On the Speech page of Settings, under How it is spoken, you can have it after the message or not at all, and only while AppleCat is in the foreground, or only while it is in the background.
 
+On that tab, **Say formatting** starts at **Struck out only**, so you hear which words were crossed out. Choose **All** to hear bold, italic, colors and other formatting too, or **Off** for just the words. You can choose for a single network on its Speech page, and for a buffer under Speech and alerts. Type `/chanset -default speech_formatting` in the buffer to follow the network again.
+
 What commands answer, from the long lists of `/help` and `/names` to a short reply, is read as it stands in the message list, with its timestamps. You can skip the timestamps of all of it on the same tab.
 
 How a message is read in the list is separate from how it looks. You can have the nick first and the time last, for example, or the role of whoever wrote it. The presets on the tab Lists have that, and Message list formats under them lets you write your own.
