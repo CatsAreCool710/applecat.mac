@@ -65,6 +65,17 @@ Every push to `dev` that changes the program becomes a development build, `X.Y.Z
 2. `git switch main && git merge --no-ff dev && git push origin main`. GitHub tests it, builds it and publishes it with that section as its notes.
 3. `git switch dev && git merge main`, then `python3 scripts/release.py next X.Y.Z` with the version after it.
 
+### Building a release again
+
+Whoever wants to know that a download was made from this source can make it again and compare. The same commit gives the same files of AppleCat, in whichever folder it is built:
+
+1. `git clone --recurse-submodules`, and `git checkout --recurse-submodules` with the tag of the version, such as `vX.Y.Z`.
+2. The version of the .NET SDK that `global.json` names, and the workload and Xcode that `.github/workflows/package.yml` names.
+3. `APPLECAT_VERSION=X.Y.Z scripts/dmg.sh`. For a development build, that is `X.Y.Z-dev.N`.
+4. Compare the files `AppleCat.dll` and `AppleCat.*.dll` in both apps, with `shasum -a 256`. The disk image and the zip file themselves always differ, as they have the time in them when they were made.
+
+The clone has to come from GitHub, as the build takes the name of the repository and the commit from it. `scripts/packages.py` stops the build when a library isn't the one that the lock files name.
+
 ## License
 
 Every source file starts with the notice of the GNU General Public License, version 3 or later. `scripts/headers.sh --add` writes it into new files, and the commit hook checks for it. What you contribute is under the same license.

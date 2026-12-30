@@ -38,8 +38,10 @@ zip=artifacts/release/AppleCat-$version-macos.zip
 
 rm -rf "$app" "$zip"
 mkdir -p artifacts/release
+# ContinuousIntegrationBuild leaves out the folder that it is built in, so that anyone who builds the same source gets
+# the same files.
 # shellcheck disable=SC2086 # Several options.
-dotnet build src/AppleCat.Mac --configuration Release "-p:Version=$version" -p:DebugType=none $quiet "$@"
+dotnet build src/AppleCat.Mac --configuration Release "-p:Version=$version" -p:DebugType=none -p:ContinuousIntegrationBuild=true $quiet "$@"
 
 # The app's own list of packages is off on a Mac, so what it took is compared afterwards.
 python3 scripts/packages.py applecat.core/src/AppleCat.Core src/AppleCat.Forms src/AppleCat.Mac
