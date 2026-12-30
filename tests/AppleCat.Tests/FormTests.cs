@@ -2322,6 +2322,7 @@ public sealed class FormTests
         {
             Assert.Equal("Color of ann", p.Title);
             var color = Find<TextField>(p, "Color name");
+            Assert.Contains("blank for automatic", color.Name, StringComparison.Ordinal);
             color.Value = "nothing";
             Assert.NotNull(p.Check());
             color.Value = "purple";
@@ -2342,7 +2343,9 @@ public sealed class FormTests
         {
             Find<TextField>(p, "Nick").Value = "bob";
             Assert.NotNull(p.Check());
-            Find<TextField>(p, "Color name").Value = "#336699";
+            var color = Find<TextField>(p, "Color name");
+            Assert.DoesNotContain("blank", color.Name, StringComparison.Ordinal);
+            color.Value = "#336699";
             return true;
         });
         await Button(pages, "Add…").Run();
