@@ -175,7 +175,12 @@ internal sealed partial class Updater(ChatApp app, string version, string bundle
         };
     }
 
-    public async Task GetAsync(ProgramRelease release, IProgress<int> progress, CancellationToken cancellation)
+    private readonly UpdateDownload _download = new();
+
+    public Task GetAsync(ProgramRelease release, IProgress<int> progress, CancellationToken cancellation) =>
+        _download.GetAsync(release.Version, (report, stop) => GetVersionAsync(release, report, stop), progress, cancellation);
+
+    private async Task GetVersionAsync(ProgramRelease release, IProgress<int> progress, CancellationToken cancellation)
     {
         Discard(_place);
         var path = Path.Combine(Directory.CreateDirectory(_place).FullName, FileName);
