@@ -562,7 +562,7 @@ internal sealed class KeyTable : NSTableView, IRowTable
         {
             // A tip or a card about the message would come up below the button.
             ToolTip = null;
-            NickCards.Hide();
+            HoverCard.Leave(this);
             return;
         }
 
@@ -595,7 +595,7 @@ internal sealed class KeyTable : NSTableView, IRowTable
     public override void MouseExited(NSEvent theEvent)
     {
         base.MouseExited(theEvent);
-        NickCards.Hide();
+        HoverCard.Leave(this);
         Moved?.Invoke(null);
         _pointed?.Point(null);
         _pointed = null;
@@ -603,7 +603,7 @@ internal sealed class KeyTable : NSTableView, IRowTable
 
     public override void MouseDown(NSEvent theEvent)
     {
-        NickCards.Hide();
+        HoverCard.Hide();
         var place = theEvent.LocationInWindow;
         var click = Spotted?.Invoke(ConvertPointFromView(place, null)).Click;
         WasOnSpot = click is not null;
@@ -644,7 +644,7 @@ internal sealed class KeyTable : NSTableView, IRowTable
 
     public override void KeyDown(NSEvent theEvent)
     {
-        NickCards.Hide();
+        HoverCard.Hide();
         if (KeyNames.From(theEvent) is not { } keys || Pressed?.Invoke(keys) != true)
         {
             base.KeyDown(theEvent);
@@ -668,7 +668,7 @@ internal sealed class KeyTable : NSTableView, IRowTable
 
     public override NSMenu? MenuForEvent(NSEvent theEvent)
     {
-        NickCards.Hide();
+        HoverCard.Hide();
         var row = GetRow(ConvertPointFromView(theEvent.LocationInWindow, null));
         if (row >= 0 && !IsRowSelected(row))
         {

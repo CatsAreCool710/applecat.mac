@@ -74,6 +74,11 @@ internal sealed partial class MainWindow
             return GoOnInBox(pressed);
         }
 
+        if (keys.ToString() == "Escape" && HoverCard.Hide(_window))
+        {
+            return true;
+        }
+
         if (_actions.HasBegun)
         {
             return _actions.Press(keys, pressed.IsARepeat);

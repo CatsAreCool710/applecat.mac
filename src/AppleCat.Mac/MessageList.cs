@@ -58,7 +58,7 @@ internal sealed class MessageList
         {
             if (Rows.At(point) is not var (line, cell, _) || cell is null)
             {
-                LinkCards.Drop();
+                HoverCard.Leave(Rows.Table, typeof(LinkAt));
                 return default;
             }
 

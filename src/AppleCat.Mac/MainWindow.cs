@@ -518,7 +518,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         var p = _app.Preferences;
         Theme.Use(p);
         _app.IsSystemDark = Theme.IsSystemDark;
-        NickCards.Hide();
+        HoverCard.Hide();
         Painting.Paint(_window);
         _window.AlphaValue = Theme.OpacityOf(p);
         Moving.All.Choice = p.Animations;
@@ -793,6 +793,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _window.DidBecomeKey += (_, _) => OnFront();
         _window.DidResignKey += (_, _) =>
         {
+            HoverCard.Hide(_window);
             _actions.ForgetKeys();
             _box.Writing.Suggestions.Hide();
         };
