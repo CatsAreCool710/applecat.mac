@@ -284,6 +284,18 @@ internal sealed class FormView
         box.StringValue = field.Value;
         (box.Editable, box.Selectable) = (!field.IsReadOnly, true);
         box.Cell.Scrollable = true;
+        if (!field.IsSecret)
+        {
+            if (field.Purpose == TextPurpose.UserName)
+            {
+                box.ContentType = NSTextContentType.Username;
+            }
+            else if (field.Purpose == TextPurpose.Email)
+            {
+                box.ContentType = NSTextContentType.EmailAddress;
+            }
+        }
+
         box.Changed += (_, _) => field.Value = box.StringValue;
         box.DoCommandBySelector = (_, _, command) =>
         {

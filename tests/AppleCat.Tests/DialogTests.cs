@@ -64,6 +64,16 @@ public sealed class DialogTests
         Assert.Contains("These keys can't be used", keys, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void The_mac_gets_the_purpose_of_name_and_email_fields()
+    {
+        var form = MessageActionTests.Read("FormView.cs");
+        Assert.Contains("field.Purpose == TextPurpose.UserName", form, StringComparison.Ordinal);
+        Assert.Contains("box.ContentType = NSTextContentType.Username", form, StringComparison.Ordinal);
+        Assert.Contains("field.Purpose == TextPurpose.Email", form, StringComparison.Ordinal);
+        Assert.Contains("box.ContentType = NSTextContentType.EmailAddress", form, StringComparison.Ordinal);
+    }
+
     private static IEnumerable<Field> FieldsOf(Pages pages) => pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields);
 
     private static T Find<T>(Pages pages, string name)
