@@ -46,6 +46,31 @@ internal sealed class SoundPlayer : IDisposable
         return File.Exists(beside) ? beside : Path.Combine(NSBundle.MainBundle.ResourcePath ?? "", name);
     }
 
+    private static readonly HashSet<string> _reported = new(StringComparer.Ordinal);
+
+    private static void Report(string file)
+    {
+        if (_reported.Add(file))
+        {
+            ErrorLog.Write(file + " couldn't be played");
+        }
+    }
+
+    private static NSSound? Open(string file)
+    {
+        try
+        {
+            return new NSSound(file, byRef: true);
+        }
+#pragma warning disable CA1031 // AppKit can refuse the file at construction, before Play can say no.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            Report(file);
+            return null;
+        }
+    }
+
     /// <summary>What to tell someone about a file that isn't heard, or null.</summary>
     public static string? WhyNot(string file)
     {
@@ -54,36 +79,40 @@ internal sealed class SoundPlayer : IDisposable
             return "There is no such file";
         }
 
-        using var sound = new NSSound(file, byRef: true);
-        return sound.Duration() > 0 ? null : "This Mac can't play that kind of file";
+        using var sound = Open(file);
+        return sound?.Duration() > 0 ? null : "This Mac can't play that kind of file";
     }
 
     /// <summary>Plays the user's file for something if there is one, and AppleCat's if not.</summary>
     public void Play(SoundEvent sound, IReadOnlyDictionary<SoundEvent, string> files, int volume)
-    {
-        var file = files.GetValueOrDefault(sound) is { } own && File.Exists(own) ? own : FileOf(sound);
-        Play(file, volume);
-    }
+        => SoundChoice.Play(files.GetValueOrDefault(sound), FileOf(sound), file => Play(file, volume));
 
     /// <summary>Plays a file.</summary>
-    public void Play(string file, int volume)
+    public bool Play(string file, int volume)
     {
         if (_playing.Count >= Most || !File.Exists(file))
         {
-            return;
+            return false;
         }
 
         // One that was pulled out just now can't be used, and then the usual one plays it.
-        if (SoundDevices.IdOf(Device) is not { } device || !Play(file, volume, device))
+        if (SoundDevices.IdOf(Device) is { } device && Play(file, volume, device))
         {
-            _ = Play(file, volume, null);
+            return true;
         }
+
+        return Play(file, volume, null);
     }
 
     private bool Play(string file, int volume, string? device)
     {
+        if (Open(file) is not { } one)
+        {
+            return false;
+        }
+
         // Ears hear steps of loudness, not of strength.
-        var one = new NSSound(file, byRef: true) { Volume = (float)Math.Pow(Math.Clamp(volume, 0, 100) / 100.0, 2) };
+        one.Volume = (float)Math.Pow(Math.Clamp(volume, 0, 100) / 100.0, 2);
         if (device is not null)
         {
             one.PlaybackDeviceID = device;
@@ -92,7 +121,8 @@ internal sealed class SoundPlayer : IDisposable
         one.DidFinishPlaying += (_, _) => _playing.Remove(one);
         if (!one.Play())
         {
-            ErrorLog.Write(file + " couldn't be played");
+            one.Dispose();
+            Report(file);
             return false;
         }
 
