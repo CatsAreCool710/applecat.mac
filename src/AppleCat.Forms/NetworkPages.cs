@@ -337,12 +337,12 @@ public sealed class NetworkPages
         {
             f.Choice("_Kind", ["soju", "ZNC"], 0, v => config.Bouncer = v == 0 ? BouncerKind.Soju : BouncerKind.Znc);
             f.Text("Server _address", "", v => config.Host = v, Parts.Word);
-            f.Text("_Port", "6697", v => config.Port = Port(v), Parts.Port);
+            f.Text("_Port", "6697", v => config.Port = Port(v), Parts.Port).Purpose = TextPurpose.Number;
             f.Check("_Encrypt connection (TLS)", true, v => config.UseTls = v);
             f.Text("_Username", "", v => config.BouncerUser = v, Parts.Word);
             password = f.Add(new TextField("Pass_word", "") { IsSecret = true, WhyNot = Parts.Needed });
             f.Text("Client _ID, a name for this computer (optional)", config.Device, v => config.Device = v, static d => d.Length == 0 ? null : Parts.Word(d));
-            f.Text("_Nick", app.UsualNick, v => config.Nick = v, Parts.Word);
+            f.Text("_Nick", app.UsualNick, v => config.Nick = v, Parts.Word).Purpose = TextPurpose.UserName;
         })))
         {
             return null;
@@ -642,10 +642,10 @@ public sealed class NetworkPages
     {
         var c = _config;
         var identity = new Form("Identity");
-        Text(identity, "Ni_ck", c.Nick.Length > 0 ? c.Nick : _app.UsualNick, nameof(c.Nick), v => c.Nick = v);
+        Text(identity, "Ni_ck", c.Nick.Length > 0 ? c.Nick : _app.UsualNick, nameof(c.Nick), v => c.Nick = v).Purpose = TextPurpose.UserName;
         Text(identity, "_Alternate nicks, separated by spaces", string.Join(' ', c.OtherNicks), nameof(c.OtherNicks), v => c.OtherNicks = [.. Words(v)]);
-        identity.Text("_Real name", c.RealName, v => c.RealName = v);
-        identity.Text("_Username (ident)", c.UserName, v => c.UserName = v);
+        identity.Text("_Real name", c.RealName, v => c.RealName = v).Purpose = TextPurpose.Name;
+        identity.Text("_Username (ident)", c.UserName, v => c.UserName = v).Purpose = TextPurpose.UserName;
         identity.Text("Your _modes, such as +ix", c.UserModes, v => c.UserModes = v);
 
         var login = new Form("Login");

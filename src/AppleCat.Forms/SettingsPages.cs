@@ -553,7 +553,7 @@ public sealed class SettingsPages
         }
 
         f.Check("Show _what's new after an update", _p.ShowsWhatIsNew, v => _p.ShowsWhatIsNew = v);
-        f.Text("Your _usual nick, for new networks", _p.UsualNick, v => _p.UsualNick = v, static t => t.Any(char.IsWhiteSpace) ? "Type one word, without spaces" : null);
+        f.Text("Your _usual nick, for new networks", _p.UsualNick, v => _p.UsualNick = v, static t => t.Any(char.IsWhiteSpace) ? "Type one word, without spaces" : null).Purpose = TextPurpose.UserName;
         f.Text("Al_ternate nicks, for networks without their own", _p.AlternateNicks, v => _p.AlternateNicks = string.Join(' ', v.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries)));
         f.Check("_Ask before quitting while connected", _p.AsksBeforeExit, v => _p.AsksBeforeExit = v);
         f.Check("Keep the co_mputer awake while connected", _p.KeepsAwake, v => _p.KeepsAwake = v);
@@ -733,6 +733,7 @@ public sealed class SettingsPages
         string Typed(string address) => site.Value == privateBin ? $"{PasteSite.PrivateBinWord} {address.Trim()}" : address.Trim();
         var own = f.Text("_Address of another site, which starts with https://", PasteSite.OwnPrivateBin(_p.PasteSite) ?? (at == another ? _p.PasteSite : ""), null,
             t => !IsOwn() ? null : t.Trim().Length == 0 ? "Type an address that starts with https://" : PasteSite.WhyNot(Typed(t)));
+        own.Purpose = TextPurpose.Url;
         f.KeepChanged(() => IsOwn() ? Typed(own.Value) : site.Value == none ? PasteSite.None : sites[site.Value], v => _p.PasteSite = v);
         var field = f.Text("What that site calls the text in its _form (blank when it takes the text as it is)", _p.PasteField, v => _p.PasteField = v);
         var before = _app.Secrets.Find(Secrets.PasteKey) ?? "";
@@ -2348,7 +2349,7 @@ public sealed class SettingsPages
             static t => t.Length > 0 && !IPAddress.TryParse(t, out _) ? "Type an address in numbers, such as 203.0.113.5" : null);
         f.Check("Remove _hidden data from pictures you upload, such as where they were taken", _p.CleansPictures, v => _p.CleansPictures = v);
         f.Text("_Upload site for networks that take no files (blank for none)", _p.UploadSite, v => _p.UploadSite = v,
-            static t => t.Length > 0 && !(Uri.TryCreate(t, UriKind.Absolute, out var site) && site.Scheme == "https") ? "Type an address that starts with https://" : null);
+            static t => t.Length > 0 && !(Uri.TryCreate(t, UriKind.Absolute, out var site) && site.Scheme == "https") ? "Type an address that starts with https://" : null).Purpose = TextPurpose.Url;
         f.Text("_Name of its form field", _p.UploadField, v => _p.UploadField = v);
         f.Note("That site gets each file you upload there, and sees your address, or that of your proxy. It has to take files as web forms send them, and answer with the link.");
         return f;
@@ -2610,6 +2611,7 @@ public sealed class SettingsPages
                     app.UseNick(v);
                 }
             }, static n => n.Length > 0 ? Nicks.WhyDoubtful(n).Problem : null);
+            nick.Purpose = TextPurpose.UserName;
             f.Choice("_Theme", ["Same as the system", "Light", "Dark"], (int)p.Theme, v => p.Theme = (ThemeChoice)v);
             Amount(f, "Text si_ze", [100, 125, 150, 200, 250, 300], Percentage, (int)Math.Round(p.TextScale * 100), v => p.TextScale = v / 100d, out _);
             f.Choice("_Message layout", ["Nick and message in one line", "Nicks in a column", "Nick above the messages", "Custom"], (int)p.Layout, v => p.Layout = (MessageLayout)v);

@@ -683,6 +683,38 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void The_keyboard_knows_what_each_field_is_for() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var host = new SettingsHost(app.App, []);
+        var answers = new Answers();
+        static TextPurpose Of(Pages pages, string label) => Find<TextField>(pages, label).Purpose;
+        answers.Next.Enqueue(network =>
+        {
+            Assert.Equal(TextPurpose.UserName, Of(network, "Nick"));
+            Assert.Equal(TextPurpose.Name, Of(network, "Real name"));
+            Assert.Equal(TextPurpose.UserName, Of(network, "Username (ident)"));
+            return false;
+        });
+        await NetworkPages.EditAsync(answers, app.App, app.Network).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        answers.Next.Enqueue(form =>
+        {
+            Assert.Equal(TextPurpose.Email, Of(form, "Email"));
+            return false;
+        });
+        await AccountPages.RegisterAsync(answers, app.Network).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Empty(answers.Next);
+        Assert.False(app.Network.IsConnected);
+        Assert.Equal(TextPurpose.UserName, Of(SettingsPages.FirstSteps(host, answers), "Nick"));
+        var settings = SettingsPages.Make(host, answers);
+        Assert.Equal(TextPurpose.UserName, Of(settings, "Your usual nick"));
+        Assert.Equal(TextPurpose.Url, Of(settings, "Upload site"));
+        Assert.Equal(TextPurpose.Url, Of(settings, "Address of another site"));
+        Assert.Equal(TextPurpose.Number, Of(settings, "Seconds before connecting again"));
+        Assert.Equal(TextPurpose.Text, Of(settings, "Quit message"));
+    });
+
+    [Fact]
     public void Settings_are_changed_with_ok_and_not_before() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

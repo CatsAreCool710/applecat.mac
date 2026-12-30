@@ -111,8 +111,21 @@ public sealed class ChoiceField(string label, IReadOnlyList<string> choices, int
     }
 }
 
+/// <summary>What the system can offer to help type in this field.</summary>
+public enum TextPurpose
+{
+    Text,
+    UserName,
+    Name,
+    Email,
+    Url,
+    Number,
+}
+
 public sealed class TextField(string label, string value) : Field(label)
 {
+    public TextPurpose Purpose { get; internal set; }
+
     public string Value
     {
         get;
@@ -527,13 +540,15 @@ public sealed class Form(string title = "")
     {
         ArgumentNullException.ThrowIfNull(keep);
         int? Read(string text) => int.TryParse(text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var number) && number >= least && number <= most ? number : null;
-        return Text(label, value.ToString(CultureInfo.CurrentCulture), t =>
+        var field = Text(label, value.ToString(CultureInfo.CurrentCulture), t =>
         {
             if (Read(t) is { } number && (!KeepsOnlyChanges || number != value))
             {
                 keep(number);
             }
         }, t => Read(t) is not null ? null : $"{Field.Plain(label)}: a number from {least} to {most}");
+        field.Purpose = TextPurpose.Number;
+        return field;
     }
 
     public void Heading(string text) => Add(new HeadingField(text));
