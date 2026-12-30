@@ -42,4 +42,8 @@ public sealed class MessageActionTests
         Assert.Contains("ChatApp.HomeOf(shown, line)", window, StringComparison.Ordinal);
         Assert.Contains("_actions.OpenTargetAsync(target, line, home)", window, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void An_open_sheet_holds_the_buffer_in_place() =>
+        Assert.Contains("_app.MayOpen = () => !_app.HasDialog &&", Read("MainWindow.cs"), StringComparison.Ordinal);
 }
