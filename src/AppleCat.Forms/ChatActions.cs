@@ -2355,7 +2355,8 @@ public sealed partial class ChatActions : IClientActions, IDisposable
                 menu.Add(new("Detac_h", () => _ = DetachAsync(c)));
             }
 
-            menu.Add(new(c is { Kind: ConversationKind.Channel, IsIn: true } ? "Leave and _close" : "_Close", () => _ = network.CloseAsync(c)));
+            menu.Add(new(c is { Kind: ConversationKind.Channel, IsIn: true } && _app.Preferences.JoinedClosing == JoinedClosing.Leave
+                ? "Leave and _close" : "_Close", () => _ = network.CloseByHandAsync(c)));
         }
 
         AddFromExtensions(menu, ActionPlace.Conversation, new(c));
