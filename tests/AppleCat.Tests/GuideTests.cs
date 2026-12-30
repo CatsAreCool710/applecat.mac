@@ -121,6 +121,24 @@ public sealed partial class GuideTests
     private static partial Regex Links();
 
     /// <summary>The guide of this version, against what is there. Two words are ones that only follow the command. A name that goes away or changes has to go from it too.</summary>
+    /// <summary>What to type to check a download is the same everywhere, or one of them would call a good one bad.</summary>
+    [Fact]
+    public void The_guide_checks_a_download_as_the_README_does()
+    {
+        var root = new DirectoryInfo(Path.GetDirectoryName(SavedNamesTests.List)!).Parent!.Parent!.FullName;
+        static string Command(string text) => string.Join(' ', Verify().Match(text).Value.Split([' ', '\n', '\r', '\\'], StringSplitOptions.RemoveEmptyEntries));
+        var command = Command(File.ReadAllText(Path.Combine(root, "README.md")));
+        Assert.EndsWith("--source-ref refs/heads/dev", command, StringComparison.Ordinal);
+        Assert.Contains("--signer-workflow", command, StringComparison.Ordinal);
+        foreach (var chapter in Directory.GetFiles(Path.Combine(root, "docs"), "01-getting-started.md", SearchOption.AllDirectories))
+        {
+            Assert.Equal(command, Command(File.ReadAllText(chapter)));
+        }
+    }
+
+    [GeneratedRegex(@"gh attestation verify (\\\r?\n|.)*")]
+    private static partial Regex Verify();
+
     [Fact]
     public void What_the_guide_names_is_there() => OneThread.Run(async () =>
     {

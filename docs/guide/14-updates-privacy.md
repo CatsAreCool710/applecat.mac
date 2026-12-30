@@ -36,4 +36,6 @@ Passwords and keys are encrypted in a file there, and the key to it is in your k
 
 AppleCat gets the key with a program of macOS, `/usr/bin/security`, so that macOS doesn't ask again after each update. Your other programs could get the key in the same way without a question, so this protects your passwords from other people and in copies of the file, and not from a program that you run.
 
+When you remove AppleCat, that folder and the key stay. To take them away too, delete the folder, and in Keychain Access the entry "AppleCat: key for saved passwords". Without the key, nobody can read the saved passwords any more, also not in a copy of the folder.
+
 Open data folder, in About AppleCat, opens that folder. If something goes wrong, `errors.log` in it tells what. Debug report, in About AppleCat, puts the latest errors together with versions and changed settings, without names, addresses or messages, so that you can copy it into a report. Nothing is sent by itself.

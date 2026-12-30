@@ -4,7 +4,7 @@
 
 AppleCat needs macOS 14 or later, on a Mac with Apple silicon or an Intel processor. It comes as [development builds](https://github.com/CatsAreCool710/applecat.mac/releases), which have the newest changes and may have bugs.
 
-Download the disk image there and open it. Drag AppleCat to the Applications folder, or copy it with Command+C and paste it there with Command+V, and open it from there.
+Download the disk image there. Checking a download, below, tells how to find out first whether it is really from there. Then open it. Drag AppleCat to the Applications folder, or copy it with Command+C and paste it there with Command+V, and open it from there.
 
 At the first start, macOS says that it can't check who made AppleCat, because it isn't signed with a certificate from Apple. If you want to open it anyway, go to Privacy & Security in System Settings, and choose Open Anyway. This is needed once. Updates that AppleCat installs itself don't ask again.
 
@@ -13,6 +13,16 @@ AppleCat can only update itself in a folder that you may change. A copy that you
 Off-the-Record needs libotr, such as from Homebrew: `brew install libotr`. Everything else is there.
 
 If IRC itself is new to you, [IRC basics](irc-basics) explains the words and the few commands that everybody uses.
+
+## Checking a download
+
+GitHub signs which project, workflow and commit made each download, so you can find out whether a file is really from there before you open it. macOS can't tell you that, since AppleCat has no certificate from Apple. With the [GitHub CLI](https://cli.github.com), type this in Terminal, with the name of the file in place of `FILE`:
+
+    gh attestation verify FILE --repo CatsAreCool710/applecat.mac --signer-workflow CatsAreCool710/applecat.mac/.github/workflows/dev.yml --source-ref refs/heads/dev
+
+It says that the verification succeeded, or that it failed. When it failed, don't open the file.
+
+That is for development builds. For a release, put `release.yml` in place of `dev.yml`, and `refs/heads/main` in place of `refs/heads/dev`.
 
 ## The first start
 

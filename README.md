@@ -16,6 +16,8 @@ gh attestation verify FILE --repo CatsAreCool710/applecat.mac \
     --source-ref refs/heads/dev
 ```
 
+A release is made from `main`: for that, the workflow is `release.yml`, and the ref is `refs/heads/main`.
+
 ## Building it
 
 It needs a Mac with macOS 26.6 or later, Xcode 27.3, and the .NET 11 SDK. The app itself is meant for macOS 14 and later. Get it with its libraries, which are submodules:
