@@ -46,6 +46,7 @@ internal sealed class WriteBox : ITextBox
         _speaker = speaker;
         (View, Scroll) = Views.TextBox("Message", "", isReadOnly: false, box: new MessageBox(paste, dropped));
         View.GetUndoManager = _ => _undo;
+        View.MenuForEvent = (box, menu, _, _) => ((MessageBox)box).WithSend(menu);
         Writing = new Writing(app, dialogs, this);
         View.TextDidChange += (_, _) =>
         {

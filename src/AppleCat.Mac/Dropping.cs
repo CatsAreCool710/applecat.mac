@@ -94,9 +94,9 @@ internal sealed class MessageBox(Func<bool> paste, Action<IReadOnlyList<string>>
 
     public Action? Send { get; set; }
 
-    public override NSMenu? MenuForEvent(NSEvent theEvent)
+    /// <summary>The menu that the system made for its text, with an entry to send it.</summary>
+    public NSMenu WithSend(NSMenu menu)
     {
-        var menu = base.MenuForEvent(theEvent) ?? new NSMenu();
         if (menu.ItemWithTitle("Send") is null)
         {
             if (menu.Count > 0)
