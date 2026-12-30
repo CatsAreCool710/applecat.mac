@@ -473,11 +473,9 @@ internal sealed partial class MainWindow
     /// <summary>Ends AppleCat, so that the version that was downloaded takes its place.</summary>
     private async Task UpdateNowAsync()
     {
-        if (await ScriptEditor.MayCloseAllAsync(this, Present))
-        {
-            IsUpdating = true;
-            await LeaveAsync();
-        }
+        // Both the command and the update window have already asked about the editor.
+        IsUpdating = true;
+        await LeaveAsync();
     }
 
     public Task ExitAsync() => ExitAsync(logout: false);
