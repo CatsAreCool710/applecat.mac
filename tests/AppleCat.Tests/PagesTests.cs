@@ -797,7 +797,7 @@ public sealed class PagesTests
     {
         await using var app = new TestApp();
         var cats = app.Network.Open("#cats", ConversationKind.Channel);
-        var folder = Directory.CreateTempSubdirectory("applecat-tests-").FullName;
+        var folder = Directory.CreateDirectory(Path.Combine(app.App.DataFolder, "old-logs")).FullName;
         await File.WriteAllTextAsync(Path.Combine(folder, "#cats.log"), "[2024-05-01 10:00:00] <ann> purr\n[2024-05-01 10:01:00] <bob> meow\n", TestContext.Current.CancellationToken);
         await File.WriteAllTextAsync(Path.Combine(folder, "old.txt"), "[2023-05-01 10:00:00] <ann> an old cat\n", TestContext.Current.CancellationToken);
         var answers = new Answers { Folder = folder };
