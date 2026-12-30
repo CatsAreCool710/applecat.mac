@@ -466,14 +466,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             window.Parts = () => _sides.Order;
         }
 
-        var content = new DropView
-        {
-            Dropped = (files, place) =>
-            {
-                EnterAt(place);
-                _ = RunAsync(_actions.OfferAsync(files));
-            },
-        };
+        var content = new DropView { Upload = new FileDrop(place => PaneAt(place) ?? _active, Say, Offer) };
         _window.ContentView = content;
         _whole.AddWide(_sides);
         _whole.AddWide(_tabs.View);

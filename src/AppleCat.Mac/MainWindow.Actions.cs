@@ -275,18 +275,19 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Files and pictures that were copied are sent. Text is for the message box itself.</summary>
-    private bool Paste()
+    private bool Paste(ChatPane pane)
     {
+        var where = pane.Shown;
         var board = NSPasteboard.GeneralPasteboard;
         if (Dropping.FilesOn(board) is { Count: > 0 } files)
         {
-            _ = RunAsync(_actions.OfferAsync(files));
+            _ = RunAsync(_actions.OfferAsync(where, files));
             return true;
         }
 
         if (Dropping.PictureOn(board) is { } picture)
         {
-            _ = RunAsync(_actions.OfferPictureAsync(picture));
+            _ = RunAsync(_actions.OfferPictureAsync(where, picture));
             return true;
         }
 

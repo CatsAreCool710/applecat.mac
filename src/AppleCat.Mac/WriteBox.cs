@@ -41,7 +41,7 @@ internal sealed class WriteBox : ITextBox
     /// <param name="paste">Pastes files or a picture. False when there are none.</param>
     /// <param name="dropped">Files were dropped on it.</param>
     /// <param name="page">Scrolls the messages a page back or on.</param>
-    public WriteBox(ChatApp app, IDialogs dialogs, Speaker speaker, Func<Task, Task> run, Func<bool> paste, Action<IReadOnlyList<string>> dropped, Action<int> page)
+    public WriteBox(ChatApp app, IDialogs dialogs, Speaker speaker, Func<Task, Task> run, Func<bool> paste, FileDrop dropped, Action<int> page)
     {
         _speaker = speaker;
         (View, Scroll) = Views.TextBox("Message", "", isReadOnly: false, box: new MessageBox(paste, dropped));

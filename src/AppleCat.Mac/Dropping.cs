@@ -15,7 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-
+using AppleCat.Core;
 
 namespace AppleCat.Mac;
 
@@ -62,32 +62,139 @@ internal static class Dropping
     }
 }
 
+/// <summary>The same feedback on the window and on a message box, which AppKit asks separately.</summary>
+internal sealed class FileDrop(Func<CGPoint, ChatPane> at, Action<string> tell, Action<ChatPane, Conversation, IReadOnlyList<string>> send)
+{
+    private IReadOnlyList<string>? _files;
+    private ChatPane? _marked;
+
+    // A null result leaves a drag of text to the message box.
+    public NSDragOperation? Enter(INSDraggingInfo sender)
+    {
+        End();
+        if (Dropping.FilesOn(sender.DraggingPasteboard) is not { Count: > 0 } files)
+        {
+            return null;
+        }
+
+        // AppKit asks again and again while the mouse is there. Read the files only once.
+        if (!files.Any(File.Exists))
+        {
+            _files = [];
+            tell(files.Any(Directory.Exists) ? "Folders can't be sent" : "The files couldn't be found");
+        }
+        else
+        {
+            _files = files;
+        }
+
+        return Update(sender);
+    }
+
+    public NSDragOperation? Update(INSDraggingInfo sender)
+    {
+        if (_files is null)
+        {
+            return null;
+        }
+
+        var pane = at(sender.DraggingLocation);
+        Mark(_files.Count > 0 && pane.Shown is { IsClosed: false, Network.CanSendFiles: true } ? pane : null);
+        return _marked is null ? NSDragOperation.None : NSDragOperation.Copy;
+    }
+
+    public bool? Drop(INSDraggingInfo sender)
+    {
+        if (_files is not { } files)
+        {
+            return null;
+        }
+
+        var canSend = Update(sender) == NSDragOperation.Copy;
+        var pane = _marked;
+        End();
+        if (!canSend || pane?.Shown is not { } where)
+        {
+            return false;
+        }
+
+        // The source program waits for this method. Keep the destination even if another chat opens.
+        Views.Later(() => send(pane, where, files));
+        return true;
+    }
+
+    public void End()
+    {
+        _files = null;
+        Mark(null);
+    }
+
+    private void Mark(ChatPane? pane)
+    {
+        if (pane == _marked)
+        {
+            return;
+        }
+
+        if (_marked?.View.Layer is { } before)
+        {
+            before.BorderWidth = 0;
+        }
+
+        _marked = pane;
+        if (pane is not null)
+        {
+            pane.View.WantsLayer = true;
+            if (pane.View.Layer is { } layer)
+            {
+                layer.BorderColor = NSColor.ControlAccent.CGColor;
+                layer.BorderWidth = 3;
+            }
+        }
+    }
+}
+
 /// <summary>The whole of a window, which takes files that are dropped on it.</summary>
 internal sealed class DropView : NSView
 {
     public DropView() => RegisterForDraggedTypes([Dropping.Files]);
 
-    /// <summary>Files, and where in the window they were dropped.</summary>
-    public required Action<IReadOnlyList<string>, CGPoint> Dropped { get; init; }
+    /// <summary>Dialogs can also accept folders, for instance to import logs.</summary>
+    public Action<IReadOnlyList<string>, CGPoint>? Dropped { get; init; }
 
-    public override NSDragOperation DraggingEntered(INSDraggingInfo sender) => NSDragOperation.Copy;
+    public FileDrop? Upload { get; init; }
+
+    public override NSDragOperation DraggingEntered(INSDraggingInfo sender) =>
+        Upload is null ? NSDragOperation.Copy : Upload.Enter(sender) ?? NSDragOperation.None;
+
+    public override NSDragOperation DraggingUpdated(INSDraggingInfo sender) =>
+        Upload is null ? NSDragOperation.Copy : Upload.Update(sender) ?? NSDragOperation.None;
+
+    public override void DraggingExited(INSDraggingInfo? sender) => Upload?.End();
+
+    public override void DraggingEnded(INSDraggingInfo sender) => Upload?.End();
 
     public override bool PerformDragOperation(INSDraggingInfo sender)
     {
-        if (Dropping.FilesOn(sender.DraggingPasteboard) is not { Count: > 0 } files)
+        if (Upload is not null)
+        {
+            return Upload.Drop(sender) == true;
+        }
+
+        if (Dropped is not { } dropped || Dropping.FilesOn(sender.DraggingPasteboard) is not { Count: > 0 } files)
         {
             return false;
         }
 
         // The program that they come from waits until this is over.
         var place = sender.DraggingLocation;
-        Views.Later(() => Dropped(files, place));
+        Views.Later(() => dropped(files, place));
         return true;
     }
 }
 
 /// <summary>The message box, which sends files instead of taking their names.</summary>
-internal sealed class MessageBox(Func<bool> paste, Action<IReadOnlyList<string>> dropped) : NSTextView(new CGRect(0, 0, 300, 80))
+internal sealed class MessageBox(Func<bool> paste, FileDrop upload) : NSTextView(new CGRect(0, 0, 300, 80))
 {
     /// <summary>Keys that are something else here. True when they were.</summary>
     public Func<NSEvent, bool>? Pressed { get; set; }
@@ -147,17 +254,32 @@ internal sealed class MessageBox(Func<bool> paste, Action<IReadOnlyList<string>>
         return isDone;
     }
 
+    public override NSDragOperation DraggingEntered(INSDraggingInfo sender) => upload.Enter(sender) ?? base.DraggingEntered(sender);
+
+    public override NSDragOperation DraggingUpdated(INSDraggingInfo sender) => upload.Update(sender) ?? base.DraggingUpdated(sender);
+
+    public override void DraggingExited(INSDraggingInfo? sender)
+    {
+        upload.End();
+        base.DraggingExited(sender);
+    }
+
+    public override void DraggingEnded(INSDraggingInfo sender)
+    {
+        upload.End();
+        base.DraggingEnded(sender);
+    }
+
     public override bool PerformDragOperation(INSDraggingInfo sender)
     {
-        if (Dropping.FilesOn(sender.DraggingPasteboard) is not { Count: > 0 } files)
+        if (upload.Drop(sender) is { } sent)
         {
-            var isDone = false;
-            Pasting(() => isDone = base.PerformDragOperation(sender));
-            return isDone;
+            return sent;
         }
 
-        Views.Later(() => dropped(files));
-        return true;
+        var isDone = false;
+        Pasting(() => isDone = base.PerformDragOperation(sender));
+        return isDone;
     }
 
     private void Pasting(Action insert)

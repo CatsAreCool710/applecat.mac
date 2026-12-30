@@ -64,4 +64,14 @@ public sealed class MessageActionTests
         Assert.Contains("override void MouseUp(", strip, StringComparison.Ordinal);
         Assert.Contains("line == At(theEvent)", strip, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Files_are_for_the_pane_chosen_before_reading_the_clipboard_or_finishing_the_drop()
+    {
+        var actions = Read("MainWindow.Actions.cs");
+        Assert.Contains("_actions.OfferPictureAsync(where, picture)", actions, StringComparison.Ordinal);
+        Assert.Contains("_actions.OfferAsync(where, files)", actions, StringComparison.Ordinal);
+        Assert.Contains("_actions.OfferAsync(where, files)", Read("MainWindow.Splits.cs"), StringComparison.Ordinal);
+        Assert.Contains("NSDragOperation.None", Read("Dropping.cs"), StringComparison.Ordinal);
+    }
 }

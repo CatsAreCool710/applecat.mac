@@ -35,11 +35,11 @@ internal sealed class ChatPane
 
     /// <param name="paste">Pastes files or a picture. False when there are none.</param>
     /// <param name="dropped">Files were dropped on the message box.</param>
-    public ChatPane(ChatApp app, IDialogs dialogs, Speaker speaker, Func<Task, Task> run, Func<bool> paste, Action<ChatPane, IReadOnlyList<string>> dropped)
+    public ChatPane(ChatApp app, IDialogs dialogs, Speaker speaker, Func<Task, Task> run, Func<ChatPane, bool> paste, Func<ChatPane, FileDrop> dropped)
     {
         _app = app;
         Messages = new MessageList(() => Look);
-        Box = new WriteBox(app, dialogs, speaker, run, paste, files => dropped(this, files), step => Messages.Page(step, app.Preferences.ScrollsHalfPages));
+        Box = new WriteBox(app, dialogs, speaker, run, () => paste(this), dropped(this), step => Messages.Page(step, app.Preferences.ScrollsHalfPages));
         (Topic, TopicPart) = Views.TextBox("Topic", "", isReadOnly: true, hasBorder: false);
         Topic.DoCommandBySelector = static (box, command) => FormView.LeavesWithTab(box, command);
         TopicHeight = TopicPart.HeightAnchor.ConstraintEqualTo(24);
