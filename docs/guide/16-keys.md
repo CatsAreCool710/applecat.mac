@@ -89,6 +89,7 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 - **Command+Shift+Page down**: Move down
 - **Option+Return**: Buffer settings
 - **Command+W**: Close
+- **Command+W in a buffer's own window**: Put the buffer back in the main window
 - **Command+Shift+T**: Reopen closed buffer
 
 ## Go menu

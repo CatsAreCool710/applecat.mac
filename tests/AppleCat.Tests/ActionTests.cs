@@ -869,6 +869,45 @@ public sealed class KeyStyleTests
         }
     });
 
+    [Fact]
+    public void Closing_an_own_window_on_the_mac_leaves_the_channel_open() => OneThread.Run(async () =>
+    {
+        var before = KeyStyle.Names;
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            using var server = new ScriptedServer();
+            await using var app = new TestApp(server.Config("#cats")) { Server = server };
+            _ = app.Network.ConnectAsync();
+            await server.Accept();
+            await server.Expect("JOIN #cats");
+            await server.Send(":me!u@h JOIN #cats", ":s 353 me = #cats :me @ann", ":s 366 me #cats :End");
+            await app.Until(() => app.Network.Find("#cats") is { IsIn: true }, "we are in it");
+            var cats = app.Conversation("#cats");
+            app.App.Current = cats;
+            var window = new TestWindow(app.App) { IsOwnWindow = true };
+            using var actions = new ChatActions(app.App, window);
+            var keys = KeyChord.Parse("Command+W")!.Value;
+            Assert.True(actions.Press(keys));
+            Assert.Equal(["close window"], window.Did);
+            Assert.DoesNotContain(await server.Rest(app), line => line.StartsWith("PART ", StringComparison.Ordinal));
+            Assert.Same(cats, app.Network.Find("#cats"));
+            Assert.True(cats.IsIn);
+
+            using var main = new ChatActions(app.App, new TestWindow(app.App));
+            Assert.Equal(keys, main.KeysOf(main.All.Single(a => a.Id == "close")));
+
+            app.App.Preferences.Keys["bold"] = "Ctrl+W";
+            app.App.ApplyPreferences();
+            Assert.True(actions.Press(keys));
+            Assert.Equal("format Bold", window.Did[^1]);
+        }
+        finally
+        {
+            KeyStyle.Names = before;
+        }
+    });
+
     [Theory]
     [InlineData("Enter", "Return")]
     [InlineData("Backspace", "Delete")]

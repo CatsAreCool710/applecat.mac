@@ -945,7 +945,7 @@ public sealed class SettingsPages
         var f = new Form("Reading");
         f.Check("Open buffers at the first _unread message", _p.OpensAtUnread, v => _p.OpensAtUnread = v);
         f.Choice("Closing a channel that you are _in", ["Leaves and closes it", "Asks first", "Leaves it but keeps it open, and closes it the next time"], (int)_p.JoinedClosing, v => _p.JoinedClosing = (JoinedClosing)v);
-        _closing = f.Choice(KeyStyle.In("Ctrl+_W closes"), ["The buffer", "The window"], (int)_p.CloseKey);
+        _closing = f.Choice(KeyStyle.OnMac ? "Command+_W in the main window closes" : "Ctrl+_W closes", ["The buffer", "The window"], (int)_p.CloseKey);
         f.Choice("_Closing a buffer goes to", ["The one you used last", "The next in the list"], (int)_p.AfterClosing, v => _p.AfterClosing = (AfterClosing)v);
         f.Choice("_Return to the list at", ["Last position", "Newest message"], _p.ListStartsAtNewest ? 1 : 0, v => _p.ListStartsAtNewest = v == 1);
         f.Number("Show only the start of messages _longer than (characters, 0 for never)", _p.FoldsMessagesAt, 0, 100000, v => _p.FoldsMessagesAt = v is > 0 and < 100 ? 100 : v);

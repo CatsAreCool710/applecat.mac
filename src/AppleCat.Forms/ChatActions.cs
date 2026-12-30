@@ -929,9 +929,10 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("conversation_settings", "Buffer s_ettings…", "Alt+Enter", () => _ = ConversationPages.ShowAsync(_window, Shown!), HasShown);
         Add("leave", "Lea_ve but keep open", "", () => _ = Shown!.Network.LeaveAsync(Shown, staysOpen: true), () => IsChannel() && Shown!.IsIn);
         Add("detach_channel", "Detach", "", () => _ = DetachAsync(Shown!), () => CanDetach(Shown));
-        Add("close", "_Close", "Ctrl+W", () => _ = Shown!.Buffer.Network.CloseByHandAsync(Shown.Buffer), () => Shown is { Kind: not ConversationKind.Server });
+        var closesWindow = KeyStyle.OnMac && _window.IsOwnWindow;
+        Add("close", "_Close", closesWindow ? "" : "Ctrl+W", () => _ = Shown!.Buffer.Network.CloseByHandAsync(Shown.Buffer), () => Shown is { Kind: not ConversationKind.Server });
         Add("reopen", "Reopen close_d buffer", "Ctrl+Shift+T", () => _ = _app.ReopenBufferAsync(), () => _app.CanReopen);
-        Add("close_window", "Close _window", "", _window.CloseWindow);
+        Add("close_window", "Close _window", closesWindow ? "Ctrl+W" : "", _window.CloseWindow);
 
         Add("go_to", "_Go to buffer…", "Ctrl+G", () => _ = GoToAsync(), HasShown);
         Add("next", "_Next buffer", "Ctrl+Tab", () => _window.Go(_app.Neighbor(1)), HasShown);

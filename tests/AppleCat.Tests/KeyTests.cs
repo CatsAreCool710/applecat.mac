@@ -118,6 +118,34 @@ public sealed class KeyTests
     }
 
     [Fact]
+    public void Settings_call_the_key_return_and_offer_a_choice_for_the_main_window() => Core.Tests.OneThread.Run(async () =>
+    {
+        var before = KeyStyle.Names;
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            await using var app = new Core.Tests.TestApp();
+            using var actions = new ChatActions(app.App, new TestWindow(app.App));
+            var answers = new Answers();
+            answers.Next.Enqueue(pages =>
+            {
+                var fields = pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields).ToList();
+                var choices = fields.OfType<ChoiceField>();
+                Assert.Equal(["Return", "Command+Return, and Return starts a new line"], choices.Single(f => f.Name == "Send messages with").Choices);
+                Assert.Contains(fields, f => f.Name == "Return uses the first suggestion");
+                choices.Single(f => f.Name == "Command+W in the main window closes").Value = 1;
+                return true;
+            });
+            await MorePages.ShowSettingsAsync(answers, new SettingsHost(app.App, actions.All) { Menus = actions.Menus }, "");
+            Assert.Equal("Command+W", actions.KeysOf(actions.All.Single(a => a.Id == "close_window"))?.Shown);
+        }
+        finally
+        {
+            KeyStyle.Names = before;
+        }
+    });
+
+    [Fact]
     public void Every_usual_shortcut_is_free_and_can_be_shown() => Core.Tests.OneThread.Run(async () =>
     {
         var before = (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Usual);
