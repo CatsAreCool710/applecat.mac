@@ -38,25 +38,24 @@ internal static partial class Theme
         : colors.IsDark ? new(p, colors, Rgb.From(0x1E1E1E), Rgb.From(0x323232), Rgb.From(0x464646))
         : new(p, colors, Rgb.White, Rgb.From(0xECECEC), Rgb.From(0xDCDCDC));
 
-    /// <summary>
-    /// The background that messages are hardest to read on. What can be read there can be read on the
-    /// others, when a row is selected, shaded or a mention.
-    /// </summary>
-    public static Rgb Hardest(Preferences p, WindowColors colors, bool isMention)
-    {
-        IEnumerable<Rgb> all = [colors.Selected, colors.Back];
-        all = isMention ? all.Append(colors.Mention) : p.ShadesRows ? all.Append(colors.Shade) : all;
-        return all.MinBy(b => ReadableColors.Contrast(b, colors.IsDark ? Rgb.White : Rgb.Black));
-    }
+    /// <summary>Colors for messages, whether they are selected, shaded or mentions.</summary>
+    public static LineComposer ComposerOf(Preferences p, WindowColors colors, Func<ChatLine, Conversation?> home, Func<FoundWords?>? found) =>
+        new(p, hasColors: true, colors.Hardest)
+        {
+            HasIcons = true,
+            TakesClicks = true,
+            HomeOf = l => home(l)?.Network,
+            Found = found is null ? null : new(found, colors.Found, colors.FoundText),
+            Rows = new RowColors(p, colors, colors.Mention, colors.Shade),
+        };
 
     /// <summary>One of the colors of chat, for what is in the lists beside the messages.</summary>
-    public static Rgb Chat(Preferences p, WindowColors colors, string name) => ChatColors.Of(p, ChatColors.All.First(c => c.Name == name), colors.IsDark, colors.Selected);
+    public static Rgb Chat(Preferences p, WindowColors colors, string name) => ChatColors.Of(p, ChatColors.All.First(c => c.Name == name), colors);
 
     /// <summary>The color of plain text in messages, or of what is less important, such as the time.</summary>
-    /// <param name="behind">The background it has to be readable on.</param>
-    public static Rgb InMessages(Preferences p, WindowColors colors, Rgb behind, bool isTime = false)
+    public static Rgb InMessages(Preferences p, WindowColors colors, bool isTime = false)
     {
         var name = isTime && (!p.HasFullContrast || ChatColors.OwnOf(p, "time") is not null) ? "time" : "text";
-        return ChatColors.Of(p, ChatColors.All.First(c => c.Name == name), colors.IsDark, behind);
+        return Chat(p, colors, name);
     }
 }

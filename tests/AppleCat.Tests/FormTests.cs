@@ -499,6 +499,21 @@ public sealed class FormTests
         Assert.Equal("mine/{network}-other.log", name.Value);
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_desktops_high_contrast_is_explained_without_changing_the_setting(bool strong) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var pages = SettingsPages.Make(new(app.App, []) { SystemHighContrast = strong }, new Answers());
+        var fields = pages.All.SelectMany(g => g.Tabs).SelectMany(f => f.Fields);
+        Assert.Equal(strong, fields.OfType<NoteField>().Any(n => n.Text.Contains("desktop has turned on high contrast", StringComparison.Ordinal)));
+        Assert.False(Find<CheckField>(pages, "High contrast").Value);
+        pages.Accept();
+        Assert.False(app.App.Preferences.HasHighContrast);
+        pages.OnClosed();
+    });
+
     [Fact]
     public void Settings_that_are_only_looked_at_stay_the_same() => OneThread.Run(async () =>
     {

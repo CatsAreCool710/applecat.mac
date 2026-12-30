@@ -27,16 +27,7 @@ namespace AppleCat.Mac;
 /// <param name="Found">What is searched for in the messages now.</param>
 internal sealed record MessageLook(Preferences Preferences, WindowColors Colors, Func<ChatLine, Conversation?> Home, Func<FoundWords?>? Found = null)
 {
-    private readonly LineComposer _usual = Make(Preferences, Colors, Home, Found, isMention: false);
-    private readonly LineComposer _mention = Make(Preferences, Colors, Home, Found, isMention: true);
-
-    private static LineComposer Make(Preferences p, WindowColors colors, Func<ChatLine, Conversation?> home, Func<FoundWords?>? found, bool isMention) => new(p, hasColors: true, Theme.Hardest(p, colors, isMention))
-    {
-        HasIcons = true,
-        TakesClicks = true,
-        HomeOf = l => home(l)?.Network,
-        Found = found is null ? null : new(found, colors.Found, colors.FoundText),
-    };
+    public LineComposer Composer { get; } = Theme.ComposerOf(Preferences, Colors, Home, Found);
 
     /// <summary>The look with some preferences, which needn't be in use.</summary>
     public static MessageLook Of(Preferences p, Func<ChatLine, Conversation?>? home = null, Func<FoundWords?>? found = null) =>
@@ -50,13 +41,10 @@ internal sealed record MessageLook(Preferences Preferences, WindowColors Colors,
     /// <summary>How wide the list is, or 0 when that isn't known.</summary>
     public Func<NFloat> Width { get; init; } = static () => 0;
 
-    /// <summary>Mentions have another background, which their colors have to be readable on.</summary>
-    public LineComposer ComposerFor(ChatLine line) => IsMention(line) ? _mention : _usual;
-
     public ServerRules Rules(ChatLine line) => Home(line)?.Network.Rules ?? ServerRules.Default;
 
     /// <summary>The color of plain text in a line, or of its time.</summary>
-    public Rgb TextOf(ChatLine line, bool isTime = false) => Theme.InMessages(Preferences, Colors, Theme.Hardest(Preferences, Colors, IsMention(line)), isTime);
+    public Rgb TextOf(bool isTime = false) => Theme.InMessages(Preferences, Colors, isTime);
 
     public RowBack BackOf(ChatLine line) => new(IsMention(line) ? Colors.Mention : Preferences.ShadesRows && line.IsShaded ? Colors.Shade : Colors.Back, line.Kind == LineKind.NewMessages);
 
@@ -105,7 +93,7 @@ internal static class MessageText
     public static (NSAttributedString Text, NSRange Nick, IReadOnlyList<PictureIn> Pictures) Of(ChatLine line, MessageLook look)
     {
         var p = look.Preferences;
-        var ink = new Ink(look.TextOf(line), look.BackOf(line).Color, look.Fonts, p.ColorsEmoji);
+        var ink = new Ink(look.TextOf(), look.BackOf(line).Color, look.Fonts, p.ColorsEmoji);
         List<PictureIn> pictures = [];
         var all = new NSMutableAttributedString();
         var nick = new NSRange(0, 0);
@@ -156,7 +144,7 @@ internal static class MessageText
             }
         }
 
-        var (time, head, body) = look.ComposerFor(line).Compose(line, look.Rules(line));
+        var (time, head, body) = look.Composer.Compose(line, look.Rules(line));
         if (line.Kind == LineKind.NewMessages)
         {
             body = [.. body.Select(b => b with { Look = b.Look with { IsBold = true } })];
@@ -175,7 +163,7 @@ internal static class MessageText
             }
         }
 
-        var dim = new Look(look.TextOf(line, isTime: true));
+        var dim = new Look(look.TextOf(isTime: true));
         void AddTime(string text)
         {
             var start = all.Length;
@@ -248,7 +236,7 @@ internal static class MessageText
             AddTime(" " + time);
         }
 
-        if (look.ComposerFor(line).TitleBelow(line) is { Count: > 0 } title)
+        if (look.Composer.TitleBelow(line) is { Count: > 0 } title)
         {
             Add(LineSeparator.ToString());
             AddAll(title);
@@ -275,7 +263,7 @@ internal static class MessageText
     /// <summary>Text on the usual background of messages, such as what is still being written.</summary>
     public static NSAttributedString Of(IReadOnlyList<Piece> pieces, MessageLook look)
     {
-        var ink = new Ink(Theme.InMessages(look.Preferences, look.Colors, look.Colors.Back), look.Colors.Back, look.Fonts, look.Preferences.ColorsEmoji);
+        var ink = new Ink(Theme.InMessages(look.Preferences, look.Colors), look.Colors.Back, look.Fonts, look.Preferences.ColorsEmoji);
         var all = new NSMutableAttributedString();
         foreach (var piece in pieces)
         {

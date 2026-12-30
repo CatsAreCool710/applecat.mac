@@ -58,6 +58,11 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
     /// <summary>What marks the words that are searched for. Null where nothing is.</summary>
     public FoundMarks? Found { get; init; }
 
+    /// <summary>Checks the other backgrounds too, since black and white can both be readable on gray.</summary>
+    public RowColors? Rows { get; init; }
+
+    private Rgb Fit(Rgb color) => Rows?.Fit(color) ?? color;
+
     /// <summary>Where the words after the start of a long message lead, which show all of it. No address begins like this.</summary>
     public const string More = " more";
 
@@ -121,7 +126,7 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
         var color = ChatColors.All.First(c => c.Name == name);
         var usual = ChatColors.All[0];
         return !hasColors || (color.Light == usual.Light && color.Dark == usual.Dark && ChatColors.OwnOf(preferences, name) is null) ? null
-            : ChatColors.Of(preferences, color, _isDark, background);
+            : Fit(ChatColors.Of(preferences, color, _isDark, background));
     }
 
     public Look LookOf(ChatLine line) => line.Kind switch
@@ -185,7 +190,7 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
         // The shape only helps the eye. What is said about a message is without it.
         var shape = preferences.ShowsNickShapes && line.Sender.Length > 0 ? ReadableColors.ShapeOf(line.Sender) + " " : "";
         return new(shape + line.Sender, new(
-            !hasColors ? null : NickColors.Of(HomeOf?.Invoke(line), line.Sender, line.IsOwn, preferences, background, Contrast) ?? Chat(line.IsOwn ? "own_nick" : "nick"),
+            !hasColors ? null : NickColors.Of(HomeOf?.Invoke(line), line.Sender, line.IsOwn, preferences, background, Contrast) is { } nick ? Fit(nick) : Chat(line.IsOwn ? "own_nick" : "nick"),
             IsBold: true))
         { IsNick = true };
     }
@@ -463,7 +468,13 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
             };
         }
 
-        return front is { } own ? look with { Front = ReadableColors.On(look.Back ?? background, ChatColors.Of(preferences, own), Contrast) } : look;
+        if (front is not { } own)
+        {
+            return look;
+        }
+
+        var color = ReadableColors.On(look.Back ?? background, ChatColors.Of(preferences, own), Contrast);
+        return look with { Front = look.Back is null ? Fit(color) : color };
     }
 
     /// <summary>In the order that the user's own formats give.</summary>

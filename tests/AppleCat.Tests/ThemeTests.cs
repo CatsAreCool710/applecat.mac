@@ -94,17 +94,43 @@ public sealed class ThemeTests
             {
                 var preferences = new Preferences { ColorTheme = theme, HasHighContrast = hasHighContrast, ShadesRows = true };
                 var colors = WindowColors.Of(preferences, isDark);
-                foreach (var (isMention, own) in new[] { (false, colors.Shade), (true, colors.Mention) })
+                foreach (var own in new[] { colors.Shade, colors.Mention })
                 {
-                    var hardest = Theme.Hardest(preferences, colors, isMention);
                     foreach (var isTime in new[] { false, true })
                     {
-                        var text = Theme.InMessages(preferences, colors, hardest, isTime);
+                        var text = Theme.InMessages(preferences, colors, isTime);
                         Assert.All([colors.Back, colors.Selected, own], b => Assert.True(ReadableColors.Contrast(b, text) >= least, $"{theme?.Name}: {text} on {b}, {ReadableColors.Contrast(b, text)}"));
                     }
                 }
             }
         }
+    }
+
+    [Theory]
+    [InlineData("link")]
+    [InlineData("time")]
+    [InlineData("text")]
+    public void White_on_gray_has_to_stand_out_on_the_white_background_too(string name)
+    {
+        var p = new Preferences { Colors = new() { ["background"] = "#FFFFFF", ["window_text"] = "#000000", ["selected"] = "#757575", [name] = "#FFFFFF" } };
+        var colors = WindowColors.Of(p, false);
+        var front = name == "link" ? Theme.Chat(p, colors, name) : Theme.InMessages(p, colors, isTime: name == "time");
+        Assert.All([colors.Back, colors.Selected, colors.Shade, colors.Mention],
+            b => Assert.True(ReadableColors.Contrast(b, front) >= ReadableColors.Enough, $"{name}: {front} on {b}"));
+        Assert.True(ReadableColors.Contrast(colors.FoundText, colors.Found) >= ReadableColors.Enough);
+        var composer = Theme.ComposerOf(p, colors, static _ => null, static () => null);
+        var white = AppleCat.Irc.Text.TextColor.Exact(0xFFFFFF);
+        var letters = composer.ForReading(new(Foreground: white)).Front;
+        Assert.True(ReadableColors.Contrast(letters!.Value, colors.Back) >= ReadableColors.Enough);
+        Assert.Equal(colors.FoundText, composer.Found!.Text);
+        var hidden = composer.ForReading(new(Foreground: white, Background: white));
+        Assert.Equal(hidden.Front, hidden.Back);
+    }
+
+    [Fact]
+    public void Settings_says_when_the_system_has_turned_up_the_contrast()
+    {
+        Assert.Contains("SystemHighContrast = NSWorkspace.SharedWorkspace.AccessibilityDisplayShouldIncreaseContrast", Read("MainWindow.Actions.cs"), StringComparison.Ordinal);
     }
 
     [Fact]

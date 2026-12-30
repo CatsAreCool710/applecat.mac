@@ -66,6 +66,9 @@ public sealed record SettingsHost(ChatApp App, IReadOnlyList<AppAction> Actions)
     /// <summary>What this system's windows can do besides.</summary>
     public WindowTraits Traits { get; init; }
 
+    /// <summary>The system is already showing everything with more contrast.</summary>
+    public bool SystemHighContrast { get; init; }
+
     /// <summary>The system's own voice, for when no screen reader runs, or null when there is none.</summary>
     public VoiceChoice? Voice { get; init; }
 
@@ -876,6 +879,11 @@ public sealed class SettingsPages
         zoom.Changed += () => _zoom.Value = zoom.Value;
         _zoom.Changed += () => zoom.Value = _zoom.Value;
         Tick(f, "_High contrast", _p.HasHighContrast, (p, v) => p.HasHighContrast = v);
+        if (_host.SystemHighContrast)
+        {
+            f.Note("The desktop has turned on high contrast for all programs.");
+        }
+
         Tick(f, "Same _contrast for times and details as for messages", _p.HasFullContrast, (p, v) => p.HasFullContrast = v);
         Tick(f, "_Bold text for all messages", _p.HasBoldText, (p, v) => p.HasBoldText = v);
         Tick(f, "Sha_pes before nicks", _p.ShowsNickShapes, (p, v) => p.ShowsNickShapes = v);

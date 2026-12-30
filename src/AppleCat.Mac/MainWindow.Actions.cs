@@ -34,6 +34,7 @@ internal sealed partial class MainWindow
         Traits = WindowTraits.ThickFocus | WindowTraits.LargeTargets | WindowTraits.Frame | WindowTraits.OnTop | WindowTraits.TitleBar | WindowTraits.SeeThrough,
         Voice = _speaker.Voices,
         HasSpelling = true,
+        SystemHighContrast = NSWorkspace.SharedWorkspace.AccessibilityDisplayShouldIncreaseContrast,
         UpdatesItself = true,
         Tray = "Dock",
         Attention = "Have the icon in the _Dock bounce for alerts",
