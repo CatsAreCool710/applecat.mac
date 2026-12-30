@@ -253,15 +253,11 @@ public static partial class MorePages
             return null;
         }
 
-        if (await app.OpenAsync(found[list.Selected]) is { } line)
+        if (await app.OpenAsync(found[list.Selected], app.Ask()) is { } opened)
         {
             // The next older and newer ones are found with the keys for that.
-            if (app.Current is { } opened)
-            {
-                Finding.Start(opened, words, line);
-            }
-
-            return line;
+            Finding.Start(opened.Where, words, opened.Line);
+            return opened.Went ? opened.Line : null;
         }
 
         dialogs.Say("That message isn't there any more");

@@ -139,6 +139,46 @@ public sealed class PagesTests
         Directory.Delete(Path.GetDirectoryName(file)!, recursive: true);
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Searching_leaves_the_result_in_the_right_buffer(bool types) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var here = app.App.Current = app.Network.Server;
+        var reads = 0;
+        app.App.Written = () => types && ++reads > 1 ? "typing" : "before";
+        app.App.History.Add(app.Network.Config.Id, "ann", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", "a word"));
+        var answers = new SearchAnswers(app);
+        var line = await MorePages.SearchAsync(answers, app.App, here, "word")
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.False(Finding.HasStarted(here));
+        Assert.True(Finding.HasStarted(app.Network.OpenChat("ann")));
+        if (types)
+        {
+            Assert.Same(here, app.App.Current);
+            Assert.Null(line);
+            Assert.DoesNotContain("That message isn't there any more", answers.Said);
+        }
+        else
+        {
+            Assert.Equal("ann", app.App.Current?.Name);
+            Assert.Equal("a word", line?.Text);
+        }
+    });
+
+    private sealed class SearchAnswers(TestApp app) : Answers, IDialogs
+    {
+        async Task<bool> IDialogs.ShowApartAsync(Func<IDialogs, Pages> make)
+        {
+            var pages = make(this);
+            var list = Assert.Single(FieldsOf(pages).OfType<ListField>());
+            await app.Until(() => list.Rows.Count > 0, "the saved message");
+            Assert.Single(list.Rows);
+            return true;
+        }
+    }
+
     [Fact]
     public void A_closed_buffer_opens_from_the_saved_history() => OneThread.Run(async () =>
     {

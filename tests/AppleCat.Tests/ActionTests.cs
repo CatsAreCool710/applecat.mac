@@ -147,6 +147,39 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
 public sealed class ActionTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Typing_while_a_message_is_loading_keeps_the_current_selection(bool types) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var here = app.App.Current = app.Network.Server;
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        var reads = 0;
+        app.App.Written = () => types && ++reads > 1 ? "typing" : "before";
+        const string Text = "a word https://example.org/";
+        app.App.History.Add(app.Network.Config.Id, "ann", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", Text));
+        actions.All.Single(a => a.Id == "links_window").Run();
+        await app.Until(() => window.Opened.Count > 0, "the links");
+        var pages = Assert.Single(window.Opened);
+        var buttons = pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields).OfType<ButtonsField>().SelectMany(b => b.Buttons);
+        await buttons.Single(b => b.Label == "_Go to message").Run();
+        await app.Until(() => window.Selected is not null || (app.Network.Find("ann") is { } there && Finding.HasStarted(there)), "the result");
+        pages.OnClosed();
+        if (types)
+        {
+            Assert.Same(here, app.App.Current);
+            Assert.Null(window.Selected);
+            Assert.DoesNotContain("That message isn't there any more", window.Said);
+        }
+        else
+        {
+            Assert.Equal("ann", app.App.Current?.Name);
+            Assert.Equal(Text, window.Selected?.Text);
+        }
+    });
+
     private static KeyChord Keys(string text) => KeyChord.Parse(text)!.Value;
 
     private static ChatLine Line(TestApp app, string sender, string text, string? id = null) => new(app.App.Wording)

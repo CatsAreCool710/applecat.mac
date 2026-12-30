@@ -644,6 +644,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private void ListenToAll()
     {
         _app.Client = _actions;
+        _app.Written = () => Front._box.Text;
         _app.MayOpen = () => !_app.HasDialog && Front._box.Text.Trim().Length == 0;
         _app.IsBeingReadAbove = c => All.Any(w => w._panes.Exists(p => p.Messages.IsReadingAbove(c)));
         _app.PropertyChanged += (_, e) =>

@@ -1432,13 +1432,14 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     private async Task GoToFoundAsync(FoundLine found)
     {
-        if (await _app.OpenAsync(found) is { } line)
-        {
-            _window.GoToLine(line);
-        }
-        else
+        var place = await _app.OpenAsync(found, _app.Ask());
+        if (place is null)
         {
             _window.Say("That message isn't there any more");
+        }
+        else if (place is { Went: true } opened)
+        {
+            _window.GoToLine(opened.Line);
         }
     }
 

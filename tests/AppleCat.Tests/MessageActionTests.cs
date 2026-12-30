@@ -108,6 +108,12 @@ public sealed class MessageActionTests
     }
 
     [Fact]
+    public void A_late_search_checks_the_text_in_the_front_message_box()
+    {
+        Assert.Contains("_app.Written = () => Front._box.Text;", Read("MainWindow.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_message_keeps_its_attributes_after_the_window_is_painted()
     {
         var dialog = Read("DialogWindow.cs");
