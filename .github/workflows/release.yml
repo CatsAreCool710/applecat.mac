@@ -77,6 +77,7 @@ jobs:
             release/*.zip
       - run: |
           python3 scripts/release.py notes > notes.md
+          scripts/tag-fits.sh "v$VERSION" "$GITHUB_SHA"
           # What follows # is the name that the page of the release shows. The app looks for the end of
           # the file's own name, so that has to stay.
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \

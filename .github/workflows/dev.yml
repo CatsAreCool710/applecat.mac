@@ -24,6 +24,8 @@ jobs:
   version:
     name: Whether there is something new
     needs: ci
+    # Started by hand, it can be another branch, which is only tested. People get what is on dev.
+    if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -93,6 +95,7 @@ jobs:
       - run: |
           # shellcheck disable=SC2086 # Nothing when there is none.
           python3 scripts/release.py dev-notes $BEFORE > notes.md
+          scripts/tag-fits.sh "v$VERSION" "$GITHUB_SHA"
           # What follows # is the name that the page of the release shows. The app looks for the end of
           # the file's own name, so that has to stay.
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
