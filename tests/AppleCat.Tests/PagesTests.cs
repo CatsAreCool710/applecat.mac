@@ -211,6 +211,58 @@ public sealed class PagesTests
         Assert.Contains("1 newer line stays", Assert.Single(answers.Said), StringComparison.Ordinal);
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_history_window_can_report_a_failed_read_and_repair_a_file(bool fails) => OneThread.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("applecat-history-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "history.db");
+            await using var app = new TestApp(history: new HistoryStore(path));
+            app.App.History.Add(app.Network.Config.Id, "ann", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", "hello"));
+            Assert.Single(await app.App.KeptAsync());
+            if (fails)
+            {
+                using var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Pooling=False");
+                db.Open();
+                using var command = db.CreateCommand();
+                command.CommandText = "UPDATE lines SET time = $time";
+                command.Parameters.AddWithValue("$time", long.MaxValue);
+                Assert.Equal(1, command.ExecuteNonQuery());
+            }
+
+            var answers = new Answers();
+            HistoryPages.Open(answers, app.App);
+            var pages = Assert.Single(answers.Opened);
+            var fields = FieldsOf(pages).ToList();
+            var buffers = fields.OfType<ListField>().Single();
+            await app.Until(() => buffers.Rows.Count > 0 || buffers.Empty.StartsWith("The history", StringComparison.Ordinal)
+                || answers.Said.Count > 0, "the saved buffers");
+            if (fails)
+            {
+                Assert.StartsWith("The history can't be read", buffers.Empty, StringComparison.Ordinal);
+                Assert.DoesNotContain("No history is saved", answers.Said);
+            }
+
+            var repair = Assert.Single(fields.OfType<ButtonsField>().SelectMany(f => f.Buttons), b => Field.Plain(b.Label) == "Repair history");
+            if (!fails)
+            {
+                await repair.Run().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+                Assert.Contains(answers.Said, s => s.Contains("Saved 1 line", StringComparison.Ordinal));
+                Assert.Contains("ann", Assert.Single(buffers.Rows), StringComparison.Ordinal);
+                Assert.True(File.Exists(path + ".broken"));
+            }
+
+            pages.OnClosed();
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    });
+
     [Fact]
     public void A_closed_buffer_opens_from_the_saved_history() => OneThread.Run(async () =>
     {

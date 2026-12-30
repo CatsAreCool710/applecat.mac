@@ -30,6 +30,7 @@ public sealed class HistoryPages
     private readonly ListField _list;
     private readonly ButtonsField _buttons;
     private List<Row> _rows = [];
+    private bool _repairing;
 
     private HistoryPages(IDialogs dialogs, ChatApp app)
     {
@@ -41,7 +42,8 @@ public sealed class HistoryPages
             new ButtonAction("_Open", OpenAsync) { CanRun = () => Selected is { IsRemoved: false } },
             new ButtonAction("_Export…", () => Selected is { } row ? ExportPages.ShowAsync(dialogs, app, [row.Saved], row.Name) : Task.CompletedTask) { CanRun = () => Selected is not null },
             new ButtonAction("_Delete…", DeleteAsync) { CanRun = () => Selected is not null },
-            new ButtonAction("Export _all…", () => ExportPages.ShowAsync(dialogs, app, [.. _rows.Select(r => r.Saved)], Wording.Count(_rows.Count, "buffer", "buffers"))) { CanRun = () => _rows.Count > 0 });
+            new ButtonAction("Export _all…", () => ExportPages.ShowAsync(dialogs, app, [.. _rows.Select(r => r.Saved)], Wording.Count(_rows.Count, "buffer", "buffers"))) { CanRun = () => _rows.Count > 0 },
+            new ButtonAction("_Repair history", RepairAsync) { CanRun = () => !_repairing });
         _list.Chosen = OpenAsync;
         _list.Removed = () => _ = DeleteAsync();
         _onlyClosed.Changed += () => _ = RefreshAsync(focuses: false, tellsCount: true);
@@ -61,7 +63,7 @@ public sealed class HistoryPages
 
     private async Task RefreshAsync(bool focuses, bool tellsCount = false)
     {
-        var saved = await _app.KeptAsync();
+        var (saved, problem) = await _app.TryKeptAsync();
         if (_pages.IsClosed)
         {
             return;
@@ -70,7 +72,7 @@ public sealed class HistoryPages
         // The row that was selected stays it, wherever it is by now.
         var before = Selected?.Saved;
         _rows = [.. saved.Where(s => !_onlyClosed.Value || !_app.IsOpen(s)).Select(s => new Row(s, _app.NameOf(s), _app.Describe(s), _app.NetworkOf(s) is null))];
-        _list.Empty = saved.Count == 0 ? "No history is saved" : "No closed buffer has history";
+        _list.Empty = problem ?? (saved.Count == 0 ? "No history is saved" : "No closed buffer has history");
         var at = _rows.FindIndex(r => (r.Saved.NetworkId, r.Saved.Name) == (before?.NetworkId, before?.Name));
         _list.Fill(_rows.Select(r => r.ToString()), at >= 0 ? at : Math.Max(0, _list.Selected), focuses);
         _buttons.Refresh();
@@ -99,6 +101,33 @@ public sealed class HistoryPages
 
         _pages.Close();
         return Task.CompletedTask;
+    }
+
+    private async Task RepairAsync()
+    {
+        if (_repairing)
+        {
+            return;
+        }
+
+        _repairing = true;
+        _buttons.Refresh();
+        var (worked, answer) = await _app.History.RepairAsync();
+        _repairing = false;
+        if (worked && !_pages.IsClosed)
+        {
+            await RefreshAsync(focuses: true);
+        }
+
+        if (_pages.IsClosed)
+        {
+            _app.Announcer.Answer(answer);
+        }
+        else
+        {
+            _buttons.Refresh();
+            _dialogs.Say(answer);
+        }
     }
 
     private async Task DeleteAsync()
