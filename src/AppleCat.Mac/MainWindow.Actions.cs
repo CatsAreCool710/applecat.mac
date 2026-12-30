@@ -480,24 +480,26 @@ internal sealed partial class MainWindow
         }
     }
 
-    public async Task ExitAsync()
+    public Task ExitAsync() => ExitAsync(logout: false);
+
+    private async Task ExitAsync(bool logout)
     {
         if (_main is not null)
         {
-            await _main.ExitAsync();
+            await _main.ExitAsync(logout);
         }
         else if (_leaving is null && !_isExiting)
         {
             _isExiting = true;
             try
             {
-                if (IsAway && HasToAsk)
+                if (!logout && IsAway && HasToAsk)
                 {
                     // A question needs a window that it belongs to.
                     Present();
                 }
 
-                if ((!HasToAsk || await AgreesAsync("Exit AppleCat?")) && await ScriptEditor.MayCloseAllAsync(this, Present))
+                if ((logout || !HasToAsk || await AgreesAsync("Exit AppleCat?")) && await ScriptEditor.MayCloseAllAsync(this, Present))
                 {
                     await LeaveAsync();
                 }
@@ -519,10 +521,10 @@ internal sealed partial class MainWindow
     public NSMenu? DockMenu() => Menus.Of([.. _actions.IconMenu(Present).Select(e => e.Entry)]);
 
     /// <summary>For Quit in the menu of the Dock, where another program can be in front.</summary>
-    public void AskToExit()
+    public void AskToExit(bool logout)
     {
         Present();
-        _ = RunAsync(ExitAsync());
+        _ = RunAsync(ExitAsync(logout));
     }
 
     public bool IsLeaving => _leaving is not null;

@@ -26,6 +26,7 @@
     <Compile Include="../../src/AppleCat.Mac/SingleInstance.cs" Link="SingleInstance.cs" />
     <Compile Include="../../src/AppleCat.Mac/Theme.Colors.cs" Link="Theme.Colors.cs" />
     <Compile Include="../../src/AppleCat.Mac/SoundChoice.cs" Link="SoundChoice.cs" />
+    <Compile Include="../../src/AppleCat.Mac/Closing.cs" Link="Closing.cs" />
     <Compile Include="../../src/AppleCat.Mac/Updater.cs" Link="Updater.cs" />
     <None Include="../../LICENSE" CopyToOutputDirectory="PreserveNewest" Link="Licenses/GPL-3.0.txt" />
     <None Include="../../src/AppleCat.Mac/Licenses/*.txt" CopyToOutputDirectory="PreserveNewest" LinkBase="Licenses" />

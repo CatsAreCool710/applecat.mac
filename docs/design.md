@@ -70,6 +70,8 @@ Only one AppleCat can have a data folder open, because it keeps the settings and
 
 Closing the window ends AppleCat, as it does in Windows. Hiding it with Command+H, or minimizing it, keeps it connected.
 
+When you log out, AppleCat leaves without asking about the connections. Only if it can't keep unsaved changes in the script editor does it stop the logout and ask about those changes. After you answer, log out again.
+
 ## Updates
 
 AppleCat finds newer versions of itself among the releases on GitHub, and takes only a file that ends in `-macos.zip` and whose SHA-256 GitHub tells. It is unpacked with the Mac's own tool, and its signature has to fit what is in it.
