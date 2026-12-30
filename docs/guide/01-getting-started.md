@@ -4,7 +4,7 @@
 
 AppleCat needs macOS 14 or later, on a Mac with Apple silicon or an Intel processor. It comes as [development builds](https://github.com/CatsAreCool710/applecat.mac/releases), which have the newest changes and may have bugs.
 
-Download the disk image there and open it. Drag AppleCat to the Applications folder, or copy it with Command+C and paste it there with Command+V, and open it from there.
+Under **Assets**, download **AppleCat for the Mac (disk image)**, the file ending in `.dmg` and open it. Drag AppleCat to the Applications folder, or copy it with Command+C and paste it there with Command+V, and open it from there.
 
 At the first start, macOS says that it can't check who made AppleCat, because it isn't signed with a certificate from Apple. If you want to open it anyway, go to Privacy & Security in System Settings, and choose Open Anyway. This is needed once. Updates that AppleCat installs itself don't ask again.
 
