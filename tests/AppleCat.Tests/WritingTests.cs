@@ -678,6 +678,49 @@ public sealed class WritingTests
     });
 
     [Fact]
+    public void Tab_says_that_there_is_nothing_more_before_it_leaves_the_box() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var box = new TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        writing.Show(app.Network.OpenChat("ann"));
+
+        // What is said, or null when Tab goes on to the next control.
+        string? Tab(string? typed = null, int by = 1)
+        {
+            if (typed is not null)
+            {
+                writing.Put(typed);
+            }
+
+            app.Listener.Take();
+            return writing.Complete(by) ? Assert.Single(app.Listener.Take()).TrimStart('!', ' ') : null;
+        }
+
+        // The same again, as if it was typed anew.
+        for (var time = 0; time < 2; time++)
+        {
+            Assert.Equal("highlight_word", Tab("/beep hi"));
+            Assert.Equal("/beep highlight_word ", box.Text);
+            Assert.Equal("No more matches", Tab());
+            Assert.Equal("/beep highlight_word ", box.Text);
+            Assert.Null(Tab());
+        }
+
+        // What can follow comes first.
+        Assert.Equal("tab_completion", Tab("/set tab_comp"));
+        Assert.Contains(Tab(), new[] { "on", "off" });
+
+        // A space that the user typed, and Shift+Tab, go on right away.
+        Assert.Equal("highlight_word", Tab("/beep hi"));
+        Assert.Null(Tab(by: -1));
+        Assert.Equal("No match", Tab("hi zz"));
+        Assert.Null(Tab());
+        Assert.Null(Tab("hello "));
+        Assert.Null(Tab(""));
+    });
+
+    [Fact]
     public void Names_and_formatting_go_where_the_caret_is() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

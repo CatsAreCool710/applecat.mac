@@ -176,6 +176,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- Tab after a finished word says "No more matches" and stays in the message box, and only the next one leaves it
 - Pinned, Change buffer and Layouts are under Order and view in the Buffer menu
 - For new users closing the main window leaves AppleCat running in the Dock
 - AppleCat opens ftp and gemini links too, after a question that names the site
@@ -228,6 +229,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- Going away on every network, or by itself, leaves out the bouncer's own connection, which counted as one more network, even when hidden
 - `/script test` keeps what it found when the computer is too busy to finish, and says that not everything was tried
 - Shift+Tab goes back through the window, dialogs and Settings, the same way that Tab goes on
 - In Settings and other dialogs, the choices are right in the window or its tabs for VoiceOver, without a scroll area around them

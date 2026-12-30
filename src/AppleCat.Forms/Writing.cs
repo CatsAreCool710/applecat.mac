@@ -449,30 +449,33 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         // Going on with the last one only counts while the caret is still where that put it.
         var here = (box.Text, box.Caret);
         var known = _completion is { } last && last.Text == here.Text && last.Caret == here.Caret ? last : null;
-        if (known is null && by < 0)
+        if ((known is null && by < 0) || _noMatchAt == here)
         {
+            // Or the user has heard that there is nothing, and wants to leave.
+            (_noMatchAt, _completion) = (null, null);
             return false;
         }
 
+        var wasFinished = known is not null;
         known = known is null ? Completion.Start(_conversation, here.Text, here.Caret) : known.HasNext ? Completion.Start(_conversation, here.Text, here.Caret) : known.Count == 1 ? null : known;
         if (known is null)
         {
-            // Nothing to finish. After a word that is said once, and the next Tab goes on as it always does.
+            // Nothing to finish. After a word, or what Tab finished, that is said once, and the next Tab goes on
+            // as it always does.
             _completion = null;
-            if (by < 0 || here.Caret == 0 || char.IsWhiteSpace(here.Text[here.Caret - 1]) || _noMatchAt == here)
+            if (by < 0 || here.Caret == 0 || (!wasFinished && char.IsWhiteSpace(here.Text[here.Caret - 1])))
             {
-                _noMatchAt = null;
                 return false;
             }
 
             _noMatchAt = here;
-            app.Announcer.Answer("No match");
+            app.Announcer.Answer(wasFinished ? "No more matches" : "No match");
             return true;
         }
 
         known.Move(by);
         Put(known.Text, known.Caret, isFinished: true);
-        _completion = known;
+        (_completion, _noMatchAt) = (known, null);
         app.Announcer.Answer(known.Chosen);
         return true;
     }
