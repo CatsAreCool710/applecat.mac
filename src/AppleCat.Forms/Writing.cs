@@ -44,6 +44,70 @@ public interface ITextBox
     void Read(string text, bool waits = false);
 }
 
+/// <summary>The words to check when writing a message.</summary>
+public sealed class SpellingCheck
+{
+    private readonly Func<Conversation?> _where;
+    private readonly string _text;
+    private readonly int _from;
+    private HashSet<string>? _names;
+    private string? _channel;
+
+    public SpellingCheck(Preferences preferences, Func<Conversation?> where, string text)
+    {
+        ArgumentNullException.ThrowIfNull(where);
+        ArgumentNullException.ThrowIfNull(text);
+        (_where, _text) = (where, text);
+        if (Commands.IsCommand(text, preferences))
+        {
+            // In an action the words after /me are part of the message.
+            _from = text.AsSpan(1).StartsWith("me ", StringComparison.OrdinalIgnoreCase) ? 4 : text.Length;
+        }
+    }
+
+    public bool HasWords => _from < _text.Length;
+
+    /// <summary>What the dictionary marked wrong, except names. Count places as .NET does.</summary>
+    public bool Includes(int start, int length)
+    {
+        if (start < _from || length <= 0 || start > _text.Length - length)
+        {
+            return false;
+        }
+
+        // Look up the people at most once in a pass, and only if the dictionary found a mistake.
+        _names ??= Names();
+        var word = _text.Substring(start, length);
+        if (IsName(word))
+        {
+            return false;
+        }
+
+        return word.Length <= 2 || word[^2] is not ('\'' or '\u2019') || word[^1] is not ('s' or 'S') || !IsName(word[..^2]);
+
+        // The Mac can give us the word in #cats without the #.
+        bool IsName(string name) => _names.Contains(name) || (start > 0 && _channel is { Length: > 1 }
+            && _text[start - 1] == _channel[0] && _names.Comparer.Equals(name, _channel[1..]));
+    }
+
+    private HashSet<string> Names()
+    {
+        if (_where() is not { } where)
+        {
+            return [];
+        }
+
+        _channel = where.Kind == ConversationKind.Channel ? where.Name : null;
+        var names = new HashSet<string>(where.Network.Names) { where.Network.Nick, where.Name };
+        foreach (var person in where.People)
+        {
+            names.Add(person.Nick);
+        }
+
+        return names;
+    }
+}
+
 /// <summary>
 /// What happens in the message box, whatever it is made of: sending, completing with Tab, what was
 /// sent before, emoji and telling others that the user is typing. Each conversation keeps its own text.
@@ -79,6 +143,8 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
 
     /// <summary>What can come next, to be shown beside the box.</summary>
     public Suggestions Suggestions { get; } = new(app);
+
+    public SpellingCheck SpellingFor(string text) => new(app.Preferences, () => _conversation, text);
 
     /// <summary>What the suggestions are for.</summary>
     private (string Text, int Caret) _suggestedFor;

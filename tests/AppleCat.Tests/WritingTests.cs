@@ -25,6 +25,34 @@ namespace AppleCat.Tests;
 
 public sealed class WritingTests
 {
+    [Theory]
+    [InlineData("Xarg", "Xarg", false)]
+    [InlineData("Xarg's book", "Xarg's", false)]
+    [InlineData("Xarg’s book", "Xarg’s", false)]
+    [InlineData("my nick Zelt", "Zelt", false)]
+    [InlineData("in #lunn", "#lunn", false)]
+    [InlineData("in #lunn", "lunn", false)]
+    [InlineData("plain lunn", "lunn", true)]
+    [InlineData("/whois Xarg", "whois", false)]
+    [InlineData("/whois misspelt", "misspelt", false)]
+    [InlineData("/me waves", "me", false)]
+    [InlineData("/me waves to Xarg", "Xarg", false)]
+    [InlineData("/me helllo", "helllo", true)]
+    [InlineData("helllo", "helllo", true)]
+    public void Spelling_checks_the_message_but_leaves_names_and_commands_alone(string text, string word, bool check) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp(new NetworkConfig { Name = "Net", Host = "server.test", Nick = "Zelt", ConnectAtStart = false });
+        var cats = app.Network.Open("#lunn", ConversationKind.Channel);
+        cats.People.Add(new(new(new("xarg"), ""), cats));
+        var writing = new Writing(app.App, new Answers(), new TestBox());
+        writing.Show(cats);
+        var at = text.IndexOf(word, StringComparison.Ordinal);
+        Assert.True(at >= 0);
+        Assert.Equal(check, writing.SpellingFor(text).Includes(at, word.Length));
+        writing.Show(app.Network.Server);
+        Assert.True(writing.SpellingFor("Xarg").Includes(0, 4));
+    });
+
     [Fact]
     public void A_long_message_being_sent_returns_in_the_box_after_a_restart() => Reopen(terminal: false);
 

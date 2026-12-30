@@ -196,6 +196,17 @@ public sealed class MessageActionTests
     }
 
     [Fact]
+    public void The_system_spell_check_leaves_other_results_in_place()
+    {
+        var source = Read("WriteBox.cs");
+        Assert.Contains("View.DidCheckText =", source, StringComparison.Ordinal);
+        Assert.Contains("Writing.SpellingFor(Text)", source, StringComparison.Ordinal);
+        Assert.Contains("result.ResultType != NSTextCheckingType.Spelling", source, StringComparison.Ordinal);
+        Assert.Contains("check.Includes((int)result.Range.Location, (int)result.Range.Length)", source, StringComparison.Ordinal);
+        Assert.Contains("View.DoCommandBySelector =", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Files_are_for_the_pane_chosen_before_reading_the_clipboard_or_finishing_the_drop()
     {
         var actions = Read("MainWindow.Actions.cs");

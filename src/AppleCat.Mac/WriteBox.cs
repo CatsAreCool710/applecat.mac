@@ -47,6 +47,12 @@ internal sealed class WriteBox : ITextBox
         (View, Scroll) = Views.TextBox("Message", "", isReadOnly: false, box: new MessageBox(paste, dropped));
         View.GetUndoManager = _ => _undo;
         Writing = new Writing(app, dialogs, this);
+        View.DidCheckText = (_, _, _, _, results, _, _) =>
+        {
+            var check = Writing.SpellingFor(Text);
+            return [.. results.Where(result => result.ResultType != NSTextCheckingType.Spelling
+                || check.Includes((int)result.Range.Location, (int)result.Range.Length))];
+        };
         View.TextDidChange += (_, _) =>
         {
             var before = _length;
