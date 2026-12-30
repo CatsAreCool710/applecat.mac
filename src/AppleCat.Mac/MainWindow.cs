@@ -871,7 +871,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     }
 
     /// <summary>The region or the switch for 24-hour time is another.</summary>
-    private static void OnSystemTime()
+    private void OnSystemTime()
     {
         if (SystemTime.Follow(AppDelegate.Hours))
         {
