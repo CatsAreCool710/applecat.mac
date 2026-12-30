@@ -204,7 +204,11 @@ public sealed class ExtensionPages
             ButtonAction[] every =
             [
                 new ButtonAction("_Load", ToggleAsync) { CanRun = () => Selected is not null, LabelNow = () => Selected?.IsLoaded == true ? "Un_load" : "_Load" },
-                new ButtonAction("_Reload", LoadAsync) { CanRun = () => Selected?.IsLoaded == true },
+                new ButtonAction("_Reload", ReloadOrTurnOffAsync)
+                {
+                    CanRun = () => Selected?.IsLoaded == true || CanTurnOff(Selected),
+                    LabelNow = () => CanTurnOff(Selected) ? "Turn _off" : "_Reload",
+                },
                 new ButtonAction("_How to use it…", ShowHelp) { CanRun = () => Selected?.IsLoaded == true },
                 new ButtonAction("_Update", UpdateAsync) { CanRun = () => Selected?.Update is not null },
                 new ButtonAction("What's _new…", ShowNewsAsync) { CanRun = HasNews },
@@ -303,6 +307,11 @@ public sealed class ExtensionPages
             }
 
             menu.Add(new(row.IsLoaded ? "Un_load" : "_Load", () => _ = ToggleAsync()));
+            if (CanTurnOff(row))
+            {
+                menu.Add(new("Turn _off", () => TurnOff(row)));
+            }
+
             if (row.IsLoaded)
             {
                 menu.Add(new("_Reload", () => _ = LoadAsync()));
@@ -429,6 +438,29 @@ public sealed class ExtensionPages
 
             Refresh();
             Dialogs.Say(isOn ? $"{row.Name} is loaded again each time that its file changes, until AppleCat closes" : $"{row.Name} isn't watched any more");
+        }
+
+        private bool CanTurnOff(Row? row) => row is { IsLoaded: false } && App.Extensions.Find(row.Name) is null
+            && App.Settings.Extensions.GetValueOrDefault(row.Name) is { IsOn: true };
+
+        private Task ReloadOrTurnOffAsync()
+        {
+            if (Selected is { } row && CanTurnOff(row))
+            {
+                TurnOff(row);
+                return Task.CompletedTask;
+            }
+
+            return LoadAsync();
+        }
+
+        private void TurnOff(Row row)
+        {
+            if (CanTurnOff(row))
+            {
+                App.Extensions.TurnOff(row.Name);
+                Dialogs.Say($"{row.Name} turned off");
+            }
         }
 
         private async Task ToggleAsync()

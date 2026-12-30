@@ -902,6 +902,31 @@ public sealed class OpenWindowTests : IDisposable
     });
 
     [Fact]
+    public void A_broken_script_can_be_turned_off_without_trying_to_load_it() => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("let = ;");
+        app.App.Preferences.ExtensionCheck = UpdateCheck.Never;
+        app.App.Settings.Extensions["own"] = new() { IsOn = true };
+        var dialogs = new Answers();
+        ExtensionPages.Open(dialogs, app.App);
+        var pages = Assert.Single(dialogs.Opened);
+        var tab = pages.All[0].Tabs[1];
+        var list = tab.Fields.OfType<ListField>().Single();
+        var menu = list.Menu!();
+        Assert.Contains(menu, m => Field.Plain(m.Title) == "Load");
+        Assert.Contains(menu, m => Field.Plain(m.Title) == "Turn off");
+        var button = tab.Fields.OfType<ButtonsField>().SelectMany(f => f.Buttons).Single(b => Field.Plain(b.LabelNow?.Invoke() ?? b.Label) == "Turn off");
+        Assert.True(button.CanRun!());
+        await button.Run();
+        Assert.False(app.App.Settings.Extensions["own"].IsOn);
+        Assert.DoesNotContain(list.Menu!(), m => Field.Plain(m.Title) == "Turn off");
+        Assert.Equal("own turned off", Assert.Single(dialogs.Said));
+        pages.OnClosed();
+        app.App.Extensions.Start();
+        Assert.Empty(app.Failures);
+    });
+
+    [Fact]
     public void The_tabs_say_how_many_updates_and_finds_there_are() => OneThread.Run(async () =>
     {
         using var site = new Site();

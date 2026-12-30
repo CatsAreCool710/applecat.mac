@@ -68,7 +68,7 @@ Everything in Settings has a name for `/set`. The [settings](settings) page list
 
 Some scripts use a library, which is a script with functions for others. It is installed and updated along with them, and AppleCat tells you so. It isn't removed while a script needs it.
 
-That window has a tab for plugins and one for scripts. Each tab tells how many have updates. What's new says what an update brings before you install it with Update or Update all. Shift+F10 has what you can do with the selected one. Their settings are in Settings, on a page for each. What one has for a single channel or private chat, such as announcing new tracks there, is on its page in Buffer settings, which Option+Return opens.
+That window has a tab for plugins and one for scripts. Each tab tells how many have updates. What's new says what an update brings before you install it with Update or Update all. Shift+F10 has what you can do with the selected one. Choose Reload when saved to load it again whenever its file changes. The list says which ones you have chosen. Choose it again to stop, or close AppleCat. If one fails to load at startup, choose Load to try again or Turn off to stop trying at each start. Their settings are in Settings, on a page for each. What one has for a single channel or private chat, such as announcing new tracks there, is on its page in Buffer settings, which Option+Return opens.
 
 `/help plugin` and the name of a plugin tells how to use it, and `/help script` does that for a script. How to use it, in the window for them, shows the same as a page. All of it can be set by typing:
 
