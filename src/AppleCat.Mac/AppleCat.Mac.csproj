@@ -37,8 +37,10 @@
     <!--
       The workload's own packages depend on the version of Xcode, so there is no list of them. The one
       beside this file is for other systems, and NuGet refuses to go on when it finds that here.
+      scripts/pack.sh compares the libraries with it after the build.
     -->
     <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+    <RestoreLockedMode>false</RestoreLockedMode>
     <NuGetLockFilePath>$(MSBuildProjectDirectory)/obj/no-packages.lock.json</NuGetLockFilePath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(IsOnMac)' != 'true'">
