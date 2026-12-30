@@ -279,8 +279,7 @@ public sealed class NetworkPages
         end?.Invoke();
         if (bouncer is not null)
         {
-            _ = bouncer.ConnectAsync();
-            BouncerPages.Open(dialogs, bouncer);
+            BouncerPages.ConnectAndOpen(dialogs, bouncer);
             return bouncer;
         }
 

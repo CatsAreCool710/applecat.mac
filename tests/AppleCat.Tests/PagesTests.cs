@@ -139,6 +139,33 @@ public sealed class PagesTests
     });
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_bouncer_window_waits_for_the_connection(bool succeeds) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var app = new TestApp(server.Config()) { Server = server };
+        var window = new TestWindow(app.App);
+        BouncerPages.ConnectAndOpen(window, app.Network);
+        Assert.Empty(window.Opened);
+        if (!succeeds)
+        {
+            await app.Network.DisconnectAsync();
+            Assert.Empty(window.Opened);
+            return;
+        }
+
+        await server.Accept();
+        await app.Until(() => app.Network.IsConnected, "connected");
+        var pages = Assert.Single(window.Opened);
+        var listen = Assert.Single(pages.Extras, b => Field.Plain(b.Label) == "Messages from the bouncer");
+        app.App.Current = app.Network.OpenChat("ann");
+        await listen.Run();
+        Assert.Same(app.Network.Server, app.App.Current);
+        pages.OnClosed();
+    });
+
+    [Theory]
     [InlineData("files", "File transfers and direct chats")]
     [InlineData("scripts", "Scripts and plugins")]
     [InlineData("ignored", null)]

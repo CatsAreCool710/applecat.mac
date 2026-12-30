@@ -61,6 +61,39 @@ public sealed class BouncerPages
         _ = ListAsync();
     }
 
+    /// <summary>Connects to the new bouncer and opens its window.</summary>
+    public static void ConnectAndOpen(IDialogs dialogs, ChatNetwork bouncer)
+    {
+        ArgumentNullException.ThrowIfNull(dialogs);
+        ArgumentNullException.ThrowIfNull(bouncer);
+        void Show() => Open(dialogs, bouncer, dialogs is IChatWindow window
+            ? () => window.Go((bouncer.App.Networks.FirstOrDefault(n => n.IsWholeBouncer && n.IsOnSameBouncer(bouncer)) ?? bouncer).Server, focusesBox: true)
+            : null);
+
+        if (bouncer.IsConnected)
+        {
+            Show();
+            return;
+        }
+
+        void See(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(ChatNetwork.State) || bouncer.State is not (ConnectionState.Connected or ConnectionState.Disconnected))
+            {
+                return;
+            }
+
+            bouncer.PropertyChanged -= See;
+            if (bouncer.IsConnected)
+            {
+                Show();
+            }
+        }
+
+        bouncer.PropertyChanged += See;
+        _ = bouncer.ConnectAsync();
+    }
+
     /// <summary>Opens it beside the window.</summary>
     /// <param name="hears">Opens what the bouncer itself said, which isn't in the list otherwise.</param>
     public static void Open(IDialogs dialogs, ChatNetwork network, Action? hears = null)
