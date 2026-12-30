@@ -38,6 +38,7 @@ public sealed class FoundPages
     private IReadOnlyList<FoundLine> _mentions = [];
     private IReadOnlyList<FoundLink> _links = [];
     private List<Row> _rows = [];
+    private int _search;
 
     private FoundPages(IDialogs dialogs, ChatApp app, Conversation? here, bool isLinks, Action<FoundLine> open, Action<FoundLink> openLink)
     {
@@ -47,11 +48,7 @@ public sealed class FoundPages
         if (isLinks && here?.IsTalk == true)
         {
             _where = f.Choice("_In", [here.Title, "Everywhere"], 0);
-            _where.Changed += async () =>
-            {
-                await LoadAsync();
-                _dialogs.Say(Count);
-            };
+            _where.Changed += () => _ = LoadAsync();
         }
 
         _list = f.Add(new ListField(isLinks ? "_Links" : "_Mentions") { Empty = isLinks ? "No links" : "No mentions" });
@@ -105,8 +102,20 @@ public sealed class FoundPages
 
     private async Task LoadAsync()
     {
-        _links = await _app.Finding.LinksAsync(_where?.Value == 0 ? _here : null);
+        var current = ++_search;
+        _links = [];
+        _list.Empty = "Loading links";
         Refresh();
+        var links = await _app.Finding.LinksAsync(_where?.Value == 0 ? _here : null);
+        if (current != _search || Pages.IsClosed)
+        {
+            return;
+        }
+
+        _links = links;
+        _list.Empty = "No links";
+        Refresh();
+        _dialogs.Say(Count);
     }
 
     private void Refresh(int selected = 0)

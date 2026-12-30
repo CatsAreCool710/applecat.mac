@@ -215,7 +215,9 @@ public static partial class MorePages
                 var its = ++search;
                 var from = pages?.FindFocus?.Invoke() ?? text;
                 var sought = text.Trimmed;
-                var scope = place.Value + (where.IsTalk ? 0 : 1);
+                var fromNick = sender.Trimmed;
+                var selected = place.Value;
+                var scope = selected + (where.IsTalk ? 0 : 1);
                 var network = scope < 2 ? where.Network : null;
                 var asksBouncer = asks.Value && sought.Length > 0;
                 if (asksBouncer && app.Finding.CanAskBouncer(network))
@@ -227,14 +229,15 @@ public static partial class MorePages
                     own.Say("This bouncer can't search");
                 }
 
-                FoundLine[] now = [.. await app.Finding.SearchAsync(sought, network, scope == 0 ? where.Name : null, sender.Trimmed is { Length: > 0 } nick ? nick : null, asksBouncer, Most)];
+                FoundLine[] now = [.. await app.Finding.SearchAsync(sought, network, scope == 0 ? where.Name : null, fromNick.Length > 0 ? fromNick : null, asksBouncer, Most)];
                 if (its != search || pages?.IsClosed == true)
                 {
                     return;
                 }
 
                 (found, words) = (now, sought);
-                list.Fill(found.Select(o => RowOf(app, o)), 0, focuses: found.Length > 0 && pages?.IsStillAt(from, list) != false);
+                var same = text.Trimmed == sought && sender.Trimmed == fromNick && place.Value == selected;
+                list.Fill(found.Select(o => RowOf(app, o)), 0, focuses: found.Length > 0 && same && pages?.IsStillAt(from, list) != false);
                 Tell(found.Length == 0 ? "Nothing found" : (found.Length == Most ? "The newest " : "") + Wording.Count(found.Length, "message found", "messages found"));
             }
 

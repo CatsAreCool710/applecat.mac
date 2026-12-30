@@ -66,6 +66,87 @@ public sealed class OpenWindowTests : IDisposable
         public string Notes => string.Join('|', All.OfType<NoteField>().Select(n => n.Text));
     }
 
+    // Keep the history reader on an earlier request while the user types or changes a choice.
+    private static async Task WhileReadingAsync(TestApp t, Action change)
+    {
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var token = TestContext.Current.CancellationToken;
+        var limit = TimeSpan.FromSeconds(10);
+        var reading = t.App.History.FindAsync(t.Network.Config.Id, "ann", _ =>
+        {
+            entered.TrySetResult();
+            return release.Wait(limit, token);
+        }, null, 0, 0, 1);
+        try
+        {
+            await entered.Task.WaitAsync(limit, token);
+            change();
+        }
+        finally
+        {
+            release.Set();
+            await reading.WaitAsync(limit, token);
+        }
+    }
+
+    [Fact]
+    public void Finding_the_earlier_words_leaves_the_keyboard_on_the_new_ones() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        t.App.History.Add(t.Network.Config.Id, "ann", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", "cat"));
+        var held = new Held();
+        var done = MorePages.SearchAsync(held, t.App, t.Network.OpenChat("ann"), "");
+        var words = held.Find<TextField>("Search for");
+        var list = held.Find<ListField>("Messages");
+        var focused = new List<bool>();
+        list.Filled += focused.Add;
+        held.Focus = words;
+        words.Value = "cat";
+        Task search = Task.CompletedTask;
+        await WhileReadingAsync(t, () =>
+        {
+            search = words.Entered!();
+            words.Value = "dog";
+        });
+        await search.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Single(list.Rows);
+        Assert.Equal([false], focused);
+        held.End(false);
+        Assert.Null(await done.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    });
+
+    [Fact]
+    public void Changing_the_place_twice_only_counts_the_latest_links() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        foreach (var nick in new[] { "ann", "bob" })
+        {
+            t.App.History.Add(t.Network.Config.Id, nick, new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, nick, $"https://example.org/{nick}"));
+        }
+
+        var dialogs = new Answers();
+        await FoundPages.ShowAsync(dialogs, t.App, t.Network.OpenChat("ann"), true, _ => { }, _ => { })
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var pages = Assert.Single(dialogs.Opened);
+        var fields = pages.All[0].Tabs[0].Fields;
+        var place = Assert.Single(fields.OfType<ChoiceField>());
+        var list = Assert.Single(fields.OfType<ListField>());
+        Assert.Single(list.Rows);
+        var results = new List<int>();
+        list.Filled += _ => results.Add(list.Rows.Count);
+        await WhileReadingAsync(t, () =>
+        {
+            place.Value = 1;
+            place.Value = 0;
+        });
+        await t.Until(() => dialogs.Said.Contains("1 link"), "the latest links");
+        Assert.DoesNotContain(2, results);
+        Assert.Equal(["1 link"], dialogs.Said);
+        Assert.Contains("/ann", Assert.Single(list.Rows), StringComparison.Ordinal);
+        pages.OnClosed();
+    });
+
     [Fact]
     public void Only_the_newest_search_counts_and_the_keyboard_stays_with_the_user() => OneThread.Run(async () =>
     {
