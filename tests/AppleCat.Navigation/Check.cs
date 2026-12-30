@@ -51,6 +51,7 @@ internal static class Check
         var host = new TestWindow(t.App);
         using var speaker = new Speaker();
         using var actions = new ChatActions(t.App, host);
+        CheckMenus(actions);
         using var window = (OrderedWindow)Views.Window("Test", 1400, 1000);
         using var area = new SplitArea(t.App, _ => { });
         using var tree = Views.Button("Buffers", () => { });
@@ -124,6 +125,28 @@ internal static class Check
                 CheckOrder(window, pane);
             }
         }
+    }
+
+    private static void CheckMenus(ChatActions actions)
+    {
+        var free = true;
+        using var bar = Menus.Bar(actions, () => free, () => false, static () => { });
+        var app = bar.Items[0].Submenu!;
+        var windows = bar.ItemWithTitle("Window")!.Submenu!;
+        var close = windows.Items[0];
+        Require(close.Target is null && close.Action?.Name == "performClose:", "Close Window must go to the front window.");
+        var settings = app.Items.Where(i => !i.IsSeparatorItem).ElementAt(1);
+        var networks = app.ItemWithTitle("Networks…")!;
+        var help = bar.ItemWithTitle("Help")!.Submenu!;
+        var guide = help.ItemWithTitle("AppleCat help")!;
+        Require(settings.Title == "Settings…", "About must be followed by Settings.");
+        app.Update();
+        help.Update();
+        Require(settings.Enabled && networks.Enabled && guide.Enabled, "App menus must stay available from other windows.");
+        free = false;
+        app.Update();
+        help.Update();
+        Require(!settings.Enabled && !networks.Enabled && !guide.Enabled, "A sheet must be answered before opening another.");
     }
 
     private static void CheckOrder(OrderedWindow window, ChatPane pane)

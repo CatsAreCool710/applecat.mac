@@ -499,7 +499,9 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         }
     }
 
-    private NSMenu MakeMenus() => Menus.Bar(_actions, () => _leaving is null && _window.AttachedSheet is null && (NSApplication.SharedApplication.KeyWindow is not { } front || front == _window));
+    private NSMenu MakeMenus() => Menus.Bar(_actions,
+        () => Main._leaving is null && Main._window.AttachedSheet is null && _window.AttachedSheet is null,
+        () => NSApplication.SharedApplication.KeyWindow is not { } front || front == _window, Present);
 
     private MessageLook NewLook()
     {
