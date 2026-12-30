@@ -38,6 +38,37 @@ public sealed partial class GuideTests
     private static partial Regex FunctionKey();
 
     [Fact]
+    public void The_guide_names_the_tab_that_has_the_buffer_tabs() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var dialogs = new Answers();
+        var settings = SettingsPages.Make(new(app.App, []) { HasSpelling = true, Voice = new([], static (_, _, _, _) => { }) }, dialogs);
+        var tabs = settings.All.SelectMany(group => group.Tabs.Select(tab => (Path: group.Title + ", " + tab.Title, Tab: tab))).ToList();
+        var where = Assert.Single(tabs, pair => pair.Tab.Fields.Any(f => f.Name == "Buffer tabs"));
+        var paragraph = Assert.Single(GuidePages.Chapters.Single(c => c.Name == "look").Text.Split('\n'), l => l.Contains("/set conversation_tabs top", StringComparison.Ordinal));
+        Assert.Contains("under " + where.Path, paragraph, StringComparison.Ordinal);
+
+        dialogs.Next.Enqueue(network =>
+        {
+            tabs.AddRange(network.All.SelectMany(group => group.Tabs.Select(tab => (group.Title + ", " + tab.Title, tab))));
+            return false;
+        });
+        await NetworkPages.EditAsync(dialogs, app.App, app.Network);
+        foreach (var chapter in GuidePages.Chapters)
+        {
+            foreach (Match m in UnderPage().Matches(chapter.Text))
+            {
+                var words = chapter.Text[(m.Index + "under ".Length)..];
+                Assert.Contains(tabs, tab => words.StartsWith(tab.Path, StringComparison.Ordinal)
+                    && (words.Length == tab.Path.Length || !char.IsLetter(words[tab.Path.Length])));
+            }
+        }
+    });
+
+    [GeneratedRegex(@"\bunder [A-Z][a-zA-Z ]+, [A-Z]")]
+    private static partial Regex UnderPage();
+
+    [Fact]
     public void A_chapter_is_one_text_with_its_parts_and_links()
     {
         Assert.Equal("All about cats", Cats.Title);

@@ -87,7 +87,7 @@ With `/set link_cards on`, pointing at a link shows the title and picture of its
 
 ## Buffer tabs
 
-The open buffers can be tabs above or below the messages, besides the list at the side or in its place. Choose where under Appearance, Window in Settings, or with `/set conversation_tabs top`, `bottom` or `none`. A click or Return opens a buffer, and the middle button and the menu work as in the list. A tab shows how many messages are unread.
+The open buffers can be tabs above or below the messages, besides the list at the side or in its place. Choose where under Appearance, Arrangement in Settings, or with `/set conversation_tabs top`, `bottom` or `none`. A click or Return opens a buffer, and the middle button and the menu work as in the list. A tab shows how many messages are unread.
 
 ## People
 
