@@ -1511,7 +1511,15 @@ public sealed class SettingsPages
             }
             else
             {
-                f.Choice(label, choices, Math.Max(0, setting.Choices.IndexOf(setting.Read(_p))), v => setting.Write(_p, setting.Choices[v]));
+                // Another version may have choices that aren't offered here.
+                var shown = Math.Max(0, setting.Choices.IndexOf(setting.Read(_p)));
+                f.Choice(label, choices, shown, v =>
+                {
+                    if (v != shown)
+                    {
+                        setting.Write(_p, setting.Choices[v]);
+                    }
+                });
             }
         }
     }

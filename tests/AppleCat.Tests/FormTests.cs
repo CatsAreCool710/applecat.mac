@@ -824,6 +824,23 @@ public sealed class FormTests
         Assert.Equal(["Folders"], lost);
     });
 
+    [Fact]
+    public void Accepting_another_setting_leaves_a_choice_of_the_other_program_alone() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var setting = Options.OfSystem("alerts", "notify_through", "", "auto", "none", "desktop");
+        app.App.Preferences.OfSystem[setting.Name] = "bell";
+        var host = new SettingsHost(app.App, []) { NotifyFields = [new("_Through", setting, "Auto", "Nothing", "Desktop")] };
+        var pages = SettingsPages.Make(host, new Answers());
+        Assert.Equal(0, Find<ChoiceField>(pages, "Through").Value);
+        pages.Accept();
+        Assert.Equal("bell", app.App.Preferences.OfSystem[setting.Name]);
+        pages = SettingsPages.Make(host, new Answers());
+        Find<ChoiceField>(pages, "Through").Value = 2;
+        pages.Accept();
+        Assert.Equal("desktop", app.App.Preferences.OfSystem[setting.Name]);
+    });
+
     /// <summary>Such as a device that isn't there.</summary>
     [Fact]
     public void A_setting_of_the_system_says_why_it_refuses() => OneThread.Run(async () =>
