@@ -94,7 +94,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         {
             Front.Present();
             Go(where, focusesBox: true);
-        }, Copy);
+        }, Copy, () => _ = Front.RunAsync(Front.OfferNotificationSettingsAsync()));
         _watch = main?._watch ?? new ConnectionWatch(_app);
         _updates = main?._updates ?? new Updater(_app, ProgramVersion.Of(typeof(MainWindow).Assembly), NSBundle.MainBundle.BundlePath, () =>
             // The command that asked for it tells first that it is ready.
@@ -299,6 +299,20 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         else if (_app.Current is null)
         {
             await _actions.ShowNetworksAsync();
+        }
+
+        // Last, so that a new user isn't asked by Setup and the system at the same time.
+        _ = _outside.AskAsync();
+    }
+
+    /// <summary>The system asks only once whether AppleCat may show notifications, so the rest is up to the user.</summary>
+    private async Task OfferNotificationSettingsAsync()
+    {
+        if (await AgreesAsync("Notifications for AppleCat are off in System Settings, and only you can turn them on there. Do you want to open them?", yes: "Open System Settings")
+            && (NSUrl.FromString("x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=" + NSBundle.MainBundle.BundleIdentifier) is not { } page
+                || !NSWorkspace.SharedWorkspace.OpenUrl(page)))
+        {
+            Say("Open System Settings, Notifications, AppleCat");
         }
     }
 

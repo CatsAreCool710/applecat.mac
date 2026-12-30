@@ -19,11 +19,13 @@ namespace AppleCat.Mac;
 
 internal static class NotificationStatus
 {
-    public static string Describe(bool? allowed, bool banners, bool inList) => allowed switch
+    /// <param name="wasAsked">The system was asked, and answered without asking the user.</param>
+    public static string Describe(bool? allowed, bool banners, bool inList, bool wasAsked = false) => allowed switch
     {
+        null when wasAsked => "macOS doesn't let AppleCat show notifications, and didn't ask you about it",
         true when !banners && !inList => "macOS lets AppleCat show notifications, but banners and the list are off in System Settings, Notifications, AppleCat",
         true => "macOS lets AppleCat show notifications",
         false => "macOS doesn't let AppleCat show notifications. System Settings, Notifications, AppleCat changes that",
-        _ => "macOS hasn't been asked yet whether AppleCat may show notifications. It asks with the first one",
+        _ => "macOS hasn't been asked yet whether AppleCat may show notifications. It asks when AppleCat starts while its notifications are on, or when you turn them on",
     };
 }

@@ -75,16 +75,19 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
         return ids;
     }
 
+    /// <summary>The user has just said no to the question of the system.</summary>
+    public event Action? Refused;
+
     /// <summary>
-    /// Shows it. The system asks the user the first time whether it may, and after that answers by
-    /// itself, with what is in System Settings by then.
+    /// Shows it. If the system has never asked the user whether it may, it does so now. After that it
+    /// answers by itself, with what is in System Settings by then.
     /// </summary>
     public async Task ShowAsync(Alert alert, bool hasSeveralNetworks)
     {
         try
         {
             var ids = await _ids;
-            if (_ended || !await AskAsync())
+            if (_ended || await AskAsync() != NotificationAnswer.Allowed)
             {
                 return;
             }
@@ -134,14 +137,8 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
                 return;
             }
 
-            bool? allowed = settings.AuthorizationStatus switch
-            {
-                UNAuthorizationStatus.NotDetermined => null,
-                UNAuthorizationStatus.Denied => false,
-                _ => true,
-            };
-            Status = NotificationStatus.Describe(allowed, settings.AlertSetting == UNNotificationSetting.Enabled,
-                settings.NotificationCenterSetting == UNNotificationSetting.Enabled);
+            Status = NotificationStatus.Describe(IsAllowed(settings), settings.AlertSetting == UNNotificationSetting.Enabled,
+                settings.NotificationCenterSetting == UNNotificationSetting.Enabled, _wasAsked);
         }
         catch (NSErrorException e)
         {
@@ -199,14 +196,57 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
         completionHandler();
     }
 
-    private async Task<bool> AskAsync()
+    private static bool? IsAllowed(UNNotificationSettings settings) => settings.AuthorizationStatus switch
     {
-        var (isAllowed, _) = await _center.RequestAuthorizationAsync(UNAuthorizationOptions.Alert);
-        if (!_ended)
+        UNAuthorizationStatus.NotDetermined => null,
+        UNAuthorizationStatus.Denied => false,
+        _ => true,
+    };
+
+    private Task<NotificationAnswer>? _asking;
+    private bool _wasAsked;
+
+    /// <summary>
+    /// Has the system ask the user whether AppleCat may show notifications, which it does only once.
+    /// The question can stay open for long, so everybody who asks meanwhile waits for the same answer.
+    /// </summary>
+    public async Task<NotificationAnswer> AskAsync()
+    {
+        var mine = _asking ??= AskSystemAsync();
+        try
         {
-            _ = LookAsync();
+            return await mine;
+        }
+        finally
+        {
+            if (_asking == mine)
+            {
+                _asking = null;
+            }
+        }
+    }
+
+    private async Task<NotificationAnswer> AskSystemAsync()
+    {
+        var before = IsAllowed(await _center.GetNotificationSettingsAsync());
+        var start = TimeProvider.System.GetTimestamp();
+        var (isAllowed, problem) = await _center.RequestAuthorizationAsync(UNAuthorizationOptions.Alert);
+        var answer = NotificationAnswers.Of(before, isAllowed, TimeProvider.System.GetElapsedTime(start));
+        _wasAsked = answer == NotificationAnswer.NotAsked;
+        if (_wasAsked && problem is not null)
+        {
+            ErrorLog.Write("macOS didn't ask about notifications: " + problem.LocalizedDescription);
         }
 
-        return isAllowed;
+        if (!_ended)
+        {
+            await LookAsync();
+            if (answer == NotificationAnswer.Refused)
+            {
+                Refused?.Invoke();
+            }
+        }
+
+        return answer;
     }
 }

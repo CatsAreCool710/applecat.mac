@@ -66,6 +66,8 @@ When a lot happens at once, sounds are held back. Different ones can play togeth
 
 They are those of macOS, for mentions, private messages and more, each of which you can turn off. You can answer in the notification itself, mark the buffer as read there, or mute it for an hour. What VoiceOver has read already doesn't come up, unless you turn on "Pop up even if a screen reader has read the message".
 
+macOS asks whether AppleCat may show them, once: when AppleCat starts with "Show system notifications" on, or when you turn that on and choose OK. If you said no and want them later, turn the setting on again. AppleCat then offers to open System Settings, where only you can allow them.
+
 If a reply can't be sent, look in the message box of the buffer. If AppleCat no longer knows which buffer it was for, it copies the reply to the clipboard and tells you.
 
 `/notifications status` says what you are notified of and whether macOS lets AppleCat show it. It also tells you if both banners and the list are off in System Settings, Notifications, AppleCat. `/notifications test`, or the button on the Notifications page, sends one after five seconds.

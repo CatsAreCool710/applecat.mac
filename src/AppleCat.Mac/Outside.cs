@@ -26,15 +26,18 @@ internal sealed class Outside : IDisposable
     private readonly ChatApp _app;
     private readonly Action<Conversation?> _open;
     private readonly Action<string, string> _copy;
+    private readonly Action _blocked;
     private readonly Notifications _notifications;
     private IReadOnlyDictionary<SoundEvent, string>? _files;
     private int _count;
+    private bool _showed;
 
     /// <param name="open">Brings AppleCat to the front, with a conversation if one is given.</param>
+    /// <param name="blocked">Tells that notifications are off in System Settings, and offers to go there.</param>
     /// <param name="copy">Copies an unsent reply and tells the user where it is.</param>
-    public Outside(ChatApp app, Action<Conversation?> open, Action<string, string> copy)
+    public Outside(ChatApp app, Action<Conversation?> open, Action<string, string> copy, Action blocked)
     {
-        (_app, _open, _copy) = (app, open, copy);
+        (_app, _open, _copy, _blocked) = (app, open, copy, blocked);
         _notifications = new Notifications(app.DataFolder);
         _notifications.Chosen += Chosen;
         _notifications.Forgotten += Forgotten;
@@ -44,6 +47,8 @@ internal sealed class Outside : IDisposable
         app.SoundTried += OnSoundTried;
         app.FileSounded += OnFileSound;
         app.PreferencesChanged += UsePreferences;
+        _notifications.Refused += OnRefused;
+        _showed = app.Preferences.ShowsNotifications;
         UsePreferences();
     }
 
@@ -70,6 +75,7 @@ internal sealed class Outside : IDisposable
         _app.PreferencesChanged -= UsePreferences;
         _notifications.Chosen -= Chosen;
         _notifications.Forgotten -= Forgotten;
+        _notifications.Refused -= OnRefused;
         _notifications.RemoveAll();
         _notifications.Dispose();
         Player.Dispose();
@@ -104,7 +110,55 @@ internal sealed class Outside : IDisposable
     /// <summary>One that a script or plugin plays.</summary>
     private void OnFileSound(string path, string about) => Player.Play(path, _app.Preferences.SoundVolume);
 
-    private void UsePreferences() => (_files, Player.Device) = (null, _app.Preferences.SoundDevice);
+    private void UsePreferences()
+    {
+        (_files, Player.Device) = (null, _app.Preferences.SoundDevice);
+        var shows = _app.Preferences.ShowsNotifications;
+        if (shows && !_showed)
+        {
+            _ = AskAsync(isTurnedOn: true);
+        }
+
+        _showed = shows;
+    }
+
+    /// <summary>
+    /// The user is asked once whether AppleCat may show notifications: when it starts, so that nobody
+    /// has to wait for the first one, and otherwise when they are turned on.
+    /// </summary>
+    /// <param name="isTurnedOn">The user has turned them on just now, and wants to know when that isn't enough.</param>
+    public async Task AskAsync(bool isTurnedOn = false)
+    {
+        if (!_app.Preferences.ShowsNotifications)
+        {
+            return;
+        }
+
+        try
+        {
+            var answer = await _notifications.AskAsync();
+            if (isTurnedOn && answer == NotificationAnswer.Blocked)
+            {
+                _blocked();
+            }
+            else if (isTurnedOn && answer == NotificationAnswer.NotAsked)
+            {
+                _app.Announcer.Answer(_notifications.Status);
+            }
+        }
+        catch (NSErrorException e)
+        {
+            ErrorLog.Write(e);
+        }
+    }
+
+    /// <summary>What the user told the system goes for the setting too, so that the two say the same.</summary>
+    private void OnRefused()
+    {
+        _app.Preferences.ShowsNotifications = false;
+        _app.ApplyPreferences();
+        _app.Announcer.Answer("Notifications are off now. You can turn them on in Settings, Notifications");
+    }
 
     private void Forgotten(string text)
     {

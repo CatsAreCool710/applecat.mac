@@ -32,7 +32,7 @@ Settings stays beside the chat. Command+Comma brings that window back to the fro
 
 If most networks would refuse your nick, Setup asks whether to use it anyway. Changing your nick here changes it for the next connection on every network that used the old one. Networks with a nick of their own keep it.
 
-When the first notification comes, macOS asks whether AppleCat may show them. If your keychain is locked when there is a password to keep or to read, macOS asks for the password of the keychain.
+After Setup, macOS asks whether AppleCat may show notifications. If you say no, AppleCat turns its own setting for them off too. If your keychain is locked when there is a password to keep or to read, macOS asks for the password of the keychain.
 
 ## Joining a network
 

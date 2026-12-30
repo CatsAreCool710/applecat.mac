@@ -21,6 +21,18 @@ namespace AppleCat.Tests;
 
 public sealed class NotificationStatusTests
 {
+    [Fact]
+    public void A_no_of_the_user_is_told_from_one_that_nobody_was_asked_for()
+    {
+        var (soon, later) = (TimeSpan.FromMilliseconds(80), TimeSpan.FromSeconds(5));
+        Assert.Equal(NotificationAnswer.Allowed, NotificationAnswers.Of(null, true, later));
+        Assert.Equal(NotificationAnswer.Allowed, NotificationAnswers.Of(true, true, soon));
+        Assert.Equal(NotificationAnswer.Refused, NotificationAnswers.Of(null, false, later));
+        Assert.Equal(NotificationAnswer.NotAsked, NotificationAnswers.Of(null, false, soon));
+        Assert.Equal(NotificationAnswer.Blocked, NotificationAnswers.Of(false, false, soon));
+        Assert.StartsWith("macOS doesn't let AppleCat", NotificationStatus.Describe(null, false, false, wasAsked: true), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(null, false, false, "macOS hasn't been asked")]
     [InlineData(false, true, true, "macOS doesn't let AppleCat")]
