@@ -514,6 +514,24 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void Checking_for_friends_does_not_require_system_notifications() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var pages = SettingsPages.Make(new(app.App, []), new Answers());
+        Find<CheckField>(pages, "Show system notifications").Value = false;
+        Assert.False(Find<CheckField>(pages, "When friends come online").IsEnabled);
+        foreach (var field in new[] { "On servers that don't tell", "And ask whether friends" })
+        {
+            var minutes = Find<TextField>(pages, field);
+            Assert.True(minutes.IsEnabled);
+            minutes.Value = "9";
+        }
+
+        pages.Accept();
+        Assert.Equal((9, 9), (app.App.Preferences.FriendCheckMinutes, app.App.Preferences.FriendWhoisMinutes));
+    });
+
+    [Fact]
     public void Settings_are_changed_with_ok_and_not_before() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

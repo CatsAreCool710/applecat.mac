@@ -2047,8 +2047,6 @@ public sealed class SettingsPages
         f.Check("When a file _transfer is over", _p.NotifiesFiles, v => _p.NotifiesFiles = v);
         f.Check("When fri_ends come online", _p.NotifiesFriends, v => _p.NotifiesFriends = v);
         f.Check("When friends _go offline", _p.NotifiesFriendsGone, v => _p.NotifiesFriendsGone = v);
-        f.Number("On servers that don't tell, ask who is online every (minutes)", _p.FriendCheckMinutes, 1, 60, v => _p.FriendCheckMinutes = v);
-        f.Number("And ask whether friends are a_way every (minutes, 0 for never)", _p.FriendWhoisMinutes, 0, 1440, v => _p.FriendWhoisMinutes = v);
         f.Check("_Reactions to your messages", _p.NotifiesReactions, v => _p.NotifiesReactions = v);
         f.Check("Pop up even if a _screen reader has read the message", _p.PopsUpSpoken, v => _p.PopsUpSpoken = v);
         f.Check("While AppleCat is in front too, for _buffers that aren't open", _p.NotifiesInFront, v => _p.NotifiesInFront = v);
@@ -2057,6 +2055,8 @@ public sealed class SettingsPages
             : _app.TryNotification(network) ? "A test notification comes in 5 seconds, with the settings as they were saved last. You can go to another program first"
             : "Notifications are off in the settings as they were saved last")));
         f.Rest(shows);
+        f.Number("On servers that don't tell, ask who is online every (minutes)", _p.FriendCheckMinutes, 1, 60, v => _p.FriendCheckMinutes = v);
+        f.Number("And ask whether friends are a_way every (minutes, 0 for never)", _p.FriendWhoisMinutes, 0, 1440, v => _p.FriendWhoisMinutes = v);
         if (_host.Attention is { } attention)
         {
             f.Check(attention, _p.FlashesTaskbar, v => _p.FlashesTaskbar = v);
