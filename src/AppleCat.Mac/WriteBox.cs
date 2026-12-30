@@ -130,7 +130,7 @@ internal sealed class WriteBox : ITextBox
             Send();
             return true;
         };
-        ((MessageBox)View).Send = Send;
+        View.MenuForEvent = (_, menu, _, _) => WithSend(menu, Send);
         ((MessageBox)View).Left = () => Writing.Suggestions.Hide();
         _ = new SuggestionList(Scroll, Writing.Suggestions, index => Writing.TakeSuggestion(index));
         _height = Scroll.HeightAnchor.ConstraintEqualTo(34);
@@ -138,6 +138,22 @@ internal sealed class WriteBox : ITextBox
         _height.Active = true;
 
         void Send() => _ = run(Writing.SendAsync());
+    }
+
+    /// <summary>Keep the text view's own commands, also when AppKit offers the same menu again.</summary>
+    private NSMenu WithSend(NSMenu menu, Action send)
+    {
+        if (menu.ItemWithTitle("Send") is null)
+        {
+            if (menu.Count > 0 && !menu.ItemAt(menu.Count - 1)!.IsSeparatorItem)
+            {
+                menu.AddItem(NSMenuItem.SeparatorItem);
+            }
+
+            menu.AddItem(new NSMenuItem("Send", "", (_, _) => Views.Later(send), _ => !string.IsNullOrEmpty(View.Value)));
+        }
+
+        return menu;
     }
 
     /// <summary>The text, the caret or what is selected is new.</summary>

@@ -121,6 +121,25 @@ public sealed class SidesTests
         Assert.Null(OwnNick.Of(null));
     });
 
+    /// <summary>The message box uses the menu AppKit offers. Its delegate is a property on NSTextView.</summary>
+    [Fact]
+    public void Send_is_added_once_to_the_message_box_menu()
+    {
+        var at = AppContext.BaseDirectory;
+        while (at is not null && !Directory.Exists(Path.Combine(at, "applecat.core", "src")))
+        {
+            at = Path.GetDirectoryName(at);
+        }
+
+        Assert.SkipWhen(at is null, "The tests run without the files they were made from");
+        var folder = Path.Combine(at!, "src", "AppleCat.Mac");
+        var text = File.ReadAllText(Path.Combine(folder, "WriteBox.cs"));
+        Assert.Contains("View.MenuForEvent = (_, menu, _, _) => WithSend(menu, Send)", text, StringComparison.Ordinal);
+        Assert.Contains("menu.ItemWithTitle(\"Send\") is null", text, StringComparison.Ordinal);
+        Assert.Contains("Views.Later(send), _ => !string.IsNullOrEmpty(View.Value)", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("override NSMenu? MenuForEvent", File.ReadAllText(Path.Combine(folder, "Dropping.cs")), StringComparison.Ordinal);
+    }
+
     /// <summary>What can be dragged is for the mouse. This looks at the text of the program, as no window opens in the tests.</summary>
     [Fact]
     public void Tab_never_stops_at_an_edge()
