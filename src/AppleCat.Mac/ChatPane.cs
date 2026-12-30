@@ -129,7 +129,7 @@ internal sealed class ChatPane
     /// <param name="tell">Tells the user what went wrong.</param>
     public void Build(ChatActions actions, Action<Action> use, Action toLatest, Action<string> tell)
     {
-        Around = new MessagePane(Messages, () => actions, () => Look, tell);
+        Around = new MessagePane(Messages, () => actions, () => Look, use, tell);
         FormatBar = new FormatBar(Box, actions, use);
         ReplyBar = Views.Row(8, ReplyText, Views.Button("Cancel reply", () => use(actions.CancelReply)));
         ReplyBar.EdgeInsets = new NSEdgeInsets(2, 8, 2, 8);

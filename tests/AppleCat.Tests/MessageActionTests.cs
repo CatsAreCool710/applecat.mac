@@ -46,4 +46,13 @@ public sealed class MessageActionTests
     [Fact]
     public void An_open_sheet_holds_the_buffer_in_place() =>
         Assert.Contains("_app.MayOpen = () => !_app.HasDialog &&", Read("MainWindow.cs"), StringComparison.Ordinal);
+
+    [Fact]
+    public void The_buttons_are_actions_of_the_message()
+    {
+        Assert.Contains("AccessibilityCustomActions", Read("RowsView.cs"), StringComparison.Ordinal);
+        var pane = Read("MessagePane.cs");
+        Assert.Contains("new NSAccessibilityCustomAction(MessageButtons.NameOf(button)", pane, StringComparison.Ordinal);
+        Assert.Contains("Press(button, line", pane, StringComparison.Ordinal);
+    }
 }

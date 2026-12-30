@@ -429,7 +429,15 @@ internal sealed class RowCell : NSTableCellView
 
     public override bool AccessibilityPerformShowMenu() => Do(static list => list.ShowMenu(), keepsSeveral: true);
 
-    private bool Do(Action<IRowTable> act, bool keepsSeveral = false)
+    /// <summary>Ask only when needed. This cell may already be showing a different row.</summary>
+    public override NSAccessibilityCustomAction[]? AccessibilityCustomActions
+    {
+        get => _isMessage && Table() is KeyTable { ActionsFor: { } actions } table && table.RowForView(this) is >= 0 and var row
+            ? actions(this, (int)row) : base.AccessibilityCustomActions;
+        set => base.AccessibilityCustomActions = value;
+    }
+
+    private NSView? Table()
     {
         var at = Superview;
         while (at is not null and not IRowTable)
@@ -437,7 +445,12 @@ internal sealed class RowCell : NSTableCellView
             at = at.Superview;
         }
 
-        if (at is not (NSTableView table and IRowTable list) || table.RowForView(this) is not (>= 0 and var row))
+        return at;
+    }
+
+    private bool Do(Action<IRowTable> act, bool keepsSeveral = false)
+    {
+        if (Table() is not (NSTableView table and IRowTable list) || table.RowForView(this) is not (>= 0 and var row))
         {
             return false;
         }
@@ -474,6 +487,8 @@ internal sealed class KeyTable : NSTableView, IRowTable
     public Func<NSMenu?>? MenuWanted { get; set; }
 
     public Action Choose { get; set; } = static () => { };
+
+    public Func<RowCell, int, NSAccessibilityCustomAction[]?>? ActionsFor { get; set; }
 
     /// <summary>The middle button of the mouse was clicked on a row.</summary>
     public Action<int>? MiddleClicked { get; set; }
