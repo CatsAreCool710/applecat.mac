@@ -2174,7 +2174,7 @@ public sealed class SettingsPages
         if (_app.PasswordChoice is { } secrets)
         {
             // This isn't among the settings, and a new password for it is asked for when this window has closed.
-            f.Choice("_Key to your saved passwords", [.. secrets.Choices.Select(c => c.Label)], (int)secrets.Storage, v => _ = _app.ChoosePasswordsAsync(v));
+            f.Choice("Secret _storage", [.. secrets.Choices.Select(c => c.Label)], (int)secrets.Storage, v => _ = _app.ChoosePasswordsAsync(v));
         }
     });
 
