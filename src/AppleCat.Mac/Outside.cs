@@ -25,15 +25,19 @@ internal sealed class Outside : IDisposable
 {
     private readonly ChatApp _app;
     private readonly Action<Conversation?> _open;
-    private readonly Notifications _notifications = new();
+    private readonly Action<string, string> _copy;
+    private readonly Notifications _notifications;
     private IReadOnlyDictionary<SoundEvent, string>? _files;
     private int _count;
 
     /// <param name="open">Brings AppleCat to the front, with a conversation if one is given.</param>
-    public Outside(ChatApp app, Action<Conversation?> open)
+    /// <param name="copy">Copies an unsent reply and tells the user where it is.</param>
+    public Outside(ChatApp app, Action<Conversation?> open, Action<string, string> copy)
     {
-        (_app, _open) = (app, open);
+        (_app, _open, _copy) = (app, open, copy);
+        _notifications = new Notifications(app.DataFolder);
         _notifications.Chosen += Chosen;
+        _notifications.Forgotten += Forgotten;
         app.Alerted += OnAlert;
         app.Sounded += OnSound;
         app.SoundTried += OnSoundTried;
@@ -63,6 +67,8 @@ internal sealed class Outside : IDisposable
         _app.SoundTried -= OnSoundTried;
         _app.FileSounded -= OnFileSound;
         _app.PreferencesChanged -= UsePreferences;
+        _notifications.Chosen -= Chosen;
+        _notifications.Forgotten -= Forgotten;
         _notifications.RemoveAll();
         _notifications.Dispose();
         Player.Dispose();
@@ -108,6 +114,15 @@ internal sealed class Outside : IDisposable
     private void OnFileSound(string path, string about) => Player.Play(path, _app.Preferences.SoundVolume);
 
     private void UsePreferences() => (_files, Player.Device) = (null, _app.Preferences.SoundDevice);
+
+    private void Forgotten(string text)
+    {
+        _open(null);
+        if (text.Length > 0)
+        {
+            _copy(text, "AppleCat no longer knows what this notification was about, so your reply wasn't sent. It is on the clipboard");
+        }
+    }
 
     private void Chosen(Alert alert, string what, string text)
     {

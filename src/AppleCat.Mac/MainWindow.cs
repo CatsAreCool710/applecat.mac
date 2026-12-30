@@ -94,7 +94,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         {
             Front.Present();
             Go(where, focusesBox: true);
-        });
+        }, Copy);
         _watch = main?._watch ?? new ConnectionWatch(_app);
         _updates = main?._updates ?? new Updater(_app, ProgramVersion.Of(typeof(MainWindow).Assembly), NSBundle.MainBundle.BundlePath, () =>
             // The command that asked for it tells first that it is ready.

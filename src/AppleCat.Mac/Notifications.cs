@@ -32,10 +32,13 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
 
     private readonly NotificationHistory _history = new();
     private readonly UNUserNotificationCenter _center = UNUserNotificationCenter.Current;
+    private readonly Task<NotificationIds> _ids;
+    private bool _ended;
 
-    public Notifications()
+    public Notifications(string folder)
     {
         _center.Delegate = this;
+        _ids = RemoveEarlierAsync(folder);
         var reply = UNTextInputNotificationAction.FromIdentifier("reply", "Reply", UNNotificationActionOptions.None, "Send", "Message");
         var read = UNNotificationAction.FromIdentifier("read", "Mark as read", UNNotificationActionOptions.None);
         var mute = UNNotificationAction.FromIdentifier("mute", "Mute for 1 hour", UNNotificationActionOptions.None);
@@ -47,6 +50,31 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
     /// <summary>One was opened, or one of its buttons pressed: what it was about, what to do ("open", "reply", "read" or "mute"), and what was typed.</summary>
     public event Action<Alert, string, string>? Chosen;
 
+    /// <summary>A notification that has no conversation any more, with whatever was typed in it.</summary>
+    public event Action<string>? Forgotten;
+
+    private async Task<NotificationIds> RemoveEarlierAsync(string folder)
+    {
+        // A reply may be what started us. Let it come in before taking old notifications away.
+        await Task.Yield();
+        var ids = await NotificationIds.OpenAsync(folder);
+        try
+        {
+            var delivered = await _center.GetDeliveredNotificationsAsync();
+            var old = ids.Earlier(delivered.Select(n => n.Request.Identifier));
+            if (old.Length > 0)
+            {
+                _center.RemoveDeliveredNotifications(old);
+            }
+        }
+        catch (NSErrorException e)
+        {
+            ErrorLog.Write(e);
+        }
+
+        return ids;
+    }
+
     /// <summary>
     /// Shows it. The system asks the user the first time whether it may, and after that answers by
     /// itself, with what is in System Settings by then.
@@ -55,13 +83,19 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
     {
         try
         {
-            if (!await AskAsync())
+            var ids = await _ids;
+            if (_ended || !await AskAsync())
+            {
+                return;
+            }
+
+            if (_ended || alert.IsOver)
             {
                 return;
             }
 
             var where = alert.Conversation;
-            var id = _history.Show(alert, static () => Guid.NewGuid().ToString());
+            var id = _history.Show(alert, ids.Next);
             using var content = new UNMutableNotificationContent
             {
                 Title = hasSeveralNetworks && where.Kind != ConversationKind.Server ? $"{alert.Title} ({where.Network.Title})" : alert.Title,
@@ -99,6 +133,7 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
 
     public void RemoveAll()
     {
+        _ended = true;
         var ids = _history.Clear();
         if (ids.Length > 0)
         {
@@ -119,9 +154,18 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
         // Which thread this comes on isn't promised.
         BeginInvokeOnMainThread(() =>
         {
-            if (_history.Take(id) is { } alert && what.Length > 0)
+            var alert = _history.Take(id);
+            switch (NotificationChoice.OnResponse(alert is not null, what, text))
             {
-                Chosen?.Invoke(alert, what, text);
+                case NotificationReply.Known:
+                    Chosen?.Invoke(alert!, what, text);
+                    break;
+                case NotificationReply.Copy:
+                    Forgotten?.Invoke(text);
+                    break;
+                case NotificationReply.Show:
+                    Forgotten?.Invoke("");
+                    break;
             }
         });
         completionHandler();

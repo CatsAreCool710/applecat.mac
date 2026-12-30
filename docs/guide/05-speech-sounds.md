@@ -66,6 +66,8 @@ When a lot happens at once, sounds are held back. The Flood protection tab has t
 
 They are those of macOS, for mentions, private messages and more, each of which you can turn off. You can answer in the notification itself, mark the buffer as read there, or mute it for an hour. What VoiceOver has read already doesn't come up, unless you turn on "Pop up even if a screen reader has read the message".
 
+If a reply can't be sent, look in the message box of the buffer. If AppleCat no longer knows which buffer it was for, it copies the reply to the clipboard and tells you.
+
 `/notifications status` says what you are notified of and whether macOS lets AppleCat show it. `/notifications test`, or the button on the Notifications page, sends one after five seconds.
 
 The icon in the Dock shows how many mentions and private messages wait, and can bounce when one comes. Both are on the Notifications page of Settings.
