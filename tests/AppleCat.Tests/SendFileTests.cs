@@ -105,6 +105,20 @@ public sealed class SendFileTests : IDisposable
     }));
 
     [Fact]
+    public void It_is_said_too_while_a_private_chat_is_only_about_to_be_encrypted() => OneThread.Run(() => WithAppAsync(async (app, server, site, window, actions) =>
+    {
+        Assert.SkipUnless(Otr.IsAvailable, "This computer has no libotr for it");
+        var file = await FileAsync("notes.txt", "about cats");
+        app.App.Current = app.Network.OpenChat("ann");
+        Assert.True(await Commands.TypedAsync(app.App, app.App.Current, "/otr start"));
+        await app.Until(() => Uploads.IsEncryptedChat(app.App.Current), "it was asked for");
+        Assert.False(app.App.Current.IsEncrypted);
+        await actions.OfferAsync([file]);
+        Assert.EndsWith(Uploads.NotEncrypted + ".", Assert.Single(window.Risky), StringComparison.Ordinal);
+        Assert.Empty(site.Got);
+    }));
+
+    [Fact]
     public void Nobody_is_offered_to_react_where_the_talk_is_encrypted() => OneThread.Run(() => WithAppAsync(async (app, server, site, window, actions) =>
     {
         var cats = app.Conversation("#cats");

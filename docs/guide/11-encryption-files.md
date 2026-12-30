@@ -33,7 +33,7 @@ What is said there stays out of the history, logs, notifications and scripts, un
 
 When you wait for the other person to connect, AppleCat lets in only the address that the server shows for them. Someone else is turned away, and you hear of it. A person with a bouncer comes from another address than the server shows. Try again then, and the address that was turned away is let in. If the server shows no address, AppleCat takes the first who connects, and tells you from where.
 
-In an encrypted chat, only the link to a file is encrypted. The file isn't, and the site that keeps it can see it.
+In an encrypted chat, only the link to a file is encrypted. The file isn't, and the site that keeps it can see it. AppleCat says so before one goes.
 
 AppleCat asks before it takes a file, except from accounts that you trust. `/dcc trust ann` takes files of up to 1 GB from ann's account without asking, and `/dcc trust -remove ann` asks again. macOS warns before it opens a program that someone sent you, as it does with those from the web.
 

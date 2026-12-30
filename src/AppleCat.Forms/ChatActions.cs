@@ -1245,36 +1245,17 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     private static string NameOf(IReadOnlyList<string> files) => files.Count == 1 ? Path.GetFileName(files[0]) : $"{files.Count} files";
 
-    /// <summary>How the core ends its words about a file that it holds back for what is hidden in it.</summary>
-    private const string HeldBack = ". /upload -keep sends it as it is";
-
     /// <summary>The last question about such a file. There can be several files, and there is one question at a time.</summary>
     private Task _asksAboutHidden = Task.CompletedTask;
 
     /// <summary>Sends a file. When it has something hidden that can't be taken out, the user decides whether it goes all the same.</summary>
     private async Task SendAsync(Conversation where, string file)
     {
-        var (name, why) = (Path.GetFileName(file), "");
-        void Listen(string said)
-        {
-            var start = $"{name} wasn't sent: ";
-            if (said.StartsWith(start, StringComparison.Ordinal) && said.EndsWith(HeldBack, StringComparison.Ordinal))
-            {
-                why = said[start.Length..^HeldBack.Length];
-            }
-        }
+        var (name, before) = (Path.GetFileName(file), _app.Uploads.HeldBack);
 
-        _app.Announcer.Answered += Listen;
-        try
-        {
-            await _app.Uploads.SendFileAsync(where, file);
-        }
-        finally
-        {
-            _app.Announcer.Answered -= Listen;
-        }
-
-        if (why.Length > 0)
+        // Looked at right after it, since another file can be held back next.
+        if (!await _app.Uploads.SendFileAsync(where, file) && _app.Uploads.HeldBack is { Why: { Length: > 0 } why } held
+            && !ReferenceEquals(held, before) && held.Where == where && held.Name == name)
         {
             await (_asksAboutHidden = AskAsync(_asksAboutHidden));
         }
@@ -1284,7 +1265,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             await before;
             if (await _window.AgreesAsync($"Send {name} as it is?\n\n{char.ToUpperInvariant(why[0])}{why[1..]}.", isRisky: true))
             {
-                _ = _app.Uploads.SendFileAsync(where, file, keepsHidden: true);
+                _ = ReferenceEquals(_app.Uploads.HeldBack, held) ? _app.Uploads.SendHeldBackAsync(where) : _app.Uploads.SendFileAsync(where, file, keepsHidden: true);
             }
         }
     }
@@ -1313,8 +1294,8 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             return false;
         }
 
-        var isEncrypted = where.IsEncrypted;
-        return await _window.AgreesAsync($"Send {what} to {_app.Uploads.Place(where.Network)}?\n\nAnyone who has the link can see it.{(isEncrypted ? " The file itself isn't encrypted, and the site can see it." : "")}",
+        var isEncrypted = Uploads.IsEncryptedChat(where);
+        return await _window.AgreesAsync($"Send {what} to {_app.Uploads.Place(where.Network)}?\n\nAnyone who has the link can see it.{(isEncrypted ? $" {Uploads.NotEncrypted}." : "")}",
             isRisky: isEncrypted) && Shown == where;
     }
 

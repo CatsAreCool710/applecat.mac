@@ -65,11 +65,12 @@ public sealed class LeftBehindPages
     {
         var before = Selected.Select(d => d.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var at = _list.Selected;
-        (_left, var problem) = _app.Extensions.LeftBehind();
+        var found = _app.Extensions.LeftBehind();
+        _left = found.Left;
         List<int> all = [.. _left.Index().Where(d => before.Contains(d.Item.Name)).Select(d => d.Index)];
-        _list.Empty = problem ?? "Removed scripts and plugins left nothing behind";
+        _list.Empty = found.Problem ?? "Removed scripts and plugins left nothing behind";
         _list.Fill(_left.Select(TextOf), all.Count > 0 ? all[0] : Math.Max(0, at), all: all);
-        _note.Text = Uncounted(_app);
+        _note.Text = _left.Count > 0 ? found.Uncounted ?? "" : "";
         _note.IsShown = _note.Text.Length > 0;
         _buttons.Refresh();
     }
@@ -89,13 +90,6 @@ public sealed class LeftBehindPages
         return which.Count == 1 ? ($"what {which[0].Name} left behind", which[0].Words)
             : ($"what {which.Count} scripts and plugins left behind",
                 string.Join('\n', which.Take(MostTold).Select(d => $"{d.Name}: {d.Words}")) + (which.Count > MostTold ? $"\nAnd {which.Count - MostTold} more" : ""));
-    }
-
-    /// <summary>Why their passwords can't be told, or nothing.</summary>
-    public static string Uncounted(ChatApp app)
-    {
-        ArgumentNullException.ThrowIfNull(app);
-        return app.Secrets.Problem is { } locked ? $"Their passwords and keys aren't counted here, because saved passwords can't be read now: {locked.TrimEnd('.')}" : "";
     }
 
     private async Task DeleteAsync(IReadOnlyList<ExtensionData> which)
@@ -125,7 +119,7 @@ public sealed class LeftBehindPages
         }
         else
         {
-            _dialogs.Say($"Deleted {what}{(_left.Count == 0 && _list.Rows.Count == 0 ? ". Nothing is left behind now" : "")}");
+            _dialogs.Say($"Deleted {what}{(_left.Count == 0 && _app.Extensions.LeftBehind().Problem is null ? ". Nothing is left behind now" : "")}");
         }
     }
 }
