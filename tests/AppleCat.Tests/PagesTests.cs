@@ -29,6 +29,115 @@ public sealed class PagesTests
 {
     private static IEnumerable<Field> FieldsOf(Pages pages) => pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields);
 
+    private static ButtonAction ButtonOn(Pages pages, string section, string name) =>
+        pages.All.Single(group => group.Title == section).Tabs.SelectMany(t => t.Fields).OfType<ButtonsField>()
+            .SelectMany(b => b.Buttons).Single(b => Field.Plain(b.Label) == name);
+
+    [Theory]
+    [InlineData("offline")]
+    [InlineData("refused")]
+    [InlineData("replaced")]
+    [InlineData("renamed")]
+    [InlineData("changed")]
+    [InlineData("edited")]
+    [InlineData("closed")]
+    [InlineData("other")]
+    [InlineData("removed")]
+    public void The_bouncer_has_to_remove_the_same_network_before_asking_here(string result) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        var config = server.Config();
+        await using var app = new TestApp(config) { Server = server };
+        _ = app.Network.ConnectAsync();
+        await server.Accept("batch labeled-response soju.im/bouncer-networks soju.im/bouncer-networks-notify");
+        await app.Until(() => app.Network.IsConnected, "connected");
+        (config.Bouncer, config.BouncerNetwork) = (BouncerKind.Soju, "other");
+        var local = server.Config();
+        (local.Name, local.Bouncer, local.BouncerNetwork, local.BouncerNetworkId, local.ConnectAtStart) = ("Cats", BouncerKind.Soju, "cats", result == "other" ? "8" : "7", false);
+        var here = app.App.AddNetwork(local);
+        void Tell(string id, string name) => app.Network.Handle(new BouncerNetworkEvent(
+            new BouncerNetwork(id, System.Collections.Immutable.ImmutableSortedDictionary<string, string>.Empty.Add("name", name)), IsRemoved: false));
+        Tell("7", "cats");
+        var answers = new Answers();
+        answers.Agrees.Enqueue(true);
+        answers.Agrees.Enqueue(true);
+        BouncerPages.Open(answers, app.Network);
+        var pages = Assert.Single(answers.Opened);
+        var remove = ButtonOn(pages, "Networks", "Remove…");
+        await server.Expect("PING applecat-networks");
+        await server.Send(":s PONG s applecat-networks");
+        answers.WhenAsked = async _ =>
+        {
+            answers.WhenAsked = null;
+            switch (result)
+            {
+                case "offline":
+                    await app.Network.DisconnectAsync();
+                    break;
+                case "renamed":
+                case "replaced":
+                    Tell("7", "dogs");
+                    if (result == "replaced")
+                    {
+                        Tell("8", "cats");
+                    }
+
+                    break;
+                case "changed":
+                    app.App.ChangeNetwork(app.Network, config.Copy());
+                    break;
+                case "edited":
+                    answers.WhenAsked = _ =>
+                    {
+                        app.App.ChangeNetwork(here, local.Copy());
+                        return Task.CompletedTask;
+                    };
+                    break;
+            }
+        };
+
+        async Task FinishAsync()
+        {
+            await remove.Run().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            if (result != "offline")
+            {
+                Assert.True(await Commands.TypedAsync(app.App, app.Network.Server, "/raw END"));
+            }
+        }
+
+        var done = FinishAsync();
+        var removals = new List<string>();
+        if (result != "offline")
+        {
+            while (await server.Expect("") is { } sent && sent != "END")
+            {
+                if (sent == "PING applecat-networks")
+                {
+                    await server.Send(":s PONG s applecat-networks");
+                }
+                else if (sent.StartsWith("BOUNCER DELNETWORK ", StringComparison.Ordinal))
+                {
+                    removals.Add(sent);
+                    if (result == "closed")
+                    {
+                        pages.OnClosed();
+                    }
+
+                    await server.Send(result == "refused" ? ":s FAIL BOUNCER DENIED DELNETWORK 7 :Not allowed" : ":s " + sent);
+                }
+            }
+        }
+
+        await done;
+        Assert.Equal(result is "refused" or "edited" or "closed" or "other" or "removed" ? ["BOUNCER DELNETWORK 7"] : Array.Empty<string>(), removals);
+        Assert.Equal(result is "edited" or "removed" ? 2 : 1, answers.Agreements.Count);
+        Assert.Equal(result != "removed", app.App.Networks.Contains(here));
+        if (!pages.IsClosed)
+        {
+            pages.OnClosed();
+        }
+    });
+
     [Theory]
     [InlineData("files", "File transfers and direct chats")]
     [InlineData("scripts", "Scripts and plugins")]

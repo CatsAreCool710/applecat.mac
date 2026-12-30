@@ -15,6 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.ComponentModel;
 using System.Globalization;
 using AppleCat.Core;
 using AppleCat.Irc.Net;
@@ -238,10 +239,11 @@ public sealed class BouncerPages
     private static string? Filled(TextField field) => field.Trimmed is { Length: > 0 } filled ? filled : null;
 
     /// <summary>Does something that says itself what came of it.</summary>
-    private async Task DoAsync(Task<bool> work)
+    private async Task<bool> DoAsync(Task<bool> work)
     {
-        await work;
+        var done = await work;
         Refresh();
+        return done;
     }
 
     private async Task MakeNetworkAsync()
@@ -350,14 +352,46 @@ public sealed class BouncerPages
 
     private async Task RemoveNetworkAsync(BouncerNetwork its)
     {
-        if (!await _dialogs.AgreesAsync($"Remove {its.Name} from the bouncer?\n\nWhat the bouncer saved for it may be deleted too.", isRisky: true, yes: "Remove"))
+        var source = _network.Config;
+        var here = Here(its);
+        var local = here?.Config;
+        var stayed = _network.IsConnected;
+        void Check(object? sender, PropertyChangedEventArgs e) => stayed &= _network.IsConnected;
+
+        _network.PropertyChanged += Check;
+        try
+        {
+            if (!await _dialogs.AgreesAsync($"Remove {its.Name} from the bouncer?\n\nWhat the bouncer saved for it may be deleted too.", isRisky: true, yes: "Remove"))
+            {
+                return;
+            }
+        }
+        finally
+        {
+            _network.PropertyChanged -= Check;
+        }
+
+        if (_pages.IsClosed)
         {
             return;
         }
 
-        var here = Here(its);
-        await DoAsync(Commands.RemoveFromBouncerAsync(_app, _network, its.Name));
-        if (here is not null && here != _network && await NetworkPages.AgreesToRemoveAsync(_dialogs, _app, here) is { } forgets && _app.Networks.Contains(here))
+        // A new entry may already have the same name or number.
+        if (!stayed || source != _network.Config || !_app.Networks.Contains(_network) ||
+            !_network.BouncerNetworks.TryGetValue(its.Id, out var current) || current.Name != its.Name)
+        {
+            _dialogs.Say("The connection or the list of networks changed. Check the list before removing a network");
+            return;
+        }
+
+        if (!await DoAsync(Commands.RemoveFromBouncerAsync(_app, _network, its.Name)) || here is null || here == _network)
+        {
+            return;
+        }
+
+        bool SameEntry() => !_pages.IsClosed && here.Config == local && Here(its) == here
+            && (here.Config.BouncerNetworkId.Length == 0 || here.Config.BouncerNetworkId == its.Id);
+        if (SameEntry() && await NetworkPages.AgreesToRemoveAsync(_dialogs, _app, here) is { } forgets && SameEntry())
         {
             await NetworkPages.RemoveHereAsync(_dialogs, _app, here, forgets);
         }
