@@ -34,6 +34,8 @@ public static class KeyStyle
     /// <summary>What the keys that count as Ctrl and Alt are called.</summary>
     public static (string Ctrl, string Alt) Names { get; set; } = ("Ctrl", "Alt");
 
+    internal static bool OnMac => Names.Ctrl == "Command";
+
     /// <summary>Keys that belong to the system besides the reserved ones, as they are saved.</summary>
     public static IReadOnlySet<string> Taken { get; set; } = new HashSet<string>();
 
@@ -62,13 +64,7 @@ public static class KeyStyle
     public static string In(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (Names.Ctrl == "Command")
-        {
-            // Command and Tab goes to other programs, so that one is with Control.
-            text = text.Replace("Ctrl+Tab", "Control+Tab", StringComparison.Ordinal).Replace("Ctrl+Shift+Tab", "Control+Shift+Tab", StringComparison.Ordinal);
-        }
-
-        return text.Replace("Ctrl", Names.Ctrl, StringComparison.Ordinal).Replace("Alt", Names.Alt, StringComparison.Ordinal);
+        return OnMac ? Shortcuts.OnMac(text) : text.Replace("Ctrl", Names.Ctrl, StringComparison.Ordinal).Replace("Alt", Names.Alt, StringComparison.Ordinal);
     }
 }
 
@@ -126,9 +122,11 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
     /// <summary>
     /// A shortcut as it is saved, which can have more keys, as in Ctrl+K, C. Null for what isn't one.
     /// </summary>
-    public static string? Sequence(string text)
+    public static string? Sequence(string text) => Sequence(text, saved: false);
+
+    internal static string? Sequence(string text, bool saved)
     {
-        var parts = Shortcuts.Split(text).Select(Parse).ToList();
+        var parts = Shortcuts.Split(text).Select(p => Parse(p, saved)).ToList();
         return parts.TrueForAll(p => p is not null) && parts[0]!.Value.IsUsable ? string.Join(", ", parts) : null;
     }
 
@@ -139,7 +137,9 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
         return parts.Contains(null) ? $"{text} isn't a shortcut. {KeyStyle.In("Type it as in Ctrl+Shift+A, F9 or Ctrl+S, C")}" : parts[0]!.Value.Problem;
     }
 
-    public static KeyChord? Parse(string text)
+    public static KeyChord? Parse(string text) => Parse(text, saved: false);
+
+    private static KeyChord? Parse(string text, bool saved)
     {
         ArgumentNullException.ThrowIfNull(text);
         var modifiers = KeyModifiers.None;
@@ -148,7 +148,10 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
         while (text.IndexOf('+', StringComparison.Ordinal) is > 0 and var plus)
         {
             hasControl |= text[..plus].Trim().Equals("Control", StringComparison.OrdinalIgnoreCase);
-            var modifier = text[..plus].Trim().ToUpperInvariant() switch
+            var name = text[..plus].Trim().ToUpperInvariant();
+            // Ctrl and Alt are what a saved shortcut uses, even on a Mac.
+            saved |= name is "CTRL" or "ALT";
+            var modifier = name switch
             {
                 "CTRL" or "CONTROL" or "COMMAND" or "CMD" => KeyModifiers.Ctrl,
                 "ALT" or "OPTION" => KeyModifiers.Alt,
@@ -164,8 +167,20 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
             text = text[(plus + 1)..].Trim();
         }
 
+        if (KeyStyle.OnMac)
+        {
+            if (text.Equals("Forward Delete", StringComparison.OrdinalIgnoreCase))
+            {
+                text = "Delete";
+            }
+            else if (!saved && text.Equals("Delete", StringComparison.OrdinalIgnoreCase))
+            {
+                text = "Backspace";
+            }
+        }
+
         // On a Mac, Control isn't Command, except where this one is shown so.
-        return KeyOf(text) is { } key && !(hasControl && KeyStyle.Names.Ctrl == "Command" && key != "Tab") ? new KeyChord(key, modifiers) : null;
+        return KeyOf(text) is { } key && !(hasControl && KeyStyle.OnMac && key != "Tab") ? new KeyChord(key, modifiers) : null;
     }
 
     public override string ToString() => (Modifiers.HasFlag(KeyModifiers.Ctrl) ? "Ctrl+" : "") + (Modifiers.HasFlag(KeyModifiers.Alt) ? "Alt+" : "")
@@ -235,7 +250,7 @@ public sealed class KeyMap
 
     /// <summary>Actions that were given several keys, as other versions of AppleCat save them. Here these are kept as commands.</summary>
     public static IEnumerable<(string Keys, string Command)> Longer(IReadOnlyDictionary<string, string> changed) =>
-        changed.Where(k => Shortcuts.Split(k.Value).Length > 1).Select(k => (KeyChord.Sequence(k.Value), "/" + k.Key)).Where(k => k.Item1 is not null)!;
+        changed.Where(k => Shortcuts.Split(k.Value).Length > 1).Select(k => (KeyChord.Sequence(k.Value, saved: true), "/" + k.Key)).Where(k => k.Item1 is not null)!;
 
     public AppAction? Find(KeyChord keys) => _byKeys.GetValueOrDefault(keys);
 

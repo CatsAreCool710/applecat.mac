@@ -550,18 +550,18 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         {
             changed[action] = "";
         }
-        else if (Shortcuts.Split(keys).Length > 1 && KeyChord.Sequence(keys) is not null)
+        else if (Shortcuts.Split(keys).Length > 1 && KeyChord.Sequence(keys) is { } several)
         {
-            if (WhyBlocked(keys, action) is { } blocked)
+            if (WhyBlocked(several, action) is { } blocked)
             {
                 return blocked;
             }
 
             // Those of several keys are kept as those of a command, which every action is.
             changed[action] = "";
-            return ((IClientActions)this).BindCommand(keys, "/" + action);
+            return ((IClientActions)this).BindCommand(several, "/" + action);
         }
-        else if ((WhyNot(keys, out var chord) ?? WhyBlocked(keys, action)) is { } problem)
+        else if ((WhyNot(keys, out var chord) ?? WhyBlocked(chord.ToString(), action)) is { } problem)
         {
             return problem;
         }
@@ -583,7 +583,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     string? IClientActions.BindCommand(string keys, string? command)
     {
-        if (KeyChord.Sequence(keys) is not { } known)
+        if (KeyChord.Sequence(keys, saved: true) is not { } known)
         {
             return WhyNot(keys, out _) ?? $"{keys} {KeyStyle.In(NotAKey)}";
         }
@@ -614,10 +614,9 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     /// <summary>Why keys can't be had beside another shortcut: one of them is only the start of the other.</summary>
     /// <param name="action">What gets them, whose own keys don't count.</param>
-    private string? WhyBlocked(string keys, string? action = null)
+    private string? WhyBlocked(string known, string? action = null)
     {
         var all = new ShortcutEdits(_all, _app.Preferences);
-        var known = KeyChord.Sequence(keys)!;
         return all.Blocker(known, action is null ? null : all.All.FirstOrDefault(s => s.Action?.Id == action)) is { } other
             ? KeyStyle.In($"{other} is a shortcut, so {known} can't be one. To free it, type /bind -delete {other}") : null;
     }
@@ -1680,12 +1679,12 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         [
             ("Message box",
             [
-                (p.SendsOnEnter ? "Enter" : KeyStyle.In("Ctrl+Enter"), "Sends the message"), (p.SendsOnEnter ? "Shift+Enter" : "Enter", "New line in the message"), ("Tab", "Finishes a nick, channel, command or :emoji: name"),
+                (KeyStyle.In(p.SendsOnEnter ? "Enter" : "Ctrl+Enter"), "Sends the message"), (KeyStyle.In(p.SendsOnEnter ? "Shift+Enter" : "Enter"), "New line in the message"), ("Tab", "Finishes a nick, channel, command or :emoji: name"),
                 ("Up and Down", "Messages you sent, from the first and last line"), ("Escape", "Cancels a reply"),
             ]),
             ("Message list",
             [
-                ("Enter", "Opens the link in a message, or its menu when it has none"), ("Up on the first message", "Loads older messages"),
+                (KeyStyle.In("Enter"), "Opens the link in a message, or its menu when it has none"), ("Up on the first message", "Loads older messages"),
                 ("Shift+Up and Shift+Down", KeyStyle.In("Select several messages, which Ctrl+C copies")), (KeyStyle.In("Ctrl+A"), "Selects all messages"), ("Letters", "Go on in the message box"), ("Escape", "Goes to the message box"),
             ]),
             ("By number", numbers),

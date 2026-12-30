@@ -20,7 +20,7 @@ While VoiceOver is off, AppleCat is silent. The Mac's own voice can read message
 Each message is one item, read in one go: who, what, and whatever else you chose. Reactions and what it replies to can be part of it.
 
 - Typing goes on in the message box, so you can start to answer from the list.
-- Enter opens a link in the message, or lets you choose when there are several. On a message without one, it opens the menu.
+- Return opens a link in the message, or lets you choose when there are several. On a message without one, it opens the menu.
 - When new messages come while you read older ones, you stay where you are.
 - F4 opens the message as text, to go through by word and letter. Shift+F4 opens all messages of the buffer that way.
 

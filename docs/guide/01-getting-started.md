@@ -22,7 +22,7 @@ When the first notification comes, macOS asks whether AppleCat may show them. If
 
 ## Joining a network
 
-Networks (Command+N) lists the well-known ones. Choose one and press Enter to connect. For one that isn't there, choose Add.
+Networks (Command+N) lists the well-known ones. Choose one and press Return to connect. For one that isn't there, choose Add.
 
 When the list of networks is too long for you, Only networks that I use leaves out the rest, and so does `/set networks_used_only on`.
 
@@ -34,7 +34,7 @@ The main window has the list of buffers, which are the servers, channels and pri
 
 Option+1 opens the first buffer, Option+2 the second and so on. The [keyboard shortcuts](keys) have all of them.
 
-In the list of buffers, each network has its buffers below it. Left puts them away, and Right shows them again. Enter or Space opens one, and typing its first letters finds it.
+In the list of buffers, each network has its buffers below it. Left puts them away, and Right shows them again. Return or Space opens one, and typing its first letters finds it.
 
 F1 opens this guide, and Command+F finds a part of it. Shift+F1 lists every command, as Commands in the Help menu does.
 

@@ -34,7 +34,7 @@
 
 **You don't see someone's messages.** Look at Ignored, friends, relay bots and nick colors in the Tools menu, which has everyone you ignore, and at the filters under Messages in Settings. Someone new may wait under message requests in the Tools menu.
 
-**Joins and quits are missing.** They can be hidden, grouped, or left out for people who haven't said anything lately. The page Joins, quits and away in the channel's settings (Option+Enter) has what is shown there.
+**Joins and quits are missing.** They can be hidden, grouped, or left out for people who haven't said anything lately. The page Joins, quits and away in the channel's settings (Option+Return) has what is shown there.
 
 ## Speech, sounds and notifications
 

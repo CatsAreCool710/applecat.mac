@@ -31,7 +31,7 @@ Command+W leaves a channel and closes it. You are back in the buffer you used la
 
 If you close channels by mistake, let AppleCat ask first, or only leave the channel at first and close it with the next Command+W. For that, look for "closing a channel" with Command+F in Settings. Command+W can also close the window, as in some other programs.
 
-To go to the next buffer in the list after closing one, choose that under Messages, Reading in Settings, or type `/set buffer_after_close neighbor`. Leave but keep open, in the Buffer menu, leaves it there to read. So does `/part -keep`, and the Joining tab of the Channels page of Settings can make `/part` always do that. Join on connect, in the channel's settings (Option+Enter), says whether it is joined when you connect.
+To go to the next buffer in the list after closing one, choose that under Messages, Reading in Settings, or type `/set buffer_after_close neighbor`. Leave but keep open, in the Buffer menu, leaves it there to read. So does `/part -keep`, and the Joining tab of the Channels page of Settings can make `/part` always do that. Join on connect, in the channel's settings (Option+Return), says whether it is joined when you connect.
 
 ## Services
 

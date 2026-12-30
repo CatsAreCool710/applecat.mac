@@ -626,13 +626,14 @@ public sealed class SettingsPages
     private Form Typing()
     {
         var f = new Form("Typing");
-        f.Choice("Send _messages with", ["Enter", KeyStyle.In("Ctrl+Enter, and Enter starts a new line")], _p.SendsOnEnter ? 0 : 1, v => _p.SendsOnEnter = v == 0);
+        var enter = KeyStyle.In("Enter");
+        f.Choice("Send _messages with", [enter, $"{KeyStyle.In("Ctrl+Enter")}, and {enter} starts a new line"], _p.SendsOnEnter ? 0 : 1, v => _p.SendsOnEnter = v == 0);
         f.Text("Commands begin with (the / al_ways works)", _p.CommandMarks, v => _p.CommandMarks = v.Length == 0 ? "/" : v, static t => Options.Find(Options.Program, "cmdchars")[0].Write(new Preferences(), t));
         f.Check("_Tab completion", _p.TabCompletes, v => _p.TabCompletes = v);
         f.Text("After a completed _nick, such as : or ,", _p.NickSuffix, v => _p.NickSuffix = v, static t => t.Length > 5 ? "Type up to 5 characters" : null);
         f.Check("S_uggestions as you type (commands, @nicks, #channels and :emoji)", _p.ShowsSuggestions, v => _p.ShowsSuggestions = v);
         f.Check("Say and show which ke_ys choose a suggestion", _p.TellsSuggestionKeys, v => _p.TellsSuggestionKeys = v);
-        f.Check("Enter uses the _first suggestion", _p.EnterTakesSuggestion, v => _p.EnterTakesSuggestion = v);
+        f.Check($"{enter} uses the _first suggestion", _p.EnterTakesSuggestion, v => _p.EnterTakesSuggestion = v);
         f.Check("Turn names such as :_heart: into emoji", _p.WritesEmoji, v => _p.WritesEmoji = v);
         f.Choice("Emoji s_kin tone", [.. Enum.GetValues<SkinTone>().Select(t => t == SkinTone.None ? "None" : $"{SkinTones.NameOf(t)} {SkinTones.Apply("\U0001F44B", t)}")], (int)_p.SkinTone, v => _p.SkinTone = (SkinTone)v);
         f.Check("Start _replies with the nick they are for", _p.NamesInReplies, v => _p.NamesInReplies = v);
@@ -706,7 +707,7 @@ public sealed class SettingsPages
         f.Number("Show Jump to _latest from so many newer messages (0 for never)", _p.JumpsToLatestAfter, 0, 10000, v => _p.JumpsToLatestAfter = v);
         f.Check("Show _Jump to first unread while that message is out of sight", _p.JumpsToUnread, v => _p.JumpsToUnread = v);
         f.Check(KeyStyle.In("Ctrl with the mouse _wheel changes the zoom"), _p.ZoomsWithWheel, v => _p.ZoomsWithWheel = v);
-        f.Choice("A _double click or Enter on a nick", ["Opens a private chat", "Looks them up (WHOIS)", "Writes the nick in the message box"], (int)_p.NickClick, v => _p.NickClick = (NickAction)v);
+        f.Choice($"A _double click or {KeyStyle.In("Enter")} on a nick", ["Opens a private chat", "Looks them up (WHOIS)", "Writes the nick in the message box"], (int)_p.NickClick, v => _p.NickClick = (NickAction)v);
         f.Choice("The _middle button on a buffer", ["Does nothing", "Closes it", "Opens it in a window of its own, or puts it back"], (int)_p.MiddleClick, v => _p.MiddleClick = (MiddleClick)v);
         return f;
     }
@@ -948,7 +949,7 @@ public sealed class SettingsPages
         f.Choice("_Closing a buffer goes to", ["The one you used last", "The next in the list"], (int)_p.AfterClosing, v => _p.AfterClosing = (AfterClosing)v);
         f.Choice("_Return to the list at", ["Last position", "Newest message"], _p.ListStartsAtNewest ? 1 : 0, v => _p.ListStartsAtNewest = v == 1);
         f.Number("Show only the start of messages _longer than (characters, 0 for never)", _p.FoldsMessagesAt, 0, 100000, v => _p.FoldsMessagesAt = v is > 0 and < 100 ? 100 : v);
-        f.Note("Enter on such a message shows all of it. When it arrives, it is spoken whole.");
+        f.Note($"{KeyStyle.In("Enter")} on such a message shows all of it. When it arrives, it is spoken whole.");
         return f;
     }
 

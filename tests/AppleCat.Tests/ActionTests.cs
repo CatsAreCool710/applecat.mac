@@ -794,6 +794,73 @@ public sealed class KeyStyleTests
         }
     });
 
+    [Theory]
+    [InlineData("Enter", "Return")]
+    [InlineData("Backspace", "Delete")]
+    [InlineData("Delete", "Forward Delete")]
+    public void What_the_mac_calls_a_key_changes_only_how_it_is_shown(string saved, string shown)
+    {
+        var before = KeyStyle.Names;
+        try
+        {
+            foreach (var modifier in new[] { KeyModifiers.None, KeyModifiers.Ctrl })
+            {
+                var chord = new KeyChord(saved, modifier);
+                KeyStyle.Names = ("Ctrl", "Alt");
+                Assert.Equal(chord, KeyChord.Parse(chord.Shown));
+                Assert.Equal(chord.ToString(), chord.Shown);
+                KeyStyle.Names = ("Command", "Option");
+                Assert.Equal((modifier == KeyModifiers.Ctrl ? "Command+" : "") + shown, chord.Shown);
+                Assert.Equal(chord, KeyChord.Parse(chord.Shown));
+            }
+
+            Assert.Equal("Enter a name with Command+Return", KeyStyle.In("Enter a name with Ctrl+Enter"));
+            Assert.Equal($"F9, {saved}", KeyChord.Sequence($"F9, {shown}"));
+            var action = new AppAction("test", "Test", "", () => { });
+            var changed = new Dictionary<string, string> { [action.Id] = "Ctrl+" + saved };
+            Assert.Equal("Command+" + shown, new KeyMap([action], changed).KeysOf(action)?.Shown);
+            changed[action.Id] = $"F9, {saved}";
+            Assert.Equal((changed[action.Id], "/test"), Assert.Single(KeyMap.Longer(changed)));
+        }
+        finally
+        {
+            KeyStyle.Names = before;
+        }
+    }
+
+    [Fact]
+    public void The_mac_bind_command_knows_both_delete_keys() => OneThread.Run(async () =>
+    {
+        var before = KeyStyle.Names;
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            await using var app = new TestApp();
+            var window = new TestWindow(app.App);
+            using var actions = new ChatActions(app.App, window);
+            app.App.Client = actions;
+            app.App.Current = app.Network.Server;
+            async Task Bind(string text) => Assert.True(await Commands.TypedAsync(app.App, app.Network.Server, "/bind " + text));
+            await Bind("Command+Delete /say first");
+            await Bind("Command+Forward Delete /say second");
+            await Bind("F9, Forward Delete /say third");
+            Assert.Equal("/say first", app.App.Preferences.CommandKeys["Ctrl+Backspace"]);
+            Assert.Equal("/say second", app.App.Preferences.CommandKeys["Ctrl+Delete"]);
+            Assert.Equal("/say third", app.App.Preferences.CommandKeys["F9, Delete"]);
+            await Bind("-delete Command+Delete");
+            Assert.False(app.App.Preferences.CommandKeys.ContainsKey("Ctrl+Backspace"));
+            Assert.Equal("/say second", app.App.Preferences.CommandKeys["Ctrl+Delete"]);
+            Assert.True(actions.Press(KeyChord.Parse("Command+Slash")!.Value));
+            var rows = window.Opened[^1].All.SelectMany(p => p.Tabs[0].Fields).OfType<ListField>().SelectMany(l => l.Rows).ToList();
+            Assert.Contains(rows, r => r.Contains("Return", StringComparison.Ordinal));
+            Assert.DoesNotContain(rows, r => r.Contains("Enter", StringComparison.Ordinal));
+        }
+        finally
+        {
+            KeyStyle.Names = before;
+        }
+    });
+
     [Fact]
     public void A_system_can_have_other_names_and_keys() => OneThread.Run(async () =>
     {

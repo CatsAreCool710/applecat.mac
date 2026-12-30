@@ -4,15 +4,15 @@ Most of these can be changed on the Keyboard shortcuts page of Settings, which c
 
 ## Message box
 
-- **Enter**: Sends the message
-- **Shift+Enter**: New line in the message
+- **Return**: Sends the message
+- **Shift+Return**: New line in the message
 - **Tab**: Finishes a nick, channel, command or :emoji: name
 - **Up and Down**: Messages you sent, from the first and last line
 - **Escape**: Cancels a reply
 
 ## Message list
 
-- **Enter**: Opens the link in a message, or its menu when it has none
+- **Return**: Opens the link in a message, or its menu when it has none
 - **Up on the first message**: Loads older messages
 - **Shift+Up and Shift+Down**: Select several messages, which Command+C copies
 - **Command+A**: Selects all messages
@@ -85,7 +85,7 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 - **Shift+F5**: Speech here
 - **Command+Shift+Page up**: Move up
 - **Command+Shift+Page down**: Move down
-- **Option+Enter**: Buffer settings
+- **Option+Return**: Buffer settings
 - **Command+W**: Close
 - **Command+Shift+T**: Reopen closed buffer
 

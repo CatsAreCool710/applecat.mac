@@ -16,7 +16,7 @@ Under Appearance in Settings:
 - **Emoji:** in color, and larger when a message has nothing but up to five of them. Turn these off on the Message list tab, or with `/set color_emoji off` and `/set large_emoji off`. Without color they get the color of the text.
 - **What you search for:** after `/find`, F3 or going to a message from the search window, the words are marked in the messages until you press Escape, open another buffer or type `/find -clear`. F3 still goes on after Escape. `/set mark_found off` turns the marks off, and `/set color.found orange` changes their color, as the color manager does.
 
-Joins, parts and quits in a row can be one line, such as "3 joined, 1 left". Enter on it shows each of them. Long messages can show only their start: Enter, or Show more, opens the rest. Both are off at first. Turn on the first under Messages, Highlights and filters in Settings, or with `/set group_traffic on`. The second is under Messages, Reading, or `/set fold_messages 500` for messages of more than 500 characters. `/unfold` opens the newest one, or `/unfold 3` that of the third last message.
+Joins, parts and quits in a row can be one line, such as "3 joined, 1 left". Return on it shows each of them. Long messages can show only their start: Return, or Show more, opens the rest. Both are off at first. Turn on the first under Messages, Highlights and filters in Settings, or with `/set group_traffic on`. The second is under Messages, Reading, or `/set fold_messages 500` for messages of more than 500 characters. `/unfold` opens the newest one, or `/unfold 3` that of the third last message.
 
 ## Colors
 
@@ -87,7 +87,7 @@ With `/set link_cards on`, pointing at a link shows the title and picture of its
 
 ## Buffer tabs
 
-The open buffers can be tabs above or below the messages, besides the list at the side or in its place. Choose where under Appearance, Window in Settings, or with `/set conversation_tabs top`, `bottom` or `none`. A click or Enter opens a buffer, and the middle button and the menu work as in the list. A tab shows how many messages are unread.
+The open buffers can be tabs above or below the messages, besides the list at the side or in its place. Choose where under Appearance, Window in Settings, or with `/set conversation_tabs top`, `bottom` or `none`. A click or Return opens a buffer, and the middle button and the menu work as in the list. A tab shows how many messages are unread.
 
 ## People
 

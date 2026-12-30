@@ -87,6 +87,27 @@ public sealed class KeyTests
         Assert.Equal("Ctrl+Shift+Tab", KeyNames.From(48, "\t", "\t", KeyModifiers.Shift, hasControl: true)?.ToString());
     }
 
+    [Theory]
+    [InlineData(36, "Return", "Enter")]
+    [InlineData(51, "Delete", "Backspace")]
+    [InlineData(117, "Forward Delete", "Delete")]
+    public void Return_and_delete_match_the_keys_of_the_keyboard(int place, string shown, string kept)
+    {
+        var before = KeyStyle.Names;
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            var chord = KeyNames.From(place, "", "", KeyModifiers.Ctrl, hasControl: false)!.Value;
+            Assert.Equal("Ctrl+" + kept, chord.ToString());
+            Assert.Equal("Command+" + shown, chord.Shown);
+            Assert.Equal(chord, KeyChord.Parse(chord.Shown));
+        }
+        finally
+        {
+            KeyStyle.Names = before;
+        }
+    }
+
     [Fact]
     public void Every_usual_shortcut_is_free_and_can_be_shown() => Core.Tests.OneThread.Run(async () =>
     {
