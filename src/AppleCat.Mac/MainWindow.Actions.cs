@@ -149,8 +149,8 @@ internal sealed partial class MainWindow
     {
         switch (_window.FirstResponder)
         {
-            case KeyTable table:
-                table.ShowMenu();
+            case IRowTable list:
+                list.ShowMenu();
                 return true;
             case TabStrip.TabButton tab:
                 tab.ShowMenu();
