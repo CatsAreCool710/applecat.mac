@@ -120,7 +120,7 @@ internal sealed class RowCell : NSTableCellView
         room += ShowPicture(style, room);
         if (_left is not null)
         {
-            _left.Constant = 1 + style.Indent + room;
+            _left.Constant = NFloat.Max(Theme.SelectionSpace, 1 + style.Indent) + room;
         }
 
         _isMessage = false;
@@ -135,6 +135,11 @@ internal sealed class RowCell : NSTableCellView
         Stop();
         (_isMessage, _nick) = (true, nick);
         _text.AttributedStringValue = text;
+        if (_left is not null)
+        {
+            _left.Constant = Theme.SelectionSpace;
+        }
+
         if (_top is not null && _bottom is not null)
         {
             (_top.Constant, _bottom.Constant) = (Theme.MessageSpace, -Theme.MessageSpace);
@@ -348,7 +353,7 @@ internal sealed class RowCell : NSTableCellView
 
         var (its, left) = _mark.Value;
         its.Hidden = false;
-        left.Constant = 3 + style.Indent;
+        left.Constant = NFloat.Max(Theme.SelectionSpace, 3 + style.Indent);
         return MarkView.Wide + 5;
     }
 
@@ -379,7 +384,7 @@ internal sealed class RowCell : NSTableCellView
         (its.Image, its.Hidden) = (picture, false);
         height.Constant = NFloat.Ceiling(_text.Font!.PointSize * 1.3f);
         width.Constant = NFloat.Ceiling(height.Constant * size.Width / size.Height);
-        left.Constant = 3 + style.Indent + before;
+        left.Constant = NFloat.Max(Theme.SelectionSpace, 3 + style.Indent) + before;
         return width.Constant + 8;
     }
 
@@ -742,26 +747,33 @@ internal sealed class ListRow(Func<NSView, RowBack?>? back) : NSTableRowView
     {
         // The heading above isn't what is selected.
         var heading = Subviews.OfType<RowCell>().FirstOrDefault()?.Above ?? 0;
-        if (!IsOurs && heading == 0)
+        var row = new CGRect(0, heading, Bounds.Width, Bounds.Height - heading);
+        if (IsOurs)
+        {
+            Theme.Colors.Selected.ToColor().SetFill();
+            NSGraphics.RectFill(row);
+            if (Emphasized)
+            {
+                Theme.Colors.Accent.ToColor().SetFill();
+                NSGraphics.FrameRect(row, Theme.OutlineWidth);
+            }
+        }
+        else if (heading == 0)
         {
             base.DrawSelection(dirtyRect);
-            return;
         }
-
-        var row = new CGRect(0, heading, Bounds.Width, Bounds.Height - heading);
-        if (!IsOurs)
+        else
         {
             (Emphasized ? NSColor.SelectedContentBackground : NSColor.UnemphasizedSelectedContentBackground).SetFill();
             NSGraphics.RectFill(row);
-            return;
         }
 
-        Theme.Colors.Selected.ToColor().SetFill();
-        NSGraphics.RectFill(row);
-        if (Emphasized)
+        if (!Emphasized)
         {
+            var width = Theme.SelectionWidth;
+            var x = UserInterfaceLayoutDirection == NSUserInterfaceLayoutDirection.RightToLeft ? row.GetMaxX() - width : row.X;
             Theme.Colors.Accent.ToColor().SetFill();
-            NSGraphics.FrameRect(row, Theme.OutlineWidth);
+            NSGraphics.RectFill(new CGRect(x, row.Y, width, row.Height));
         }
     }
 }

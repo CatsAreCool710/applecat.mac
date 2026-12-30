@@ -23,6 +23,44 @@ namespace AppleCat.Tests;
 
 public sealed class ThemeTests
 {
+    private static string Read(string file)
+    {
+        var at = AppContext.BaseDirectory;
+        while (at is not null && !Directory.Exists(Path.Combine(at, "applecat.core", "src")))
+        {
+            at = Path.GetDirectoryName(at);
+        }
+
+        Assert.SkipWhen(at is null, "The tests run without the files they were made from");
+        return File.ReadAllText(Path.Combine(at!, "src", "AppleCat.Mac", file));
+    }
+
+    [Fact]
+    public void The_selection_mark_stands_out_on_selected_and_other_rows()
+    {
+        foreach (var theme in ColorThemes.Own.Prepend(null))
+        {
+            foreach (var dark in new[] { false, true })
+            {
+                foreach (var strong in new[] { false, true })
+                {
+                    var colors = WindowColors.Of(new Preferences { ColorTheme = theme, HasHighContrast = strong }, dark);
+                    Assert.All([colors.Back, colors.Selected], row => Assert.True(
+                        ReadableColors.Contrast(row, colors.Accent) >= 3, $"{theme?.Name}: {colors.Accent} on {row}"));
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void The_selection_has_a_mark_even_without_the_keyboard()
+    {
+        var rows = Read("RowsView.cs");
+        Assert.Contains("if (!Emphasized)", rows, StringComparison.Ordinal);
+        Assert.Contains("Theme.SelectionWidth", rows, StringComparison.Ordinal);
+        Assert.Contains("SelectionWidth = p.HasThickFocus ? 6 : 4", Read("Theme.cs"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_controls_keep_the_look_of_the_system_until_there_are_colors_for_them()
     {

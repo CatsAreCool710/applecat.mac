@@ -49,6 +49,12 @@ internal static partial class Theme
     /// <summary>How wide the outline is around what has the keyboard, where AppKit draws none.</summary>
     public static NFloat OutlineWidth { get; private set; } = 2;
 
+    /// <summary>The bar on a selected row without the keyboard.</summary>
+    public static NFloat SelectionWidth { get; private set; } = 4;
+
+    /// <summary>Leave room for the wider bar even when no row is selected, so nothing moves.</summary>
+    public const int SelectionSpace = 7;
+
     /// <summary>The space above and below a message.</summary>
     public static NFloat MessageSpace { get; private set; } = 3;
 
@@ -113,6 +119,7 @@ internal static partial class Theme
         (_hasLargeTargets, _isCompact) = (p.HasLargeTargets, p.IsCompact);
         MessageSpace = p.Spacing switch { MessageSpacing.Tight => _isCompact ? 0 : 1, MessageSpacing.Relaxed => 7, _ => 3 };
         OutlineWidth = (p.HasHighContrast ? 3 : 2) * (p.HasThickFocus ? 2 : 1);
+        SelectionWidth = p.HasThickFocus ? 6 : 4;
         (Colors, IsPainted) = (ColorsOf(p), Follows(p));
         Rows = RowsOf(Shown(p), Colors, IsPainted);
 
