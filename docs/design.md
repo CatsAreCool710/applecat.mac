@@ -43,7 +43,7 @@ How it is used here:
 - **The controls have the system's colors** until the user has a color theme, a color of their own or high contrast. Then `Painting` tells each kind of control the user's, as AppKit has no way to say it once for all. Text is always made readable on what it is on: 4.5 to 1, or 7 to 1 with high contrast or the system's Increase contrast.
 - **Which color the system has** comes from the app's own appearance, or from the system's settings while AppleCat has another. That such a setting changed is told to all programs, but isn't documented. If it ever stops, the colors follow at the next start.
 - **The selected message is drawn by us,** with an outline while the list has the keyboard. The system's own selection would cover the colors in it.
-- **Nothing moves or blinks,** so there is nothing to leave out with Reduce motion.
+- **Only pictures move.** Reduce motion stops animated pictures in messages, profiles and the picture window.
 - **How a message will look is above the box and not in it.** The box keeps plain text, which VoiceOver and the undo of the system know. The line can't have the keyboard, and VoiceOver doesn't come across it.
 - **The buttons for formatting are segmented controls,** which have the arrow keys, the states and the names of their parts from the system. One has the styles, which stay on, and one what opens a window.
 - **Tabs of buffers are buttons in a group of tabs.** AppKit's own tabs open what the arrow keys go to, and that would mark each buffer as read on the way.
@@ -69,7 +69,7 @@ An entry goes by the real path of the data folder, whichever way led there, and 
 
 Only one AppleCat can have a data folder open, because it keeps the settings and history in memory. A second one brings the first to the front. The lock is on a file, so it goes away with the program however that ends.
 
-For new users, closing the main window leaves AppleCat in the Dock, still connected. Command+Q quits. Existing settings keep the choice made there.
+With Keep running in the Dock when closed, closing the main window leaves AppleCat connected. Without it, closing the main window quits AppleCat. The setting starts on for new users. Existing settings keep the choice made there. Command+Q always quits.
 
 When you log out, AppleCat leaves without asking about the connections. It stops the logout to ask about unsaved changes in the script editor or a long text still being uploaded only when it can't keep a draft. After you answer, log out again.
 
