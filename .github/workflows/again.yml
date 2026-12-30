@@ -21,8 +21,18 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       RUN: repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
       ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      ID: ${{ github.event.workflow_run.id }}
+      WORKFLOW: repos/${{ github.repository }}/actions/workflows/${{ github.event.workflow_run.workflow_id }}/runs
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      EVENT: ${{ github.event.workflow_run.event }}
     steps:
       - run: |
+          # An older run that starts again would stop the newer one.
+          newest=$(gh api --method GET "$WORKFLOW" -f branch="$BRANCH" -f event="$EVENT" -F per_page=1 --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$ID" ]; then
+            echo "Nothing to start again. Run $newest is newer."
+            exit 0
+          fi
           # Only a job that never got a computer counts. A real failure stays one.
           waited=$(gh api "$RUN/attempts/$ATTEMPT/jobs" --paginate \
             --jq '.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0 and (.runner_name // "") == "") | .id')
