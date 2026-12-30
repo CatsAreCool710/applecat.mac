@@ -1959,8 +1959,27 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
         // A network may have gone or its address may have changed while the question was open.
         var chosen = plan.Choices[at];
-        var now = LinkPlan.For(app, link);
-        return now.Network == chosen || now.Choices.Contains(chosen) ? LinkPlan.For(chosen, link) : null;
+        return StillMatches(chosen, link) ? LinkPlan.For(chosen, link) : null;
+    }
+
+    /// <summary>Asks whether to follow the link and, if needed, for a nick.</summary>
+    public static async Task<bool> MayFollowAsync(ChatNetwork network, IrcLink link, Func<Task<bool>> agrees, Func<Task<bool>>? hasNick = null)
+    {
+        ArgumentNullException.ThrowIfNull(network);
+        ArgumentNullException.ThrowIfNull(link);
+        ArgumentNullException.ThrowIfNull(agrees);
+        if (!await agrees() || !StillMatches(network, link))
+        {
+            return false;
+        }
+
+        return hasNick is null || (await hasNick() && StillMatches(network, link));
+    }
+
+    private static bool StillMatches(ChatNetwork network, IrcLink link)
+    {
+        var now = LinkPlan.For(network.App, link);
+        return now.Network == network || now.Choices.Contains(network);
     }
 
     /// <summary>Opens an irc: link or a package. They can come from anywhere, so nothing is joined or installed unasked.</summary>
@@ -1995,7 +2014,9 @@ public sealed partial class ChatActions : IClientActions, IDisposable
                 _window.Go(added.Server, focusesBox: true);
             }
         }
-        else if (plan.Network is { } network && await _window.AgreesAsync(plan.Question, yes: network.IsConnected ? "Join" : link.Channel is null ? "Connect" : "Connect and join") && await NetworkPages.HasNickAsync(_window, _app, network))
+        else if (plan.Network is { } network && await MayFollowAsync(network, link,
+            () => _window.AgreesAsync(plan.Question, yes: network.IsConnected ? "Join" : link.Channel is null ? "Connect" : "Connect and join"),
+            () => NetworkPages.HasNickAsync(_window, _app, network)))
         {
             var wasConnected = network.IsConnected;
             _ = plan.FollowAsync(link);

@@ -158,6 +158,38 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 public sealed class ActionTests
 {
     [Theory]
+    [InlineData(false, "same")]
+    [InlineData(false, "confirm")]
+    [InlineData(true, "same")]
+    [InlineData(true, "confirm")]
+    [InlineData(true, "nick")]
+    public void A_network_must_still_match_the_link_after_each_question(bool asksNick, string change) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var other = app.App.AddNetwork(new NetworkConfig { Name = "Other", Host = "irc.test" });
+        var link = AppleCat.Irc.Protocol.IrcLink.Parse("irc://irc.test/cats")!;
+        var plan = await ChatActions.ChooseNetworkAsync(app.App, link, (_, _) => Task.FromResult<int?>(1));
+        Assert.Same(other, plan?.Network);
+        var questions = new List<string>();
+        async Task<bool> Yes(string step)
+        {
+            questions.Add(step);
+            await Task.Yield();
+            if (change == step)
+            {
+                other.Config.Host = "another.test";
+            }
+
+            return true;
+        }
+
+        var may = await ChatActions.MayFollowAsync(other, link, () => Yes("confirm"), asksNick ? () => Yes("nick") : null)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(change == "same", may);
+        Assert.Equal(asksNick && change != "confirm" ? ["confirm", "nick"] : ["confirm"], questions);
+    });
+
+    [Theory]
     [InlineData(true, false)]
     [InlineData(false, false)]
     [InlineData(true, true)]
