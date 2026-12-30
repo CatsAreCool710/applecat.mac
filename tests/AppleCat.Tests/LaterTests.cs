@@ -104,6 +104,47 @@ public sealed class LaterTests
         Assert.Empty(app.App.Later.All);
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_cannot_be_changed_comes_back_to_the_editor(bool gone) => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var dialogs = new Answers();
+        var chat = t.Network.OpenChat("ann");
+        Assert.Null(t.App.Later.Add(chat, "coffee", t.App.Clock.GetUtcNow().AddHours(1)));
+        LaterPages.Open(dialogs, t.App);
+        var pages = Assert.Single(dialogs.Opened);
+        var words = gone ? "a cup of tea" : "/part";
+        dialogs.Next.Enqueue(asked =>
+        {
+            Texts(asked)[0].Value = words;
+            Texts(asked)[1].Value = "2h";
+            if (gone)
+            {
+                Assert.True(t.App.Later.Remove(Assert.Single(t.App.Later.All)));
+            }
+
+            return true;
+        });
+        dialogs.Agrees.Enqueue(true);
+        dialogs.Next.Enqueue(asked =>
+        {
+            Assert.Equal([words, "2h"], Texts(asked).Select(t => t.Value));
+            Texts(asked)[0].Value = "tea";
+            return true;
+        });
+        await Button(pages, "_Edit…").Run();
+        Assert.Empty(dialogs.Next);
+        if (gone)
+        {
+            Assert.Contains(dialogs.Asked, s => s.Contains(words, StringComparison.Ordinal));
+        }
+
+        Assert.Equal("tea", Assert.Single(t.App.Later.All).Text);
+        pages.OnClosed();
+    });
+
     [Fact]
     public void Those_that_wait_can_be_changed_and_removed() => OneThread.Run(async () =>
     {

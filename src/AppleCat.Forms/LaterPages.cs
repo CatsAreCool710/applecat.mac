@@ -37,12 +37,14 @@ public static class LaterPages
     );
 
     /// <summary>Asks for a message and when it goes out. Returns whether it is kept.</summary>
-    public static async Task<bool> AddAsync(IDialogs dialogs, ChatApp app, Conversation where, string text)
+    public static Task<bool> AddAsync(IDialogs dialogs, ChatApp app, Conversation where, string text) =>
+        AddAsync(dialogs, app, where, text, "");
+
+    private static async Task<bool> AddAsync(IDialogs dialogs, ChatApp app, Conversation where, string text, string typed)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(where);
-        var typed = "";
         while (true)
         {
             var (said, when) = Fields(app, text, "");
@@ -114,22 +116,46 @@ public static class LaterPages
             }
 
             var time = message.At.ToLocalTime().ToString("yyyy-MM-dd H:mm", CultureInfo.InvariantCulture);
-            var (text, when) = Fields(app, message.Text, time);
-            if (await dialogs.AskFieldsAsync("Edit message", null, text, when))
+            var (words, typed) = (message.Text, time);
+            while (true)
             {
-                // It can have gone out meanwhile.
+                var (text, when) = Fields(app, words, time);
+                when.Value = typed;
+                if (!await dialogs.AskFieldsAsync("Edit message", null, text, when))
+                {
+                    break;
+                }
+
+                (words, typed) = (text.Value, when.Value);
                 if (!app.Later.All.Contains(message))
                 {
-                    await dialogs.TellAsync("It was sent or removed meanwhile");
+                    // It can have gone out meanwhile. The user may still want the new text.
+                    var where = app.Networks.FirstOrDefault(n => n.Config.Id == message.Network)?.Find(message.Name);
+                    if (where is null)
+                    {
+                        await dialogs.TellAsync($"The message was sent or removed and the buffer was closed. You wrote:\n\n{words}");
+                    }
+                    else if (await dialogs.AgreesAsync($"The message was sent or removed. Schedule a new one to {where.Title}?\n\n{words}", yes: "Schedule"))
+                    {
+                        await AddAsync(dialogs, app, where, words, typed);
+                    }
+
+                    break;
                 }
-                else if (app.Later.Edit(message, text.Trimmed) is { } problem)
+
+                var at = when.Trimmed == time ? message.At : LaterMessages.ReadTime(when.Trimmed, app.Clock.GetUtcNow());
+                if ((at is null ? TimeHint : app.Later.Edit(message, text.Trimmed)) is { } problem)
                 {
                     await dialogs.TellAsync(problem);
+                    continue;
                 }
-                else if (when.Trimmed != time && LaterMessages.ReadTime(when.Trimmed, app.Clock.GetUtcNow()) is { } at)
+
+                if (when.Trimmed != time && at is { } next)
                 {
-                    app.Later.Move(message, at);
+                    app.Later.Move(message, next);
                 }
+
+                break;
             }
 
             Back();
