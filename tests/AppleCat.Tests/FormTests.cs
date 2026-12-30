@@ -1091,6 +1091,24 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void Editing_a_network_keeps_a_new_friend_and_channel() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var answers = new Answers();
+        answers.Next.Enqueue(pages =>
+        {
+            app.Network.Config.Friends.Add("ann");
+            app.Network.Config.Channels.Add(new() { Name = "#cats" });
+            Find<TextField>(pages, "Spoken name").Value = "Our network";
+            return true;
+        });
+        await NetworkPages.EditAsync(answers, app.App, app.Network).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal("Our network", app.Network.Config.SpokenName);
+        Assert.Equal("ann", Assert.Single(app.Network.Config.Friends));
+        Assert.Equal("#cats", Assert.Single(app.Network.Config.Channels).Name);
+    });
+
+    [Fact]
     public void The_same_server_twice_is_refused_and_the_one_there_is_chosen() => OneThread.Run(async () =>
     {
         await using var app = new TestApp(new NetworkConfig { Name = "Net", Host = "irc.example.org", Nick = "me", OtherServers = ["irc2.example.org 6697", "irc3.example.org"] });

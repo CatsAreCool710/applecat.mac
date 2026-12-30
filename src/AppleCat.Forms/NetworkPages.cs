@@ -85,14 +85,15 @@ public sealed class NetworkPages
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(network);
-        var config = network.Config.Copy();
+        var before = network.Config.Copy();
+        var config = before.Copy();
         NetworkPages? made = null;
         if (!await dialogs.ShowAsync(own => (made = new(app, config, isNew: false, own, null, network.Names))._pages))
         {
             return;
         }
 
-        var needsConnecting = NetworkEdits.Change(network, config, made!.SecretsTyped(), made.HasNewTrust ? config.AcceptedCertificates : null);
+        var needsConnecting = NetworkEdits.Change(network, before, config, made!.SecretsTyped(), made.HasNewTrust ? config.AcceptedCertificates : null);
         if (needsConnecting && await dialogs.AgreesAsync("Reconnect now to use the changes?"))
         {
             await network.DisconnectAsync();
