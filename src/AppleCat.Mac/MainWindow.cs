@@ -715,6 +715,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         WatchNetworks();
         _listeners.Add(NSApplication.Notifications.ObserveDidBecomeActive((_, _) =>
         {
+            _outside.Look();
             OnActive();
             Views.Later(ComeBack);
         }));

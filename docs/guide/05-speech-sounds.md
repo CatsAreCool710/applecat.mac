@@ -68,7 +68,7 @@ They are those of macOS, for mentions, private messages and more, each of which 
 
 If a reply can't be sent, look in the message box of the buffer. If AppleCat no longer knows which buffer it was for, it copies the reply to the clipboard and tells you.
 
-`/notifications status` says what you are notified of and whether macOS lets AppleCat show it. `/notifications test`, or the button on the Notifications page, sends one after five seconds.
+`/notifications status` says what you are notified of and whether macOS lets AppleCat show it. It also tells you if both banners and the list are off in System Settings, Notifications, AppleCat. `/notifications test`, or the button on the Notifications page, sends one after five seconds.
 
 The icon in the Dock shows how many mentions and private messages wait, and can bounce when one comes. Both are on the Notifications page of Settings.
 

@@ -38,6 +38,7 @@ internal sealed class Outside : IDisposable
         _notifications = new Notifications(app.DataFolder);
         _notifications.Chosen += Chosen;
         _notifications.Forgotten += Forgotten;
+        Look();
         app.Alerted += OnAlert;
         app.Sounded += OnSound;
         app.SoundTried += OnSoundTried;
@@ -75,12 +76,9 @@ internal sealed class Outside : IDisposable
     }
 
     /// <summary>What is known here about notifications.</summary>
-    public string Describe() => _notifications.IsAllowed switch
-    {
-        true => "macOS lets AppleCat show notifications",
-        false => "macOS doesn't let AppleCat show notifications. System Settings, Notifications, AppleCat changes that",
-        _ => "macOS hasn't been asked yet whether AppleCat may show notifications. It asks with the first one",
-    };
+    public string Describe() => _notifications.Status;
+
+    public void Look() => _ = _notifications.LookAsync();
 
     private void OnAlert(Alert alert)
     {

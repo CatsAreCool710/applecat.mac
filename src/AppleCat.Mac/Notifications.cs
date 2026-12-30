@@ -118,8 +118,36 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
         }
     }
 
-    /// <summary>The system lets us show them. Null until it was asked.</summary>
-    public bool? IsAllowed { get; private set; }
+    private int _look;
+
+    public string Status { get; private set; } = NotificationStatus.Describe(null, false, false);
+
+    /// <summary>Reads System Settings without asking for permission. The user can change it while we are away.</summary>
+    public async Task LookAsync()
+    {
+        var turn = ++_look;
+        try
+        {
+            var settings = await _center.GetNotificationSettingsAsync();
+            if (turn != _look || _ended)
+            {
+                return;
+            }
+
+            bool? allowed = settings.AuthorizationStatus switch
+            {
+                UNAuthorizationStatus.NotDetermined => null,
+                UNAuthorizationStatus.Denied => false,
+                _ => true,
+            };
+            Status = NotificationStatus.Describe(allowed, settings.AlertSetting == UNNotificationSetting.Enabled,
+                settings.NotificationCenterSetting == UNNotificationSetting.Enabled);
+        }
+        catch (NSErrorException e)
+        {
+            ErrorLog.Write(e);
+        }
+    }
 
     /// <summary>Takes away those about what was read or closed since.</summary>
     public void Clean()
@@ -174,7 +202,11 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
     private async Task<bool> AskAsync()
     {
         var (isAllowed, _) = await _center.RequestAuthorizationAsync(UNAuthorizationOptions.Alert);
-        IsAllowed = isAllowed;
+        if (!_ended)
+        {
+            _ = LookAsync();
+        }
+
         return isAllowed;
     }
 }
