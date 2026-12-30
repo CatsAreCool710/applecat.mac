@@ -765,7 +765,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
         _people.Table.Pointed = point => _shown is { } here && _people.At(point) is var (person, _, place) ? new(here, person.Nick, place) : null;
         _people.Chosen += p => _actions.ChooseNick(p.Nick);
-        _conversations.Table.MenuWanted = () => (_listMenu = (Menus.Of(_actions.ConversationMenu(_conversations.Selected)), false)).Menu;
+        _conversations.Table.MenuWanted = () => (_listMenu = (Menus.Of(_actions.ConversationMenu(_conversations.Selected, _tree, _conversations.Open)), false)).Menu;
         _listeners.Add(NSMenu.Notifications.ObserveDidBeginTracking((_, e) => OnListMenu(e.Notification.Object, isOpen: true)));
         _listeners.Add(NSMenu.Notifications.ObserveDidEndTracking((_, e) => OnListMenu(e.Notification.Object, isOpen: false)));
         _people.Table.MenuWanted = () => Menus.Of(_actions.PeopleMenu(_shown, [.. _people.AllSelected.Select(p => p.Nick)]));

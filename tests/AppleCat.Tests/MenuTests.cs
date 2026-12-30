@@ -109,6 +109,15 @@ public sealed class MenuTests
     }
 
     [Fact]
+    public void The_network_menu_opens_the_list_or_puts_it_away()
+    {
+        Assert.Contains("ConversationMenu(_conversations.Selected, _tree, _conversations.Open)", Source("MainWindow"), StringComparison.Ordinal);
+        var list = Source("ConversationList");
+        Assert.Contains("Table.CollapseItem(node)", list, StringComparison.Ordinal);
+        Assert.Contains("Table.ExpandItem(node)", list, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_window_menu_closes_what_is_in_front()
     {
         Assert.Contains("\"performClose:\"", Source("Menus"), StringComparison.Ordinal);

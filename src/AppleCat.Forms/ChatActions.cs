@@ -2269,7 +2269,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
     }
 
-    public IReadOnlyList<MenuEntry> ConversationMenu(Conversation? c)
+    public IReadOnlyList<MenuEntry> ConversationMenu(Conversation? c, ConversationTree? tree = null, Action<Conversation, bool>? show = null)
     {
         if (c is null)
         {
@@ -2280,6 +2280,17 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         var menu = new List<MenuEntry> { new("_Open", () => _window.Go(c, focusesBox: true)) };
         if (c.Kind == ConversationKind.Server)
         {
+            if (tree?.PlaceOf(c).IsOpen is { } open && show is not null)
+            {
+                menu.Add(new(open ? "Coll_apse" : "E_xpand", () =>
+                {
+                    if (tree.PlaceOf(c).IsOpen == open && _app.Networks.Contains(network))
+                    {
+                        show(c, !open);
+                    }
+                }));
+            }
+
             if (network.State is ConnectionState.Disconnected or ConnectionState.WaitingToReconnect)
             {
                 menu.Add(new("_Connect", () => _ = network.ConnectAsync()));
