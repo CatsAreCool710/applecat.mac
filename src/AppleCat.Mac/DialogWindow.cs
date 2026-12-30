@@ -30,7 +30,9 @@ internal sealed class DialogWindow
     private readonly NSWindow _window;
     private readonly Pages _pages;
     private readonly WindowDialogs _dialogs;
-    private readonly List<(NSView View, NSTabView? Tabs, List<FormView> Forms)> _views = [];
+
+    /// <summary>Those that were open so far. All of Settings at once would take a while.</summary>
+    private readonly Page?[] _views;
     private readonly NSView _place = new() { TranslatesAutoresizingMaskIntoConstraints = false };
     private readonly RowsView<string>? _categories;
     private readonly FormView? _above;
@@ -57,33 +59,7 @@ internal sealed class DialogWindow
         _isApart = isApart || _pages.IsReading;
         var isLarge = _pages.All.Count > 1;
 
-        foreach (var (title, forms) in _pages.All)
-        {
-            var views = forms.Select(f => new FormView(f, Accept, RunAsync)).ToList();
-            if (forms.Count == 1)
-            {
-                _views.Add((views[0].View, null, views));
-                continue;
-            }
-
-            var tabs = new NSTabView { TranslatesAutoresizingMaskIntoConstraints = false };
-
-            // The user's font, in the size that the system's tabs are made for.
-            tabs.Font = NSFontManager.SharedFontManager.ConvertFont(Theme.Control, NSFont.SystemFontSize) ?? Theme.Control;
-            tabs.Name(title);
-            foreach (var (form, view) in forms.Zip(views))
-            {
-                var page = new NSView();
-                page.Fill(view.View);
-                var its = new NSTabViewItem { Label = form.Title, View = page };
-                form.Retitled += () => its.Label = form.Title;
-                tabs.Add(its);
-            }
-
-            tabs.DidSelect += (_, _) => FindOpenForm();
-            _views.Add((tabs, tabs, views));
-        }
-
+        _views = new Page?[_pages.All.Count];
         var cancel = Views.Button(_pages.IsReading ? Field.Plain(_pages.Leave) : "Cancel", () => _ = CloseAsync());
         cancel.KeyEquivalent = "\u001b";
         var buttons = Views.Row(8);
@@ -146,7 +122,6 @@ internal sealed class DialogWindow
             var height = NFloat.Min(view.Height + 8, 200);
             view.View.HeightAnchor.ConstraintEqualTo(height).Active = true;
             beside += height;
-            view.View.AccessibilityElement = view.Height + 8 > 200;
             return view;
         }
 
@@ -202,7 +177,7 @@ internal sealed class DialogWindow
         bool Has(Func<Field, bool> what) => _pages.All.Any(p => p.Tabs.Any(t => t.Fields.Any(what)));
         _usual = isLarge || Has(f => f is CodeField or PictureField or WebField) ? (780, 600) : (Has(f => f is TextField { Fills: true }) ? 640 : 540, -1);
         var (width, height) = DialogSizes.Of(_pages, _usual);
-        _window.SetContentSize(new CGSize(width, height > 0 ? height : NFloat.Min(NFloat.Clamp(_views[0].Forms[0].Height + 90, 160, 640) + beside, 740)));
+        _window.SetContentSize(new CGSize(width, height > 0 ? height : NFloat.Min(NFloat.Clamp(PageAt(0).Forms[0].Height + 90, 160, 640) + beside, 740)));
         _keys = Views.OnKey(_window, e => KeyNames.From(e) is { } keys && OnKey(keys));
         Theme.Changed += Paint;
         Paint();
@@ -275,10 +250,50 @@ internal sealed class DialogWindow
         }
         else
         {
-            _views[0].Forms[0].Focus();
+            PageAt(0).Forms[0].Focus();
         }
 
         return _answer.Task;
+    }
+
+    /// <summary>The forms of a category, made when it is first opened.</summary>
+    private Page PageAt(int index)
+    {
+        if (_views[index] is { } made)
+        {
+            return made;
+        }
+
+        var (title, forms) = _pages.All[index];
+        var views = forms.Select(f => new FormView(f, Accept, RunAsync)).ToList();
+        if (forms.Count == 1)
+        {
+            return Keep(new(views[0].View, null, views));
+        }
+
+        var tabs = new NSTabView { TranslatesAutoresizingMaskIntoConstraints = false };
+
+        // The user's font, in the size that the system's tabs are made for.
+        tabs.Font = NSFontManager.SharedFontManager.ConvertFont(Theme.Control, NSFont.SystemFontSize) ?? Theme.Control;
+        tabs.Name(title);
+        foreach (var (form, view) in forms.Zip(views))
+        {
+            var page = new NSView();
+            page.Fill(view.View);
+            var its = new NSTabViewItem { Label = form.Title, View = page };
+            form.Retitled += () => its.Label = form.Title;
+            tabs.Add(its);
+        }
+
+        tabs.DidSelect += (_, _) => FindOpenForm();
+        return Keep(new(tabs, tabs, views));
+
+        Page Keep(Page page)
+        {
+            _views[index] = page;
+            Painting.Paint(page.View);
+            return page;
+        }
     }
 
     private (int Width, int Height) SizeNow => _window.ContentView is { Frame.Size: var size } ? ((int)size.Width, (int)size.Height) : default;
@@ -287,28 +302,32 @@ internal sealed class DialogWindow
     private void Paint()
     {
         Painting.Paint(_window);
-        _views.ForEach(v => Painting.Paint(v.View));
+        foreach (var page in _views.OfType<Page>())
+        {
+            Painting.Paint(page.View);
+        }
+
         _categories?.Refresh();
     }
 
-    private Field? FindFocus() => _views.SelectMany(v => v.Forms).Prepend(_above).Append(_below).Select(f => f?.Focused).FirstOrDefault(f => f is not null);
+    private Field? FindFocus() => _views.OfType<Page>().SelectMany(v => v.Forms).Prepend(_above).Append(_below).Select(f => f?.Focused).FirstOrDefault(f => f is not null);
 
     /// <summary>Shows a form. The keyboard stays where it is, unless it was in the one that was open.</summary>
     private void Open(Form form)
     {
-        for (var page = 0; page < _views.Count; page++)
+        for (var page = 0; page < _views.Length; page++)
         {
             if (_pages.All[page].Tabs.ToList().IndexOf(form) is not (>= 0 and var tab))
             {
                 continue;
             }
 
-            var hadFocus = _views[_page].Forms.Any(f => f.Focused is not null);
+            var hadFocus = PageAt(_page).Forms.Any(f => f.Focused is not null);
             Reveal(page, tab);
             _categories?.Select(page);
             if (hadFocus)
             {
-                _views[page].Forms[tab].Focus();
+                PageAt(page).Forms[tab].Focus();
             }
         }
     }
@@ -364,9 +383,9 @@ internal sealed class DialogWindow
     /// <summary>Goes to the next tab of this category, and from the last to the first.</summary>
     private bool MoveTab(int by)
     {
-        if (_views[_page].Tabs is { } tabs)
+        if (PageAt(_page).Tabs is { } tabs)
         {
-            var count = _views[_page].Forms.Count;
+            var count = PageAt(_page).Forms.Count;
             GoTo(_page, ((int)tabs.IndexOf(tabs.Selected) + by + count) % count, isSamePage: true);
             return true;
         }
@@ -377,7 +396,7 @@ internal sealed class DialogWindow
     /// <summary>Goes to the next category, past the other tabs of this one.</summary>
     private bool MovePage(int by)
     {
-        GoTo((_page + by + _views.Count) % _views.Count, tab: 0, isSamePage: false);
+        GoTo((_page + by + _views.Length) % _views.Length, tab: 0, isSamePage: false);
         return true;
     }
 
@@ -385,17 +404,17 @@ internal sealed class DialogWindow
     {
         Reveal(page, tab);
         _categories?.Select(page);
-        _views[page].Forms[tab].Focus();
+        PageAt(page).Forms[tab].Focus();
         var title = _pages.All[page].Tabs[tab].Title;
         _dialogs.Say(title.Length == 0 ? _pages.All[page].Title : isSamePage ? title : $"{_pages.All[page].Title}, {title}");
     }
 
     private void Reveal(int page, int? tab = null)
     {
-        var (view, tabs, _) = _views[page];
+        var (view, tabs, _) = PageAt(page);
         if (view.Superview != _place)
         {
-            _views[_page].View.RemoveFromSuperview();
+            PageAt(_page).View.RemoveFromSuperview();
             _place.Fill(view);
         }
 
@@ -411,20 +430,20 @@ internal sealed class DialogWindow
     private void FindOpenForm()
     {
         var tabs = _pages.All[_page].Tabs;
-        _pages.OpenForm = tabs[_views[_page].Tabs is { Selected: { } open } view ? Math.Clamp((int)view.IndexOf(open), 0, tabs.Count - 1) : 0];
+        _pages.OpenForm = tabs[PageAt(_page).Tabs is { Selected: { } open } view ? Math.Clamp((int)view.IndexOf(open), 0, tabs.Count - 1) : 0];
     }
 
     /// <summary>Opens the tab that a field is on, and gives it the keyboard.</summary>
     private bool GoTo(Field field)
     {
-        for (var page = 0; page < _views.Count; page++)
+        for (var page = 0; page < _views.Length; page++)
         {
             var tab = _pages.All[page].Tabs.ToList().FindIndex(t => t.Fields.Contains(field));
             if (tab >= 0)
             {
                 Reveal(page, tab);
                 _categories?.Select(page);
-                return _views[page].Forms[tab].Focus(field);
+                return PageAt(page).Forms[tab].Focus(field);
             }
         }
 
@@ -495,4 +514,6 @@ internal sealed class DialogWindow
             await _dialogs.TellAsync("Something went wrong: " + e.Message);
         }
     }
+
+    private sealed record Page(NSView View, NSTabView? Tabs, List<FormView> Forms);
 }

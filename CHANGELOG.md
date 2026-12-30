@@ -228,6 +228,9 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- Shift+Tab goes back through the window, dialogs and Settings, the same way that Tab goes on
+- In Settings and other dialogs, the choices are right in the window or its tabs for VoiceOver, without a scroll area around them
+- Settings opens faster, as each page is made when you go to it
 - Lines that were there before a channel was put into a buffer with others name their channel too, with the network when there are several
 - Times follow the switch for 24-hour time in System Settings, also when it is changed while AppleCat is open
 - Control+Command+F enters and leaves full screen

@@ -88,13 +88,13 @@ internal sealed class FormView
             if (field is null)
             {
                 field = Views.ScrolledStack(_stack);
+
+                // For VoiceOver the fields are right in the window or its tabs, as in the settings of macOS.
+                // Otherwise it would be one more thing to go into.
+                field.AccessibilityElement = false;
                 if (_form.Fields.Any(Fills))
                 {
                     _stack.HeightAnchor.ConstraintGreaterThanOrEqualTo(field.ContentView.HeightAnchor).Active = true;
-
-                    // There is next to nothing to scroll. For VoiceOver it would be one more thing to go into,
-                    // around what the window is for.
-                    field.AccessibilityElement = false;
                 }
             }
 

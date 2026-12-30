@@ -438,45 +438,108 @@ internal sealed class EdgedView : NSScrollView
     }
 }
 
-/// <summary>A window in which some parts come later for Tab than they are on the screen.</summary>
+/// <summary>
+/// A window that goes through its own list of stops with Tab and Shift+Tab. In the system's there are
+/// the inner parts of everything that scrolls as well, which give the keyboard back at once, so the way
+/// back ended where it began.
+/// </summary>
 internal sealed class OrderedWindow(CGRect place, NSWindowStyle style) : NSWindow(place, style, NSBackingStore.Buffered, false)
 {
+    private NSSelectionDirection? _direction;
+
     /// <summary>What is always in this order, wherever it is. The system goes by the place on the screen.</summary>
     public Func<IReadOnlyList<NSView>>? Parts { get; set; }
 
-    public override void RecalculateKeyViewLoop()
-    {
-        base.RecalculateKeyViewLoop();
-        if (Parts?.Invoke() is not { Count: > 1 } parts || Follow(parts) is not { } all)
-        {
-            return;
-        }
+    /// <summary>A web page asks for it, to begin at its first or its last link.</summary>
+    public override NSSelectionDirection KeyViewSelectionDirection() => _direction ?? base.KeyViewSelectionDirection();
 
-        int PartOf(NSView view) => parts.ToList().FindIndex(view.IsDescendantOf);
-        // The rest, such as the buffer tabs, comes before them.
-        List<NSView> next = [.. all.Where(v => PartOf(v) < 0), .. all.Where(v => PartOf(v) >= 0).OrderBy(PartOf)];
-        foreach (var (index, view) in next.Index())
+    /// <summary>All that Tab can come to now, in its order.</summary>
+    public IReadOnlyList<NSView> Stops
+    {
+        get
         {
-            view.NextKeyView = next[(index + 1) % next.Count];
+            RecalculateKeyViewLoop();
+            var all = Follow().Where(IsStop).ToList();
+            if (Parts?.Invoke() is not { Count: > 1 } parts)
+            {
+                return all;
+            }
+
+            int PartOf(NSView view) => parts.ToList().FindIndex(view.IsDescendantOf);
+            // The rest, such as the buffer tabs, comes before them.
+            return [.. all.Where(v => PartOf(v) < 0), .. all.Where(v => PartOf(v) >= 0).OrderBy(PartOf)];
         }
     }
 
-    /// <summary>Every view that Tab can come to, in the order of the system.</summary>
-    private static List<NSView>? Follow(IReadOnlyList<NSView> parts)
+    public override void SelectNextKeyView(NSObject? sender) => Move(Here, 1);
+
+    public override void SelectPreviousKeyView(NSObject? sender) => Move(Here, -1);
+
+    public override void SelectKeyViewFollowingView(NSView view) => Move(view, 1);
+
+    public override void SelectKeyViewPrecedingView(NSView view) => Move(view, -1);
+
+    /// <summary>What gets the keyboard comes into view, whether by a key or by VoiceOver. A click is there already.</summary>
+    public override bool MakeFirstResponder(NSResponder? responder)
+    {
+        var isDone = base.MakeFirstResponder(responder);
+        if (isDone && responder is NSView view and not (NSTableView or NSTextView) && NSApplication.SharedApplication.CurrentEvent?.Type is not (NSEventType.LeftMouseDown or NSEventType.RightMouseDown))
+        {
+            view.ScrollRectToVisible(view.Bounds);
+        }
+
+        return isDone;
+    }
+
+    /// <summary>What has the keyboard. A field that is being written in lends it to an editor that all of them share.</summary>
+    private NSView? Here => FirstResponder is NSTextView { FieldEditor: true, WeakDelegate: NSView owner } ? owner : FirstResponder as NSView;
+
+    private void Move(NSView? from, int by)
+    {
+        var stops = Stops.ToList();
+        var at = from is null ? -1 : stops.IndexOf(from);
+        if (at < 0 && from is not null)
+        {
+            // Into what is only a frame around others, or on from something within a stop.
+            var inside = by > 0 ? stops.FindIndex(v => v.IsDescendantOf(from)) : stops.FindLastIndex(v => v.IsDescendantOf(from));
+            at = inside >= 0 ? inside - by : stops.FindIndex(from.IsDescendantOf);
+        }
+
+        if (at < 0 && by < 0)
+        {
+            at = 0;
+        }
+
+        _direction = by > 0 ? NSSelectionDirection.Next : NSSelectionDirection.Previous;
+        try
+        {
+            for (var step = 1; step <= stops.Count; step++)
+            {
+                var next = stops[(((at + (step * by)) % stops.Count) + stops.Count) % stops.Count];
+                if (next == from || MakeFirstResponder(next))
+                {
+                    return;
+                }
+            }
+        }
+        finally
+        {
+            _direction = null;
+        }
+    }
+
+    private static bool IsStop(NSView view) => view is not (NSClipView or NSScrollView or NSScroller) && !view.IsHiddenOrHasHiddenAncestor && view.CanBecomeKeyView;
+
+    /// <summary>Every view in the order of the system.</summary>
+    private List<NSView> Follow()
     {
         List<NSView> all = [];
         HashSet<NSView> seen = [];
-        for (var at = parts[^1].NextKeyView; at is not null; at = at.NextKeyView)
+        for (var at = ContentView; at is not null && seen.Add(at); at = at.NextKeyView)
         {
-            if (!seen.Add(at))
-            {
-                // What leads into the ring isn't always in it.
-                return all[all.IndexOf(at)..];
-            }
-
             all.Add(at);
         }
 
-        return null;
+        return all;
     }
 }
