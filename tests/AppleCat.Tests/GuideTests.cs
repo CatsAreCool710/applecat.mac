@@ -104,6 +104,20 @@ public sealed partial class GuideTests
         WebField PageOf(int chapter) => (WebField)pages.All[chapter].Tabs[0].Fields.Single();
     });
 
+    private const string Channel = "ircs://irc.stormux.org:6697/applecat";
+
+    private static bool IsExternal(string target) => target == Channel || target.StartsWith("https://", StringComparison.Ordinal);
+
+    [Fact]
+    public void The_help_channel_is_a_link_in_the_guide()
+    {
+        var chapter = Assert.Single(GuidePages.Chapters, c => c.Name == "troubleshooting");
+        Assert.Contains(chapter.Links, link => link.Target == Channel);
+        Assert.Contains($"href=\"{Channel}\"", chapter.Body, StringComparison.Ordinal);
+        Assert.False(IsExternal(Channel + "s"));
+        Assert.False(IsExternal("missing"));
+    }
+
     [Fact]
     public void Every_heading_of_the_guide_is_in_its_page()
     {
@@ -112,7 +126,7 @@ public sealed partial class GuideTests
         {
             Assert.All(chapter.Places.Where(p => p.Title.Length > 0), p => Assert.Contains($" id=\"{p.Anchor}\">", chapter.Body, StringComparison.Ordinal));
             Assert.Distinct(chapter.Places.Select(p => p.Anchor));
-            Assert.All(Links().Matches(chapter.Body).Select(m => m.Groups[1].Value), l => Assert.True(l.StartsWith("https://", StringComparison.Ordinal) || names.Contains(l), l));
+            Assert.All(Links().Matches(chapter.Body).Select(m => m.Groups[1].Value), l => Assert.True(IsExternal(l) || names.Contains(l), l));
             Assert.Equal(chapter.Links.Select(l => l.Target).Distinct().Count(), Links().Matches(chapter.Body).Select(m => m.Groups[1].Value).Distinct().Count());
         }
     }
@@ -133,7 +147,7 @@ public sealed partial class GuideTests
         List<string> wrong = [];
         foreach (var chapter in chapters)
         {
-            wrong.AddRange(chapter.Links.Where(l => !l.Target.StartsWith("https://", StringComparison.Ordinal) && chapters.All(c => c.Name != l.Target)).Select(l => $"{chapter.Name}: link {l.Target}"));
+            wrong.AddRange(chapter.Links.Where(l => !IsExternal(l.Target) && chapters.All(c => c.Name != l.Target)).Select(l => $"{chapter.Name}: link {l.Target}"));
             wrong.AddRange(Sets().Matches(chapter.Text).Select(m => m.Groups[1].Value).Where(n => n is not ("NAME" or "alone" or "lists") && !names.Contains(n)).Select(n => $"{chapter.Name}: /set {n}"));
         }
 
