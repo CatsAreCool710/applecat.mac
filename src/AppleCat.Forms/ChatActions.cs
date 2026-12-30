@@ -863,7 +863,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             () => _app.Bouncers.Count > 0);
         Add("log_in", "_Log in again", "", () => _ = Shown!.Network.LogInAsync(), () => Shown?.Network is { IsConnected: true, HasLogin: true });
         Add("settings", "_Settings…", "Ctrl+,", () => _ = _window.ShowSettingsAsync());
-        Add("exit", "E_xit", "Ctrl+Q", () => _ = _window.ExitAsync());
+        Add("exit", "_Quit", "Ctrl+Q", () => _ = _window.ExitAsync());
 
         Add("send", "Se_nd", "", () => _ = _window.SendAsync(), () => _window.Input.Length > 0);
         Add("search", "_Search history…", "Ctrl+F", () => _window.ShowSearch(Shown!, ""), HasShown);

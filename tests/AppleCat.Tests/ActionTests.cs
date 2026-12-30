@@ -335,6 +335,24 @@ public sealed class ActionTests
     });
 
     [Fact]
+    public void The_menu_and_setting_call_it_quitting() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        var quit = Assert.Single(actions.All, a => a.Id == "exit");
+        Assert.Equal("Quit", Field.Plain(quit.Title));
+        Assert.Equal("Ctrl+Q", quit.UsualKeys);
+        var pages = SettingsPages.Make(new(app.App, actions.All), window);
+        var flags = pages.All.SelectMany(g => g.Tabs).SelectMany(t => t.Fields).OfType<CheckField>().ToArray();
+        Assert.DoesNotContain(flags, f => f.Name.Contains("exit", StringComparison.OrdinalIgnoreCase));
+        var ask = Assert.Single(flags, f => f.Name == "Ask before quitting while connected");
+        ask.Value = !app.App.Preferences.AsksBeforeExit;
+        pages.Accept();
+        Assert.Equal(ask.Value, app.App.Preferences.AsksBeforeExit);
+    });
+
+    [Fact]
     public void The_menu_can_send_what_is_in_the_box() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

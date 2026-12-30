@@ -138,7 +138,7 @@ public sealed class ScriptEditor
         }
 
         present();
-        return await dialogs.AgreesAsync($"{Wording.Names(lost)} {(lost.Count == 1 ? "has changes that aren't" : "have changes that aren't")} saved, and AppleCat couldn't keep them for the next time. The disk may be full. Exit anyway and lose them?", isRisky: true, yes: "Quit anyway");
+        return await dialogs.AgreesAsync($"{Wording.Names(lost)} {(lost.Count == 1 ? "has changes that aren't" : "have changes that aren't")} saved, and AppleCat couldn't keep them for the next time. The disk may be full. Quit anyway and lose them?", isRisky: true, yes: "Quit anyway");
     }
 
     /// <summary>The scripts with changes that aren't saved, and that can't be kept for the next time either.</summary>
