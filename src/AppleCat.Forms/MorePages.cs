@@ -286,6 +286,7 @@ public static partial class MorePages
             var isByName = f.Choice("_Sort by", ["Number of users", "Name"], 0);
             var state = new NoteField("");
             var isLoading = false;
+            string? selected = null;
             text.Finds = list;
             void Tell(string what)
             {
@@ -299,14 +300,23 @@ public static partial class MorePages
                 if (!isLoading)
                 {
                     found = [.. network.FindChannels(text.Trimmed, isByName.Value == 1)];
-                    list.Fill(found.Select(c => $"{c.Channel}, {Wording.Count(c.Users, "user", "users")}{(c.Topic.Length > 0 ? ": " + c.Topic : "")}"), 0);
+                    var at = selected is null ? 0 : found.FindIndex(c => network.Names.Equals(c.Channel, selected));
+                    selected = null;
+                    list.Fill(found.Select(c => $"{c.Channel}, {Wording.Count(c.Users, "user", "users")}{(c.Topic.Length > 0 ? ": " + c.Topic : "")}"), Math.Max(0, at));
                     state.Text = Wording.Count(found.Count, "channel", "channels");
                 }
             }
 
             async Task LoadAsync()
             {
+                if (!isLoading)
+                {
+                    selected = found.ElementAtOrDefault(list.Selected)?.Channel;
+                }
+
                 isLoading = true;
+                found.Clear();
+                list.Fill([], 0);
                 Tell("Loading channels");
                 if (!await network.ListChannelsAsync())
                 {

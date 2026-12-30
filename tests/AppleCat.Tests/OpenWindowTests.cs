@@ -112,6 +112,39 @@ public sealed class OpenWindowTests : IDisposable
         Assert.Null(await done);
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_channel_list_drops_old_rows_while_refreshing(bool matches) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var app = new TestApp(server.Config()) { Server = server };
+        _ = app.Network.ConnectAsync();
+        await server.Accept();
+        await app.Until(() => app.Network.IsConnected, "connected");
+        var held = new Held();
+        var done = MorePages.ListChannelsAsync(held, app.Network, "");
+        var list = held.Find<ListField>("Channels");
+        await server.Expect("LIST");
+        await server.Send(":s 322 me #cats 7 :Cats", ":s 322 me #birds 4 :Birds", ":s 323 me :End");
+        await app.Until(() => list.Rows.Count == 2, "first list");
+        list.Selected = 1;
+        Assert.StartsWith("#birds,", list.Rows[list.Selected], StringComparison.Ordinal);
+        await held.Press("Refresh");
+        await server.Expect("LIST");
+        held.Find<TextField>("Text").Value = matches ? "#" : "#cats";
+        Assert.Equal("No channel selected", held.Pages.Check()?.Text);
+        Assert.Empty(list.Rows);
+
+        await server.Send(":s 322 me #cats 8 :Cats", ":s 322 me #dogs 6 :Dogs", ":s 322 me #birds 2 :Birds", ":s 323 me :End");
+        await app.Until(() => list.Rows.Count > 0, "next list");
+        Assert.StartsWith(matches ? "#birds," : "#cats,", list.Rows[list.Selected], StringComparison.Ordinal);
+        Assert.Null(held.Pages.Check());
+        held.End(true);
+        await done.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await server.Expect(matches ? "JOIN #birds" : "JOIN #cats");
+    });
+
     [Fact]
     public void All_the_channels_are_listed_and_counted() => OneThread.Run(async () =>
     {
