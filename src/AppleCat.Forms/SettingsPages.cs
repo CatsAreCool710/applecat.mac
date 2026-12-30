@@ -1053,6 +1053,7 @@ public sealed class SettingsPages
         Pick(f, "_Theme", ["Same as the system", "Light", "Dark"], (int)_p.Theme, (p, v) => p.Theme = (ThemeChoice)v);
         var isDark = _app.IsSystemDark;
         var (theme, day, night) = (_p.ColorTheme, _p.DayColorTheme, _p.NightColorTheme);
+        var (was, wasDay, wasNight) = (theme, day, night);
         var (colors, followsSystem) = (new Dictionary<string, string>(_p.Colors), _p.FollowsSystemAccent);
         List<ColorTheme> themes = [];
         var isFilling = false;
@@ -1060,14 +1061,29 @@ public sealed class SettingsPages
         var both = f.Check("One color theme for _day and one for night, as the system switches between light and dark", ColorThemes.HasDayAndNight(_p));
         var ofDay = f.Choice("Color theme for da_y", [], 0);
         var ofNight = f.Choice("Color theme for ni_ght", [], 0);
-        string NameIn(ChoiceField box) => box.Value == 0 ? ColorThemes.Usual : themes[box.Value - 1].Name;
-        ColorTheme? In(ChoiceField box) => box.Value == 0 ? null : themes[box.Value - 1];
+        string NameIn(ChoiceField box) => box.Value == 0 ? ColorThemes.Usual : box.Value <= themes.Count ? themes[box.Value - 1].Name
+            : box.Value == themes.Count + 1 ? "" : box == ofDay ? wasDay : wasNight;
+        ColorTheme? In(ChoiceField box) => box.Value == 0 ? null : box.Value <= themes.Count ? themes[box.Value - 1] : theme;
         ColorTheme? Chosen() => !both.Value ? In(which) : In(isDark ? ofNight : ofDay);
         Keep(f, p =>
         {
-            p.DayColorTheme = both.Value ? NameIn(ofDay) : "";
-            p.NightColorTheme = both.Value ? NameIn(ofNight) : "";
-            p.ColorTheme = Chosen();
+            var wantedDay = both.Value ? day : "";
+            var wantedNight = both.Value ? night : "";
+            if (wantedDay != wasDay)
+            {
+                p.DayColorTheme = wantedDay;
+            }
+
+            if (wantedNight != wasNight)
+            {
+                p.NightColorTheme = wantedNight;
+            }
+
+            if (theme != was)
+            {
+                p.ColorTheme = theme;
+            }
+
             (p.Colors, p.FollowsSystemAccent) = (new(colors), followsSystem);
         });
 
@@ -1090,7 +1106,23 @@ public sealed class SettingsPages
 
             foreach (var (box, name) in new[] { (which, theme?.Name ?? ColorThemes.Usual), (ofDay, day), (ofNight, night) })
             {
-                box.Fill([.. themes.Select(t => t.Name).Prepend("None (the usual colors)")], 1 + themes.FindIndex(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)));
+                List<string> labels = ["None (the usual colors)", .. themes.Select(t => t.Name)];
+                var at = 1 + themes.FindIndex(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                if (box != which)
+                {
+                    labels.Add("Stay with the one in use");
+                    if (name.Length == 0)
+                    {
+                        at = labels.Count - 1;
+                    }
+                    else if (at == 0 && !name.Equals(ColorThemes.Usual, StringComparison.OrdinalIgnoreCase))
+                    {
+                        at = labels.Count;
+                        labels.Add($"{name} (not there)");
+                    }
+                }
+
+                box.Fill(labels, at);
             }
         });
 

@@ -450,6 +450,30 @@ public sealed class FormTests
         Assert.Equal(before, Text(app.App.Settings));
     });
 
+    [Theory]
+    [InlineData("", "Absent")]
+    [InlineData("Absent", "")]
+    [InlineData("Absent", "Other")]
+    public void Day_and_night_keep_empty_and_missing_themes(string day, string night) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var p = app.App.Preferences;
+        (p.DayColorTheme, p.NightColorTheme) = (day, night);
+        p.ColorTheme = ColorThemes.List(app.App.DataFolder)[1];
+        var current = p.ColorTheme;
+        var pages = SettingsPages.Make(new(app.App, []), new Answers());
+        static string Label(string name) => name.Length == 0 ? "Stay with the one in use" : $"{name} (not there)";
+        var dayChoice = Find<ChoiceField>(pages, "Color theme for day");
+        var nightChoice = Find<ChoiceField>(pages, "Color theme for night");
+        Assert.Equal(Label(day), dayChoice.Choices[dayChoice.Value]);
+        Assert.Equal(Label(night), nightChoice.Choices[nightChoice.Value]);
+        pages.Accept();
+        Assert.Equal((day, night, current), (p.DayColorTheme, p.NightColorTheme, p.ColorTheme));
+        dayChoice.Value = 1;
+        pages.Accept();
+        Assert.Equal((ColorThemes.List(app.App.DataFolder)[0].Name, night), (p.DayColorTheme, p.NightColorTheme));
+    });
+
     [Fact]
     public void Settings_are_changed_with_ok_and_not_before() => OneThread.Run(async () =>
     {
