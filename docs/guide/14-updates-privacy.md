@@ -2,7 +2,7 @@
 
 ## Updates
 
-AppleCat looks for a new version once a day, or as often as you choose on the Updates tab of the General page in Settings. It tells you when there is one, and downloads and installs nothing before you say so.
+AppleCat looks for a new version once a day, or as often as you choose on the Updates tab of the General page in Settings. It tells you when there is one, and downloads and installs nothing before you say so. When looking for one hasn't worked for two weeks, it tells you that, and why.
 
 Check for updates in the Help menu, or `/update`, looks right away and shows what is new. There, Update and restart installs it, Skip this version leaves it out, and Open web page shows it in your browser. To have that window open by itself when there is a new version, turn on "Open the update window when there is a new AppleCat" on the Updates tab.
 

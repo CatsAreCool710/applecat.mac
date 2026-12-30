@@ -24,6 +24,7 @@ using AppleCat.Core;
 using AppleCat.Core.Tests;
 using AppleCat.Forms;
 using AppleCat.Mac;
+using Microsoft.Extensions.Time.Testing;
 
 namespace AppleCat.Tests;
 
@@ -93,6 +94,52 @@ public sealed class UpdaterTests
         using var bad = new Updater(t.App, "0.1.0", "", () => { }, new Answer("<html>"u8.ToArray()));
         Assert.Equal("Updates can't be looked for: the site's answer can't be read", await bad.CheckAsync());
         Assert.Null(bad.Found);
+    });
+
+    /// <summary>Whoever gets no updates for weeks should know, and nobody hears of one day without a network.</summary>
+    [Fact]
+    public void Weeks_without_an_answer_are_told_once() => OneThread.Run(async () =>
+    {
+        using var place = new Place();
+        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        using var server = new ScriptedServer();
+        await using var t = new TestApp(server.Config(), clock: clock, checksForUpdates: true);
+        var bundle = Path.Combine(place.Path, "AppleCat.app");
+        var (nothing, stable) = (Encoding.UTF8.GetBytes("<html>"), Encoding.UTF8.GetBytes($"[{Json("v0.2.0")}]"));
+        var answer = new Answer(nothing);
+        using var updater = new Updater(t.App, "0.2.0", bundle, () => { }, answer);
+        using var built = new Updater(t.App, "0.2.0", "/x/bin/Release/AppleCat.app", () => { }, answer);
+        string[] Told() => [.. t.Listener.Said.Where(s => s.StartsWith("Looking for updates", StringComparison.Ordinal))];
+
+        async Task PassAsync(Updater its, int days)
+        {
+            for (var day = 0; day < days; day++)
+            {
+                clock.Advance(TimeSpan.FromHours(25));
+                its.Tick();
+                await Task.Delay(5, Stop);
+            }
+        }
+
+        // Without a connection it is no wonder, and a copy that can't be updated at all never says it.
+        await PassAsync(updater, 20);
+        var accepting = server.Accept();
+        await t.Network.ConnectAsync();
+        await accepting;
+        await t.Until(() => t.Network.IsConnected, "it is connected");
+        await PassAsync(built, 20);
+        Assert.Null(t.App.Settings.ProgramTrouble.Since);
+
+        await PassAsync(updater, 13);
+        Assert.Empty(Told());
+        await PassAsync(updater, 40);
+        Assert.StartsWith("Looking for updates of AppleCat hasn't worked since ", Assert.Single(Told()), StringComparison.Ordinal);
+        Assert.EndsWith(": the site's answer can't be read. /update tries it again", Told()[0], StringComparison.Ordinal);
+
+        // A good answer ends it.
+        answer.What = stable;
+        await PassAsync(updater, 1);
+        Assert.Null(t.App.Settings.ProgramTrouble.Since);
     });
 
     [Fact]
@@ -217,8 +264,10 @@ public sealed class UpdaterTests
     /// <summary>GitHub, without the web.</summary>
     private sealed class Answer(byte[] what) : HttpMessageHandler
     {
+        public byte[] What { get; set; } = what;
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage { Content = new ByteArrayContent(what) });
+            Task.FromResult(new HttpResponseMessage { Content = new ByteArrayContent(What) });
     }
 
     [Fact]

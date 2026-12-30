@@ -87,7 +87,9 @@ internal sealed partial class Updater(ChatApp app, string version, string bundle
     /// <summary>Where it keeps a new version until the next start: a folder of its own with the user's data, as other copies have theirs.</summary>
     private readonly string _place = Place(app.DataFolder);
     private string _told = "";
+    private string _why = "";
     private bool _isChecking;
+    private bool _isOver;
     private DateTimeOffset _retryAt;
 
     /// <summary>A newer version was found without the user asking, who wants its window to open then.</summary>
@@ -139,12 +141,14 @@ internal sealed partial class Updater(ChatApp app, string version, string bundle
             var all = await _web.GetFromJsonAsync(_list, GitHubJson.Default.ListGitHubRelease) ?? [];
             Found = Newest(all, version, app.Preferences.TakesDevBuilds);
             app.Settings.ProgramCheckedAt = app.Clock.GetUtcNow();
+            app.Settings.ProgramTrouble.Worked();
             app.SaveSoon();
             return null;
         }
         catch (Exception e) when (Download.IsTrouble(e))
         {
-            return "Updates can't be looked for: " + Download.WordsOf(e);
+            _why = Download.WordsOf(e);
+            return "Updates can't be looked for: " + _why;
         }
     }
 
@@ -289,10 +293,15 @@ internal sealed partial class Updater(ChatApp app, string version, string bundle
         _isChecking = true;
         try
         {
-            if (WhyNot is not null || await CheckAsync() is not null)
+            var cannot = WhyNot is not null;
+            if (cannot || await CheckAsync() is not null)
             {
-                // Nobody asked, so it isn't worth a word. An hour from now is soon enough.
+                // Nobody asked, so once isn't worth a word. An hour from now is soon enough.
                 _retryAt = app.Clock.GetUtcNow() + TimeSpan.FromHours(1);
+                if (!cannot && !_isOver)
+                {
+                    app.UpdateCheckFailed(app.Settings.ProgramTrouble, "AppleCat", _why, "/update");
+                }
             }
             else if (Found is { } found && found.Version != _told && found.Version != app.Settings.SkippedVersion)
             {
@@ -316,7 +325,11 @@ internal sealed partial class Updater(ChatApp app, string version, string bundle
         }
     }
 
-    public void Dispose() => _web.Dispose();
+    public void Dispose()
+    {
+        _isOver = true;
+        _web.Dispose();
+    }
 
     /// <summary>Reads what GitHub says with code that is made in advance, as nothing may be left out of an app for the Mac unseen.</summary>
     [JsonSerializable(typeof(List<GitHubRelease>))]
