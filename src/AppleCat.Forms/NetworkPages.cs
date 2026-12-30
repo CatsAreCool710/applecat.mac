@@ -398,6 +398,16 @@ public sealed class NetworkPages
     {
         var c = _config;
         var firstOptions = c.ServerOptions;
+        var options = ServerEntry.Read($"x {firstOptions}");
+        var kind = f.Choice("_First server's IP version", ["As for the network", "IPv4 only", "IPv6 only"], (int)(options?.AddressKind ?? AddressKind.Any));
+        var local = f.Text("First server's local address (_blank for that of the network)", options?.LocalAddress ?? "", null, WhyNotAddress);
+        void Changed() => firstOptions = new ServerEntry("x")
+        {
+            AddressKind = kind.Value == 0 ? null : (AddressKind)kind.Value,
+            LocalAddress = local.Trimmed,
+        }.Options;
+        kind.Changed += Changed;
+        local.Changed += Changed;
         var others = c.Servers.Skip(1).Select(s => new ServerRow(s, Secret(NetworkEdits.PasswordName(c, s)) ?? "")).ToList();
         var list = f.Add(new ListField("_Other servers, tried in turn when that one can't be reached") { IsShort = true });
         void Fill(int selected, bool focuses) => list.Fill(others.Select(o => o.Server.Describe(tls.Value) + (o.Password.Length > 0 ? ", with a password" : "")), selected, focuses);
@@ -479,6 +489,12 @@ public sealed class NetworkPages
                 }
             }
 
+            if (host.Trimmed.Length > 0 && WhyNotAddress(local.Trimmed) is { } wrong)
+            {
+                await _dialogs.RefuseAsync(_pages, local, wrong);
+                return;
+            }
+
             if (First() is { } first)
             {
                 others[at] = first;
@@ -491,6 +507,8 @@ public sealed class NetworkPages
             (host.Value, port.Value, password.Value) = (chosen.Server.Host, chosen.Server.PortIn(isEncrypted).ToString(CultureInfo.InvariantCulture), chosen.Password);
             (tls.Value, firstOptions) = (chosen.Server.IsEncrypted(isEncrypted), chosen.Server.Options);
             oldPort = port.Value;
+            kind.Value = (int)(chosen.Server.AddressKind ?? AddressKind.Any);
+            local.Value = chosen.Server.LocalAddress;
             Fill(at, focuses: true);
             _dialogs.Say($"{chosen.Server.Host} is the first server");
         }
@@ -539,8 +557,7 @@ public sealed class NetworkPages
             tls = f.Check("_Encrypt connection (TLS)", its?.IsEncrypted(isFirstEncrypted) != false);
             var password = f.Secret("Pass_word (if required)", old?.Password);
             var kind = f.Choice("_IP version", ["As for the network", "IPv4 only", "IPv6 only"], (int)(its?.AddressKind ?? AddressKind.Any));
-            var local = f.Text("_Local address (blank for that of the network)", its?.LocalAddress ?? "", null,
-                static t => t.Trim().Length > 0 && !IsAddress(t.Trim()) ? "Type one of this computer's addresses, such as 192.168.1.20" : null);
+            var local = f.Text("_Local address (blank for that of the network)", its?.LocalAddress ?? "", null, WhyNotAddress);
             f.Keep(() =>
             {
                 // An address with its port, or a link, counts more than the field with the usual one.
@@ -556,6 +573,9 @@ public sealed class NetworkPages
             });
         })) ? made : null;
     }
+
+    private static string? WhyNotAddress(string text) =>
+        text.Trim().Length > 0 && !IsAddress(text.Trim()) ? "Type one of this computer's addresses, such as 192.168.1.20" : null;
 
     private Form Reconnecting()
     {
@@ -1005,6 +1025,15 @@ public sealed class NetworkPages
         var (f, c) = (new Form(), _config);
         var formats = c.SpeechFormats;
         f.Check("_Speech", c.Spoken.IsOn ?? true, v => c.Spoken.IsOn = v ? null : false);
+        var usual = _app.Preferences.SpokenLevels;
+        var spoken = (usual | c.AlsoSpoken) & ~c.Unspoken;
+        f.Levels(_dialogs, "Spo_ken levels", spoken, v =>
+        {
+            if (v != spoken)
+            {
+                (c.AlsoSpoken, c.Unspoken) = (v & ~usual, usual & ~v);
+            }
+        });
         Own(f, "Messages in the _current buffer", "speech_open");
         Maybe(f, "Messages in _other channels", c.Spoken.WhenNotOpen, _app.Preferences.SpeaksOtherChannels, v => c.Spoken.WhenNotOpen = v);
         Own(f, "What ser_vers say while another buffer is open", "speech_servers");

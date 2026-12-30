@@ -1150,6 +1150,78 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void The_first_server_keeps_its_own_address_and_ip_version() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp(new NetworkConfig
+        {
+            Name = "Net",
+            Host = "one.test",
+            Nick = "me",
+            ServerOptions = "-4 -host 192.0.2.1",
+            OtherServers = ["two.test 7000 -6 -host 2001:db8::1"],
+        });
+        var answers = new Answers();
+        answers.Next.Enqueue(pages =>
+        {
+            var kind = Find<ChoiceField>(pages, "First server's IP version");
+            var local = Find<TextField>(pages, "First server's local address");
+            Assert.Equal(((int)AddressKind.IPv4, "192.0.2.1"), (kind.Value, local.Value));
+            local.Value = "192.0.2.10";
+            Press(pages, "Make it the first");
+            Assert.Equal(((int)AddressKind.IPv6, "2001:db8::1"), (kind.Value, local.Value));
+            kind.Value = (int)AddressKind.Any;
+            local.Value = "not an address";
+            Assert.Same(local, pages.Check()?.Field);
+            local.Value = "";
+            return true;
+        });
+        await NetworkPages.EditAsync(answers, app.App, app.Network).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var servers = app.Network.Config.Servers;
+        Assert.Equal("two.test", servers[0].Host);
+        Assert.Equal("", servers[0].Options);
+        Assert.Equal("-4 -host 192.0.2.10", servers[1].Options);
+    });
+
+    [Fact]
+    public void Spoken_levels_can_be_changed_for_one_network() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.Preferences.SpokenLevels = Levels.Parts;
+        var answers = new Answers();
+        answers.Next.Enqueue(pages =>
+        {
+            var levels = Find<TextField>(pages, "Spoken levels");
+            Assert.Equal(LevelText.Write(Levels.Parts), levels.Value);
+            levels.Value = "JOINS";
+            return true;
+        });
+        await NetworkPages.EditAsync(answers, app.App, app.Network).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal((Levels.Joins, Levels.Parts), (app.Network.Config.AlsoSpoken, app.Network.Config.Unspoken));
+        Assert.Equal(Levels.Parts, app.App.Preferences.SpokenLevels);
+    });
+
+    [Fact]
+    public void Swapping_servers_checks_the_local_address_first() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp(new NetworkConfig { Name = "Net", Host = "one.test", Nick = "me", OtherServers = ["two.test 7000"] });
+        var answers = new Answers();
+        answers.Next.Enqueue(pages =>
+        {
+            var local = Find<TextField>(pages, "First server's local address");
+            local.Value = "not an address";
+            Field? focus = null;
+            pages.Going += field => focus = field;
+            Press(pages, "Make it the first");
+            Assert.Equal("one.test", Find<TextField>(pages, "Server address").Value);
+            Assert.Equal("not an address", local.Value);
+            Assert.Same(local, focus);
+            Assert.StartsWith("two.test", Assert.Single(Find<ListField>(pages, "Other servers").Rows), StringComparison.Ordinal);
+            return false;
+        });
+        await NetworkPages.EditAsync(answers, app.App, app.Network).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    });
+
+    [Fact]
     public void The_same_server_twice_is_refused_and_the_one_there_is_chosen() => OneThread.Run(async () =>
     {
         await using var app = new TestApp(new NetworkConfig { Name = "Net", Host = "irc.example.org", Nick = "me", OtherServers = ["irc2.example.org 6697", "irc3.example.org"] });
