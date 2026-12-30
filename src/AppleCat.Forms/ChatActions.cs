@@ -496,6 +496,17 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         var p = _app.Preferences;
         KeyStyle.Numbers = (p.ConversationKeys, p.MessageKeys, p.OtherMessageKeys);
         _commands = Shortcuts.CommandsFor(p, ClientKind.Gui);
+
+        // Earlier versions let one save Shift+Plus. Leave it alone if Plus already has a command.
+        foreach (var name in _commands.Keys.Where(k => k.Contains("Shift+Plus", StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            if (KeyChord.Sequence(name, saved: true, keep: true) is { } keys && _commands.TryAdd(keys, _commands[name]))
+            {
+                _commands.Remove(name);
+                Shortcuts.SetCommands(p, ClientKind.Gui, _commands);
+            }
+        }
+
         _keys = new KeyMap(_all, p.Keys, _commands.Keys);
         _longer = KeyMap.Longer(p.Keys).GroupBy(k => k.Keys).ToDictionary(k => k.Key, k => k.First().Command);
         Changed?.Invoke();

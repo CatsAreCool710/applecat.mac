@@ -558,6 +558,42 @@ public sealed class ActionTests
         Assert.Equal("/close", p.CommandKeys["terminal/Ctrl+F12, C"]);
     });
 
+    [Theory]
+    [InlineData("Escape")]
+    [InlineData("Alt+F4")]
+    public void Keys_that_can_only_cancel_or_quit_cannot_finish_a_shortcut(string last)
+    {
+        var keys = $"Ctrl+F12, {last}";
+        Assert.Equal($"{last} can't come after other keys", KeyChord.WhyNot(keys));
+        Assert.Null(KeyChord.Sequence(keys));
+    }
+
+    [Fact]
+    public void Shift_plus_says_which_shortcut_replaced_zoom() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        using var actions = new ChatActions(t.App, new TestWindow(t.App));
+        t.App.Client = actions;
+        Assert.True(await Commands.TypedAsync(t.App, t.Network.Server, "/bind Ctrl+Shift+Plus /echo success"));
+        Assert.Contains("Ctrl+Plus", t.App.Announcer.Last, StringComparison.Ordinal);
+        Assert.Contains("zoom_in", t.App.Announcer.Last, StringComparison.Ordinal);
+        Assert.True(actions.Press(Keys("Ctrl+Plus")));
+        Assert.Contains("success", t.App.Current!.Lines[^1].PlainText, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void A_saved_shift_plus_reaches_its_command() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        t.App.Preferences.CommandKeys["Ctrl+Shift+Plus"] = "/echo pressed";
+        using var actions = new ChatActions(t.App, new TestWindow(t.App));
+        t.App.Client = actions;
+        Assert.True(actions.Press(Keys("Ctrl+Plus")));
+        Assert.Contains("pressed", t.App.Current!.Lines[^1].PlainText, StringComparison.Ordinal);
+        Assert.True(await Commands.TypedAsync(t.App, t.Network.Server, "/bind -delete Ctrl+Shift+Plus"));
+        Assert.Empty(t.App.Preferences.CommandKeys);
+    });
+
     [Fact]
     public void A_shortcut_can_be_bound_with_a_command() => OneThread.Run(async () =>
     {
@@ -1198,6 +1234,9 @@ public sealed class KeyStyleTests
             Assert.Same(action, new KeyMap([action], saved).Find(chord));
             saved[action.Id] += ", F9";
             Assert.Equal(("Ctrl+Grave, F9", "/test"), Assert.Single(KeyMap.Longer(saved)));
+            saved[action.Id] = "Ctrl+K, Ctrl+Grave";
+            Assert.Equal(("Ctrl+K, Ctrl+Grave", "/test"), Assert.Single(KeyMap.Longer(saved)));
+            Assert.Null(KeyChord.Sequence("Command+K, Command+Grave"));
         }
         finally
         {
@@ -1221,6 +1260,10 @@ public sealed class KeyStyleTests
             Task<bool> Type(string text) => Commands.TypedAsync(app.App, app.Network.Server, "/bind " + text);
             Assert.True(await Type("-delete Command+Grave"));
             Assert.Empty(app.App.Preferences.CommandKeys);
+            app.App.Preferences.CommandKeys["Ctrl+K, Ctrl+Grave"] = "/say first";
+            app.App.ApplyPreferences();
+            Assert.True(await Type("-delete Command+K, Command+Grave"));
+            Assert.Empty(app.App.Preferences.CommandKeys);
             Assert.False(await Type("Command+Grave /say second"));
             Assert.Empty(app.App.Preferences.CommandKeys);
         }
@@ -1229,6 +1272,22 @@ public sealed class KeyStyleTests
             (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Kept) = before;
         }
     });
+
+    [Fact]
+    public void A_mac_has_no_insert_key_for_shortcuts()
+    {
+        var before = KeyStyle.Names;
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            Assert.Null(KeyChord.Sequence("Option+Insert"));
+            Assert.Null(KeyChord.Sequence("Command+K, Option+Insert"));
+        }
+        finally
+        {
+            KeyStyle.Names = before;
+        }
+    }
 
     [Fact]
     public void A_system_can_have_other_names_and_keys() => OneThread.Run(async () =>

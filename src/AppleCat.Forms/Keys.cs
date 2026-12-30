@@ -82,7 +82,7 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
     [
         ("Plus", ["+", "="]), ("Minus", ["-"]), ("Comma", [","]), ("Period", ["."]), ("Semicolon", [";"]), ("Slash", ["/"]), ("Backslash", ["\\"]),
         ("Quote", ["'"]), ("Grave", ["`"]), ("Left bracket", ["["]), ("Right bracket", ["]"]), ("Page up", ["PageUp"]), ("Page down", ["PageDown"]),
-        ("Escape", ["Esc"]), ("Enter", ["Return"]), ("Backspace", ["Back"]), ("Tab", []), ("Space", []), ("Delete", []), ("Home", []), ("End", []),
+        ("Escape", ["Esc"]), ("Enter", ["Return"]), ("Backspace", ["Back"]), ("Tab", []), ("Space", []), ("Insert", []), ("Delete", []), ("Home", []), ("End", []),
         ("Up", []), ("Down", []), ("Left", []), ("Right", []), ("Numpad plus", ["Numpad +"]), ("Numpad minus", ["Numpad -"]),
     ];
 
@@ -108,6 +108,7 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
 
     /// <summary>These always do the same, in every program.</summary>
     public bool IsReserved => (Modifiers == KeyModifiers.Ctrl && Key is "A" or "C" or "V" or "X" or "Z" or "Y")
+        || (Key == "Insert" && (KeyStyle.OnMac || Modifiers is KeyModifiers.None or KeyModifiers.Ctrl or KeyModifiers.Shift))
         || (Modifiers == KeyModifiers.Alt && Key is "F4" or "Tab" or "Space") || KeyStyle.Taken.Contains(ToString());
 
     /// <summary>Whether the user can choose them. A letter alone is for typing.</summary>
@@ -132,15 +133,20 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
     internal static string? Sequence(string text, bool saved, bool keep = false)
     {
         var parts = Shortcuts.Split(text).Select(p => Parse(p, saved)).ToList();
-        return parts.TrueForAll(p => p is not null) && parts[0] is { } first && (keep ? first.CanKeep : first.IsUsable) ? string.Join(", ", parts) : null;
+        return parts.TrueForAll(p => p is not null) && parts[0] is { } first && (keep ? first.CanKeep : first.IsUsable)
+            && BadEnding(parts, keep) is null ? string.Join(", ", parts) : null;
     }
 
     /// <summary>Why a text can't be a shortcut, or null when it can.</summary>
     public static string? WhyNot(string text)
     {
         var parts = Shortcuts.Split(text).Select(Parse).ToList();
-        return parts.Contains(null) ? $"{text} isn't a shortcut. {KeyStyle.In("Type it as in Ctrl+Shift+A, F9 or Ctrl+S, C")}" : parts[0]!.Value.Problem;
+        return parts.Contains(null) ? $"{text} isn't a shortcut. {KeyStyle.In("Type it as in Ctrl+Shift+A, F9 or Ctrl+S, C")}" : parts[0]!.Value.Problem ?? BadEnding(parts);
     }
+
+    private static string? BadEnding(List<KeyChord?> parts, bool keep = false) =>
+        parts.Skip(1).FirstOrDefault(k => k is { Key: "Escape" } || (k is { IsReserved: true } bad && !(keep && bad.CanKeep))) is { } ending
+            ? $"{ending.Shown} can't come after other keys" : null;
 
     public static KeyChord? Parse(string text) => Parse(text, saved: false);
 
@@ -185,7 +191,13 @@ public readonly record struct KeyChord(string Key, KeyModifiers Modifiers)
         }
 
         // On a Mac, Control isn't Command, except where this one is shown so.
-        return KeyOf(text) is { } key && !(hasControl && KeyStyle.OnMac && key != "Tab") ? new KeyChord(key, modifiers) : null;
+        if (KeyOf(text) is not { } key || (hasControl && KeyStyle.OnMac && key != "Tab"))
+        {
+            return null;
+        }
+
+        // Shift types the plus on many keyboards. The key event has no Shift there.
+        return new KeyChord(key, key == "Plus" ? modifiers & ~KeyModifiers.Shift : modifiers);
     }
 
     public override string ToString() => (Modifiers.HasFlag(KeyModifiers.Ctrl) ? "Ctrl+" : "") + (Modifiers.HasFlag(KeyModifiers.Alt) ? "Alt+" : "")
