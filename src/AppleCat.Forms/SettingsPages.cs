@@ -2184,6 +2184,7 @@ public sealed class SettingsPages
     private void LogNames(Form f)
     {
         var way = LogStyle.WayOf(_p.LogName);
+        var last = way?.Split ?? LogSplit.Conversation;
         var split = f.Choice("Separate log f_iles for each", ["Buffer", "Network", "None (everything in one file)", "Custom"], way is null ? 3 : (int)way.Value.Split);
         var period = f.Choice("Start a _new file", ["Never", "Yearly", "Monthly", "Weekly", "Daily", "Hourly"], (int)(way?.Period ?? LogPeriod.Never));
         var folders = f.Choice("Fol_ders", ["One per network", "One per network and buffer", "None"], (int)(way?.Folders ?? LogFolders.Network));
@@ -2202,9 +2203,13 @@ public sealed class SettingsPages
         split.Changed += () =>
         {
             // One's own starts from what was chosen before it.
-            if (IsOwn() && LogStyle.WayOf(name.Trimmed) is not null && period.Value > 0)
+            if (!IsOwn())
             {
-                name.Value = LogStyle.NameFor(LogSplit.Conversation, (LogPeriod)period.Value, (LogFolders)folders.Value);
+                last = (LogSplit)split.Value;
+            }
+            else if (LogStyle.WayOf(name.Trimmed) is not null)
+            {
+                name.Value = LogStyle.NameFor(last, (LogPeriod)period.Value, (LogFolders)folders.Value);
             }
 
             Changed();

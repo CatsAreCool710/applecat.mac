@@ -298,6 +298,33 @@ public sealed class FormTests
         Assert.Equal(("{message} by {nick}", "{nick} does {message}"), (formats.Message, formats.Action));
     }
 
+    [Theory]
+    [InlineData(LogSplit.Conversation)]
+    [InlineData(LogSplit.Network)]
+    [InlineData(LogSplit.None)]
+    public void A_custom_log_name_starts_from_the_last_choice(LogSplit way) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var pages = SettingsPages.Make(new(app.App, []), new Answers());
+        var split = Find<ChoiceField>(pages, "Separate log files for each");
+        var period = Find<ChoiceField>(pages, "Start a new file");
+        var folders = Find<ChoiceField>(pages, "Folders");
+        var name = Find<TextField>(pages, "File name pattern");
+        foreach (var when in Enum.GetValues<LogPeriod>())
+        {
+            split.Value = (int)way;
+            period.Value = (int)when;
+            folders.Value = (int)LogFolders.None;
+            split.Value = 3;
+            Assert.Equal(LogStyle.NameFor(way, when, LogFolders.None), name.Value);
+        }
+
+        name.Value = "mine/{network}-other.log";
+        split.Value = 0;
+        split.Value = 3;
+        Assert.Equal("mine/{network}-other.log", name.Value);
+    });
+
     [Fact]
     public void Settings_that_are_only_looked_at_stay_the_same() => OneThread.Run(async () =>
     {
