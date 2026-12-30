@@ -1685,6 +1685,7 @@ public sealed class SettingsPages
     {
         var limits = f.Check("_Flood protection", _p.LimitsSounds, v => _p.LimitsSounds = v);
         f.Number("Shortest time _between two of the same sound (milliseconds)", _p.SoundGap, 0, 5000, v => _p.SoundGap = v);
+        f.Number("Different sounds that may play _together", _p.SoundsTogether, 1, 20, v => _p.SoundsTogether = v);
         f.Number("Shortest time between sounds of _mentions and private messages (milliseconds)", _p.AlertGap, 0, 5000, v => _p.AlertGap = v);
         f.Check("_Always play important sounds", _p.AlwaysPlaysImportant, v => _p.AlwaysPlaysImportant = v);
         f.Check("Mute mentions and private messages _during a flood of them", _p.QuietsFloods, v => _p.QuietsFloods = v);

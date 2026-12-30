@@ -6,6 +6,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- A setting for how many different sounds may play together. It is on the Flood protection tab under Sounds, and `/set sound_flood_together`. 1 is one sound at a time.
 - The guide gives the public channel for help
 - VoiceOver can find mentions, links and the first unread message in the rotor
 - Use VO+Command+Space on a message for its actions
