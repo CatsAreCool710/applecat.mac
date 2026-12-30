@@ -304,7 +304,11 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
         instance.Dispose();
         if (_window?.IsUpdating == true)
         {
-            _window.Replace();
+            // A second copy may have started while the first was closing.
+            if (!MainWindow.AnotherCopy())
+            {
+                _window.Replace();
+            }
         }
         else if (_window?.StartsAgain == true)
         {

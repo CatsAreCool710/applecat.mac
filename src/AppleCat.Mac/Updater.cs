@@ -223,6 +223,17 @@ internal sealed partial class Updater(ChatApp app, string version, string bundle
         }
     }
 
+    public Func<bool>? AnotherCopy { get; init; }
+
+    public string? WhyNotInstall => AnotherCopy?.Invoke() == true
+        ? "Another AppleCat is open from the same app. Close it, and then update" : null;
+
+    internal static bool InUse(string bundle, int process, IEnumerable<(string? Path, int Process)> running)
+    {
+        var here = DataFolder.Real(bundle);
+        return running.Any(other => other.Process != process && other.Path is { Length: > 0 } path && DataFolder.Real(path) == here);
+    }
+
     public void Install() => restart();
 
     /// <summary>Has the new version take the place of this one as soon as this process has ended, and start.</summary>
