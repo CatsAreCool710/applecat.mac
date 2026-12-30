@@ -103,7 +103,7 @@ public sealed class HistoryPages
 
     private async Task DeleteAsync()
     {
-        if (Selected is { } row && await DeleteAsync(_dialogs, _app, row.Saved.NetworkId, row.Saved.Name, row.Name))
+        if (Selected is { } row && await DeleteAsync(_dialogs, _app, row.Saved, row.Name))
         {
             await RefreshAsync(focuses: true);
         }
@@ -114,18 +114,30 @@ public sealed class HistoryPages
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(app);
-        if (!await dialogs.AgreesAsync($"Delete all saved history of {name}?\n\nThis can't be undone. Text logs, bookmarks, and what a server or bouncer keeps, aren't deleted.", isRisky: true))
+        var (rows, problem) = await app.TryKeptAsync();
+        if (rows.FirstOrDefault(r => r.NetworkId == networkId && r.Name == key) is not { } saved)
+        {
+            dialogs.Say(problem ?? $"No history is saved for {name}");
+            return false;
+        }
+
+        return await DeleteAsync(dialogs, app, saved, name);
+    }
+
+    private static async Task<bool> DeleteAsync(IDialogs dialogs, ChatApp app, SavedConversation saved, string name)
+    {
+        if (!await dialogs.AgreesAsync($"Delete {Wording.Count(saved.Count, "line", "lines")} of saved history for {name}?\n\nThis can't be undone. Text logs, bookmarks, and what a server or bouncer keeps, aren't deleted.", isRisky: true))
         {
             return false;
         }
 
-        if (await app.DeleteHistoryAsync(networkId, key) is null)
+        if (await app.DeleteHistoryAsync(saved) is null)
         {
             await dialogs.TellAsync($"The history of {name} couldn't be deleted{(app.History.Problem is { } why ? ": " + why.TrimEnd('.') : "")}.");
             return false;
         }
 
-        dialogs.Say($"History of {name} deleted");
+        dialogs.Say($"History of {name} deleted" + await app.NewerLinesAsync(saved));
         return true;
     }
 

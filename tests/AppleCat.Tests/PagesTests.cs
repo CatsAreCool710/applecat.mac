@@ -195,6 +195,23 @@ public sealed class PagesTests
     }
 
     [Fact]
+    public void The_history_window_keeps_new_messages_while_asking_to_delete() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var id = app.Network.Config.Id;
+        app.App.History.Add(id, "ann", new StoredLine(DateTimeOffset.UnixEpoch, LineKind.Message, "ann", "earlier"));
+        var answers = new BeforeAnswer();
+        var deleting = HistoryPages.DeleteAsync(answers, app.App, id, "ann", "ann");
+        await app.Until(() => answers.Asked.Count > 0, "the question");
+        app.App.History.Add(id, "ann", new StoredLine(DateTimeOffset.UnixEpoch.AddMinutes(1), LineKind.Message, "ann", "later"));
+        answers.Answer.SetResult(true);
+        Assert.True(await deleting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.Equal("later", Assert.Single(await app.App.History.LatestAsync(id, "ann", 10)).Text);
+        Assert.Contains("1 line", Assert.Single(answers.Asked), StringComparison.Ordinal);
+        Assert.Contains("1 newer line stays", Assert.Single(answers.Said), StringComparison.Ordinal);
+    });
+
+    [Fact]
     public void A_closed_buffer_opens_from_the_saved_history() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
