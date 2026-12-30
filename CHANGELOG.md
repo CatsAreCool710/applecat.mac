@@ -220,6 +220,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- Lines that were there before a channel was put into a buffer with others name their channel too, with the network when there are several
 - Times follow the switch for 24-hour time in System Settings, also when it is changed while AppleCat is open
 - Control+Command+F enters and leaves full screen
 - Asking for older messages while they load now gets an answer
