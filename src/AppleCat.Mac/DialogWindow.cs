@@ -30,6 +30,7 @@ internal sealed class DialogWindow
     private readonly NSWindow _window;
     private readonly Pages _pages;
     private readonly WindowDialogs _dialogs;
+    private readonly NSTextField _caption = Views.Label("");
     private readonly List<(NSView View, NSTabView? Tabs, List<FormView> Forms)> _views = [];
     private readonly NSView _place = new() { TranslatesAutoresizingMaskIntoConstraints = false };
     private readonly RowsView<string>? _categories;
@@ -51,7 +52,9 @@ internal sealed class DialogWindow
     {
         _owner = owner;
         _window = Views.Window("", 520, 360);
-        _dialogs = new WindowDialogs(() => _window, say);
+        _caption.Hidden = true;
+        _caption.HideFromVoiceOver();
+        _dialogs = new WindowDialogs(() => _window, say, ShowAnswer);
         _pages = make(_dialogs);
         _window.Title = _pages.Title;
         _isApart = isApart || _pages.IsReading;
@@ -174,8 +177,12 @@ internal sealed class DialogWindow
             _window.ContentView = new DropView { Dropped = (files, _) => dropped(files) };
         }
 
+        var foot = Views.Column(8);
+        foot.Alignment = NSLayoutAttribute.Trailing;
+        foot.AddWide(_caption);
+        foot.AddArrangedSubview(buttons);
         var content = _window.ContentView!;
-        foreach (var view in new NSView[] { heading, middle, buttons })
+        foreach (var view in new NSView[] { heading, middle, foot })
         {
             content.AddSubview(view);
         }
@@ -188,9 +195,10 @@ internal sealed class DialogWindow
             middle.TopAnchor.ConstraintEqualTo(hasTitle ? content.TopAnchor : heading.BottomAnchor, hasTitle ? 0 : 8),
             middle.LeadingAnchor.ConstraintEqualTo(content.LeadingAnchor),
             middle.TrailingAnchor.ConstraintEqualTo(content.TrailingAnchor),
-            buttons.TopAnchor.ConstraintEqualTo(middle.BottomAnchor, 12),
-            buttons.TrailingAnchor.ConstraintEqualTo(content.TrailingAnchor, -16),
-            buttons.BottomAnchor.ConstraintEqualTo(content.BottomAnchor, -12),
+            foot.TopAnchor.ConstraintEqualTo(middle.BottomAnchor, 12),
+            foot.LeadingAnchor.ConstraintEqualTo(content.LeadingAnchor, 16),
+            foot.TrailingAnchor.ConstraintEqualTo(content.TrailingAnchor, -16),
+            foot.BottomAnchor.ConstraintEqualTo(content.BottomAnchor, -12),
         ]);
         var first = _pages.OpenForm;
         Reveal(0);
@@ -282,6 +290,16 @@ internal sealed class DialogWindow
     }
 
     private (int Width, int Height) SizeNow => _window.ContentView is { Frame.Size: var size } ? ((int)size.Width, (int)size.Height) : default;
+
+    private void ShowAnswer(string text)
+    {
+        if (!_answer.Task.IsCompleted)
+        {
+            _caption.StringValue = text;
+            _caption.ToolTip = text;
+            _caption.Hidden = string.IsNullOrWhiteSpace(text);
+        }
+    }
 
     /// <summary>Those of the other categories aren't in the window.</summary>
     private void Paint()

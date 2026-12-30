@@ -60,9 +60,9 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private readonly NSTextField _sound = Views.Label("", wraps: false);
     private readonly NSStackView _bar;
     private readonly NSStackView _whole = Views.Column(0);
+    private readonly AnswerCaption _answer = new();
 
     private string? _arriving;
-    private long _captionUntil;
     private long _soundUntil;
     private long _frameAt;
     private bool _isAsking;
@@ -853,6 +853,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _messages.OlderWanted += isAsked => _ = RunAsync(LoadOlderAsync(pane, isAsked));
         _box.Writing.Sending += _messages.Answering;
         _box.Writing.Sent += _messages.Answered;
+        _box.View.TextDidChange += (_, _) => _answer.Typed();
+        _box.Writing.Sending += _answer.Typed;
         var table = _messages.Rows.Table;
         table.AllSelected = _actions.SaySelected;
         table.Copied = () =>
@@ -894,11 +896,12 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         }
     }
 
-    /// <summary>Shows something at the bottom of the window for a while.</summary>
-    private void ShowCaption(string text, int seconds)
+    /// <summary>Keep the answer where it can be read, also when the status bar is off.</summary>
+    private void ShowAnswer(string text)
     {
-        _caption.Tell(text.ReplaceLineEndings(" "));
-        _captionUntil = Environment.TickCount64 + (seconds * 1000);
+        _caption.Tell(Wording.Shorten(text.ReplaceLineEndings(" "), 300));
+        _caption.ToolTip = text;
+        _answer.Show(Environment.TickCount64);
         ShowBar();
     }
 
@@ -910,22 +913,10 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         ShowBar();
     }
 
-    /// <summary>
-    /// What VoiceOver is told is seen too, or a command that can't be done would seem to do nothing.
-    /// Without a status bar, only what answers a command brings it out for a moment.
-    /// </summary>
-    private void ShowAnswer(string text)
-    {
-        if (_app.Preferences.ShowsStatusBar || _box.Writing.WasCommanded)
-        {
-            ShowCaption(Wording.Shorten(text, 300), seconds: 10);
-        }
-    }
-
     private void ShowBar()
     {
         _status.Hidden = !_app.Preferences.ShowsStatusBar;
-        _bar.Hidden = _status.Hidden && _captionUntil == 0 && _soundUntil == 0;
+        _bar.Hidden = _status.Hidden && !_answer.IsShown && _soundUntil == 0;
     }
 
     /// <summary>The buttons below the messages are only there while they lead somewhere.</summary>
@@ -1025,10 +1016,11 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             ShowFrame(isShown: false);
         }
 
-        if (_captionUntil > 0 && Environment.TickCount64 > _captionUntil)
+        if (_answer.MayHide(Environment.TickCount64))
         {
             _caption.Tell("");
-            _captionUntil = 0;
+            _caption.ToolTip = null;
+            _answer.Hide();
             ShowBar();
         }
 

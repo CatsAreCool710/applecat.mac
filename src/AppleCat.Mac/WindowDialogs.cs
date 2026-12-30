@@ -22,7 +22,7 @@ using UniformTypeIdentifiers;
 namespace AppleCat.Mac;
 
 /// <summary>Questions that belong to a window. They come down from its top, as sheets.</summary>
-internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialogs
+internal class WindowDialogs(Func<NSWindow> owner, Action<string> say, Action<string>? show = null) : IDialogs
 {
     public bool HasWebPages => true;
 
@@ -205,14 +205,18 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
 
     public Task<Rgb?> AskColorAsync(string title, Rgb now) => ColorPicker.AskAsync(Front, title, now);
 
-    public void Say(string text) => say(text);
+    public void Say(string text)
+    {
+        show?.Invoke(text);
+        say(text);
+    }
 
     public void Copy(string text, string said)
     {
         var board = NSPasteboard.GeneralPasteboard;
         board.ClearContents();
         board.SetStringForType(text, NSPasteboardType.String.GetConstant()!);
-        say(said);
+        Say(said);
         Copied?.Invoke();
     }
 
@@ -230,7 +234,7 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
             return false;
         }
 
-        say(said);
+        Say(said);
         Copied?.Invoke();
         return true;
     }
@@ -253,13 +257,13 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
         // An address comes from others. Only a page is opened, and never a program or a file.
         if (!Uri.TryCreate(address, UriKind.Absolute, out var page) || (page.Scheme != Uri.UriSchemeHttp && page.Scheme != Uri.UriSchemeHttps && page.Scheme != Uri.UriSchemeMailto))
         {
-            say("That can't be opened in the browser");
+            Say("That can't be opened in the browser");
             return;
         }
 
         if (NSUrl.FromString(page.AbsoluteUri) is not { } url || !NSWorkspace.SharedWorkspace.OpenUrl(url))
         {
-            say("The browser didn't open");
+            Say("The browser didn't open");
         }
     }
 
@@ -267,11 +271,11 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
     {
         if (!Directory.Exists(folder))
         {
-            say("That folder isn't there any more");
+            Say("That folder isn't there any more");
         }
         else if (!NSWorkspace.SharedWorkspace.OpenUrl(NSUrl.CreateFileUrl(folder, true, null)))
         {
-            say("The Finder didn't open");
+            Say("The Finder didn't open");
         }
     }
 

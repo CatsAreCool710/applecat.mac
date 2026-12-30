@@ -15,6 +15,8 @@ So what is spoken as it comes, and how a message reads in the list, are two thin
 
 While VoiceOver is off, AppleCat is silent. The Mac's own voice can read messages then, if you turn it on under Accessibility, Fallback voice, or with `/set speech_fallback_voice on`.
 
+An answer stays at the bottom of the window until the next answer, even with the status bar off. If you type or send another message it goes away once you have had ten seconds to read it. Point to the answer to see all of it. In a dialog, look above the buttons for its last answer.
+
 ## The message list
 
 Each message is one item, read in one go: who, what, and whatever else you chose. Reactions and what it replies to can be part of it.
@@ -29,7 +31,7 @@ Each message is one item, read in one go: who, what, and whatever else you chose
 
 - **Command+1 to Command+0** read the last ten messages, the newest first. Press twice to copy one, and three times to copy its link.
 - **Option+Up and Option+Down** go through the messages one by one and read them.
-- **F12** says the last thing again. **Shift+F12** goes back: each press says what came before that.
+- **F12** shows and says the last thing again. **Shift+F12** goes back: each press says what came before that.
 - **Command+I** says where you are, how you are connected and what is unread.
 - **Option+1 to Option+0** open the first ten buffers. Outside the message box, Option+Q to Option+P open the next ten, and the row of letters below that the ten after those.
 

@@ -15,6 +15,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using AppleCat.Mac;
+
 namespace AppleCat.Tests;
 
 /// <summary>That the AppKit event handlers pass on what the user chose.</summary>
@@ -30,6 +32,55 @@ public sealed class MessageActionTests
 
         Assert.SkipWhen(at is null, "The tests run without the files they were made from");
         return File.ReadAllText(Path.Combine(at!, "src", "AppleCat.Mac", file));
+    }
+
+    [Fact]
+    public void An_answer_waits_for_both_typing_and_ten_seconds()
+    {
+        var answer = new AnswerCaption();
+        answer.Show(15);
+        Assert.False(answer.MayHide(60000));
+        answer.Typed();
+        Assert.True(answer.MayHide(60000));
+
+        answer.Show(60001);
+        answer.Typed();
+        Assert.False(answer.MayHide(70000));
+        Assert.True(answer.MayHide(70001));
+    }
+
+    [Fact]
+    public void The_next_answer_starts_its_own_wait()
+    {
+        var answer = new AnswerCaption();
+        answer.Show(10);
+        answer.Typed();
+        answer.Show(300);
+        Assert.False(answer.MayHide(20000));
+        answer.Typed();
+        Assert.True(answer.MayHide(20000));
+    }
+
+    [Fact]
+    public void Answers_are_shown_even_without_a_status_bar()
+    {
+        var window = Read("MainWindow.cs");
+        Assert.Contains("_caption.ToolTip = text;", window, StringComparison.Ordinal);
+        Assert.DoesNotContain("|| _box.Writing.WasCommanded", window, StringComparison.Ordinal);
+        Assert.Contains("_box.View.TextDidChange +=", window, StringComparison.Ordinal);
+        // An asynchronous command may have answered before its Sent event.
+        Assert.Contains("_box.Writing.Sending += _answer.Typed;", window, StringComparison.Ordinal);
+        Assert.DoesNotContain("_box.Writing.Sent += _answer.Typed;", window, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_dialog_shows_its_own_answers_without_having_them_said_twice()
+    {
+        var dialog = Read("DialogWindow.cs");
+        Assert.Contains("new WindowDialogs(() => _window, say, ShowAnswer)", dialog, StringComparison.Ordinal);
+        Assert.Contains("_caption.HideFromVoiceOver();", dialog, StringComparison.Ordinal);
+        Assert.Contains("_caption.StringValue = text;", dialog, StringComparison.Ordinal);
+        Assert.Contains("show?.Invoke(text);", Read("WindowDialogs.cs"), StringComparison.Ordinal);
     }
 
     [Fact]

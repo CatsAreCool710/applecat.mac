@@ -17,6 +17,7 @@
     <ProjectReference Include="../../src/AppleCat.Forms/AppleCat.Forms.csproj" />
     <Compile Include="../../applecat.core/tests/AppleCat.Core.Tests/Helpers.cs" Link="Helpers.cs" />
     <Compile Include="../../src/AppleCat.Mac/About.cs" Link="About.cs" />
+    <Compile Include="../../src/AppleCat.Mac/AnswerCaption.cs" Link="AnswerCaption.cs" />
     <Compile Include="../../src/AppleCat.Mac/CardPointer.cs" Link="CardPointer.cs" />
     <Compile Include="../../src/AppleCat.Mac/DataFolder.cs" Link="DataFolder.cs" />
     <Compile Include="../../src/AppleCat.Mac/EmojiInk.cs" Link="EmojiInk.cs" />
