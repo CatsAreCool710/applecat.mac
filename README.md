@@ -42,7 +42,9 @@ Passwords are encrypted in a file there, and the key is in your keychain. AppleC
 
 ## Using it
 
-Buffers are on the left, messages with the message box below them in the middle, and the nick list on the right. F6 goes from one to the next. F1 opens the guide, and Shift+F1 lists every command.
+On most Mac keyboards, hold Fn (Globe) with the F keys, or turn on Use F1, F2, etc. keys as standard function keys in System Settings, Keyboard, Keyboard Shortcuts, Function Keys.
+
+Buffers are on the left, messages with the message box below them in the middle, and the nick list on the right. F6 or Command+Option+N goes from one to the next. F1 opens the guide, and Shift+F1 lists every command.
 
 - Each message is one item of a list, with one sentence for VoiceOver.
 - Shortcuts are made with Command and Option. Command+Q, Command+H and Command+M do what they do in every program, so Command+Shift+M goes to the messages, Command+D to the last private chat, Command+Option+K to the last viewed buffer, and Command+Shift+F to full screen. Control+Tab goes to the next buffer. Every shortcut can be changed.

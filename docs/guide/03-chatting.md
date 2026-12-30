@@ -75,7 +75,7 @@ Bookmark message, in the menu of a message, keeps it for later, also when the hi
 
 Send again, in the menu of a message that didn't go out, sends it once more, and so does `/resend`.
 
-Find their messages, in the same menu, goes to the message before that one from the same person. Command+G and Command+Shift+G go on from there, as do F3 and Shift+F3.
+Find their messages, in the same menu, goes to the message before that one from the same person. Command+G and Command+Shift+G go on from there, as do F3 and Shift+F3. On most Mac keyboards, hold Fn (Globe) with the F keys.
 
 ## What you missed
 
@@ -108,7 +108,7 @@ A message too long for one line goes out in parts. Two fields on the same tab pu
 
 How fast many lines go out is on the Sending speed tab of the Connection page in Settings, and each network can have its own. Servers disconnect who sends too fast.
 
-F4 opens the selected message by itself, in a box where you can read it by letter, word and line, and select and copy a part of it. Below the message are what it answers, its reactions and when it came. `/view` does the same with the last message.
+F4 or Command+Option+V opens the selected message by itself, in a box where you can read it by letter, word and line, and select and copy a part of it. Below the message are what it answers, its reactions and when it came. `/view` does the same with the last message.
 
 ## Private chats
 

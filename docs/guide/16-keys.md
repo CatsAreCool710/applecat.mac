@@ -1,5 +1,7 @@
 # Keyboard shortcuts
 
+On most Mac keyboards, hold Fn (Globe) with the F keys, or turn on Use F1, F2, etc. keys as standard function keys in System Settings, Keyboard, Keyboard Shortcuts, Function Keys. The extra Command+Option shortcuts for panes, viewing a message and repeating speech work when you have not changed the action's keys or assigned that shortcut to something else.
+
 Most of these can be changed on the Keyboard shortcuts page of Settings, which can also give a key to a [command](commands). Command+Slash shows the keys as they are now.
 
 ## Message box
@@ -53,6 +55,7 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 - **F3**: Find older
 - **Shift+F3**: Find newer
 - **F4**: View message
+- **Command+Option+V**: View message
 - **Shift+F4**: Read as text
 - **Command+Shift+J**: Emoji
 - **Command+B**: Bold
@@ -108,7 +111,9 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 - **Command+Shift+H**: Mentions of you
 - **Command+Shift+M**: Messages
 - **F6**: Next pane
+- **Command+Option+N**: Next pane
 - **Shift+F6**: Previous pane
+- **Command+Option+P**: Previous pane
 
 ## Speech menu
 
@@ -116,6 +121,7 @@ Under Number keys in Settings, Command+Shift can take the place of Option+Shift.
 - **Option+F5**: Speech in the background
 - **Command+Shift+D**: Do not disturb
 - **F12**: Repeat last speech
+- **Command+Option+R**: Repeat last speech
 - **Shift+F12**: Repeat earlier speech
 - **Command+I**: Say status
 

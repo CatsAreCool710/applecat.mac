@@ -1037,6 +1037,90 @@ public sealed class KeyStyleTests
         }
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_mac_explains_fn_and_lists_the_other_keys(bool web) => OneThread.Run(async () =>
+    {
+        var before = (KeyStyle.Names, KeyStyle.HasAltGr);
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            KeyStyle.HasAltGr = false;
+            await using var app = new TestApp();
+            var window = new TestWindow(app.App) { HasWebPages = web };
+            using var actions = new ChatActions(app.App, window);
+            Assert.True(actions.Press(KeyChord.Parse("Command+Slash")!.Value));
+            var page = Assert.Single(window.Opened);
+            var fields = page.All.SelectMany(p => p.Tabs[0].Fields).ToList();
+            var text = web ? Assert.IsType<WebField>(fields[0]).Body
+                : Assert.IsType<NoteField>(fields[0]).Text + string.Join(' ', fields.OfType<ListField>().SelectMany(l => l.Rows));
+            Assert.Contains("Fn (Globe)", text, StringComparison.Ordinal);
+            foreach (var key in new[] { "Command+Option+N", "Command+Option+P", "Command+Option+V", "Command+Option+R", "F6", "Shift+F6", "F4", "F12" })
+            {
+                Assert.Contains(key, text, StringComparison.Ordinal);
+            }
+
+            page.OnClosed();
+        }
+        finally
+        {
+            (KeyStyle.Names, KeyStyle.HasAltGr) = before;
+        }
+    });
+
+    [Fact]
+    public void The_second_mac_keys_leave_custom_commands_and_sequences_alone() => OneThread.Run(async () =>
+    {
+        var before = (KeyStyle.Names, KeyStyle.HasAltGr);
+        try
+        {
+            KeyStyle.Names = ("Command", "Option");
+            KeyStyle.HasAltGr = false;
+            await using var app = new TestApp();
+            app.App.Current = app.Network.Server;
+            var window = new TestWindow(app.App);
+            using var actions = new ChatActions(app.App, window);
+            app.App.Client = actions;
+            bool Press(string text) => actions.Press(KeyChord.Parse(text)!.Value);
+            Assert.True(Press("Command+Option+N"));
+            Assert.True(Press("Command+Option+P"));
+            Assert.True(Press("F6"));
+            Assert.True(Press("Shift+F6"));
+            Assert.Equal(["area 1", "area -1", "area 1", "area -1"], window.Did);
+            Assert.True(Press("Command+Option+V"));
+            Assert.True(Press("Command+Option+R"));
+            Assert.Contains("View message: not available", window.Said);
+
+            window.Did.Clear();
+            var p = app.App.Preferences;
+            p.Keys["bold"] = "Ctrl+Alt+N";
+            p.CommandKeys["Ctrl+Alt+P, C"] = "/echo second";
+            p.CommandKeys["Ctrl+Alt+V"] = "/echo first";
+            p.Keys["repeat"] = "F9";
+            app.App.ApplyPreferences();
+            Assert.True(Press("Command+Option+N"));
+            Assert.True(Press("Command+Option+P"));
+            Assert.True(actions.HasBegun);
+            Assert.True(Press("C"));
+            Assert.Contains("second", app.Network.Server.Lines[^1].PlainText, StringComparison.Ordinal);
+            Assert.True(Press("Command+Option+V"));
+            Assert.Contains("first", app.Network.Server.Lines[^1].PlainText, StringComparison.Ordinal);
+            Assert.False(Press("Command+Option+R"));
+            Assert.Equal(["format Bold"], window.Did);
+            Assert.True(Press("Command+Slash"));
+            var page = Assert.Single(window.Opened);
+            var rows = page.All.SelectMany(p => p.Tabs[0].Fields).OfType<ListField>().SelectMany(l => l.Rows);
+            Assert.DoesNotContain("Command+Option+P: Previous pane", rows);
+            Assert.DoesNotContain("Command+Option+R: Repeat last speech", rows);
+            page.OnClosed();
+        }
+        finally
+        {
+            (KeyStyle.Names, KeyStyle.HasAltGr) = before;
+        }
+    });
+
     [Fact]
     public void F3_still_finds_on_the_mac_unless_someone_chose_something_else() => OneThread.Run(async () =>
     {

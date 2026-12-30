@@ -28,6 +28,16 @@ public sealed partial class GuideTests
     private static readonly GuideChapter Dogs = GuidePages.Read("dogs", "# Dogs\n\nThey bark.\n\n## Sleep\n\nLess.");
 
     [Fact]
+    public void Fn_is_explained_before_the_first_function_key()
+    {
+        var first = GuidePages.Chapters.First(c => FunctionKey().IsMatch(c.Text)).Text;
+        Assert.Contains("Fn", first[..FunctionKey().Match(first).Index], StringComparison.Ordinal);
+    }
+
+    [GeneratedRegex(@"\bF(?:[1-9]|1[0-2])\b")]
+    private static partial Regex FunctionKey();
+
+    [Fact]
     public void A_chapter_is_one_text_with_its_parts_and_links()
     {
         Assert.Equal("All about cats", Cats.Title);

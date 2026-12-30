@@ -302,17 +302,26 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     // ---- Keys.
 
-    /// <summary>On the Mac F3 still finds the next result, unless the user put something else on it.</summary>
+    // Also on the Mac, where Fn may be needed to use the top row of keys.
+    private static readonly Dictionary<KeyChord, string> OtherMacKeys = new()
+    {
+        [new("F3", KeyModifiers.None)] = "find_older",
+        [new("F3", KeyModifiers.Shift)] = "find_newer",
+        [new("N", KeyModifiers.Ctrl | KeyModifiers.Alt)] = "next_area",
+        [new("P", KeyModifiers.Ctrl | KeyModifiers.Alt)] = "previous_area",
+        [new("V", KeyModifiers.Ctrl | KeyModifiers.Alt)] = "view_message",
+        [new("R", KeyModifiers.Ctrl | KeyModifiers.Alt)] = "repeat",
+    };
+
     private AppAction? AlsoFind(KeyChord keys)
     {
-        if (!KeyStyle.OnMac || keys.Key != "F3" || keys.Modifiers is not (KeyModifiers.None or KeyModifiers.Shift)
+        if (!KeyStyle.OnMac || !OtherMacKeys.TryGetValue(keys, out var id) || _app.Preferences.Keys.ContainsKey(id)
             || _keys.Find(keys) is not null || CommandOf(keys.ToString()) is not null || IsStart(keys.ToString()))
         {
             return null;
         }
 
-        var id = keys.Modifiers == KeyModifiers.Shift ? "find_newer" : "find_older";
-        return _app.Preferences.Keys.ContainsKey(id) ? null : _all.Find(a => a.Id == id);
+        return _all.Find(a => a.Id == id);
     }
 
     /// <summary>Does what keys are for. False when they are for nothing.</summary>
@@ -1717,16 +1726,23 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     private void ShowKeys() => ShowHelp("Keyboard shortcuts", own =>
     {
+        const string Fn = "On most Mac keyboards, hold Fn (Globe) with the F keys, or turn on Use F1, F2, etc. keys as standard function keys in System Settings, Keyboard, Keyboard Shortcuts, Function Keys.";
         var all = KeysByMenu().Where(c => c.Entries.Any());
         if (own.HasWebPages)
         {
-            return WebPages.Of("Keyboard shortcuts", HelpPage.Lists("Most of these can be changed on the Keyboard shortcuts page of Settings, which can also give one to anything else, or to a command.", all), OpenFromPage);
+            var intro = (KeyStyle.OnMac ? Fn + " " : "") + "Most of these can be changed on the Keyboard shortcuts page of Settings, which can also give one to anything else, or to a command.";
+            return WebPages.Of("Keyboard shortcuts", HelpPage.Lists(intro, all), OpenFromPage);
         }
 
         var pages = new Pages("Keyboard shortcuts") { IsReading = true };
         foreach (var (category, entries) in all)
         {
             var form = new Form();
+            if (KeyStyle.OnMac && pages.All.Count == 0)
+            {
+                form.Note(Fn);
+            }
+
             form.Add(new ListField(Field.Escape(category))).Fill(entries.Select(e => $"{e.Name}: {e.About}"), 0);
             pages.Add(category, form);
         }
@@ -1765,10 +1781,9 @@ public sealed partial class ChatActions : IClientActions, IDisposable
                     yield return (keys.Shown, action.Name);
                 }
 
-                if (action.Id is "find_older" or "find_newer")
+                foreach (var (other, id) in OtherMacKeys)
                 {
-                    var other = new KeyChord("F3", action.Id == "find_newer" ? KeyModifiers.Shift : KeyModifiers.None);
-                    if (AlsoFind(other) == action)
+                    if (action.Id == id && AlsoFind(other) == action)
                     {
                         yield return (other.Shown, action.Name);
                     }

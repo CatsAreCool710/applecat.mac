@@ -32,7 +32,9 @@ Then join a channel with Command+J, or by typing `/join #channel`. If you don't 
 
 ## Finding your way
 
-The main window has the list of buffers, which are the servers, channels and private chats that you have open, the messages, the message box and the nick list. F6 and Shift+F6 go from one to the next. Typing in the message list goes on in the message box, and Escape goes there too. From the message box, Shift+Tab goes to the messages, and Tab, when there is nothing to complete, goes to the formatting bar if shown and then to the nick list.
+On most Mac keyboards, hold Fn (Globe) with the F keys, or turn on Use F1, F2, etc. keys as standard function keys in System Settings, Keyboard, Keyboard Shortcuts, Function Keys.
+
+The main window has the list of buffers, which are the servers, channels and private chats that you have open, the messages, the message box and the nick list. F6 or Command+Option+N moves to the next pane. Shift+F6 or Command+Option+P moves back. Typing in the message list goes on in the message box, and Escape goes there too. From the message box, Shift+Tab goes to the messages, and Tab, when there is nothing to complete, goes to the formatting bar if shown and then to the nick list.
 
 Option+1 opens the first buffer, Option+2 the second and so on. The [keyboard shortcuts](keys) have all of them.
 
