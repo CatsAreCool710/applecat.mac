@@ -265,7 +265,7 @@ public sealed class DialogTests
         var cats = app.Conversation("#cats");
         var dialogs = new Answers();
         var pages = ConversationPages.Make(dialogs, cats);
-        var (number, name) = (Find<TextField>(pages, "Window number"), Find<TextField>(pages, "Log file name pattern"));
+        var (number, name) = (Find<TextField>(pages, "Buffer number"), Find<TextField>(pages, "Log file name pattern"));
         Assert.Equal("{network}/all", name.Value);
         pages.Accept();
         Assert.Null(cats.Config?.LogName);

@@ -184,7 +184,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private const string DirectMenu = "_DCC";
 
     /// <summary>Where the open conversation is among the others.</summary>
-    private const string OrderMenu = "_Window order";
+    private const string OrderMenu = "_Buffer order";
 
     private const string MuteMenu = "_Mute";
 
@@ -383,7 +383,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             }
             else
             {
-                _window.Say("There is no window " + number);
+                _window.Say("There is no buffer " + number);
             }
 
             return true;
@@ -935,7 +935,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             _window.IsFullScreen = isOn;
             _window.Say("Full screen " + (isOn ? "on" : "off"));
         }, isOn: () => _window.IsFullScreen);
-        Add("new_window", "New _buffer…", "", () => _ = MakeBufferAsync(), () => _app.Networks.Count > 0);
+        Add("new_window", "Ne_w buffer…", "", () => _ = MakeBufferAsync(), () => _app.Networks.Count > 0);
         Add("change_window", "Chan_ge buffer…", "", () => _ = OwnBufferPages.ChangeAsync(_window, _app, Shown!.Buffer), () => Shown?.Buffer.Window is not null);
         Add("nick_list", "Nick l_ist", "Ctrl+Shift+P", () => Toggle("Nick list", p => p.ShowsPeople = !p.ShowsPeople), isOn: () => _app.Preferences.ShowsPeople);
         Add("conversation_list", "Buffer li_st", "", () => Toggle("Buffer list", p => p.ShowsConversations = !p.ShowsConversations), isOn: () => _app.Preferences.ShowsConversations);

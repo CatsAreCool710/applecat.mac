@@ -42,7 +42,7 @@ public sealed class BufferTests
         [
             ("server", app.Network.Server, ["New buffer…", "Join channel…", "Connection", "Server features", "Server settings…", "Network settings…"],
                 ["Say topic", "Channel tools…", "Whois", "Encryption…", "Pinned", "Close", "Leave and close", "Change buffer…"]),
-            ("channel", app.Network.Open("#cats", ConversationKind.Channel), ["Join channel…", "Encryption…", "Pinned", "Mute", "Window order", "Channel settings…", "Close"],
+            ("channel", app.Network.Open("#cats", ConversationKind.Channel), ["Join channel…", "Encryption…", "Pinned", "Mute", "Buffer order", "Channel settings…", "Close"],
                 ["Connection", "Server features", "Network settings…", "Whois", "Change buffer…", "Type to"]),
             ("chat", app.Network.OpenChat("bob"), ["Encryption…", "Chat settings…", "Close"], ["Connection", "Say topic", "Channel tools…", "Leave but keep open", "Change buffer…"]),
             ("own buffer", own, ["New buffer…", "Change buffer…", "Buffer settings…", "Close"], ["Connection", "Say topic", "Encryption…", "Whois", "Channel settings…"]),

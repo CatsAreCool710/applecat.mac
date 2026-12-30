@@ -1029,6 +1029,16 @@ public sealed class KeyStyleTests
     });
 
     [Fact]
+    public void An_absent_buffer_is_named_as_a_buffer() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var window = new TestWindow(t.App);
+        using var actions = new ChatActions(t.App, window);
+        Assert.True(actions.Press(KeyChord.Parse("Alt+7")!.Value));
+        Assert.Equal("There is no buffer 7", window.Said[^1]);
+    });
+
+    [Fact]
     public void Number_keys_do_what_the_settings_say() => OneThread.Run(async () =>
     {
         var before = KeyStyle.Numbers;
