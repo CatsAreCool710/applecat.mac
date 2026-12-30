@@ -268,7 +268,7 @@ public sealed class ActionTests
         Assert.True(actions.Press(Keys("Ctrl+B")));
         Assert.Contains("format Bold", window.Did);
         Assert.False(actions.Press(Keys("Ctrl+Shift+F12")));
-        Assert.True(actions.Press(Keys("Ctrl+Slash")));
+        Assert.True(actions.Press(Keys("Ctrl+Shift+Slash")));
         Assert.Contains(window.Opened[^1].All.SelectMany(p => p.Tabs[0].Fields).OfType<ListField>().SelectMany(l => l.Rows), r => r.Contains("Ctrl+Shift+Tab", StringComparison.Ordinal));
     });
 
@@ -1008,6 +1008,26 @@ public sealed class ActionTests
 [Collection(nameof(KeyStyleTests))]
 public sealed class KeyStyleTests
 {
+    [Fact]
+    public void Control_slash_lists_commands_unless_someone_chose_other_keys() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var window = new TestWindow(t.App);
+        using var actions = new ChatActions(t.App, window);
+        Assert.True(actions.Press(KeyChord.Parse("Ctrl+Slash")!.Value));
+        Assert.Equal("Commands", Assert.Single(window.Opened).Title);
+        window.Opened[0].OnClosed();
+        Assert.True(actions.Press(KeyChord.Parse("Ctrl+Shift+Slash")!.Value));
+        Assert.Equal("Keyboard shortcuts", window.Opened[^1].Title);
+        window.Opened[^1].OnClosed();
+        t.App.Preferences.Keys["shortcuts"] = "Ctrl+Slash";
+        t.App.Preferences.Keys["commands"] = "Ctrl+Shift+Slash";
+        t.App.ApplyPreferences();
+        Assert.True(actions.Press(KeyChord.Parse("Ctrl+Slash")!.Value));
+        Assert.Equal("Keyboard shortcuts", window.Opened[^1].Title);
+        window.Opened[^1].OnClosed();
+    });
+
     [Fact]
     public void Number_keys_do_what_the_settings_say() => OneThread.Run(async () =>
     {

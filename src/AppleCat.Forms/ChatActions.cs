@@ -1042,8 +1042,8 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
 
         Add("help", "AppleCat _help", "F1", () => ShowHelp("AppleCat help", own => GuidePages.Of(own, OpenFromPage)));
-        Add("commands", "_Commands", "Ctrl+Shift+/", ShowCommands);
-        Add("shortcuts", "_Keyboard shortcuts", "Ctrl+/", ShowKeys);
+        Add("commands", "_Commands", KeyStyle.OnMac ? "Ctrl+Shift+/" : "Ctrl+/", ShowCommands);
+        Add("shortcuts", "_Keyboard shortcuts", KeyStyle.OnMac ? "Ctrl+/" : "Ctrl+Shift+/", ShowKeys);
         Add("setup", "_Setup…", "", () => _ = _window.SetUpAsync());
         if (_window.Updates is { } updates)
         {
