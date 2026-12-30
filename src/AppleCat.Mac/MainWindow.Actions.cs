@@ -305,16 +305,7 @@ internal sealed partial class MainWindow
 
     private void OnUploaded(Conversation where, string link)
     {
-        // Another channel of the same buffer can be the one that is typed to.
-        if (All.Select(w => w.PaneOf(where)).FirstOrDefault(p => p?.Shown == where) is { } pane)
-        {
-            pane.Box.Writing.InsertText(link);
-        }
-        else
-        {
-            Writing.AddTo(where, link);
-        }
-
+        Writing.AddTo(where, link);
         Say($"The link is in the message box{(where == _app.Current ? "" : " of " + where.Title)}");
     }
 

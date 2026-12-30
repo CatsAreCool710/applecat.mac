@@ -83,8 +83,23 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
     /// <summary>What the suggestions are for.</summary>
     private (string Text, int Caret) _suggestedFor;
 
+    /// <summary>A pane has gone away, or is about to show a different conversation.</summary>
+    public void Stop()
+    {
+        if (_conversation is { } old)
+        {
+            old.TextWaiting -= TakeWaiting;
+        }
+    }
+
     public void Show(Conversation? conversation)
     {
+        Stop();
+        if (conversation is not null)
+        {
+            conversation.TextWaiting += TakeWaiting;
+        }
+
         if (_conversation is { } other && conversation is not null && conversation != other && conversation.Buffer == other.Buffer)
         {
             // Another channel to type to, with the same messages above. What is written goes there then.
@@ -92,7 +107,26 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
             other.Draft = "";
             _drafts.Remove(other);
             _conversation = conversation;
-            TakeWaiting(conversation);
+            var before = box.Text;
+            if (conversation.Draft is { Length: > 0 } waiting)
+            {
+                if (box.Text.Length == 0)
+                {
+                    PutBack(waiting, _drafts.TryGetValue(conversation, out var saved) ? saved : PastedText.Kept.Unknown(waiting));
+                }
+                else
+                {
+                    Add(waiting);
+                }
+
+                conversation.Draft = "";
+            }
+
+            TakeWaiting();
+            if (box.Text != before)
+            {
+                box.Read(box.Text, waits: true);
+            }
             return;
         }
 
@@ -102,6 +136,7 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
         _changed.Clear();
         PutBack(conversation?.Draft ?? "", conversation is null ? PastedText.Kept.Nothing
             : _drafts.TryGetValue(conversation, out var kept) ? kept : PastedText.Kept.Unknown(conversation.Draft));
+        TakeWaiting();
         if (box.Text.Length > 0)
         {
             box.Read(box.Text, waits: true);
@@ -109,33 +144,33 @@ public sealed class Writing(ChatApp app, IDialogs dialogs, ITextBox box)
     }
 
     /// <summary>Something can wait for this one alone, such as the link of an upload, while another of the same buffer is typed to.</summary>
-    private void TakeWaiting(Conversation conversation)
+    private void TakeWaiting()
     {
-        if (conversation.Draft is not { Length: > 0 } waiting)
+        if (_conversation?.TakeWaiting() is { Length: > 0 } waiting)
         {
-            return;
+            Add(waiting);
         }
-
-        if (box.Text.Length == 0)
-        {
-            PutBack(waiting, _drafts.TryGetValue(conversation, out var kept) ? kept : PastedText.Kept.Unknown(waiting));
-        }
-        else
-        {
-            Put(Joined(box.Text, waiting.Trim()));
-        }
-
-        conversation.Draft = "";
-        box.Read(box.Text, waits: true);
     }
 
-    private static string Joined(string text, string more) => text.Length == 0 ? more + " " : $"{text.TrimEnd()} {more} ";
+    private void Add(string waiting)
+    {
+        var text = Appended(box.Text, waiting);
+        Put(text, box.Text.Length == 0 ? text.Length : box.Caret);
+        _completion = null;
+    }
 
-    /// <summary>Puts something at the end of what is kept for a conversation that isn't typed to right now.</summary>
+    /// <summary>Leaves the text that was already there, including any spaces at the end.</summary>
+    public static string Appended(string text, string more)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return text.Length == 0 || char.IsWhiteSpace(text[^1]) ? text + more : $"{text} {more}";
+    }
+
+    /// <summary>Puts a link after the text of the conversation where the upload began.</summary>
     public static void AddTo(Conversation where, string text)
     {
         ArgumentNullException.ThrowIfNull(where);
-        where.Draft = Joined(where.Draft, text);
+        where.Give(Appended(where.TakeWaiting(), text + " "));
     }
 
     /// <summary>Keeps what was typed with its conversation.</summary>

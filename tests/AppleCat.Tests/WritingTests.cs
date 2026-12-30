@@ -25,6 +25,67 @@ namespace AppleCat.Tests;
 
 public sealed class WritingTests
 {
+    [Theory]
+    [InlineData(true, "")]
+    [InlineData(true, "hello")]
+    [InlineData(false, "")]
+    [InlineData(false, "hello")]
+    public void A_reply_that_could_not_be_sent_comes_to_its_box_once(bool shown, string before) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var cats = app.Network.Open("#cats", ConversationKind.Channel);
+        var box = new TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        writing.Show(cats);
+        writing.Put(before);
+        box.Put(before, 0);
+        if (!shown)
+        {
+            writing.Show(app.Network.Server);
+        }
+
+        cats.Give("my reply");
+        if (!shown)
+        {
+            Assert.Equal("", box.Text);
+            writing.Show(cats);
+        }
+
+        var all = before.Length == 0 ? "my reply" : "hello my reply";
+        Assert.Equal(all, box.Text);
+        Assert.Empty(cats.Waiting);
+        if (before.Length == 0 || shown)
+        {
+            Assert.Equal(before.Length == 0 ? all.Length : 0, box.Caret);
+        }
+
+        writing.Show(app.Network.Server);
+        writing.Show(cats);
+        Assert.Equal(all, box.Text);
+    });
+
+    [Fact]
+    public void A_reply_waits_for_the_right_channel_of_a_buffer() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var cats = app.Network.Open("#cats", ConversationKind.Channel);
+        var dogs = app.Network.Open("#dogs", ConversationKind.Channel);
+        var own = app.App.AddWindow("pets", Levels.None)!;
+        app.App.Hold(own, cats);
+        app.App.Hold(own, dogs);
+        var box = new TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        writing.Show(cats);
+        writing.Put("hello");
+        dogs.Give("to dogs");
+        Assert.Equal("hello", box.Text);
+        writing.Show(dogs);
+        Assert.Equal(("hello to dogs", 5), (box.Text, box.Caret));
+        writing.Show(cats);
+        writing.Show(dogs);
+        Assert.Equal("hello to dogs", box.Text);
+    });
+
     /// <summary>A message box that isn't there.</summary>
     internal sealed class TestBox : ITextBox
     {
