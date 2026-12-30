@@ -148,9 +148,10 @@ public sealed class UpdatePagesTests
             var window = new TestWindow(app.App) { Updates = updates };
             IClientActions actions = new ChatActions(app.App, window);
             var path = app.App.Extensions.ScriptPath("own");
-            Directory.CreateDirectory(path + ".unsaved.new");
+            Directory.CreateDirectory(app.App.Extensions.ScriptFolder);
             File.WriteAllText(path, "// one\n");
             ScriptEditor.Open(window, app.App, "own");
+            Directory.Move(app.App.Extensions.ScriptFolder, app.App.Extensions.ScriptFolder + "-aside");
             var editor = Assert.Single(window.Opened);
             try
             {

@@ -343,6 +343,207 @@ public sealed class OpenWindowTests : IDisposable
         pages.OnClosed();
     });
 
+    private static (Pages Pages, CodeField Text, TextField Problems) Edit(TestApp app, Answers dialogs)
+    {
+        ScriptEditor.Open(dialogs, app.App, "own");
+        var pages = dialogs.Opened[^1];
+        var fields = pages.All.Single().Tabs.Single().Fields;
+        return (pages, fields.OfType<CodeField>().Single(), fields.OfType<TextField>().Single());
+    }
+
+    [Theory]
+    [InlineData(false, "\n")]
+    [InlineData(false, "\r\n")]
+    [InlineData(true, "\n")]
+    public void An_unreadable_script_does_not_cost_the_draft(bool save, string ending) => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// script\n");
+        var path = app.App.Extensions.ScriptPath("own");
+        var draft = path + ".unsaved";
+        File.WriteAllText(draft, "// kept" + ending);
+        var dialogs = new Answers();
+        using var locked = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+        var (pages, text, problems) = Edit(app, dialogs);
+        locked.Dispose();
+        try
+        {
+            if (save)
+            {
+                text.Value = "// new\n";
+                dialogs.Agrees.Enqueue(false);
+                Assert.True(pages.Pressed!(new("S", KeyModifiers.Ctrl)));
+                Assert.Contains("couldn't be read", Assert.Single(dialogs.Asked), StringComparison.Ordinal);
+                Assert.Equal("// script\n", File.ReadAllText(path));
+            }
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+
+        if (!save)
+        {
+            Assert.True(File.Exists(draft));
+            Assert.Equal("// kept" + ending, File.ReadAllText(draft));
+            Assert.Contains("couldn't be read", problems.Value, StringComparison.Ordinal);
+        }
+    });
+
+    [Fact]
+    public void An_unreadable_draft_stays_beside_the_new_changes() => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// script\n");
+        var draft = app.App.Extensions.ScriptPath("own") + ".unsaved";
+        File.WriteAllText(draft, "// kept\n");
+        var dialogs = new Answers();
+        using var locked = File.Open(draft, FileMode.Open, FileAccess.Read, FileShare.None);
+        var (pages, text, problems) = Edit(app, dialogs);
+        try
+        {
+            Assert.Equal("// script\n", text.Value);
+            text.Value = "// new\n";
+            Assert.Contains("couldn't be read", problems.Value, StringComparison.Ordinal);
+            Assert.Contains("own.js.unsaved", problems.Value, StringComparison.Ordinal);
+            var problem = Assert.Throws<IOException>(() => File.ReadAllText(draft));
+            Assert.Contains(problem.Message, problems.Value, StringComparison.Ordinal);
+            await app.Until(() => File.Exists(draft + ".1"), "the new draft was kept separately");
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+
+        locked.Dispose();
+        Assert.Equal("// kept\n", File.ReadAllText(draft));
+        Assert.Equal("// new\n", File.ReadAllText(draft + ".1"));
+    });
+
+    [Fact]
+    public void Saving_while_an_older_draft_becomes_readable_keeps_the_two_apart() => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// script\r\n");
+        var path = app.App.Extensions.ScriptPath("own");
+        var other = new ScriptDraft(path);
+        other.Keep("// mine\r\n");
+        var dialogs = new Answers();
+        using var locked = File.Open(other.FileName, FileMode.Open, FileAccess.Read, FileShare.None);
+        var (pages, text, problems) = Edit(app, dialogs);
+        locked.Dispose();
+        try
+        {
+            Assert.Contains("couldn't be read", problems.Value, StringComparison.Ordinal);
+            Assert.True(pages.Pressed!(new("S", KeyModifiers.Ctrl)));
+            Assert.Equal("// script\r\n", File.ReadAllText(path));
+            text.Value = "// latest\n";
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+
+        Assert.Equal("// mine\r\n", File.ReadAllText(other.FileName));
+        Assert.Equal("// latest\r\n", new ScriptDraft(path).Text);
+        (pages, text, _) = Edit(app, dialogs);
+        try
+        {
+            pages.Activated?.Invoke();
+            Assert.Empty(dialogs.Asked);
+            Assert.Equal("// latest\n", text.Value);
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+    });
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void An_older_draft_leaves_the_choice_of_what_to_edit(bool old, bool mine) => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// before\n");
+        var path = app.App.Extensions.ScriptPath("own");
+        var draft = path + ".unsaved";
+        if (old)
+        {
+            File.WriteAllText(draft, "// mine\n");
+            File.SetLastWriteTimeUtc(draft, DateTime.UtcNow.AddDays(-1));
+        }
+        else
+        {
+            new ScriptDraft(path).Keep("// mine\n");
+        }
+
+        File.WriteAllText(path, "// newer\n");
+        if (!old)
+        {
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-1));
+        }
+
+        var dialogs = new Answers();
+        dialogs.Chooses.Enqueue(mine);
+        var (pages, text, _) = Edit(app, dialogs);
+        try
+        {
+            pages.Activated?.Invoke();
+            Assert.Contains("changed", Assert.Single(dialogs.Asked), StringComparison.Ordinal);
+            Assert.Equal(mine ? "// mine\n" : "// newer\n", text.Value);
+            Assert.Equal("// newer\n", File.ReadAllText(path));
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_newer_script_has_its_own_changes_next_time(bool save) => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// original\n");
+        var path = app.App.Extensions.ScriptPath("own");
+        var old = new ScriptDraft(path);
+        old.Keep("// old change\n");
+        File.WriteAllText(path, "// newer\n");
+        var dialogs = new Answers();
+        dialogs.Chooses.Enqueue(false);
+        var (pages, text, _) = Edit(app, dialogs);
+        try
+        {
+            pages.Activated?.Invoke();
+            Assert.Equal("// newer\n", text.Value);
+            if (save)
+            {
+                text.Value = "// saved\n";
+                Assert.True(pages.Pressed!(new("S", KeyModifiers.Ctrl)));
+                Assert.Equal("// saved\n", File.ReadAllText(path));
+            }
+
+            text.Value = "// latest\n";
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+
+        Assert.Equal("// old change\n", File.ReadAllText(old.FileName));
+        dialogs.Asked.Clear();
+        (pages, text, _) = Edit(app, dialogs);
+        try
+        {
+            pages.Activated?.Invoke();
+            Assert.Empty(dialogs.Asked);
+            Assert.Equal("// latest\n", text.Value);
+        }
+        finally
+        {
+            pages.OnClosed();
+        }
+    });
+
     [Fact]
     public void Changes_that_cannot_be_kept_are_asked_about_and_the_older_copy_stays() => OneThread.Run(async () =>
     {
@@ -356,8 +557,10 @@ public sealed class OpenWindowTests : IDisposable
         Assert.True(await ScriptEditor.MayCloseAllAsync(dialogs, () => shown++));
         Assert.Equal((0, "// two\n"), (shown, await File.ReadAllTextAsync(draft, TestContext.Current.CancellationToken)));
 
-        // A folder is in the way, as a full disk would be.
-        Directory.CreateDirectory(draft + ".new");
+        // Take away the folder, so that neither the draft nor another file beside it can be written.
+        var away = app.App.Extensions.ScriptFolder + "-aside";
+        Directory.Move(app.App.Extensions.ScriptFolder, away);
+        draft = Path.Combine(away, Path.GetFileName(draft));
         text.Value = "// three\n";
         dialogs.Agrees.Enqueue(false);
         Assert.False(await ScriptEditor.MayCloseAllAsync(dialogs, () => shown++));
