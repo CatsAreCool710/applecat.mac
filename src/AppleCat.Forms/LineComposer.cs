@@ -67,6 +67,9 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
     /// <summary>What shows the line has a mouse to click on its links.</summary>
     public bool TakesClicks { get; init; }
 
+    /// <summary>Colors in a message still work when the terminal's background is unknown.</summary>
+    public bool AllowsMessageColors { get; init; }
+
     /// <summary>The time as it is shown, or nothing.</summary>
     public string Time(ChatLine line) => preferences.ShownTime == TimePlace.None || line.ShownTime.Length == 0
         || (preferences.ShowsTimeOnce && line.HasTimeOfPrevious) ? ""
@@ -436,7 +439,7 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
             look = look with { IsBold = look.IsBold || style.Bold, IsItalic = style.Italic, IsUnderlined = style.Underline, IsStruck = style.Strikethrough };
         }
 
-        if (!preferences.ShowsColors || !hasColors)
+        if (!preferences.ShowsColors || (!hasColors && !AllowsMessageColors))
         {
             // Reversing needs no colors. In what is reversed already, it is the other way round.
             return look with { IsReversed = look.IsReversed ^ (style.Reversed && preferences.ShowsColors) };
