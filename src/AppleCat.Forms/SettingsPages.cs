@@ -1992,9 +1992,12 @@ public sealed class SettingsPages
                 }
                 else if (await _dialogs.AgreesAsync($"Remove {theme.Title}?", isRisky: true))
                 {
-                    await TryAsync(() => SoundThemes.Remove(_app.DataFolder, theme));
-                    _theme = "";
-                    Fill(focuses: true);
+                    await TryAsync(() =>
+                    {
+                        SoundThemes.Remove(_app.DataFolder, theme);
+                        _theme = "";
+                        Fill(focuses: true);
+                    });
                 }
             }),
             new ButtonAction("_Save your sounds as a theme…", SaveThemeAsync),

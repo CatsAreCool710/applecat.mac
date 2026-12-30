@@ -549,6 +549,27 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void Failing_to_remove_a_sound_theme_keeps_the_choice() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var folder = Directory.CreateDirectory(Path.Combine(app.App.DataFolder, "themes", "mine"));
+        await File.WriteAllTextAsync(Path.Combine(folder.FullName, "theme.txt"), "Name: Mine\nAuthor: Ann\n", TestContext.Current.CancellationToken);
+        app.App.Preferences.SoundTheme = "mine";
+        var answers = new Answers();
+        var pages = SettingsPages.Make(new(app.App, []), answers);
+        var themes = pages.All.Single(g => g.Title == "Sounds").Tabs.Single(f => f.Title == "Themes");
+        var list = Assert.Single(themes.Fields.OfType<ListField>());
+        Assert.Equal(1, list.Selected);
+        var remove = themes.Fields.OfType<ButtonsField>().SelectMany(b => b.Buttons).Single(b => Field.Plain(b.Label) == "Remove");
+        folder.Delete(recursive: true);
+        answers.Agrees.Enqueue(true);
+        await remove.Run().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.NotEmpty(answers.Said);
+        pages.Accept();
+        Assert.Equal("mine", app.App.Preferences.SoundTheme);
+    });
+
+    [Fact]
     public void Settings_are_changed_with_ok_and_not_before() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
