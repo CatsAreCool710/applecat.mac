@@ -64,10 +64,7 @@ public static class ScriptPages
         ArgumentNullException.ThrowIfNull(content);
         var pages = new Pages(content.Title) { IsReading = true };
         var form = new Form();
-        if (content.About.Length > 0)
-        {
-            form.Note(Field.Escape(content.About));
-        }
+        var about = form.Note("");
 
         var filter = content.HasFilter ? form.Text("_Find", "") : null;
         var list = form.Add(new ListField(Field.Escape(content.Title)) { TakesSeveral = content.TakesSeveral });
@@ -79,6 +76,8 @@ public static class ScriptPages
         void Refresh() => buttons.ForEach(b => b.Refresh());
         void Fill()
         {
+            about.Text = content.About;
+            about.IsShown = about.Text.Length > 0;
             var at = list.Selected;
             var before = at >= 0 && at < rows.Count ? rows[at].Key : null;
             var all = Chosen().Select(r => r.Key).ToHashSet();

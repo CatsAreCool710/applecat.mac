@@ -338,6 +338,23 @@ public sealed class OpenWindowTests : IDisposable
     });
 
     [Fact]
+    public void The_description_of_an_open_list_can_appear_change_and_go_away()
+    {
+        var list = new ListContent("Files");
+        var pages = ScriptPages.Of(list);
+        var fields = pages.All.Single().Tabs.Single().Fields;
+        list.About = "First 2,000 files_on_server";
+        var about = Assert.Single(fields.OfType<NoteField>(), f => f.Text == list.About && f.IsShown);
+        list.About = "All files";
+        Assert.Equal(list.About, about.Text);
+        list.About = "";
+        Assert.False(about.IsShown);
+        pages.OnClosed();
+        list.About = "More";
+        Assert.False(about.IsShown);
+    }
+
+    [Fact]
     public void Several_rows_of_a_list_are_used_together()
     {
         List<string> used = [];
