@@ -841,8 +841,20 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         };
         _box.Moved += () => In(pane, ShowPreview);
         _messages.PlaceChanged += () => In(pane, ShowJumps);
-        _messages.Chosen += _ => _actions.ChooseMessage();
-        _messages.LinkOpened += (target, line) => Views.Later(() => _ = RunAsync(_actions.OpenTargetAsync(target, line)));
+        _messages.Chosen += line =>
+        {
+            // Opening the menu can move the keyboard to the list. Make that pane current too.
+            Enter(pane);
+            _actions.ChooseMessage(line);
+        };
+        _messages.LinkOpened += (target, line) =>
+        {
+            if (pane.Shown is { } shown)
+            {
+                var home = ChatApp.HomeOf(shown, line);
+                Views.Later(() => _ = RunAsync(_actions.OpenTargetAsync(target, line, home)));
+            }
+        };
         _messages.PictureOpened += picture => Views.Later(() => _actions.Enlarge(picture));
         _messages.OlderWanted += isAsked => _ = RunAsync(LoadOlderAsync(pane, isAsked));
         _box.Writing.Sending += _messages.Answering;
@@ -863,7 +875,11 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             _window.MakeFirstResponder(pane.Box.View);
             pane.Box.View.PasteAsPlainText(null);
         };
-        table.MenuWanted = () => Menus.Of(_actions.MessageMenu(pane.Messages.Rows.Selected));
+        table.MenuWanted = () =>
+        {
+            Enter(pane);
+            return Menus.Of(_actions.MessageMenu(pane.Messages.Rows.Selected));
+        };
     }
 
     /// <summary>The system is dark or light now, or its contrast or its accent color is another.</summary>
