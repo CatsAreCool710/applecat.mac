@@ -60,4 +60,4 @@ In Settings, turn off Start AppleCat when I log in. If AppleCat opens irc: links
 
 Your settings and saved history stay in ~/Library/Application Support/AppleCat. To find Library, hold Option and open the Go menu in the Finder. Open Application Support. Delete the AppleCat folder only if you want to lose all those settings and messages. Emptying the Trash makes that permanent.
 
-If you chose a different data folder at startup, look there instead. Text logs stay in the folder you chose for them, usually AppleCat logs in Documents.
+If you chose a different data folder at startup, look there instead. Text logs stay in the folder you chose for them, usually AppleCat logs in Documents. Files you received stay where you saved them, usually in Downloads.
