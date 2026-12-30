@@ -260,7 +260,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     /// <summary>What scripts and plugins have for a menu, below what is there.</summary>
     private IEnumerable<AppAction?> AddedTo(string menu, bool hasOthers)
     {
-        List<AppAction?> added = [.. _all.Where(a => a.IsAdded && MenuOf(a.Place) == menu)];
+        List<AppAction?> added = [.. _all.Where(a => a.IsAdded && a.Place is not (ActionPlace.Message or ActionPlace.Nick) && MenuOf(a.Place) == menu)];
         return hasOthers && added.Count > 0 ? added.Prepend(null) : added;
     }
 
@@ -504,15 +504,16 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     {
         _all.RemoveAll(a => a.IsAdded);
 
-        // Those of a message or a nick are only in the menus of these.
-        _all.AddRange(_app.Extensions.Actions.Where(a => a.Place is not (ActionPlace.Message or ActionPlace.Nick)
-            && !_all.Exists(o => o.Id.Equals(a.Name, StringComparison.OrdinalIgnoreCase))).ToList().Select(a => new AppAction(
+        // An item in the menu for a message or a nick can still be used by name and by key.
+        _all.AddRange(_app.Extensions.Actions.Where(a => !_all.Exists(o => o.Id.Equals(a.Name, StringComparison.OrdinalIgnoreCase))).ToList()
+            .Select(a => new AppAction(
                 a.Name, Field.Escape(a.About), a.Keys, () => _ = a.RunOn is { } on ? on(Here) : a.Run())
             {
                 IsAdded = true,
                 Place = a.Place,
                 Group = Field.Escape(a.Group),
-                CanRun = () => a.Place == ActionPlace.Conversation ? _app.Extensions.ActionsFor(a.Place, Here).Any(o => o.Name == a.Name) : a.IsFor?.Invoke(Here) != false,
+                CanRun = () => a.Place is ActionPlace.Conversation or ActionPlace.Message or ActionPlace.Nick
+                    ? _app.Extensions.ActionsFor(a.Place, Here).Any(o => o.Name == a.Name) : a.IsFor?.Invoke(Here) != false,
                 IsOn = a.IsOn is { } isOn ? () => isOn(Here) : null,
             }));
         ReadKeys();

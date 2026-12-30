@@ -143,6 +143,40 @@ internal class Answers : IDialogs
 
 public sealed class FormTests
 {
+    [Fact]
+    public void Nick_and_message_actions_have_shortcuts_but_are_not_in_the_menu_bar() => OneThread.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("applecat-scripts-").FullName;
+        try
+        {
+            await using var t = new TestApp(folder: folder);
+            var chat = t.App.Current = t.Network.OpenChat("ann");
+            chat.Add(new(t.App.Wording) { Time = DateTimeOffset.UtcNow, Kind = LineKind.Message, Level = Levels.Public, Sender = "ann", Text = "Hello there" });
+            using var actions = new ChatActions(t.App, new TestWindow(t.App));
+            t.App.Client = actions;
+            Directory.CreateDirectory(t.App.Extensions.ScriptFolder);
+            File.WriteAllText(Path.Combine(t.App.Extensions.ScriptFolder, "own.js"), """
+                applecat.action("greet_nick", { title: "Greet", menu: "nick", run: ({ nick }) => applecat.print("Hello " + nick) });
+                applecat.action("greet_writer", { title: "Greet writer", menu: "message", run: ({ nick }) => applecat.print("Writer " + nick) });
+                """);
+            Assert.Null(t.App.Extensions.Load("own", isPlugin: false));
+            Assert.DoesNotContain(actions.Menus.SelectMany(m => m.Actions), a => a?.Id is "greet_nick" or "greet_writer");
+            foreach (var (name, key, expected) in new[] { ("greet_nick", "F8", "Hello ann"), ("greet_writer", "F9", "Writer ann") })
+            {
+                Assert.True(await Commands.TypedAsync(t.App, chat, $"/bind {name} {key}"));
+                Assert.True(actions.Press(KeyChord.Parse(key)!.Value));
+                Assert.Equal(expected, chat.Lines[^1].PlainText);
+                Assert.True(await Commands.TypedAsync(t.App, chat, "/" + name));
+                Assert.Equal(expected, chat.Lines[^1].PlainText);
+                Assert.Equal(2, chat.Lines.Count(l => l.PlainText == expected));
+            }
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    });
+
     private static IEnumerable<Field> FieldsOf(Pages pages) => pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields);
 
     private static T Find<T>(Pages pages, string name)
