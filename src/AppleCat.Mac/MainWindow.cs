@@ -1284,7 +1284,11 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private void ShowTopic()
     {
         var topic = FormattedText.Strip(_shown?.Topic ?? "");
-        _topic.Value = topic;
+        if (_topic.Value != topic)
+        {
+            _topic.Value = topic;
+        }
+
         if (_app.Preferences.ShowsTopic && topic.Length > 0)
         {
             _topicPart.Hidden = false;
