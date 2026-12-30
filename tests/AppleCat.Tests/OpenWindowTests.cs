@@ -846,6 +846,62 @@ public sealed class OpenWindowTests : IDisposable
     }
 
     [Fact]
+    public void Watching_without_a_buffer_explains_what_is_missing() => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// own");
+        app.App.Preferences.ExtensionCheck = UpdateCheck.Never;
+        app.App.Current = null;
+        var dialogs = new Answers();
+        ExtensionPages.Open(dialogs, app.App);
+        var pages = Assert.Single(dialogs.Opened);
+        var list = pages.All[0].Tabs[1].Fields.OfType<ListField>().Single();
+        list.Menu!().Single(m => Field.Plain(m.Title) == "Reload when saved").Run!();
+        Assert.Equal("Open a buffer first", Assert.Single(dialogs.Said));
+        Assert.Empty(app.App.Extensions.Watched(false));
+        pages.OnClosed();
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Reload_when_saved_says_what_happened_and_marks_the_row(bool missing) => OneThread.Run(async () =>
+    {
+        await using var app = WithScript("// own");
+        app.App.Preferences.ExtensionCheck = UpdateCheck.Never;
+        app.App.Current = app.Network.OpenChat("ann");
+        var dialogs = new Answers();
+        ExtensionPages.Open(dialogs, app.App);
+        var pages = Assert.Single(dialogs.Opened);
+        var list = pages.All[0].Tabs[1].Fields.OfType<ListField>().Single();
+        MenuEntry Watch() => list.Menu!().Single(m => Field.Plain(m.Title) == "Reload when saved");
+        var choice = Watch();
+        Assert.False(choice.IsOn);
+        if (missing)
+        {
+            File.Delete(app.App.Extensions.ScriptPath("own"));
+        }
+
+        choice.Run!();
+        if (missing)
+        {
+            Assert.Equal("There is no script own", Assert.Single(dialogs.Said));
+            Assert.Empty(app.App.Extensions.Watched(false));
+        }
+        else
+        {
+            Assert.StartsWith("own is loaded again", Assert.Single(dialogs.Said), StringComparison.Ordinal);
+            Assert.True(Watch().IsOn);
+            Assert.Contains("reload when saved", Assert.Single(list.Rows), StringComparison.OrdinalIgnoreCase);
+            Watch().Run!();
+            Assert.False(Watch().IsOn);
+            Assert.DoesNotContain("reload when saved", Assert.Single(list.Rows), StringComparison.OrdinalIgnoreCase);
+            Assert.Equal("own isn't watched any more", dialogs.Said[^1]);
+        }
+
+        pages.OnClosed();
+    });
+
+    [Fact]
     public void The_tabs_say_how_many_updates_and_finds_there_are() => OneThread.Run(async () =>
     {
         using var site = new Site();
