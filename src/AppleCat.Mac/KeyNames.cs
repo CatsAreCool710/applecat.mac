@@ -38,6 +38,8 @@ internal static partial class KeyNames
     /// <summary>What belongs to the system, besides what is reserved everywhere. With Shift, 3, 4 and 5 take pictures of the screen. F5 turns VoiceOver on and off.</summary>
     public static IReadOnlySet<string> Taken { get; } = new HashSet<string> { "Ctrl+Q", "Ctrl+H", "Ctrl+M", "Ctrl+Space", "Ctrl+Alt+Escape", "Ctrl+Shift+Q", "Ctrl+Shift+Slash", "Ctrl+F5", "Ctrl+Shift+3", "Ctrl+Shift+4", "Ctrl+Shift+5" };
 
+    public static string FullScreenTitle(bool isOn) => isOn ? "Exit Full Screen" : "Enter Full Screen";
+
     /// <summary>The usual keys of others that the system's took.</summary>
     public static IReadOnlyDictionary<string, string> Usual { get; } = new Dictionary<string, string>
     {

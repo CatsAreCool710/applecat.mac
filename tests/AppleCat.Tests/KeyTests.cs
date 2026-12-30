@@ -23,6 +23,29 @@ namespace AppleCat.Tests;
 [Collection(nameof(KeyStyleTests))]
 public sealed class KeyTests
 {
+    [Fact]
+    public void Full_screen_says_what_the_menu_will_do()
+    {
+        Assert.Equal("Enter Full Screen", KeyNames.FullScreenTitle(false));
+        Assert.Equal("Exit Full Screen", KeyNames.FullScreenTitle(true));
+    }
+
+    [Fact]
+    public void The_view_menu_also_has_the_system_key_for_full_screen()
+    {
+        var at = AppContext.BaseDirectory;
+        while (at is not null && !Directory.Exists(Path.Combine(at, "applecat.core", "src")))
+        {
+            at = Path.GetDirectoryName(at);
+        }
+
+        Assert.SkipWhen(at is null, "The tests run without the files they were made from");
+        var text = File.ReadAllText(Path.Combine(at!, "src", "AppleCat.Mac", "Menus.cs"));
+        Assert.Contains("\"toggleFullScreen:\", \"f\", NSEventModifierMask.ControlKeyMask | NSEventModifierMask.CommandKeyMask", text, StringComparison.Ordinal);
+        Assert.Contains("AllowsKeyEquivalentWhenHidden = true", text, StringComparison.Ordinal);
+        Assert.Equal("Ctrl+Shift+F", KeyNames.Usual["full_screen"]);
+    }
+
     [Theory]
     [InlineData(0, "a", "a", KeyModifiers.Ctrl | KeyModifiers.Shift, "Ctrl+Shift+A")]
     [InlineData(43, ",", ",", KeyModifiers.Ctrl, "Ctrl+Comma")]

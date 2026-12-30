@@ -126,7 +126,7 @@ What is spoken, and how, is on the Speech page. The font is under Appearance, Me
 
 ## Windows
 
-Command+Shift+F is full screen. Command+Shift+W gives a buffer its own window, on another screen if you like. Closing it puts the buffer back. Every window comes back in its place the next time.
+Control+Command+F or Command+Shift+F enters and leaves full screen. You can also choose Enter Full Screen or Exit Full Screen in the View menu. Command+Shift+W gives a buffer its own window, on another screen if you like. Closing it puts the buffer back. Every window comes back in its place the next time.
 
 ### Splits
 
