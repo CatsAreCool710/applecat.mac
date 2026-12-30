@@ -71,6 +71,7 @@ internal static class Start
 
         var store = new SettingsStore(folder);
         var settings = store.Load();
+        Closing.Start(settings.Preferences, store.IsNew);
         var secrets = Secrets(folder);
         var app = new ChatApp(settings, store, secrets, new PromiseStore(folder), new HistoryStore(Path.Combine(folder, "history.db")), speaker)
         {

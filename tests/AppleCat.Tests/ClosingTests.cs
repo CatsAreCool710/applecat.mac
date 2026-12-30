@@ -15,12 +15,58 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using AppleCat.Core;
 using AppleCat.Mac;
 
 namespace AppleCat.Tests;
 
 public sealed class ClosingTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Closing_a_new_window_keeps_running_and_explains_how_to_quit_once(bool quitsFirst)
+    {
+        var folder = Directory.CreateTempSubdirectory("applecat-close-");
+        try
+        {
+            var store = new SettingsStore(folder.FullName);
+            var settings = store.Load();
+            Closing.Start(settings.Preferences, isNew: true);
+            Assert.True(settings.Preferences.KeepsRunning);
+
+            if (quitsFirst)
+            {
+                store.Save(settings);
+                settings = store.Load();
+                Closing.Start(settings.Preferences, isNew: false);
+            }
+
+            Assert.Contains("Command+Q", Closing.Closed(settings.Preferences, hasWindows: false), StringComparison.Ordinal);
+            Assert.Equal("Main window closed", Closing.Closed(settings.Preferences, hasWindows: true));
+            store.Save(settings);
+            settings = store.Load();
+            Closing.Start(settings.Preferences, isNew: false);
+            Assert.True(settings.Preferences.KeepsRunning);
+            Assert.Equal("AppleCat is still running, in the Dock", Closing.Closed(settings.Preferences, hasWindows: false));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Existing_settings_keep_their_choice_when_closing(bool stays)
+    {
+        var preferences = new Preferences { KeepsRunning = stays };
+        Closing.Start(preferences, isNew: false);
+        Assert.Equal(stays, preferences.KeepsRunning);
+        Assert.Equal("Main window closed", Closing.Closed(preferences, hasWindows: true));
+    }
+
     [Theory]
     [InlineData(false, false, false, false)]
     [InlineData(false, false, true, true)]

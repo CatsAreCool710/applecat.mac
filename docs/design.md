@@ -68,7 +68,7 @@ An entry goes by the real path of the data folder, whichever way led there, and 
 
 Only one AppleCat can have a data folder open, because it keeps the settings and history in memory. A second one brings the first to the front. The lock is on a file, so it goes away with the program however that ends.
 
-Closing the window ends AppleCat, as it does in Windows. Hiding it with Command+H, or minimizing it, keeps it connected.
+For new users, closing the main window leaves AppleCat in the Dock, still connected. Command+Q quits. Existing settings keep the choice made there.
 
 When you log out, AppleCat leaves without asking about the connections. Only if it can't keep unsaved changes in the script editor does it stop the logout and ask about those changes. After you answer, log out again.
 

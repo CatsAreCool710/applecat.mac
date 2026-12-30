@@ -15,11 +15,30 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using AppleCat.Core;
+
 namespace AppleCat.Mac;
 
 /// <summary>The system can ask AppleCat to quit for a logout as well as for Command+Q.</summary>
 internal static class Closing
 {
+    private const string QuitHint = "mac_quit_hint";
+
+    public static void Start(Preferences preferences, bool isNew)
+    {
+        if (isNew)
+        {
+            preferences.KeepsRunning = true;
+            preferences.OfSystem[QuitHint] = "on";
+        }
+    }
+
+    public static string Closed(Preferences preferences, bool hasWindows)
+    {
+        var text = hasWindows ? "Main window closed" : "AppleCat is still running, in the Dock";
+        return preferences.OfSystem.Remove(QuitHint) ? text + ". Command+Q quits AppleCat" : text;
+    }
+
     public static bool Asks(bool logout, bool asksBeforeExit, bool losesChanges) =>
         losesChanges || (!logout && asksBeforeExit);
 }

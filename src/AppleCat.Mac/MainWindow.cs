@@ -365,9 +365,10 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
         KeepPlace();
         _place.IsFullScreen = wasFull;
+        var closed = Closing.Closed(_app.Preferences, _own.Count > 0);
         _app.SaveSoon();
         IsAway = true;
-        Say(_own.Count > 0 ? "Main window closed" : "AppleCat is still running, in the Dock");
+        Say(closed);
         _window.OrderOut(null);
         var isAnyLeft = false;
         NSApplication.SharedApplication.EnumerateWindows(0, (NSWindow window, ref bool _) => isAnyLeft |= window.IsVisible && window.CanBecomeKeyWindow);
