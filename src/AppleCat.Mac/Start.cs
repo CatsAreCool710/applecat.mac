@@ -20,22 +20,10 @@ using AppleCat.Core;
 namespace AppleCat.Mac;
 
 /// <summary>What the program is started with, and what it has when it is open.</summary>
-internal static class Start
+internal static partial class Start
 {
-    /// <summary>The folder with the settings: the one after <c>--data</c>, or else the usual place for them on a Mac.</summary>
-    public static string Folder(IReadOnlyList<string> args)
-    {
-        var at = args.ToList().IndexOf("--data");
-        return at >= 0 && at + 1 < args.Count ? Path.GetFullPath(args[at + 1]) : Path.Combine(Home, "Library", "Application Support", "AppleCat");
-    }
-
     /// <summary>The folder, or null when it is the one that AppleCat takes by itself.</summary>
     public static string? Unusual(string folder) => DataFolder.Real(folder) == DataFolder.Real(Folder([])) ? null : folder;
-
-    /// <summary>The links after each <c>--link</c>, which only AppleCat gives itself.</summary>
-    public static List<string> Links(IReadOnlyList<string> args) => [.. args.Skip(1).Where((text, i) => args[i] == "--link" && text.Length > 0)];
-
-    private static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     /// <summary>Makes the folder, which only the user can look into.</summary>
     public static void Make(string folder)

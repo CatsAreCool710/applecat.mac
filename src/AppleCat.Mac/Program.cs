@@ -45,11 +45,16 @@ internal static class Program
     public static void Fail(Exception problem, string folder)
     {
         ErrorLog.Write(problem);
+        CantStart($"{problem.Message}\n\nMore about it is in errors.log in {folder}.");
+    }
+
+    private static void CantStart(string reason)
+    {
         using var alert = new NSAlert
         {
             AlertStyle = NSAlertStyle.Critical,
             MessageText = "AppleCat can't start",
-            InformativeText = $"{problem.Message}\n\nMore about it is in errors.log in {folder}.",
+            InformativeText = reason,
         };
         NSApplication.SharedApplication.Activate();
         alert.RunModal();
@@ -57,7 +62,21 @@ internal static class Program
 
     private static int Main(string[] args)
     {
-        var folder = Start.Folder(args);
+        string folder;
+        bool isChosen;
+        List<string> links;
+        try
+        {
+            (folder, isChosen, links) = Start.Read(args);
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException)
+        {
+            NSApplication.Init();
+            NSApplication.SharedApplication.ActivationPolicy = NSApplicationActivationPolicy.Regular;
+            CantStart(e.Message);
+            return 1;
+        }
+
         try
         {
             Start.Make(folder);
@@ -65,7 +84,6 @@ internal static class Program
             // From here on, a symbolic link to a folder is the same as the folder.
             folder = DataFolder.Real(folder);
             ErrorLog.Path = Path.Combine(folder, "errors.log");
-            var links = Start.Links(args);
             var instance = SingleInstance.Start(folder, links.FirstOrDefault() ?? "");
             if (instance is null)
             {
@@ -94,7 +112,7 @@ internal static class Program
                 SynchronizationContext.SetSynchronizationContext(new MainThread());
             }
 
-            using var program = new AppDelegate(folder, instance, args.Contains("--data")) { Links = links };
+            using var program = new AppDelegate(folder, instance, isChosen) { Links = links };
             _program = program;
             NSApplication.SharedApplication.Delegate = program;
             NSApplication.SharedApplication.Run();

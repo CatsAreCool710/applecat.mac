@@ -20,6 +20,7 @@
     <Compile Include="../../src/AppleCat.Mac/AnswerCaption.cs" Link="AnswerCaption.cs" />
     <Compile Include="../../src/AppleCat.Mac/CardPointer.cs" Link="CardPointer.cs" />
     <Compile Include="../../src/AppleCat.Mac/DataFolder.cs" Link="DataFolder.cs" />
+    <Compile Include="../../src/AppleCat.Mac/StartArguments.cs" Link="StartArguments.cs" />
     <Compile Include="../../src/AppleCat.Mac/EmojiInk.cs" Link="EmojiInk.cs" />
     <Compile Include="../../src/AppleCat.Mac/Keychain.cs" Link="Keychain.cs" />
     <Compile Include="../../src/AppleCat.Mac/KeyNames.cs" Link="KeyNames.cs" />
