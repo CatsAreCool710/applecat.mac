@@ -6,6 +6,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- `/set help_window on`, or the box on the Typing tab in Settings, has `/help` and a name open the help window at that instead of answering in the message list. There is a help page with every setting too
 - A setting for how many different sounds may play together. It is on the Flood protection tab under Sounds, and `/set sound_flood_together`. 1 is one sound at a time.
 - The guide gives the public channel for help
 - VoiceOver can find mentions, links and the first unread message in the rotor
@@ -180,6 +181,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- Tab and the suggestions offer settings, sounds, aliases and what comes after `/help`, `/ns`, `/cs` and `/znc` in alphabetical order
 - If you leave the message list on its last message, you come back to the newest one. Choose "Last position" for "Return to the list at" in Settings, or `/set list_newest off`, to always come back to the same message
 - Empty lists show why they are empty, such as No timers running, and more of them say it to VoiceOver
 - macOS asks whether AppleCat may show notifications when AppleCat starts, and no longer with the first one. If you say no, "Show system notifications" in Settings is off too. Turning it on again offers to open System Settings, as macOS asks only once

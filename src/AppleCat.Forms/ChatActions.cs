@@ -713,6 +713,19 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     bool IClientActions.ShowList(ListContent list) => Show(list, list.IsOpen, () => ScriptPages.Of(list, _window));
 
+    bool IClientActions.OpensHelp => _app.Preferences.HelpOpensWindow;
+
+    bool IClientActions.ShowHelp(HelpPlace place)
+    {
+        ShowHelp(place.Title, own =>
+        {
+            (var pages, _helpPlaces[place.Title]) = WebPages.Of(own, place, OpenFromPage);
+            return pages;
+        }, place.Body);
+        _helpPlaces[place.Title](place.Anchor);
+        return true;
+    }
+
     bool IClientActions.ShowScreen(ScreenContent screen) => Show(screen, screen.IsOpen, () => ScriptPages.Of(screen));
 
     async Task<IReadOnlyList<string>?> IClientActions.AskAsync(Question question)
@@ -734,6 +747,9 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     }
 
     private readonly Dictionary<string, (Pages Pages, string Content)> _help = [];
+
+    /// <summary>What goes to a heading in each help page that /help opened.</summary>
+    private readonly Dictionary<string, Action<string>> _helpPlaces = [];
 
     /// <summary>Shows something to read, or brings it up when it is open already. There is one window of each.</summary>
     /// <param name="content">What it says, where that isn't always the same. One that says something else goes away.</param>

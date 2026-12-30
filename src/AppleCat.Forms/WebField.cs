@@ -86,15 +86,29 @@ public sealed class WebField(string title, string body, Action<string> open) : F
     public event Action? Going;
 
     /// <summary>All of it as text, for where a page can't be shown after all.</summary>
-    public string Text
+    public string Text => TextOf(body);
+
+    /// <summary>The same, and where in it the heading with an id begins. That is 0 when there is none.</summary>
+    public (string Text, int At) TextAt(string place)
     {
-        get
+        var id = body.IndexOf($" id=\"{System.Net.WebUtility.HtmlEncode(place)}\"", StringComparison.Ordinal);
+        if (id < 0)
         {
-            var text = new StringBuilder();
-            using var page = new HtmlParser().ParseDocument(body);
-            Write(text, page.Body!, "");
-            return text.ToString().Trim();
+            return (Text, 0);
         }
+
+        var start = body.LastIndexOf('<', id);
+        var before = TextOf(body[..start]);
+        before += before.Length > 0 ? "\n\n" : "";
+        return (before + TextOf(body[start..]), before.Length);
+    }
+
+    private static string TextOf(string html)
+    {
+        var text = new StringBuilder();
+        using var page = new HtmlParser().ParseDocument(html);
+        Write(text, page.Body!, "");
+        return text.ToString().Trim();
     }
 
     /// <summary>Goes to a heading by its id, or to the top with nothing.</summary>

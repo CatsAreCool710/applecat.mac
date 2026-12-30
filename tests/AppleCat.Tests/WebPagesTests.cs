@@ -48,6 +48,18 @@ public sealed class WebPagesTests
     }
 
     [Fact]
+    public void Help_goes_to_a_heading_in_the_page_and_in_its_text()
+    {
+        var place = new HelpPlace("Commands", "<h2>Chatting</h2>\n<p>Talk.</p>\n<h3 id=\"join\">/join CHANNEL</h3>\n<p>Goes there.</p>\n<h3 id=\"me\">/me TEXT</h3>\n", "join");
+        var page = new WebField(place.Title, place.Body, _ => { });
+        var (text, at) = page.TextAt("join");
+        Assert.StartsWith("/join CHANNEL", text[at..], StringComparison.Ordinal);
+        Assert.StartsWith("Chatting", text, StringComparison.Ordinal);
+        Assert.StartsWith("/me TEXT", page.TextAt("me").Text[page.TextAt("me").At..], StringComparison.Ordinal);
+        Assert.Equal((page.Text, 0), page.TextAt("cats"));
+    }
+
+    [Fact]
     public void A_page_has_its_title_and_the_look_of_the_program_and_gets_nothing_from_elsewhere()
     {
         var field = new WebField("Cats & <dogs>_", "<p>Hi</p>", _ => { });
