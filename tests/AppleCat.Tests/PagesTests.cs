@@ -55,6 +55,34 @@ public sealed class PagesTests
     });
 
     [Fact]
+    public void A_shortcut_for_a_command_with_a_password_never_shows_it() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.Preferences.CommandKeys["F7"] = "/setkey #cats hunter2";
+        var window = new TestWindow(app.App);
+        var pages = SettingsPages.Make(new(app.App, new ChatActions(app.App, window).All), window);
+        var list = FieldsOf(pages).OfType<ListField>().Single(f => Field.Plain(f.Label) == "Keyboard shortcuts");
+        Assert.Contains("A command with a password in it: F7", list.Rows);
+
+        // Its keys are wanted for something else.
+        window.Agrees.Enqueue(false);
+        window.Next.Enqueue(asked =>
+        {
+            var texts = FieldsOf(asked).OfType<TextField>().ToList();
+            (texts[0].Value, texts[1].Value) = ("/away Lunch", "F7");
+            return true;
+        });
+        await FieldsOf(pages).OfType<ButtonsField>().First(b => b.Buttons.Any(o => o.Label == "Reset a_ll…")).Buttons[0].Run();
+        Assert.Contains("F7 is the shortcut for A command with a password in it. Use it for /away Lunch instead?", window.Asked);
+
+        // Taking it away says what it was.
+        list.Selected = list.Rows.ToList().IndexOf("A command with a password in it: F7");
+        list.Removed!();
+        Assert.DoesNotContain(list.Rows, r => r.EndsWith(": F7", StringComparison.Ordinal));
+        Assert.DoesNotContain("hunter2", string.Join('\n', [.. list.Rows, .. window.Asked, .. window.Said]), StringComparison.Ordinal);
+    });
+
+    [Fact]
     public void Each_network_of_a_bouncer_is_imported_and_the_list_says_what_an_own_one_gets() => OneThread.Run(async () =>
     {
         var file = Path.Combine(Directory.CreateTempSubdirectory("applecat-tests-").FullName, "config");
