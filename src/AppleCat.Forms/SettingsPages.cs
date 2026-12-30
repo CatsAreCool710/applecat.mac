@@ -1330,7 +1330,7 @@ public sealed class SettingsPages
         string Sample(TimeFormat format) => Wording.Time(now, format, false, "");
         var format = f.Choice("_Format", ["System default, " + Sample(TimeFormat.System), "24-hour, " + Sample(TimeFormat.Hours24), "12-hour, " + Sample(TimeFormat.Hours12), "Custom"],
             (int)_p.TimeFormat, v => _p.TimeFormat = (TimeFormat)v);
-        var pattern = f.Text("Custom _pattern, such as HH:mm:ss", _p.TimePattern, v => _p.TimePattern = v, static t => t.Length > 0 ? LogStyle.WhyNotTime(t) : null);
+        var pattern = f.Text("Custom _pattern, such as HH:mm:ss", _p.TimePattern, v => _p.TimePattern = v, static t => t.Length > 0 ? Wording.WhyNotTimePattern(t) : null);
         void ShowPattern() => pattern.IsShown = format.Value == (int)TimeFormat.Custom;
         format.Changed += ShowPattern;
         ShowPattern();

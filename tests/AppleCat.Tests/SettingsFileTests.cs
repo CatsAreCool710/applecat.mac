@@ -43,4 +43,21 @@ public sealed class SettingsFileTests
         Assert.Contains(expected, note ?? Assert.Single(dialogs.Said), StringComparison.Ordinal);
         Assert.Single(t.App.Networks);
     });
+
+    [Fact]
+    public void A_message_time_can_show_just_the_hour() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        t.App.Preferences.TimeFormat = TimeFormat.Custom;
+        var pages = SettingsPages.Make(new(t.App, []), new Answers());
+        var field = pages.All.SelectMany(p => p.Tabs).Single(tab => tab.Title == "Timestamps").Fields
+            .OfType<TextField>().Single(f => f.Name.StartsWith("Custom pattern", StringComparison.Ordinal));
+        Assert.NotNull(field.WhyNot!("'"));
+        field.Value = "H";
+        Assert.Null(field.WhyNot(field.Value));
+        Assert.Null(pages.Check());
+        pages.Accept();
+        Assert.Equal("H", t.App.Preferences.TimePattern);
+        pages.OnClosed();
+    });
 }
