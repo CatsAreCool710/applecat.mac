@@ -22,6 +22,28 @@ namespace AppleCat.Tests;
 public sealed class UpdateChoiceTests
 {
     [Fact]
+    public void A_timeout_leaves_a_note_for_the_next_start()
+    {
+        // Don't run an update. Check the failure branch and how the next start reads its note.
+        const string Note = "AppleCat took too long to close";
+        var timeout = Updater.Swap.Split('\n').Single(line => line.Contains("tries", StringComparison.Ordinal) && line.Contains("-lt", StringComparison.Ordinal));
+        Assert.Contains($"echo \"{Note}\" > \"$note\"", timeout, StringComparison.Ordinal);
+        Assert.EndsWith("exit 1; }", timeout, StringComparison.Ordinal);
+
+        var folder = Directory.CreateTempSubdirectory("applecat-note-");
+        try
+        {
+            File.WriteAllText(Path.Combine(folder.CreateSubdirectory("update").FullName, "problem.txt"), Note);
+            Assert.EndsWith(Note, Updater.Clean(folder.FullName), StringComparison.Ordinal);
+            Assert.Null(Updater.Clean(folder.FullName));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void Only_another_process_from_this_app_holds_up_the_update()
     {
         var path = Path.GetFullPath("AppleCat.app");

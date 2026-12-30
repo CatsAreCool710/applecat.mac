@@ -52,7 +52,7 @@ internal sealed partial class Updater(ChatApp app, string version, string bundle
         tries=0
         while kill -0 "$pid" 2>/dev/null; do
             tries=$((tries + 1))
-            [ "$tries" -lt 600 ] || exit 1
+            [ "$tries" -lt 600 ] || { echo "AppleCat took too long to close" > "$note"; exit 1; }
             sleep 0.1
         done
         folder=$(dirname "$app")
