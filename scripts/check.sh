@@ -36,6 +36,12 @@ if [ ! -d applecat.core/applecat.irc/src ]; then
     exit 1
 fi
 
+# GitHub doesn't start a script that isn't marked as one to run, and on Windows nobody notices.
+if git ls-files -s '*.sh' .githooks | grep -v '^100755'; then
+    echo "check: use git update-index --chmod=+x on these." >&2
+    exit 1
+fi
+
 if has gitleaks; then gitleaks git . --no-banner --redact --log-level warn; fi
 if has shellcheck; then shellcheck scripts/*.sh .githooks/*; fi
 if has actionlint; then actionlint; fi
