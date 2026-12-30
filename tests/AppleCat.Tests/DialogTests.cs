@@ -40,6 +40,17 @@ public sealed class DialogTests
         Assert.Contains("alert.AddButton(\"Don't Save\").HasDestructiveAction = true", questions, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Choosing_a_second_color_keeps_its_own_panel_and_editor()
+    {
+        var color = MessageActionTests.Read("ColorPicker.cs");
+        var editor = color.IndexOf("WeakDelegate", StringComparison.Ordinal);
+        Assert.InRange(editor, 0, color.IndexOf("owner.MakeFirstResponder(null)", StringComparison.Ordinal));
+        var current = color.IndexOf("if (_stop == stop)", StringComparison.Ordinal);
+        Assert.InRange(current, 0, color.IndexOf("panel.OrderOut", StringComparison.Ordinal));
+        Assert.Contains("owner.MakeFirstResponder(before)", color[current..], StringComparison.Ordinal);
+    }
+
     private static IEnumerable<Field> FieldsOf(Pages pages) => pages.All.SelectMany(p => p.Tabs).SelectMany(t => t.Fields);
 
     private static T Find<T>(Pages pages, string name)

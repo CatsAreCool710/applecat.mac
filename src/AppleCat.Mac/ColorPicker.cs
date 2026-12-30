@@ -39,7 +39,9 @@ internal static class ColorPicker
         var panel = NSColorPanel.SharedColorPanel;
 
         // It tells whatever text has the keyboard about each color, and that would get it.
+        // The field editor is shared. Ask whose it is while it is still in that field.
         var before = owner.FirstResponder;
+        before = (before as NSTextView)?.WeakDelegate as NSView ?? before;
         owner.MakeFirstResponder(null);
         var cancel = Views.Button("Cancel", () => answer.TrySetResult(null));
         var ok = Views.Button("OK", () =>
@@ -56,7 +58,8 @@ internal static class ColorPicker
         (panel.ShowsAlpha, panel.Title, panel.AccessoryView, panel.Color) = (false, title, buttons, now.ToColor());
         void Closed(object? sender, EventArgs e) => answer.TrySetResult(null);
         panel.WillClose += Closed;
-        _stop = () => answer.TrySetResult(null);
+        Action stop = () => answer.TrySetResult(null);
+        _stop = stop;
         panel.MakeKeyAndOrderFront(null);
         try
         {
@@ -64,14 +67,15 @@ internal static class ColorPicker
         }
         finally
         {
-            _stop = null;
             panel.WillClose -= Closed;
-            panel.OrderOut(null);
-            panel.AccessoryView = null!;
-            owner.MakeKeyAndOrderFront(null);
-
-            // A text field gives the keyboard to an editor that all of them share, and that knows whose it is.
-            owner.MakeFirstResponder((before as NSTextView)?.WeakDelegate as NSView ?? before);
+            if (_stop == stop)
+            {
+                _stop = null;
+                panel.OrderOut(null);
+                panel.AccessoryView = null!;
+                owner.MakeKeyAndOrderFront(null);
+                owner.MakeFirstResponder(before);
+            }
         }
     }
 
