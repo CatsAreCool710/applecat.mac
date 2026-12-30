@@ -72,6 +72,10 @@
     <None Include="../../applecat.core/src/AppleCat.Core/Fonts/AtkinsonHyperlegible/OFL.txt" CopyToOutputDirectory="PreserveNewest" Link="Licenses/OFL-1.1-Atkinson-Hyperlegible.txt" />
     <None Include="../../applecat.core/src/AppleCat.Core/Fonts/OpenDyslexic/OFL.txt" CopyToOutputDirectory="PreserveNewest" Link="Licenses/OFL-1.1-OpenDyslexic.txt" />
     <None Include="Licenses/*.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- For ogg and opus files, which the system's own player of sounds refuses. -->
+    <PackageReference Include="Concentus" />
+    <PackageReference Include="Concentus.OggFile" />
+    <PackageReference Include="NVorbis" />
     <ProjectReference Include="../AppleCat.Forms/AppleCat.Forms.csproj" />
     <InternalsVisibleTo Include="AppleCat.Tests" />
   </ItemGroup>

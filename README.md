@@ -71,6 +71,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how it is put together, [docs/design.
 ## Other people's work in it
 
 - [.NET for macOS](https://github.com/dotnet/macios) by the .NET Foundation and Contributors, for using AppKit from .NET: MIT.
+- [Concentus](https://github.com/lostromb/concentus) by the Xiph.Org Foundation, Skype Limited, Logan Stromberg and others, for opus files: BSD 3-Clause.
+- [Concentus.OggFile](https://github.com/lostromb/concentus.oggfile) by Logan Stromberg and Andrew Ward, for opus files: MIT.
+- [NVorbis](https://github.com/NVorbis/NVorbis) by Andrew Ward, for ogg files: MIT.
 
 What is in AppleCat.Core is listed [there](applecat.core/README.md).
 

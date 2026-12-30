@@ -11,7 +11,10 @@
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Concentus" />
+    <PackageReference Include="Concentus.OggFile" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="NVorbis" />
     <PackageReference Include="xunit.v3.mtp-v2" />
     <ProjectReference Include="../../applecat.core/src/AppleCat.Core/AppleCat.Core.csproj" />
     <ProjectReference Include="../../src/AppleCat.Forms/AppleCat.Forms.csproj" />
@@ -26,6 +29,7 @@
     <Compile Include="../../src/AppleCat.Mac/NotificationHistory.cs" Link="NotificationHistory.cs" />
     <Compile Include="../../src/AppleCat.Mac/NotificationReply.cs" Link="NotificationReply.cs" />
     <Compile Include="../../src/AppleCat.Mac/NotificationStatus.cs" Link="NotificationStatus.cs" />
+    <Compile Include="../../src/AppleCat.Mac/OggSound.cs" Link="OggSound.cs" />
     <Compile Include="../../src/AppleCat.Mac/OlderMessages.cs" Link="OlderMessages.cs" />
     <Compile Include="../../src/AppleCat.Mac/SavedPlaces.cs" Link="SavedPlaces.cs" />
     <Compile Include="../../src/AppleCat.Mac/TabChanges.cs" Link="TabChanges.cs" />
@@ -36,6 +40,7 @@
     <Compile Include="../../src/AppleCat.Mac/Closing.cs" Link="Closing.cs" />
     <Compile Include="../../src/AppleCat.Mac/UpdateDownload.cs" Link="UpdateDownload.cs" />
     <Compile Include="../../src/AppleCat.Mac/Updater.cs" Link="Updater.cs" />
+    <None Include="SoundFiles/*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../LICENSE" CopyToOutputDirectory="PreserveNewest" Link="Licenses/GPL-3.0.txt" />
     <None Include="../../src/AppleCat.Mac/Licenses/*.txt" CopyToOutputDirectory="PreserveNewest" LinkBase="Licenses" />
     <None Include="../../applecat.core/src/AppleCat.Core/Fonts/**/*.?tf" CopyToOutputDirectory="PreserveNewest" LinkBase="Fonts" />

@@ -44,6 +44,9 @@ public sealed record SettingsHost(ChatApp App, IReadOnlyList<AppAction> Actions)
     /// <summary>What is wrong with a sound file, or null.</summary>
     public Func<string, string?> WhyNotSound { get; init; } = static _ => null;
 
+    /// <summary>What to tell someone who chooses a file for a sound, or null. It has to be of a kind that plays on every system.</summary>
+    internal string? WhyNot(string file) => OwnSounds.IsSound(file) ? WhyNotSound(file) : $"Sounds can be {Phrases.Join(OwnSounds.Kinds)} files, which play on every system";
+
     public IReadOnlyList<SystemSwitch> Switches { get; init; } = [];
 
     /// <summary>The fonts of the system. They are looked for when somebody wants to choose one, as that can take a while.</summary>
@@ -1668,7 +1671,7 @@ public sealed class SettingsPages
             return;
         }
 
-        if (_host.WhyNotSound(file) is { } problem)
+        if (_host.WhyNot(file) is { } problem)
         {
             await _dialogs.TellAsync("That file can't be played: " + problem);
             return;

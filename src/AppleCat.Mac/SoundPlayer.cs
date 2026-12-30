@@ -60,9 +60,9 @@ internal sealed class SoundPlayer : IDisposable
     {
         try
         {
-            return new NSSound(file, byRef: true);
+            return OggSound.Read(file, Longest) is { } wave ? new NSSound(NSData.FromArray(wave)) : new NSSound(file, byRef: true);
         }
-#pragma warning disable CA1031 // AppKit can refuse the file at construction, before Play can say no.
+#pragma warning disable CA1031 // AppKit can refuse the file at construction, before Play can say no. A broken ogg file fails in many ways.
         catch (Exception)
 #pragma warning restore CA1031
         {

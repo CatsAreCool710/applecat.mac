@@ -175,7 +175,7 @@ internal static class SoundPages
 
     private static async Task<bool> PlaysAsync(IDialogs dialogs, SettingsHost host, string file)
     {
-        if (host.WhyNotSound(file) is { } problem)
+        if (host.WhyNot(file) is { } problem)
         {
             await dialogs.TellAsync($"{Path.GetFileName(file)} can't be played: {problem}");
             return false;

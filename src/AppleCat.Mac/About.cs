@@ -23,7 +23,13 @@ namespace AppleCat.Mac;
 /// <summary>The version, who made it, and what it is made with.</summary>
 internal static class About
 {
-    private static readonly MadeWith[] Parts = [new("Microsoft.macOS", "Copyright © .NET Foundation and Contributors", "MIT")];
+    private static readonly MadeWith[] Parts =
+    [
+        new("Concentus", "Copyright © Xiph.Org Foundation, Skype Limited, CSIRO, Microsoft Corporation, Jean-Marc Valin, Gregory Maxwell, Mark Borgerding, Timothy B. Terriberry and Logan Stromberg", "BSD-3-Clause"),
+        new("Concentus.OggFile", "Copyright © Logan Stromberg and Andrew Ward", "MIT"),
+        new("Microsoft.macOS", "Copyright © .NET Foundation and Contributors", "MIT"),
+        new("NVorbis", "Copyright © Andrew Ward", "MIT"),
+    ];
 
     /// <param name="licenses">The folder with the texts of the licenses.</param>
     public static void Open(IDialogs dialogs, ChatApp app, string folder, string licenses) =>

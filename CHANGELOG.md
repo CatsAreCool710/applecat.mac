@@ -176,6 +176,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- Sounds of your own and sound themes can be wav, mp3, flac, ogg or opus files, which play on every system. m4a files that you added before still play
 - Settings opens faster: each page and tab is made only when you go to it, and fonts, voices and sound devices are looked for only on the pages that have them
 - Settings that you didn't open stay as they are when you choose OK, also when a command changed them meanwhile
 - Tab after a finished word says "No more matches" and stays in the message box, and only the next one leaves it
@@ -231,6 +232,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- ogg and opus files are heard. macOS doesn't play them itself
 - Up Arrow at the date above the first message goes to the messages before it, one by one. It loaded hundreds more each time without reading any
 - Loading older messages no longer holds up the window for a second
 - Going away on every network, or by itself, leaves out the bouncer's own connection, which counted as one more network, even when hidden
