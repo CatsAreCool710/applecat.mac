@@ -166,6 +166,38 @@ public sealed class PagesTests
     });
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Sent_is_only_said_when_the_announcement_was_sent(bool stays) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var app = new TestApp(server.Config()) { Server = server };
+        _ = app.Network.ConnectAsync();
+        await server.Accept();
+        await app.Until(() => app.Network.IsConnected, "connected");
+        var answers = new Answers();
+        answers.Agrees.Enqueue(true);
+        if (!stays)
+        {
+            answers.WhenAsked = _ => app.Network.DisconnectAsync();
+        }
+
+        OperatorPages.Open(answers, app.Network.Server);
+        var pages = Assert.Single(answers.Opened);
+        var tab = pages.All.Single(group => group.Title == "Announcements").Tabs.Single();
+        tab.Fields.OfType<TextField>().Single().Value = "hello everyone";
+        await ButtonOn(pages, "Announcements", "Send…").Run().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal("Send", Assert.Single(answers.Agreements));
+        Assert.Equal(stays, answers.Said.Contains("Sent"));
+        if (stays)
+        {
+            await server.Expect("WALLOPS :hello everyone");
+        }
+
+        pages.OnClosed();
+    });
+
+    [Theory]
     [InlineData("files", "File transfers and direct chats")]
     [InlineData("scripts", "Scripts and plugins")]
     [InlineData("ignored", null)]

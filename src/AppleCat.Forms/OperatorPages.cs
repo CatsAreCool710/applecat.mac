@@ -55,9 +55,9 @@ public sealed class OperatorPages
     /// <summary>Asks first, showing what goes to the server.</summary>
     private async Task AskAsync(params string[] words)
     {
-        if (await _dialogs.AgreesAsync($"Send this to the server?\n\n{string.Join(' ', words)}", isRisky: true, yes: "Send"))
+        if (await _dialogs.AgreesAsync($"Send this to the server?\n\n{string.Join(' ', words)}", isRisky: true, yes: "Send")
+            && await _network.SendAsync(words[0], words[1..]))
         {
-            await _network.SendAsync(words[0], words[1..]);
             _dialogs.Say("Sent");
         }
     }
