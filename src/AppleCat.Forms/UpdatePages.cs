@@ -37,6 +37,9 @@ public interface IProgramUpdates
     /// <summary>Why this copy can't be replaced, or null when it can.</summary>
     string? WhyNot { get; }
 
+    /// <summary>Why a downloaded version has to wait, or null if it can be installed now.</summary>
+    string? WhyNotInstall => null;
+
     /// <summary>Looks for newer versions. Gives what went wrong, or null.</summary>
     Task<string?> CheckAsync();
 
@@ -84,6 +87,17 @@ public static class UpdatePages
     private static string About(IProgramUpdates updates, ProgramRelease release) =>
         $"You have {updates.Version}." + (release.IsDev ? " This is a development build, which may have bugs." : "")
         + (updates.WhyNot is { } reason ? $" {reason}." : "") + $"\n\n{(release.Notes.Length > 0 ? release.Notes : "Nobody has written what is new.")}";
+
+    internal static async Task<string?> BeforeInstallingAsync(IDialogs dialogs, IProgramUpdates updates)
+    {
+        if (updates.WhyNotInstall is { } reason)
+        {
+            return reason;
+        }
+
+        return await ScriptEditor.MayCloseAllAsync(dialogs, static () => { })
+            ? updates.WhyNotInstall : "AppleCat isn't updated yet. The new version is ready";
+    }
 
     private static Pages Make(IDialogs own, IProgramUpdates updates, ProgramRelease release, Action<string> open)
     {
@@ -136,10 +150,31 @@ public static class UpdatePages
             progress.Text = $"Downloading AppleCat {release.Version}";
             own.Say(progress.Text);
             pages!.RefreshExtras();
+            var downloading = true;
+            var report = new Progress<int>(p =>
+            {
+                // A last report can arrive after the answer, or even during a second try.
+                if (downloading && !token.IsCancellationRequested)
+                {
+                    progress.Text = $"Downloading AppleCat {release.Version}, {p} percent";
+                }
+            });
             try
             {
-                await updates.GetAsync(release, new Progress<int>(p => progress.Text = $"Downloading AppleCat {release.Version}, {p} percent"), token);
+                await updates.GetAsync(release, report, token);
+                downloading = false;
                 token.ThrowIfCancellationRequested();
+                var reason = await BeforeInstallingAsync(own, updates);
+                token.ThrowIfCancellationRequested();
+                if (reason is not null)
+                {
+                    isBusy = false;
+                    progress.Text = reason;
+                    pages!.RefreshExtras();
+                    own.Say(reason);
+                    return;
+                }
+
                 pages!.Close();
                 updates.Install();
             }
@@ -150,6 +185,7 @@ public static class UpdatePages
             }
             catch (Exception e) when (Download.IsTrouble(e))
             {
+                downloading = false;
                 isBusy = false;
                 progress.IsShown = false;
                 pages!.RefreshExtras();

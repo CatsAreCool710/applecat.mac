@@ -746,6 +746,11 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             return new(false, $"AppleCat couldn't be updated: {Download.WordsOf(e)}");
         }
 
+        if (await UpdatePages.BeforeInstallingAsync(_window, updates) is { } wait)
+        {
+            return new(false, wait);
+        }
+
         updates.Install();
         return new(true, $"AppleCat restarts to update to {found.Version}");
     }

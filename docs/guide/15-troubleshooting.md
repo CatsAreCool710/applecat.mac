@@ -53,7 +53,7 @@ While VoiceOver is off, nothing is spoken unless the Mac's own voice is on, unde
 
 **There are no notifications.** `/notifications status` says what holds them back, and `/notifications test` sends one. They come only while AppleCat isn't in front, unless you change that. macOS has a switch for AppleCat as well, under Notifications in System Settings, and a Do Not Disturb of its own.
 
-**The window is gone, but AppleCat still runs.** It keeps running when you close it, if you turned that on under General. Click its icon in the Dock to bring the window back.
+**The window is gone, but AppleCat still runs.** AppleCat keeps running when you close the main window if "Keep running in the Dock when closed" is on under General. It is on for new users. Click the icon in the Dock to bring the window back, or press Command+Q to quit.
 
 ## Passwords
 

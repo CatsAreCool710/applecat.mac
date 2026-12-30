@@ -52,7 +52,7 @@ internal sealed partial class Updater(ChatApp app, string version, string bundle
         tries=0
         while kill -0 "$pid" 2>/dev/null; do
             tries=$((tries + 1))
-            [ "$tries" -lt 600 ] || exit 1
+            [ "$tries" -lt 600 ] || { echo "AppleCat took too long to close" > "$note"; exit 1; }
             sleep 0.1
         done
         folder=$(dirname "$app")
@@ -179,7 +179,12 @@ internal sealed partial class Updater(ChatApp app, string version, string bundle
         };
     }
 
-    public async Task GetAsync(ProgramRelease release, IProgress<int> progress, CancellationToken cancellation)
+    private readonly UpdateDownload _download = new();
+
+    public Task GetAsync(ProgramRelease release, IProgress<int> progress, CancellationToken cancellation) =>
+        _download.GetAsync(release.Version, (report, stop) => GetVersionAsync(release, report, stop), progress, cancellation);
+
+    private async Task GetVersionAsync(ProgramRelease release, IProgress<int> progress, CancellationToken cancellation)
     {
         Discard(_place);
         var path = Path.Combine(Directory.CreateDirectory(_place).FullName, FileName);
@@ -225,6 +230,17 @@ internal sealed partial class Updater(ChatApp app, string version, string bundle
         {
             throw new InvalidDataException($"The download can't be used ({said.Trim()})");
         }
+    }
+
+    public Func<bool>? AnotherCopy { get; init; }
+
+    public string? WhyNotInstall => AnotherCopy?.Invoke() == true
+        ? "Another AppleCat is open from the same app. Close it, and then update" : null;
+
+    internal static bool InUse(string bundle, int process, IEnumerable<(string? Path, int Process)> running)
+    {
+        var here = DataFolder.Real(bundle);
+        return running.Any(other => other.Process != process && other.Path is { Length: > 0 } path && DataFolder.Real(path) == here);
     }
 
     public void Install() => restart();

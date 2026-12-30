@@ -338,7 +338,7 @@ internal sealed partial class MainWindow
 
     public async Task RestoreAsync()
     {
-        if (await ScriptEditor.MayCloseAllAsync(this, static () => { }) && await MorePages.RestoreAsync(this, _folder, ready => Start.Secrets(_folder, ready)))
+        if (await ScriptEditor.MayCloseAllAsync(this, static () => { }) && await MorePages.RestoreAsync(this, _folder, ready => Start.Secrets(_folder, ready), _app.Settings.AgreedLimits))
         {
             Main.StartsAgain = true;
             await LeaveAsync();
@@ -347,7 +347,7 @@ internal sealed partial class MainWindow
 
     public async Task RestoreAsync(string path, string password)
     {
-        await Backup.PrepareAsync(path, _folder, password, ready => Start.Secrets(_folder, ready));
+        await Backup.PrepareAsync(path, _folder, password, ready => Start.Secrets(_folder, ready), _app.Settings.AgreedLimits);
         Main.StartsAgain = true;
 
         // The command that asked for it tells first that it is ready.
@@ -473,31 +473,31 @@ internal sealed partial class MainWindow
     /// <summary>Ends AppleCat, so that the version that was downloaded takes its place.</summary>
     private async Task UpdateNowAsync()
     {
-        if (await ScriptEditor.MayCloseAllAsync(this, Present))
-        {
-            IsUpdating = true;
-            await LeaveAsync();
-        }
+        // Both the command and the update window have already asked about the editor.
+        IsUpdating = true;
+        await LeaveAsync();
     }
 
-    public async Task ExitAsync()
+    public Task ExitAsync() => ExitAsync(logout: false);
+
+    private async Task ExitAsync(bool logout)
     {
         if (_main is not null)
         {
-            await _main.ExitAsync();
+            await _main.ExitAsync(logout);
         }
         else if (_leaving is null && !_isExiting)
         {
             _isExiting = true;
             try
             {
-                if (IsAway && HasToAsk)
+                if (!logout && IsAway && HasToAsk)
                 {
                     // A question needs a window that it belongs to.
                     Present();
                 }
 
-                if ((!HasToAsk || await AgreesAsync("Exit AppleCat?")) && await ScriptEditor.MayCloseAllAsync(this, Present))
+                if ((logout || !HasToAsk || await AgreesAsync("Exit AppleCat?")) && await ScriptEditor.MayCloseAllAsync(this, Present))
                 {
                     await LeaveAsync();
                 }
@@ -519,10 +519,10 @@ internal sealed partial class MainWindow
     public NSMenu? DockMenu() => Menus.Of([.. _actions.IconMenu(Present).Select(e => e.Entry)]);
 
     /// <summary>For Quit in the menu of the Dock, where another program can be in front.</summary>
-    public void AskToExit()
+    public void AskToExit(bool logout)
     {
         Present();
-        _ = RunAsync(ExitAsync());
+        _ = RunAsync(ExitAsync(logout));
     }
 
     public bool IsLeaving => _leaving is not null;

@@ -1033,6 +1033,46 @@ public sealed class FormTests
         Assert.DoesNotContain(list!.Rows, r => r.StartsWith("Net,", StringComparison.Ordinal));
     });
 
+    [Theory]
+    [InlineData("Settings")]
+    [InlineData("Network")]
+    [InlineData("Buffer")]
+    public void How_to_speak_formatting_is_chosen_for_each_place(string where) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var answers = new Answers();
+        var chat = app.Network.OpenChat("ann");
+        static bool Choose(Pages pages)
+        {
+            var field = Find<ChoiceField>(pages, "Say formatting");
+            Assert.Equal(["Off", "Struck out only", "All"], field.Choices);
+            Assert.Equal((int)SpeechFormatting.StruckOut, field.Value);
+            field.Value = (int)SpeechFormatting.All;
+            return true;
+        }
+
+        if (where == "Settings")
+        {
+            var pages = SettingsPages.Make(new(app.App, []), answers);
+            Choose(pages);
+            pages.Accept();
+        }
+        else if (where == "Network")
+        {
+            answers.Next.Enqueue(Choose);
+            await NetworkPages.EditAsync(answers, app.App, app.Network);
+        }
+        else
+        {
+            answers.Next.Enqueue(Choose);
+            await ConversationPages.ShowAsync(answers, chat);
+        }
+
+        Assert.Equal(where == "Settings" ? SpeechFormatting.All : SpeechFormatting.StruckOut, app.App.Preferences.SpokenFormatting);
+        Assert.Equal(where == "Buffer" ? SpeechFormatting.StruckOut : SpeechFormatting.All, app.Network.Preferences.SpokenFormatting);
+        Assert.Equal(SpeechFormatting.All, chat.SpokenFormatting);
+    });
+
     [Fact]
     public void A_conversation_that_is_only_looked_at_stays_the_same() => OneThread.Run(async () =>
     {

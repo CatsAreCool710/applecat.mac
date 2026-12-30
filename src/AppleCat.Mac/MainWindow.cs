@@ -98,7 +98,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _watch = main?._watch ?? new ConnectionWatch(_app);
         _updates = main?._updates ?? new Updater(_app, ProgramVersion.Of(typeof(MainWindow).Assembly), NSBundle.MainBundle.BundlePath, () =>
             // The command that asked for it tells first that it is ready.
-            Views.Later(() => _ = RunAsync(UpdateNowAsync())));
+            Views.Later(() => _ = RunAsync(UpdateNowAsync())))
+        { AnotherCopy = AnotherCopy };
         if (main is null)
         {
             DialogSizes.App = _app;
@@ -155,6 +156,9 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
     /// <summary>A newer AppleCat is to take the place of this one once it has ended.</summary>
     public bool IsUpdating { get; private set; }
+
+    public static bool AnotherCopy() => Updater.InUse(NSBundle.MainBundle.BundlePath, Environment.ProcessId,
+        NSWorkspace.SharedWorkspace.RunningApplications.Where(a => !a.Terminated).Select(a => (a.BundleUrl?.Path, a.ProcessIdentifier)));
 
     /// <summary>For when it has ended. The new version starts with the same data.</summary>
     public void Replace() => _updates.Replace(Start.Unusual(_folder) is { } other ? ["--data", other] : []);
@@ -368,9 +372,10 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
         KeepPlace();
         _place.IsFullScreen = wasFull;
+        var closed = Closing.Closed(_app.Preferences, _own.Count > 0);
         _app.SaveSoon();
         IsAway = true;
-        Say(_own.Count > 0 ? "Main window closed" : "AppleCat is still running, in the Dock");
+        Say(closed);
         _window.OrderOut(null);
         var isAnyLeft = false;
         NSApplication.SharedApplication.EnumerateWindows(0, (NSWindow window, ref bool _) => isAnyLeft |= window.IsVisible && window.CanBecomeKeyWindow);

@@ -331,11 +331,12 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
             return NSApplicationTerminateReply.Now;
         }
 
-        if ((_window.HasToAsk || ScriptEditor.NotKept().Count > 0) && !IsLogout(NSAppleEventManager.SharedAppleEventManager.CurrentAppleEvent))
+        var logout = IsLogout(NSAppleEventManager.SharedAppleEventManager.CurrentAppleEvent);
+        if (Closing.Asks(logout, _window.HasToAsk, ScriptEditor.NotKept().Count > 0))
         {
             // While the system waits for an answer, it lets nothing else happen here. So it is no for now, and
             // after a yes from the user AppleCat ends by itself.
-            _window.AskToExit();
+            _window.AskToExit(logout);
             return NSApplicationTerminateReply.Cancel;
         }
 
@@ -360,7 +361,11 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
         instance.Dispose();
         if (_window?.IsUpdating == true)
         {
-            _window.Replace();
+            // A second copy may have started while the first was closing.
+            if (!MainWindow.AnotherCopy())
+            {
+                _window.Replace();
+            }
         }
         else if (_window?.StartsAgain == true)
         {

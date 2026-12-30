@@ -34,6 +34,8 @@ internal sealed class TestUpdates : IProgramUpdates
 
     public string? WhyNot { get; init; }
 
+    public string? WhyNotInstall { get; set; }
+
     public string? Trouble { get; set; }
 
     public Func<IProgress<int>, CancellationToken, Task> Gets { get; set; } = static (_, _) => Task.CompletedTask;
@@ -53,6 +55,9 @@ internal sealed class TestUpdates : IProgramUpdates
     public void Install() => Installed++;
 }
 
+// The script editor has one list of open scripts for the whole program.
+[CollectionDefinition(nameof(UpdatePagesTests), DisableParallelization = true)]
+[Collection(nameof(UpdatePagesTests))]
 public sealed class UpdatePagesTests
 {
     private static (ButtonAction Update, ButtonAction Skip, ButtonAction Web, NoteField Progress) Parts(Pages pages)
@@ -129,6 +134,103 @@ public sealed class UpdatePagesTests
         Assert.False(Parts(answers.Opened[0]).Update.CanRun!());
         Assert.Contains("It was built here.", answers.Opened[0].All[0].Tabs[0].Fields.OfType<TextField>().Single().Value, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Canceling_for_unsaved_changes_keeps_the_update_ready(bool command) => OneThread.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("applecat-update-");
+        try
+        {
+            await using var app = new TestApp(folder: folder.FullName);
+            var updates = new TestUpdates();
+            var window = new TestWindow(app.App) { Updates = updates };
+            IClientActions actions = new ChatActions(app.App, window);
+            var path = app.App.Extensions.ScriptPath("own");
+            Directory.CreateDirectory(path + ".unsaved.new");
+            File.WriteAllText(path, "// one\n");
+            ScriptEditor.Open(window, app.App, "own");
+            var editor = Assert.Single(window.Opened);
+            try
+            {
+                editor.All.Single().Tabs.Single().Fields.OfType<CodeField>().Single().Value = "// two\n";
+                const string Ready = "AppleCat isn't updated yet. The new version is ready";
+                window.Agrees.Enqueue(false);
+                if (command)
+                {
+                    var answer = await actions.UpdateAsync()!;
+                    Assert.Equal((false, Ready), (answer.IsDone, answer.Text));
+                }
+                else
+                {
+                    await UpdatePages.CheckAsync(window, updates, static _ => { });
+                    var update = Parts(window.Opened[^1]).Update;
+                    await update.Run();
+                    Assert.Equal(Ready, window.Said[^1]);
+                    Assert.True(update.CanRun!());
+                }
+
+                Assert.Equal(0, updates.Installed);
+                Assert.StartsWith("own has changes", Assert.Single(window.Asked), StringComparison.Ordinal);
+                window.Agrees.Enqueue(true);
+                if (command)
+                {
+                    Assert.Equal("AppleCat restarts to update to 0.2.0", (await actions.UpdateAsync()!).Text);
+                }
+                else
+                {
+                    await Parts(window.Opened[^1]).Update.Run();
+                }
+
+                Assert.Equal(2, window.Asked.Count);
+                Assert.Equal(1, updates.Installed);
+            }
+            finally
+            {
+                editor.OnClosed();
+            }
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_update_can_have_to_wait_after_the_download(bool command) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        const string Wait = "Another copy is still open";
+        var updates = new TestUpdates();
+        updates.Gets = (progress, _) =>
+        {
+            progress.Report(100);
+            updates.WhyNotInstall = Wait;
+            return Task.CompletedTask;
+        };
+        var window = new TestWindow(app.App) { Updates = updates };
+        if (command)
+        {
+            var answer = await ((IClientActions)new ChatActions(app.App, window)).UpdateAsync()!;
+            Assert.Equal((false, Wait), (answer.IsDone, answer.Text));
+        }
+        else
+        {
+            await UpdatePages.CheckAsync(window, updates, static _ => { });
+            var (update, _, _, progress) = Parts(Assert.Single(window.Opened));
+            await update.Run();
+            Assert.Equal(Wait, window.Said[^1]);
+            Assert.True(update.CanRun!());
+            await Task.Yield();
+            Assert.Equal(Wait, progress.Text);
+        }
+
+        Assert.Equal(0, updates.Installed);
+        Assert.Empty(window.Asked);
+    });
 
     [Fact]
     public void The_commands_do_the_same_where_there_are_updates() => OneThread.Run(async () =>

@@ -439,7 +439,7 @@ public static partial class MorePages
 
     /// <summary>Gets a backup ready to be restored. True when AppleCat has to start again to do it.</summary>
     /// <param name="open">Opens the place where passwords are kept, in a folder.</param>
-    public static async Task<bool> RestoreAsync(IDialogs dialogs, string folder, Func<string, ISecretStore> open)
+    public static async Task<bool> RestoreAsync(IDialogs dialogs, string folder, Func<string, ISecretStore> open, HistoryLimits? current = null)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         if (await dialogs.OpenFileAsync("Restore a backup", "zip") is not { } path)
@@ -476,7 +476,7 @@ public static partial class MorePages
                 }
 
                 dialogs.Say("Restoring");
-                await Backup.PrepareAsync(path, folder, password?.Value ?? "", open);
+                await Backup.PrepareAsync(path, folder, password?.Value ?? "", open, current);
                 return true;
             }
             catch (WrongPasswordException)
