@@ -30,6 +30,7 @@ internal sealed class MessageList
     /// <summary>Those that were left while reading further up, and whether new messages were still followed there.</summary>
     private readonly Dictionary<Conversation, bool> _above = [];
     private readonly NSObject[] _observers;
+    private readonly RowsView<ChatLine> _rows;
     private Conversation? _conversation;
     private bool _isFollowing = true;
     private bool _isReading;
@@ -37,6 +38,9 @@ internal sealed class MessageList
     /// <summary>Something went to a line, or to another conversation, since <see cref="Answering"/>.</summary>
     private bool _hasMoved;
     private bool _isScrollWaiting;
+
+    /// <summary>The rows don't have all lines yet.</summary>
+    private bool _isBehind;
     private bool _isCheckWaiting;
     private ChatLine? _visited;
     private NFloat _height;
@@ -45,7 +49,7 @@ internal sealed class MessageList
 
     public MessageList(Func<MessageLook> look)
     {
-        Rows = new RowsView<ChatLine>("Messages", (cell, line) =>
+        _rows = new RowsView<ChatLine>("Messages", (cell, line) =>
         {
             var (text, nick, pictures) = MessageText.Of(line, look());
             cell.Show(text, PicturePages.SpokenOf(line), nick, pictures);
@@ -131,7 +135,27 @@ internal sealed class MessageList
         ];
     }
 
-    public RowsView<ChatLine> Rows { get; }
+    /// <summary>
+    /// The rows. Older lines come one by one, hundreds in a row, and each would have the list work out
+    /// everything again. So they are put in together, before anyone looks at the rows.
+    /// </summary>
+    public RowsView<ChatLine> Rows
+    {
+        get
+        {
+            CatchUp();
+            return _rows;
+        }
+    }
+
+    private void CatchUp()
+    {
+        if (_isBehind)
+        {
+            _isBehind = false;
+            _rows.Fill([.. _conversation?.Lines ?? []]);
+        }
+    }
 
     public bool HasFocus => Rows.HasFocus;
 
@@ -218,6 +242,39 @@ internal sealed class MessageList
     }
 
     public void AskForOlder() => OlderWanted?.Invoke(true);
+
+    /// <summary>
+    /// To be called before older messages come in above. What it gives is to be done when they are
+    /// there. The list keeps a message where it is, but a date stays at the top while older ones of
+    /// its day come in under it. So whoever is at the date goes on at the message that was below it.
+    /// </summary>
+    public Action Staying()
+    {
+        var (here, at) = (_conversation, Selected);
+        var first = Rows.Table.RowsInRect(Rows.Table.VisibleRect());
+        var seen = first.Length > 0 && first.Location < Rows.Items.Count ? Rows.Items[(int)first.Location] : null;
+        var (line, top) = (here?.StayingAt(at), here?.StayingAt(seen));
+        NFloat? place = top is null || top == seen ? null : Rows.TopOf(top);
+        var from = place is null && line == at ? -1 : (here?.Lines.Count ?? 0);
+        return () =>
+        {
+            // Whoever moved on in the meantime stays where they are now.
+            if (from < 0 || here is null || here != _conversation || at != Selected || here.Lines.Count <= from)
+            {
+                return;
+            }
+
+            if (line is not null && line != at)
+            {
+                Rows.Select(line);
+            }
+
+            if (place is { } height && !_isFollowing)
+            {
+                Rows.KeepAt(top!, height);
+            }
+        };
+    }
 
     public bool IsReadingAbove(Conversation conversation) => conversation == _conversation && (!_isFollowing || (HasFocus && Rows.Index < Rows.Items.Count - 1));
 
@@ -417,19 +474,31 @@ internal sealed class MessageList
 
     private void OnLinesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        if (_isBehind)
+        {
+            return;
+        }
+
+        if (e.Action == NotifyCollectionChangedAction.Add && ((ChatLine)e.NewItems![0]!).IsHistory)
+        {
+            _isBehind = true;
+            Views.Later(CatchUp);
+            return;
+        }
+
         switch (e.Action)
         {
             case NotifyCollectionChangedAction.Add:
-                Rows.Replace(e.NewStartingIndex, 0, [.. e.NewItems!.Cast<ChatLine>()]);
+                _rows.Replace(e.NewStartingIndex, 0, [.. e.NewItems!.Cast<ChatLine>()]);
                 break;
             case NotifyCollectionChangedAction.Remove:
-                Rows.Replace(e.OldStartingIndex, e.OldItems!.Count, []);
+                _rows.Replace(e.OldStartingIndex, e.OldItems!.Count, []);
                 break;
             case NotifyCollectionChangedAction.Replace:
-                Rows.Replace(e.NewStartingIndex, e.OldItems!.Count, [.. e.NewItems!.Cast<ChatLine>()]);
+                _rows.Replace(e.NewStartingIndex, e.OldItems!.Count, [.. e.NewItems!.Cast<ChatLine>()]);
                 break;
             default:
-                Rows.Fill([.. _conversation!.Lines]);
+                _rows.Fill([.. _conversation!.Lines]);
                 break;
         }
     }

@@ -1020,6 +1020,19 @@ internal sealed class RowsView<T>
         }
     }
 
+    /// <summary>Where the row of this begins, counted from the top of the screen of the list.</summary>
+    public NFloat TopOf(T item) => Table.RectForRow(_items.IndexOf(item)).Y - Table.VisibleRect().Y;
+
+    /// <summary>Scrolls so far that the row of this is at a height on the screen.</summary>
+    public void KeepAt(T item, NFloat top)
+    {
+        Table.ScrollPoint(new CGPoint(0, Table.RectForRow(_items.IndexOf(item)).Y - top));
+
+        // The rows that came into sight get their real height now, and can move it.
+        Table.LayoutSubtreeIfNeeded();
+        Table.ScrollPoint(new CGPoint(0, Table.RectForRow(_items.IndexOf(item)).Y - top));
+    }
+
     /// <summary>Gives the list the keyboard, at the selected row or else the one that is given.</summary>
     public void Focus(int otherwise = 0)
     {

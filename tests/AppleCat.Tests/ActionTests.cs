@@ -95,6 +95,8 @@ internal sealed class TestWindow(ChatApp app) : Answers, IChatWindow
 
     public void GoToLine(ChatLine line) => Selected = line;
 
+    public void LoadOlder() => Did.Add("load older");
+
     public void Insert(string text) => Input += text;
 
     public void InsertAsIs(string text) => Input += text;
@@ -193,6 +195,8 @@ public sealed class ActionTests
         Assert.Contains(window.Did, d => d.StartsWith("copy", StringComparison.Ordinal));
         Assert.True(actions.Press(Keys("Ctrl+B")));
         Assert.Contains("format Bold", window.Did);
+        Assert.True(actions.Press(Keys("Ctrl+Shift+O")));
+        Assert.Contains("load older", window.Did);
         Assert.False(actions.Press(Keys("Ctrl+Shift+F12")));
         Assert.True(actions.Press(Keys("Ctrl+Slash")));
         Assert.Contains(window.Opened[^1].All.SelectMany(p => p.Tabs[0].Fields).OfType<ListField>().SelectMany(l => l.Rows), r => r.Contains("Ctrl+Shift+Tab", StringComparison.Ordinal));
@@ -517,6 +521,151 @@ public sealed class ActionTests
         Assert.Contains(menu.Single(m => m.Title == "_Operator").Entries!, m => m.Title == "_Kick…");
         Assert.Contains(actions.PeopleMenu(cats, ["ann"]), m => m.Title == "_Whois");
         Assert.Empty(actions.PeopleMenu(cats, []));
+    });
+
+    [Theory]
+    [InlineData("link")]
+    [InlineData("menu")]
+    [InlineData("unfold")]
+    public void Pressing_a_message_uses_that_one_even_when_the_box_has_focus(string what) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        var actions = new ChatActions(app.App, window);
+        var chat = app.Network.OpenChat("ann");
+        app.App.Current = chat;
+        app.App.Preferences.FoldsMessagesAt = 100;
+        var first = Line(app, "ann", what switch
+        {
+            "link" => "see https://example.org/first",
+            "menu" => "come to #cats",
+            _ => string.Join(' ', Enumerable.Repeat("apple", 40)),
+        });
+        chat.Lines.Add(first);
+        chat.Lines.Add(Line(app, "ann", "see https://example.org/last"));
+        Assert.Null(window.Selected);
+        Assert.Equal(what == "unfold", first.IsFolded);
+        actions.ChooseMessage(first);
+        if (what == "link")
+        {
+            Assert.Equal("browse https://example.org/first", Assert.Single(window.Did));
+        }
+        else if (what == "menu")
+        {
+            Assert.Equal("menu", Assert.Single(window.Did));
+            Assert.Same(first, window.Selected);
+        }
+        else
+        {
+            Assert.False(first.IsFolded);
+            Assert.Empty(window.Did);
+        }
+    });
+
+    [Theory]
+    [InlineData("view")]
+    [InlineData("list")]
+    [InlineData("menu")]
+    public void A_channel_in_a_message_is_joined_on_its_own_network(string from) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var app = new TestApp(server.Config()) { Server = server };
+        _ = app.Network.ConnectAsync();
+        await server.Accept();
+        await app.Until(() => app.Network.IsConnected, "connected");
+        var other = app.App.AddNetwork(new NetworkConfig { Name = "Other", Host = "127.0.0.1", Nick = "me" });
+        var chat = app.Network.OpenChat("ann");
+        app.App.Current = chat;
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        var line = Line(app, "ann", from == "list" ? "come to #dogs or #cats" : "come to #cats");
+        chat.Lines.Add(window.Selected = line);
+
+        if (from == "menu")
+        {
+            var button = actions.MessageMenu(line).Single(m => m.Title == "Open #cats");
+            app.App.Current = other.Server;
+            button.Run!();
+        }
+        else if (from == "view")
+        {
+            actions.View(line);
+            app.App.Current = other.Server;
+            await Assert.Single(window.Opened).All[0].Tabs[0].Fields.OfType<ButtonsField>().Single().Buttons.Single(b => b.Label == "Open _link").Run();
+        }
+        else
+        {
+            window.Next.Enqueue(dialog =>
+            {
+                app.App.Current = other.Server;
+                dialog.All[0].Tabs[0].Fields.OfType<ListField>().Single().Selected = 1;
+                return true;
+            });
+            Assert.True(actions.Press(Keys("Ctrl+L")));
+        }
+
+        Assert.Same(other.Server, app.App.Current);
+        Assert.Contains("JOIN #cats", await server.Rest(app));
+    });
+
+    [Theory]
+    [InlineData("Ctrl+K")]
+    [InlineData("Ctrl+Shift+J")]
+    public void A_choice_of_color_or_emoji_cannot_change_another_buffer(string key) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        app.App.Current = app.Network.OpenChat("ann");
+        window.Next.Enqueue(p =>
+        {
+            var fields = p.All[0].Tabs[0].Fields;
+            if (key == "Ctrl+K")
+            {
+                fields.OfType<ListField>().Single().Selected = 4;
+            }
+            else
+            {
+                fields.OfType<TextField>().Single().Value = "tada";
+            }
+
+            app.App.Current = app.Network.OpenChat("bob");
+            return true;
+        });
+        Assert.True(actions.Press(Keys(key)));
+        Assert.Empty(window.Input);
+        Assert.Empty(window.Did);
+        Assert.Contains("The buffer changed, so nothing was put in", window.Said);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_picture_after_the_first_can_be_chosen_or_left_alone(bool agrees) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        app.App.Client = actions;
+        var chat = app.Network.OpenChat("ann");
+        app.App.Current = chat;
+        var line = Line(app, "ann", "pictures");
+        LinkPreview Picture(byte n) => new("https://example.org/" + n, "Picture " + n) { Image = new byte[] { n } };
+        line.Preview = Picture(1);
+        line.MorePictures = [Picture(2), Picture(3)];
+        chat.Lines.Add(window.Selected = line);
+        List<string> rows = [];
+        window.Next.Enqueue(p =>
+        {
+            var list = p.All[0].Tabs[0].Fields.OfType<ListField>().Single();
+            rows.AddRange(list.Rows);
+            list.Selected = 2;
+            return agrees;
+        });
+        actions.MessageMenu(line).Single(m => m.Title == "Show pictu_re").Run!();
+        Assert.Equal(3, rows.Count);
+        Assert.Equal("Picture 3, 1 byte", rows[2]);
+        Assert.Equal(agrees ? "Picture 3" : null, window.LastPages?.Title);
     });
 
     [Fact]

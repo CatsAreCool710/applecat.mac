@@ -253,8 +253,16 @@ internal sealed partial class MainWindow
         areas[at < 0 ? areas.FindIndex(a => a.Area == _box.View) : (at + by + areas.Count) % areas.Count].Focus();
     }
 
+    public void LoadOlder() => _messages.AskForOlder();
+
     private Task LoadOlderAsync(ChatPane pane, bool isAsked) => pane.Shown is { } shown
-        ? pane.Older.LoadAsync(shown, isAsked, () => Commands.LoadOlderAsync(_app, shown, says: isAsked), Say)
+        ? pane.Older.LoadAsync(shown, isAsked, async () =>
+        {
+            var stay = pane.Messages.Staying();
+            var count = await Commands.LoadOlderAsync(_app, shown, says: isAsked);
+            stay();
+            return count;
+        }, Say)
         : Task.CompletedTask;
 
     // ---- The message box.

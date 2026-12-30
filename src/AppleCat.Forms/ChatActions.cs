@@ -110,6 +110,9 @@ public interface IChatWindow : IDialogs
 
     void GoToLine(ChatLine line);
 
+    /// <summary>Loads older messages above those in the list. Whoever is reading there stays where they are.</summary>
+    void LoadOlder();
+
     /// <summary>Puts a text in the message box, at the cursor.</summary>
     void Insert(string text);
 
@@ -902,7 +905,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             () => Shown is { IsPrivate: true, Network.IsConnected: true } and not { Kind: ConversationKind.Direct, IsIn: true }, group: DirectMenu);
         Add("mark_read", "Mar_k as read", "", () => Command("/markread"), HasShown);
         Add("mark_all_read", "Mark a_ll as read", "Ctrl+Shift+R", () => Command("/markread all"), HasShown);
-        Add("history", "Load _older messages", "Ctrl+Shift+O", () => _ = Commands.LoadOlderAsync(_app, Shown!, says: true), HasShown);
+        Add("history", "Load _older messages", "Ctrl+Shift+O", _window.LoadOlder, HasShown);
         Add("clear", "Clea_r", "", () => Command("/clear"), HasShown);
         Add("speech_here", "_Speech here", "Shift+F5", () => SwitchSpeech(Shown!), HasShown, () => Shown?.Speaks == true);
         Add("sounds_here", "Mute _sounds here", "", () => SwitchSounds(Shown!), HasShown, () => Shown?.SoundsMutedUntil is not null, MuteMenu);

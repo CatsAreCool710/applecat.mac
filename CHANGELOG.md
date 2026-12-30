@@ -231,6 +231,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- Up Arrow at the date above the first message goes to the messages before it, one by one. It loaded hundreds more each time without reading any
+- Loading older messages no longer holds up the window for a second
 - Going away on every network, or by itself, leaves out the bouncer's own connection, which counted as one more network, even when hidden
 - `/script test` keeps what it found when the computer is too busy to finish, and says that not everything was tried
 - Shift+Tab goes back through the window, dialogs and Settings, the same way that Tab goes on
