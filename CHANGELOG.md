@@ -244,6 +244,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- AppleCat's window no longer waits while a sound starts. After a few quiet seconds that took up to a third of a second each time
 - With flood protection on, a sound no longer keeps a different one from playing. When someone quits, you hear the quit along with the server notice about it. The same sound still plays once, and up to four different ones play at once
 - `/plugin update` and `/script update` take in what you installed before the last version, unless its files look changed. A copy of the old one is kept
 - With `autofocus_query` on, `/msg` goes to the new chat even when the message takes a moment to go out

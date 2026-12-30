@@ -22,7 +22,7 @@ using NVorbis;
 
 namespace AppleCat.Mac;
 
-/// <summary>Reads ogg and opus files, which NSSound knows the length of but doesn't play, and has them as what it does.</summary>
+/// <summary>Reads ogg and opus files, which the system doesn't play, and has them as what it does.</summary>
 internal static class OggSound
 {
     /// <summary>Opus always gives this, whatever it was made from.</summary>

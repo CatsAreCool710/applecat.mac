@@ -17,10 +17,16 @@
 
 using System.Diagnostics;
 using AppleCat.Core;
+using AVFoundation;
+using CoreFoundation;
 
 namespace AppleCat.Mac;
 
-/// <summary>Plays sounds. They can overlap, and nothing waits for them.</summary>
+/// <summary>
+/// Plays sounds. They can overlap, and nothing waits for them: after a few quiet seconds the system
+/// takes a while to wake what plays them, so they start on a queue of their own. What is known about
+/// them here is for the main thread only.
+/// </summary>
 internal sealed class SoundPlayer : IDisposable
 {
     /// <summary>So many at once are enough. The newest can go.</summary>
@@ -32,7 +38,9 @@ internal sealed class SoundPlayer : IDisposable
     /// <summary>How long the last sounds may go on when AppleCat closes.</summary>
     private static readonly TimeSpan Ending = TimeSpan.FromSeconds(2);
 
-    private readonly List<NSSound> _playing = [];
+    private readonly DispatchQueue _queue = new("AppleCat sounds");
+    private readonly List<AVAudioPlayer> _playing = [];
+    private int _starting;
 
     /// <summary>What the user wants the sounds played by, or nothing for what everything else uses.</summary>
     public string Device { get; set; } = "";
@@ -50,25 +58,45 @@ internal sealed class SoundPlayer : IDisposable
 
     private static void Report(string file)
     {
-        if (_reported.Add(file))
+        lock (_reported)
         {
-            ErrorLog.Write(file + " couldn't be played");
+            if (!_reported.Add(file))
+            {
+                return;
+            }
         }
+
+        ErrorLog.Write(file + " couldn't be played");
     }
 
-    private static NSSound? Open(string file)
+    private static AVAudioPlayer? Open(string file)
     {
+        AVAudioPlayer? player = null;
         try
         {
-            return OggSound.Read(file, Longest) is { } wave ? new NSSound(NSData.FromArray(wave)) : new NSSound(file, byRef: true);
+            if (OggSound.Read(file, Longest) is { } wave)
+            {
+                using var data = NSData.FromArray(wave);
+                player = AVAudioPlayer.FromData(data, out _);
+            }
+            else
+            {
+                using var url = NSUrl.CreateFileUrl(file, false, null);
+                player = AVAudioPlayer.FromUrl(url, out _);
+            }
         }
-#pragma warning disable CA1031 // AppKit can refuse the file at construction, before Play can say no. A broken ogg file fails in many ways.
+#pragma warning disable CA1031 // A broken file fails in many ways.
         catch (Exception)
 #pragma warning restore CA1031
         {
-            Report(file);
-            return null;
         }
+
+        if (player is null)
+        {
+            Report(file);
+        }
+
+        return player;
     }
 
     /// <summary>What to tell someone about a file that isn't heard, or null.</summary>
@@ -80,65 +108,113 @@ internal sealed class SoundPlayer : IDisposable
         }
 
         using var sound = Open(file);
-        return sound?.Duration() > 0 ? null : "This Mac can't play that kind of file";
+        return sound?.Duration > 0 ? null : "This Mac can't play that kind of file";
     }
 
     /// <summary>Plays the user's file for something if there is one, and AppleCat's if not.</summary>
     public void Play(SoundEvent sound, IReadOnlyDictionary<SoundEvent, string> files, int volume)
-        => SoundChoice.Play(files.GetValueOrDefault(sound), FileOf(sound), file => Play(file, volume));
+        => Start(files.GetValueOrDefault(sound), FileOf(sound), volume);
 
     /// <summary>Plays a file.</summary>
-    public bool Play(string file, int volume)
+    public void Play(string file, int volume) => Start(null, file, volume);
+
+    private void Start(string? own, string usual, int volume)
     {
-        if (_playing.Count >= Most || !File.Exists(file))
+        if (_playing.Count + _starting >= Most)
         {
-            return false;
+            return;
+        }
+
+        _starting++;
+        var name = Device;
+        _queue.DispatchAsync(() =>
+        {
+            AVAudioPlayer? started = null;
+            try
+            {
+                SoundChoice.Play(own, usual, file => (started = Start(file, volume, name)) is not null);
+            }
+#pragma warning disable CA1031 // Nobody is there to catch it, and no sound is worth ending the program.
+            catch (Exception e)
+#pragma warning restore CA1031
+            {
+                ErrorLog.Write(e);
+            }
+
+            DispatchQueue.MainQueue.DispatchAsync(() => Follow(started));
+        });
+    }
+
+    private static AVAudioPlayer? Start(string file, int volume, string name)
+    {
+        if (!File.Exists(file))
+        {
+            return null;
         }
 
         // One that was pulled out just now can't be used, and then the usual one plays it.
-        if (SoundDevices.IdOf(Device) is { } device && Play(file, volume, device))
-        {
-            return true;
-        }
+        return (SoundDevices.IdOf(name) is { } device ? StartOn(device) : null) ?? StartOn(null);
 
-        return Play(file, volume, null);
-    }
-
-    private bool Play(string file, int volume, string? device)
-    {
-        if (Open(file) is not { } one)
+        AVAudioPlayer? StartOn(string? device)
         {
-            return false;
-        }
+            if (Open(file) is not { } one)
+            {
+                return null;
+            }
 
-        // Ears hear steps of loudness, not of strength.
-        one.Volume = (float)Math.Pow(Math.Clamp(volume, 0, 100) / 100.0, 2);
-        if (device is not null)
-        {
-            one.PlaybackDeviceID = device;
-        }
+            // Ears hear steps of loudness, not of strength.
+            one.Volume = (float)Math.Pow(Math.Clamp(volume, 0, 100) / 100.0, 2);
+            if (device is not null)
+            {
+                one.CurrentDevice = device;
+            }
 
-        one.DidFinishPlaying += (_, _) => _playing.Remove(one);
-        if (!one.Play())
-        {
+            if (one.Play())
+            {
+                return one;
+            }
+
             one.Dispose();
             Report(file);
-            return false;
+            return null;
+        }
+    }
+
+    /// <summary>Keeps one that has started until it is over.</summary>
+    private void Follow(AVAudioPlayer? one)
+    {
+        _starting--;
+        if (one is null)
+        {
+            return;
         }
 
         _playing.Add(one);
-        NSTimer.CreateScheduledTimer(Longest, _ => one.Stop());
-        return true;
+        one.FinishedPlaying += (_, _) => End(one);
+        NSTimer.CreateScheduledTimer(Math.Clamp(one.Duration + 0.5, 0.5, Longest), _ => End(one));
+    }
+
+    private void End(AVAudioPlayer one)
+    {
+        if (_playing.Remove(one))
+        {
+            // Stopping can take as long as starting.
+            _queue.DispatchAsync(() =>
+            {
+                one.Stop();
+                one.Dispose();
+            });
+        }
     }
 
     /// <summary>Waits until what was asked for last, such as the sound of disconnecting, is heard to its end, but not for long.</summary>
     public async Task FinishAsync()
     {
-        for (var since = Stopwatch.GetTimestamp(); _playing.Count > 0 && Stopwatch.GetElapsedTime(since) < Ending;)
+        for (var since = Stopwatch.GetTimestamp(); _playing.Count + _starting > 0 && Stopwatch.GetElapsedTime(since) < Ending;)
         {
             await Task.Delay(20);
         }
     }
 
-    public void Dispose() => _playing.ToList().ForEach(s => s.Stop());
+    public void Dispose() => _playing.ToList().ForEach(End);
 }
