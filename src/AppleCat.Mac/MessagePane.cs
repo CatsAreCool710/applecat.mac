@@ -220,14 +220,6 @@ internal sealed class MessagePane : NSView
 
     private string? TipAt(NFloat y, NFloat height) => HasBar ? MarkBar.TipOf(_marks.At(y, 0, height)) : null;
 
-    private void ClickMark(NFloat y, NFloat height)
-    {
-        if (HasBar && _marks.ToGoTo(y, 0, height) is { } line)
-        {
-            _list.GoTo(line, focuses: true);
-        }
-    }
-
     // ---- The buttons on the message under the mouse.
 
     /// <summary>The mouse is at a place in the list, or not in it any more. True when that is on a button.</summary>
@@ -367,10 +359,14 @@ internal sealed class MessagePane : NSView
         }
     }
 
-    /// <summary>The marks beside the scroll bar.</summary>
+    /// <summary>
+    /// The marks beside the scroll bar. The commands for bookmarks, mentions and the first unread
+    /// message reach those lines too, so the marks themselves stay out of the accessibility tree.
+    /// </summary>
     private sealed class MarkStrip : NSView
     {
         private readonly MessagePane _pane;
+        private ChatLine? _down;
 
         public MarkStrip(MessagePane pane)
         {
@@ -398,7 +394,23 @@ internal sealed class MessagePane : NSView
 
         public override void MouseExited(NSEvent theEvent) => NSCursor.ArrowCursor.Set();
 
-        public override void MouseDown(NSEvent theEvent) => _pane.ClickMark(ConvertPointFromView(theEvent.LocationInWindow, null).Y, Bounds.Height);
+        private ChatLine? At(NSEvent theEvent)
+        {
+            var point = ConvertPointFromView(theEvent.LocationInWindow, null);
+            return _pane.HasBar && Bounds.Contains(point) ? _pane._marks.ToGoTo(point.Y, 0, Bounds.Height) : null;
+        }
+
+        public override void MouseDown(NSEvent theEvent) => _down = At(theEvent);
+
+        public override void MouseUp(NSEvent theEvent)
+        {
+            var line = _down;
+            _down = null;
+            if (line is not null && line == At(theEvent))
+            {
+                _pane._list.GoTo(line, focuses: true);
+            }
+        }
     }
 
     /// <summary>The buttons, which are drawn and no controls, so that nothing but the mouse comes to them.</summary>

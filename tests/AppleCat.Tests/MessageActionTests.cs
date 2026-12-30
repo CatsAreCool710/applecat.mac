@@ -55,4 +55,13 @@ public sealed class MessageActionTests
         Assert.Contains("new NSAccessibilityCustomAction(MessageButtons.NameOf(button)", pane, StringComparison.Ordinal);
         Assert.Contains("Press(button, line", pane, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Only_releasing_the_mouse_on_the_same_mark_moves_there()
+    {
+        var pane = Read("MessagePane.cs");
+        var strip = pane[pane.IndexOf("class MarkStrip", StringComparison.Ordinal)..pane.IndexOf("class ButtonStrip", StringComparison.Ordinal)];
+        Assert.Contains("override void MouseUp(", strip, StringComparison.Ordinal);
+        Assert.Contains("line == At(theEvent)", strip, StringComparison.Ordinal);
+    }
 }
