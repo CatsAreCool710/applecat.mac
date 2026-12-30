@@ -1221,9 +1221,12 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private async Task SendLaterAsync()
     {
         var where = Shown!;
-        if (await LaterPages.AddAsync(_window, _app, where, _window.Input) && Shown == where)
+        var before = _window.Input;
+        if (await LaterPages.AddAsync(_window, _app, where, before) && Shown == where && before.Length > 0
+            && _window.Input.StartsWith(before, StringComparison.Ordinal))
         {
-            _window.Input = "";
+            var left = _window.Input[before.Length..];
+            _window.Input = !char.IsWhiteSpace(before[^1]) && left.StartsWith(' ') ? left[1..] : left;
         }
     }
 
