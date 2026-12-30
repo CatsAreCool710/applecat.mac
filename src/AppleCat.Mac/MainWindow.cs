@@ -341,7 +341,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             await waiting.Task;
         }
 
-        UpdatePages.Show(Front, _updates, found);
+        var front = Front;
+        UpdatePages.Show(front, _updates, found, front._actions.OpenFromPage);
     }
 
     /// <summary>AppleCat runs, but its main window isn't on the screen: it was closed, or never shown since login.</summary>

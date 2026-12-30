@@ -941,7 +941,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("lag", "Say _lag", "Ctrl+Shift+G", () => Command("/lag"), HasShown);
 
         Add("files", "File trans_fers and direct chats…", "Ctrl+Shift+F", () => FilePages.Open(_window, _app));
-        Add("scripts", "_Scripts and plugins…", "", () => ExtensionPages.Open(_window, _app, _window.ShowSettingsAsync));
+        Add("scripts", "_Scripts and plugins…", "", () => ExtensionPages.Open(_window, _app, _window.ShowSettingsAsync, OpenFromPage));
         Add("ignored", "I_gnored, friends, relay bots and nick colors…", "", () => PeoplePages.Open(_window, Shown!.Network), HasShown);
         Add("message_requests", "Message re_quests…", "", () => Command("/requests"), HasShown);
         Add("timers", "_Timers…", "", () => TimerPages.Open(_window, _app, Shown!), HasShown);
@@ -965,7 +965,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("setup", "_Setup…", "", () => _ = _window.SetUpAsync());
         if (_window.Updates is { } updates)
         {
-            Add("update", "Check for _updates…", "", () => _ = UpdatePages.CheckAsync(_window, updates));
+            Add("update", "Check for _updates…", "", () => _ = UpdatePages.CheckAsync(_window, updates, OpenFromPage));
         }
 
         Add("whats_new", "What's _new", "", () => ShowNews(MorePages.AllNews(_app)));
@@ -1758,13 +1758,6 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         {
             await _app.JoinAsync(network, target);
         }
-        else if (IrcLink.Parse(target) is not null)
-        {
-            if (await IsTrustedAsync(target))
-            {
-                await OpenLinkAsync(target);
-            }
-        }
         else
         {
             await BrowseAsync(target);
@@ -1774,16 +1767,26 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     /// <summary>A link on a page to read, which can also be one to a server.</summary>
     public void OpenFromPage(string target) => _ = OpenTargetAsync(target);
 
-    /// <summary>Opens an address. One that may be fake is asked about first.</summary>
+    /// <summary>Opens an address, here or in another program. What there is to ask about it is asked first.</summary>
     public async Task BrowseAsync(string address)
     {
-        if (await IsTrustedAsync(address))
+        var opening = _app.OpeningOf(address);
+        if (opening.Problem is { } problem)
         {
-            _window.Browse(address);
+            _window.Say(problem);
+        }
+        else if (opening.Question is not { } question || await _window.AgreesAsync(question, isRisky: true))
+        {
+            if (opening.IsHere)
+            {
+                await OpenLinkAsync(opening.Target);
+            }
+            else
+            {
+                _window.Browse(opening.Target);
+            }
         }
     }
-
-    private async Task<bool> IsTrustedAsync(string address) => _app.WarningAbout(address) is not { } warning || await _window.AgreesAsync(warning.Question, isRisky: true);
 
     /// <summary>Opens an irc: link or a package. They can come from anywhere, so nothing is joined or installed unasked.</summary>
     public async Task OpenLinkAsync(string text)

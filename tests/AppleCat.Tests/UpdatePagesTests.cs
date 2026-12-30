@@ -67,7 +67,7 @@ public sealed class UpdatePagesTests
     public async Task What_is_newer_is_shown_and_installed_only_when_the_user_says_so()
     {
         var (answers, updates) = (new Answers(), new TestUpdates());
-        await UpdatePages.CheckAsync(answers, updates);
+        await UpdatePages.CheckAsync(answers, updates, answers.Browse);
         var pages = Assert.Single(answers.Opened);
         Assert.Equal("AppleCat 0.2.0 is available", pages.Title);
         var (update, _, _, progress) = Parts(pages);
@@ -90,16 +90,16 @@ public sealed class UpdatePagesTests
     public async Task Trouble_is_told_and_it_can_be_tried_again()
     {
         var (answers, updates) = (new Answers(), new TestUpdates { Trouble = "No web" });
-        await UpdatePages.CheckAsync(answers, updates);
+        await UpdatePages.CheckAsync(answers, updates, answers.Browse);
         Assert.Equal("No web", answers.Said[^1]);
         updates.Trouble = null;
         updates.Newer = null;
-        await UpdatePages.CheckAsync(answers, updates);
+        await UpdatePages.CheckAsync(answers, updates, answers.Browse);
         Assert.Equal("Nothing newer", answers.Said[^1]);
         Assert.Empty(answers.Opened);
 
         updates.Newer = new TestUpdates().Newer;
-        await UpdatePages.CheckAsync(answers, updates);
+        await UpdatePages.CheckAsync(answers, updates, answers.Browse);
         var (update, skip, _, _) = Parts(answers.Opened[0]);
         updates.Gets = static (_, _) => throw new InvalidDataException("The download isn't complete.");
         await update.Run();
@@ -113,7 +113,7 @@ public sealed class UpdatePagesTests
     public async Task Closing_the_window_stops_the_download()
     {
         var (answers, updates) = (new Answers(), new TestUpdates { Gets = static (_, stop) => Task.Delay(Timeout.Infinite, stop) });
-        await UpdatePages.CheckAsync(answers, updates);
+        await UpdatePages.CheckAsync(answers, updates, answers.Browse);
         var running = Parts(answers.Opened[0]).Update.Run();
         answers.Opened[0].OnClosed();
         await running.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
@@ -125,7 +125,7 @@ public sealed class UpdatePagesTests
     public async Task A_copy_that_cannot_be_replaced_says_why()
     {
         var (answers, updates) = (new Answers(), new TestUpdates { WhyNot = "It was built here" });
-        await UpdatePages.CheckAsync(answers, updates);
+        await UpdatePages.CheckAsync(answers, updates, answers.Browse);
         Assert.False(Parts(answers.Opened[0]).Update.CanRun!());
         Assert.Contains("It was built here.", answers.Opened[0].All[0].Tabs[0].Fields.OfType<TextField>().Single().Value, StringComparison.Ordinal);
     }

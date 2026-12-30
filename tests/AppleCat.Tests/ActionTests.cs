@@ -515,6 +515,53 @@ public sealed class ActionTests
     });
 
     [Fact]
+    public void A_link_for_an_unusual_program_is_asked_about() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        var actions = new ChatActions(app.App, window);
+
+        // With and without the question about fake ones, from a message, a page and a command.
+        foreach (var guards in new[] { true, false })
+        {
+            app.App.Preferences.GuardsLinks = guards;
+            await actions.BrowseAsync("gemini://cats.test/a");
+            await actions.OpenTargetAsync("ftp://cats.test/a.txt");
+            actions.OpenFromPage("ftp://cats.test/a.txt");
+        }
+
+        Assert.Equal(6, window.Risky.Count);
+        Assert.Equal("This ftp link goes to cats.test and opens in another program. Open it?", window.Asked[^1]);
+        Assert.Empty(window.Did);
+        window.Agrees.Enqueue(true);
+        await actions.BrowseAsync("gemini://cats.test/a");
+        app.App.Preferences.TrustedSites = ["cats.test"];
+        await actions.BrowseAsync("ftp://cats.test/a.txt");
+        Assert.Equal(["browse gemini://cats.test/a", "browse ftp://cats.test/a.txt"], window.Did);
+        Assert.Equal(7, window.Asked.Count);
+    });
+
+    [Fact]
+    public void Links_to_servers_and_people_open_only_as_what_they_are() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var window = new TestWindow(app.App);
+        var actions = new ChatActions(app.App, window);
+
+        // The question about the network is the one of AppleCat itself, and no other program gets the link.
+        await actions.BrowseAsync("ircs://irc.example.org/cats");
+        Assert.Single(window.Asked);
+        await actions.BrowseAsync("irc:///cats");
+        Assert.Equal("That link can't be opened, because it names no server", window.Said[^1]);
+        await actions.BrowseAsync("file:///etc/passwd");
+        Assert.Equal("That link can't be opened", window.Said[^1]);
+        Assert.Empty(window.Did);
+        await actions.BrowseAsync("mailto:ann@cats.test?subject=hi&attach=/etc/passwd");
+        Assert.Equal(["browse mailto:ann@cats.test"], window.Did);
+        Assert.Single(window.Asked);
+    });
+
+    [Fact]
     public void A_link_from_elsewhere_asks_first() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

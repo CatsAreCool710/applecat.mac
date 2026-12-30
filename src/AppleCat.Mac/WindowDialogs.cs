@@ -250,16 +250,16 @@ internal class WindowDialogs(Func<NSWindow> owner, Action<string> say) : IDialog
 
     public void Browse(string address)
     {
-        // An address comes from others. Only a page is opened, and never a program or a file.
-        if (!Uri.TryCreate(address, UriKind.Absolute, out var page) || (page.Scheme != Uri.UriSchemeHttp && page.Scheme != Uri.UriSchemeHttps && page.Scheme != Uri.UriSchemeMailto))
+        // An address comes from others. Only what is on a site or goes to a person is opened, and never a program or a file.
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var page) || page.Scheme is not ("http" or "https" or "mailto" or "ftp" or "gemini"))
         {
-            say("That can't be opened in the browser");
+            say("That link can't be opened");
             return;
         }
 
         if (NSUrl.FromString(page.AbsoluteUri) is not { } url || !NSWorkspace.SharedWorkspace.OpenUrl(url))
         {
-            say("The browser didn't open");
+            say(page.Scheme is "http" or "https" ? "The browser didn't open" : "No program on this Mac opened the link");
         }
     }
 

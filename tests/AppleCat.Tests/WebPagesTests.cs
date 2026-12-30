@@ -157,7 +157,8 @@ public sealed class WebPagesTests
         foreach (var hasWeb in new[] { true, false })
         {
             var dialogs = new Answers { HasWebPages = hasWeb };
-            ExtensionPages.Open(dialogs, app.App);
+            var followed = new List<string>();
+            ExtensionPages.Open(dialogs, app.App, openLink: followed.Add);
             var scripts = dialogs.Opened[0].All[0].Tabs[1];
             var how = scripts.Fields.OfType<ButtonsField>().SelectMany(f => f.Buttons).Single(b => b.Label == "_How to use it…");
             Assert.True(how.CanRun!());
@@ -169,6 +170,11 @@ public sealed class WebPagesTests
             Assert.Equal(hasWeb, field is WebField);
             Assert.Contains("Cats like this.", text, StringComparison.Ordinal);
             Assert.Contains("/purr ann: purrs at ann", text, StringComparison.Ordinal);
+
+            // A link in it goes where all others go, so what there is to ask about it is asked.
+            (field as WebField)?.Follow("ftp://cats.test/a");
+            Assert.Equal(hasWeb ? ["ftp://cats.test/a"] : [], followed);
+            Assert.Empty(dialogs.Asked);
 
             // The menu has it too, and only while the script is loaded.
             var list = scripts.Fields.OfType<ListField>().Single();

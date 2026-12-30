@@ -50,12 +50,13 @@ public static class WebPages
 
     /// <summary>How a script or plugin that is loaded is used, as a web page, or as text where there are none.</summary>
     /// <param name="where">Where the user is, for what its settings are now.</param>
-    public static Pages OfExtension(IDialogs dialogs, Extension extension, Conversation? where)
+    /// <param name="open">Opens the target of a link.</param>
+    public static Pages OfExtension(IDialogs dialogs, Extension extension, Conversation? where, Action<string> open)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(extension);
         var title = $"How to use {extension.Title}";
-        var page = new WebField(title, HelpPage.Of(extension, where), dialogs.Browse);
+        var page = new WebField(title, HelpPage.Of(extension, where), open);
         return Pages.Reading(title, f =>
         {
             if (dialogs.HasWebPages)

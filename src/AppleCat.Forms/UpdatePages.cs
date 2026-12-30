@@ -54,7 +54,8 @@ public interface IProgramUpdates
 public static class UpdatePages
 {
     /// <summary>Looks for a newer AppleCat because the user asked, and shows it or says that there is none.</summary>
-    public static async Task CheckAsync(IDialogs dialogs, IProgramUpdates updates)
+    /// <param name="open">Opens the target of a link.</param>
+    public static async Task CheckAsync(IDialogs dialogs, IProgramUpdates updates, Action<string> open)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(updates);
@@ -65,7 +66,7 @@ public static class UpdatePages
         }
         else if (updates.Found is { } found)
         {
-            Show(dialogs, updates, found);
+            Show(dialogs, updates, found, open);
         }
         else
         {
@@ -73,10 +74,10 @@ public static class UpdatePages
         }
     }
 
-    public static void Show(IDialogs dialogs, IProgramUpdates updates, ProgramRelease release)
+    public static void Show(IDialogs dialogs, IProgramUpdates updates, ProgramRelease release, Action<string> open)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
-        dialogs.Open(own => Make(own, updates, release));
+        dialogs.Open(own => Make(own, updates, release, open));
     }
 
     /// <summary>What is known of a version before it is installed, as Markdown.</summary>
@@ -84,7 +85,7 @@ public static class UpdatePages
         $"You have {updates.Version}." + (release.IsDev ? " This is a development build, which may have bugs." : "")
         + (updates.WhyNot is { } reason ? $" {reason}." : "") + $"\n\n{(release.Notes.Length > 0 ? release.Notes : "Nobody has written what is new.")}";
 
-    private static Pages Make(IDialogs own, IProgramUpdates updates, ProgramRelease release)
+    private static Pages Make(IDialogs own, IProgramUpdates updates, ProgramRelease release, Action<string> open)
     {
         ArgumentNullException.ThrowIfNull(own);
         ArgumentNullException.ThrowIfNull(updates);
@@ -98,7 +99,7 @@ public static class UpdatePages
         {
             if (own.HasWebPages)
             {
-                f.Add(new WebField(title, WebPages.HtmlOf(About(updates, release)), own.Browse));
+                f.Add(new WebField(title, WebPages.HtmlOf(About(updates, release)), open));
             }
             else
             {
@@ -118,7 +119,7 @@ public static class UpdatePages
                 own.Say(updates.Skip(release));
                 pages.Close();
             }),
-            new ButtonAction("Open web _page", () => own.Browse(release.Page.AbsoluteUri)),
+            new ButtonAction("Open web _page", () => open(release.Page.AbsoluteUri)),
         ]);
         pages.Closed += () =>
         {

@@ -27,6 +27,7 @@ public sealed class ExtensionPages
     private readonly ChatApp _app;
     private readonly IDialogs _dialogs;
     private readonly Func<string, Task>? _openSettings;
+    private readonly Action<string>? _openLink;
     private readonly Pages _pages;
     private readonly Kind[] _kinds;
 
@@ -34,9 +35,9 @@ public sealed class ExtensionPages
     private readonly CancellationToken _stop;
     private bool _isBusy;
 
-    private ExtensionPages(IDialogs dialogs, ChatApp app, Func<string, Task>? openSettings)
+    private ExtensionPages(IDialogs dialogs, ChatApp app, Func<string, Task>? openSettings, Action<string>? openLink)
     {
-        (_dialogs, _app, _openSettings) = (dialogs, app, openSettings);
+        (_dialogs, _app, _openSettings, _openLink) = (dialogs, app, openSettings, openLink);
         _kinds = [new(this, isPlugin: true), new(this, isPlugin: false)];
 
         // Scripts are first to see only when there are no plugins.
@@ -96,11 +97,12 @@ public sealed class ExtensionPages
 
     /// <summary>Opens the window beside the one that asks.</summary>
     /// <param name="openSettings">Opens the settings at a page.</param>
-    public static void Open(IDialogs dialogs, ChatApp app, Func<string, Task>? openSettings = null)
+    /// <param name="openLink">Opens the target of a link in what a script or plugin says about itself.</param>
+    public static void Open(IDialogs dialogs, ChatApp app, Func<string, Task>? openSettings = null, Action<string>? openLink = null)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(app);
-        dialogs.Open(own => new ExtensionPages(own, app, openSettings)._pages);
+        dialogs.Open(own => new ExtensionPages(own, app, openSettings, openLink)._pages);
     }
 
     /// <summary>Opening this window is asking for what is new, unless the user wants no such checks.</summary>
@@ -367,7 +369,7 @@ public sealed class ExtensionPages
         {
             if (Selected is { } row && App.Extensions.Find(row.Name) is { } loaded && loaded.IsPlugin == _isPlugin)
             {
-                Dialogs.Open(own => WebPages.OfExtension(own, loaded, App.Current));
+                Dialogs.Open(own => WebPages.OfExtension(own, loaded, App.Current, _all._openLink ?? (static _ => { })));
             }
         }
 
