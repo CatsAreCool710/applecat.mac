@@ -341,7 +341,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         {
             if (_app.Numbered.ElementAtOrDefault(number - 1) is { } wanted)
             {
-                if (wanted == Shown)
+                if (wanted == Shown?.Buffer)
                 {
                     _window.Say(wanted.Spoken);
                 }

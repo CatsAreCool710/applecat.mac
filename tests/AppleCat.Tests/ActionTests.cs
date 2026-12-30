@@ -152,6 +152,23 @@ public sealed class ActionTests
     };
 
     [Fact]
+    public void The_number_of_a_buffer_that_is_open_says_its_name() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var cats = app.Network.Open("#cats", ConversationKind.Channel);
+        var dogs = app.Network.Open("#dogs", ConversationKind.Channel);
+        var own = app.App.AddWindow("pets", Levels.None)!;
+        app.App.Hold(own, cats);
+        app.App.Hold(own, dogs);
+        app.App.Current = cats;
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        var number = app.App.Numbered.ToList().IndexOf(own) + 1;
+        Assert.True(actions.Press(Keys("Alt+" + number)));
+        Assert.Equal(own.Spoken, Assert.Single(window.Said));
+    });
+
+    [Fact]
     public void Keys_go_to_conversations_and_say_messages() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
