@@ -90,7 +90,13 @@ public sealed class ChoiceField(string label, IReadOnlyList<string> choices, int
     {
         get;
         set => Set(ref field, value);
-    } = Math.Clamp(value, 0, Math.Max(0, choices.Count - 1));
+    } = Initial(choices, value);
+
+    private static int Initial(IReadOnlyList<string> choices, int value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(value);
+        return Math.Min(value, Math.Max(0, choices.Count - 1));
+    }
 
     /// <summary>There are others to choose from.</summary>
     public event Action? Filled;
@@ -98,9 +104,10 @@ public sealed class ChoiceField(string label, IReadOnlyList<string> choices, int
     /// <summary>Gives others to choose from, and the one of them that is chosen.</summary>
     public void Fill(IReadOnlyList<string> choices, int value)
     {
+        var selected = Initial(choices, value);
         Choices = choices;
         Filled?.Invoke();
-        Value = Math.Clamp(value, 0, Math.Max(0, choices.Count - 1));
+        Value = selected;
     }
 }
 
@@ -431,6 +438,19 @@ public sealed class Form(string title = "")
         }
 
         return added;
+    }
+
+    /// <summary>A saved choice might no longer be offered. Keep it unless the user chooses another.</summary>
+    internal void NamedChoice(string label, IReadOnlyList<string> names, IReadOnlyList<string> values, int at, string value, Action<string> keep)
+    {
+        var shown = at >= 0 ? at : names.Count;
+        Choice(label, at >= 0 ? names : [.. names, value], shown, v =>
+        {
+            if (v != shown)
+            {
+                keep(values[v]);
+            }
+        });
     }
 
     // Fields hidden or turned off since they were filled in weren't checked with the rest.

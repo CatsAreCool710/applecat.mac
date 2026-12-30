@@ -1058,6 +1058,39 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void A_choice_must_be_in_the_list()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ChoiceField("Choose", ["one"], -1));
+        var choice = new ChoiceField("Choose", ["one"], 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => choice.Fill(["two"], -1));
+        Assert.Equal("one", Assert.Single(choice.Choices));
+    }
+
+    [Theory]
+    [InlineData("", "Chosen parts")]
+    [InlineData("future", "future")]
+    public void A_network_keeps_the_ban_type_that_was_left_alone(string own, string shown) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.Preferences.BanType = BanKind.Custom;
+        app.App.Preferences.BanParts = BanParts.Nick | BanParts.Domain;
+        if (own.Length > 0)
+        {
+            app.Network.Config.Own["ban_type"] = own;
+        }
+
+        var answers = new Answers();
+        answers.Next.Enqueue(pages =>
+        {
+            var choice = Find<ChoiceField>(pages, "Ban by default");
+            Assert.Equal(shown, choice.Choices[choice.Value]);
+            return true;
+        });
+        await NetworkPages.EditAsync(answers, app.App, app.Network).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(own, app.Network.Config.Own.GetValueOrDefault("ban_type", ""));
+    });
+
+    [Fact]
     public void The_same_server_twice_is_refused_and_the_one_there_is_chosen() => OneThread.Run(async () =>
     {
         await using var app = new TestApp(new NetworkConfig { Name = "Net", Host = "irc.example.org", Nick = "me", OtherServers = ["irc2.example.org 6697", "irc3.example.org"] });

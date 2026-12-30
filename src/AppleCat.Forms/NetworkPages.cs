@@ -874,7 +874,13 @@ public sealed class NetworkPages
         }
         else
         {
-            f.Choice(label, choices, option.Choices.IndexOf(value), v => Keep(option.Choices[v]));
+            var at = option.Choices.IndexOf(value);
+            if (at < 0 && value.IndexOf(' ', StringComparison.Ordinal) is > 0 and var space)
+            {
+                at = option.Choices.IndexOf(value[..space]);
+            }
+
+            f.NamedChoice(label, choices, option.Choices, at, value, Keep);
         }
     }
 

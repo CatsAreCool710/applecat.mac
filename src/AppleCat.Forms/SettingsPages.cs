@@ -363,7 +363,7 @@ public sealed class SettingsPages
                 break;
             case ExtensionSettingKind.Choice:
                 var names = setting.ChoiceLabels.Length == setting.Choices.Length ? setting.ChoiceLabels : setting.Choices;
-                f.Choice(label, names, setting.Choices.IndexOf(value), v => Keep(setting.Choices[v]));
+                f.NamedChoice(label, names, setting.Choices, setting.Choices.IndexOf(value), value, Keep);
                 break;
             case ExtensionSettingKind.Secret:
                 var secret = f.Secret(label, value);
@@ -761,7 +761,7 @@ public sealed class SettingsPages
         Percent(f, "Text size of the buffer l_ist", _partSizes, _p.TreeSize, (p, v) => p.TreeSize = v);
         AddDensity(f);
         var fonts = FontsWith(_p.WindowFont);
-        Pick(f, "Window _font", fonts, Array.FindIndex(fonts, n => n.Equals(_p.WindowFont, StringComparison.OrdinalIgnoreCase)), (p, v) => p.WindowFont = v <= 0 ? "" : fonts[v]);
+        Pick(f, "Window _font", fonts, Math.Max(0, Array.FindIndex(fonts, 1, n => n.Equals(_p.WindowFont, StringComparison.OrdinalIgnoreCase))), (p, v) => p.WindowFont = v <= 0 ? "" : fonts[v]);
         f.Note("For lists, dialogs, the message box and the status bar. Messages have a font of their own, on the tab Message list.");
         if (Has(WindowTraits.TitleBar))
         {
@@ -862,7 +862,7 @@ public sealed class SettingsPages
         // One that isn't here stays as it is: the settings can come from another computer.
         string[] names = ["Default", .. voice.Names.Append(_p.Voice).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
         string Named(int at) => at <= 0 ? "" : names[at];
-        var which = f.Choice("_Voice", names, Array.FindIndex(names, n => n.Equals(_p.Voice, StringComparison.OrdinalIgnoreCase)), v => _p.Voice = Named(v));
+        var which = f.Choice("_Voice", names, Math.Max(0, Array.FindIndex(names, 1, n => n.Equals(_p.Voice, StringComparison.OrdinalIgnoreCase))), v => _p.Voice = Named(v));
         if (voice.More is { } more)
         {
             _ = FillAsync(more);
@@ -943,7 +943,7 @@ public sealed class SettingsPages
         Pick(f, "Roles (op, bot _and so on)", ["None", "Signs, @ann", "Words, op ann", "Icons"], (int)_p.MessageRoles, (p, v) => p.MessageRoles = (RoleStyle)v);
         Tick(f, "Space before nicks without a status in the channel, when others have a sign", _p.ShowsEmptyMode, (p, v) => p.ShowsEmptyMode = v);
         var fonts = FontsWith(_p.Font);
-        Pick(f, "_Font", fonts, Array.FindIndex(fonts, n => n.Equals(_p.Font, StringComparison.OrdinalIgnoreCase)), (p, v) => p.Font = v == 0 ? "" : fonts[v]);
+        Pick(f, "_Font", fonts, Math.Max(0, Array.FindIndex(fonts, 1, n => n.Equals(_p.Font, StringComparison.OrdinalIgnoreCase))), (p, v) => p.Font = v == 0 ? "" : fonts[v]);
         f.Note($"{OwnFonts.LowVision}, made for people with low vision, and {OwnFonts.Dyslexia}, for people with dyslexia, come with AppleCat.");
         _spacing = Pick(f, "_Spacing", ["Tight", "Normal", "Relaxed"], (int)_p.Spacing, (p, v) => p.Spacing = (MessageSpacing)v);
         _lineHeight = Percent(f, "Line _height", _lineHeights, _p.LineHeight, (p, v) => p.LineHeight = v);
