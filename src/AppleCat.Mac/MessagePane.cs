@@ -374,7 +374,7 @@ internal sealed class MessagePane : NSView
             TranslatesAutoresizingMaskIntoConstraints = false;
             AccessibilityElement = false;
             ClipsToBounds = true;
-            AddTrackingArea(new NSTrackingArea(CGRect.Empty, NSTrackingAreaOptions.MouseMoved | NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInKeyWindow | NSTrackingAreaOptions.InVisibleRect, this, null));
+            Views.Track(this, moves: true);
         }
 
         public override bool IsFlipped => true;

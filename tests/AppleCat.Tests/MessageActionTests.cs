@@ -113,6 +113,21 @@ public sealed class MessageActionTests
     }
 
     [Fact]
+    public void Closed_windows_and_splits_release_their_views_after_the_close_event()
+    {
+        var views = Read("Views.cs");
+        Assert.Contains("Later(() => LetGo(window))", views, StringComparison.Ordinal);
+        Assert.Contains("window.ContentView = new NSView()", views, StringComparison.Ordinal);
+        Assert.Contains("window.WeakDelegate = null;", views, StringComparison.Ordinal);
+        Assert.Contains("Views.Later(() => Views.LetGo(pane.View))", Read("MainWindow.Splits.cs"), StringComparison.Ordinal);
+        var rows = Read("RowsView.cs");
+        Assert.Contains("Listen(item, isOn: false);", rows, StringComparison.Ordinal);
+        Assert.Contains("_items.Clear();", rows, StringComparison.Ordinal);
+        Assert.Contains("Table.DoubleClick -= ", rows, StringComparison.Ordinal);
+        Assert.Contains("Table.Source = null;", rows, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_press_in_a_split_uses_that_pane_and_the_line_that_was_pressed()
     {
         var window = Read("MainWindow.cs");

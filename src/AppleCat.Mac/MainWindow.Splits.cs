@@ -265,6 +265,7 @@ internal sealed partial class MainWindow
         {
             In(pane, () => ShowConversation(null, isQuiet: true));
             pane.Close();
+            Views.Later(() => Views.LetGo(pane.View));
         }
     }
 

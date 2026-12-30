@@ -15,6 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Runtime.CompilerServices;
 using AppleCat.Core;
 using AppleCat.Forms;
 
@@ -28,6 +29,27 @@ internal static class Views
 
     /// <summary>The windows that are open. Without this, those that nothing else knows would be collected.</summary>
     private static readonly HashSet<NSWindow> Open = [];
+
+    private static readonly ConditionalWeakTable<NSView, NSTrackingArea> Tracking = [];
+
+    /// <summary>Only these areas belong to us. Other ones can be AppKit's.</summary>
+    public static void Track(NSView view, bool moves)
+    {
+        if (Tracking.TryGetValue(view, out _))
+        {
+            return;
+        }
+
+        var when = NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInKeyWindow | NSTrackingAreaOptions.InVisibleRect;
+        if (moves)
+        {
+            when |= NSTrackingAreaOptions.MouseMoved;
+        }
+
+        var area = new NSTrackingArea(CGRect.Empty, when, view, null);
+        Tracking.Add(view, area);
+        view.AddTrackingArea(area);
+    }
 
     public static NSTextField Label(string text, bool wraps = true)
     {
@@ -266,7 +288,109 @@ internal static class Views
     {
         if (Open.Add(window))
         {
-            window.WillClose += (_, _) => Open.Remove(window);
+            window.WillClose += (_, _) =>
+            {
+                Open.Remove(window);
+                // AppKit still has work to do with the window in WillClose.
+                Later(() => LetGo(window));
+            };
+        }
+    }
+
+    private static void LetGo(NSWindow window)
+    {
+        window.MakeFirstResponder(null);
+        window.WeakDelegate = null;
+        if (window is OrderedWindow ordered)
+        {
+            ordered.Parts = null;
+        }
+
+        if (window.ContentView is { } content)
+        {
+            window.ContentView = new NSView();
+            LetGo(content);
+        }
+    }
+
+    /// <summary>A closed window, a page off the screen, or a split that was taken out.</summary>
+    public static void LetGo(NSView root)
+    {
+        var seen = new HashSet<NSView>();
+        Visit(root);
+
+        void Visit(NSView view)
+        {
+            if (!seen.Add(view))
+            {
+                return;
+            }
+
+            if (Tracking.Remove(view, out var area))
+            {
+                view.RemoveTrackingArea(area);
+                area.Dispose();
+            }
+
+            // Only take apart what we put together. Leave the insides of AppKit's controls alone.
+            switch (view)
+            {
+                case NSScrollView scroll:
+                    if (scroll.DocumentView is { } document)
+                    {
+                        Visit(document);
+                    }
+
+                    break;
+                case NSTabView tabs:
+                    tabs.WeakDelegate = null;
+                    foreach (var item in tabs.Items)
+                    {
+                        if (item.View is { } page)
+                        {
+                            Visit(page);
+                        }
+                    }
+
+                    break;
+                case NSStackView stack:
+                    foreach (var part in stack.ArrangedSubviews.Concat(stack.DetachedViews).ToList())
+                    {
+                        Visit(part);
+                    }
+
+                    break;
+                case KeyTable rows:
+                    rows.LetGo();
+                    break;
+                case NSTextView text:
+                    text.WeakDelegate = null;
+                    text.Menu = null;
+                    break;
+                case NSControl control:
+                    if (control is NSTextField box)
+                    {
+                        box.WeakDelegate = null;
+                    }
+
+                    control.Target = null;
+                    if (control is not NSPopUpButton)
+                    {
+                        control.Menu = null;
+                    }
+
+                    break;
+                default:
+                    if (view.GetType() == typeof(NSView) || view.GetType().Assembly == typeof(Views).Assembly)
+                    {
+                        foreach (var child in view.Subviews)
+                        {
+                            Visit(child);
+                        }
+                    }
+
+                    break;
+            }
         }
     }
 

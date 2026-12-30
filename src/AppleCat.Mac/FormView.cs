@@ -631,7 +631,7 @@ internal sealed class FormView
             {
                 field = value;
                 value?.IsSeen = Window is not null;
-                AddTrackingArea(new NSTrackingArea(CGRect.Empty, NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInKeyWindow | NSTrackingAreaOptions.InVisibleRect, this, null));
+                Views.Track(this, moves: false);
             }
         }
 

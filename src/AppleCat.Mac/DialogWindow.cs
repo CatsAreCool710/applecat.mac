@@ -224,6 +224,14 @@ internal sealed class DialogWindow
 
             Finish(false);
             _pages.OnClosed();
+            // Only the open category is in the window.
+            foreach (var (view, _, _) in _views)
+            {
+                if (view.Superview is null)
+                {
+                    Views.Later(() => Views.LetGo(view));
+                }
+            }
         };
         _window.DidBecomeKey += (_, _) =>
         {

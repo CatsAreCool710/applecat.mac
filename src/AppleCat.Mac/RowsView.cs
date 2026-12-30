@@ -529,6 +529,29 @@ internal sealed class KeyTable : NSTableView, IRowTable
     /// <summary>It got the keyboard, or lost it.</summary>
     public Action<bool>? Focused { get; set; }
 
+    public Action? Closed { get; set; }
+
+    public void LetGo()
+    {
+        Closed?.Invoke();
+        Closed = null;
+        Pressed = null;
+        MenuWanted = null;
+        Choose = static () => { };
+        ActionsFor = null;
+        MiddleClicked = null;
+        AllSelected = null;
+        Copied = null;
+        Pasted = null;
+        Focused = null;
+        Pointed = null;
+        Spotted = null;
+        Moved = null;
+        _pointed = null;
+        Menu = null;
+        Target = null;
+    }
+
     /// <summary>Who is at a place in the table, for what comes up when the mouse points there.</summary>
     public Func<CGPoint, NickAt?>? Pointed
     {
@@ -537,7 +560,7 @@ internal sealed class KeyTable : NSTableView, IRowTable
         {
             if (field is null && value is not null)
             {
-                AddTrackingArea(new NSTrackingArea(CGRect.Empty, NSTrackingAreaOptions.MouseMoved | NSTrackingAreaOptions.MouseEnteredAndExited | NSTrackingAreaOptions.ActiveInKeyWindow | NSTrackingAreaOptions.InVisibleRect, this, null));
+                Views.Track(this, moves: true);
             }
 
             field = value;
@@ -828,13 +851,8 @@ internal sealed class RowsView<T>
         Table.AddColumn(new NSTableColumn("row") { ResizingMask = NSTableColumnResizing.Autoresizing });
         Table.Source = _source;
         Table.Choose = () => Choose();
-        Table.DoubleClick += (_, _) =>
-        {
-            if (!Table.WasOnSpot)
-            {
-                Choose();
-            }
-        };
+        Table.DoubleClick += OnDoubleClick;
+        Table.Closed = Close;
         Table.MiddleClicked = at =>
         {
             if (at < _items.Count)
@@ -848,6 +866,32 @@ internal sealed class RowsView<T>
             _ => Pressed?.Invoke(keys) == true,
         };
         Scroll = Views.Scrolled(Table);
+    }
+
+    private void OnDoubleClick(object? sender, EventArgs e)
+    {
+        if (!Table.WasOnSpot)
+        {
+            Choose();
+        }
+    }
+
+    private void Close()
+    {
+        Table.DoubleClick -= OnDoubleClick;
+        Table.Source = null;
+        foreach (var item in _items)
+        {
+            Listen(item, isOn: false);
+        }
+
+        _items.Clear();
+        _lost = null;
+        Pressed = null;
+        Chosen = null;
+        MiddleClicked = null;
+        SelectionChanged = null;
+        Redrawn = null;
     }
 
     public KeyTable Table { get; }

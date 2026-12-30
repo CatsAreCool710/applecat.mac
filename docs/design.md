@@ -36,6 +36,7 @@ How it is used here:
 - **What is only to read is a web page,** where it has headings and links: the guide, the commands, what is new, pages of scripts. VoiceOver is good at those. The system's WebKit shows them without page scripts and without the network, and a link goes to AppleCat, which opens it as any other.
 - **Tabs are AppKit's,** and Control+Tab says the name of the tab it goes to.
 - **Command stands for Ctrl and Option for Alt.** Settings keep the names of Windows, so a backup works on every system. The window looks at the keys before the menus do, because the user can change them.
+- **A window lets go of its views after it closes.** AppKit still uses them during the close. On the next turn, detach the content view and stop the lists listening to their rows. A removed split and the pages of a dialog that were out of sight do the same. AppKit can still own parts of a control, and other windows can share pictures, colors and fonts, so leave those to their owners.
 - **A buffer can have a window of its own.** The window in front decides which buffer is the open one, and the menu bar belongs to that window.
 - **Text that is only to read can be "edited",** but every change is refused. Otherwise a text view has no caret, and the arrows only scroll.
 - **Whether the screen is locked** comes from a notice that the system sends to all programs, but doesn't document. If it ever stops, nobody is set away by it, and nothing else changes.
