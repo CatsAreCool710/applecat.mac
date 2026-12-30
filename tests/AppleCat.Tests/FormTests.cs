@@ -1022,6 +1022,41 @@ public sealed class FormTests
     });
 
     /// <summary>Its password is kept by address and port, so the second one took it away.</summary>
+    [Theory]
+    [InlineData("0", false)]
+    [InlineData("65536", false)]
+    [InlineData("66670", false)]
+    [InlineData("", true)]
+    [InlineData("6697", true)]
+    public void Changing_the_first_server_never_drops_the_old_one(string typed, bool changes) => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp(new NetworkConfig { Name = "Net", Host = "one.test", Nick = "me", OtherServers = ["two.test 7000"] });
+        var answers = new Answers();
+        answers.Next.Enqueue(pages =>
+        {
+            Field? focus = null;
+            pages.Going += field => focus = field;
+            var port = Find<TextField>(pages, "Port");
+            var host = Find<TextField>(pages, "Server address");
+            var others = Find<ListField>(pages, "Other servers");
+            port.Value = typed;
+            Press(pages, "Make it the first");
+            Assert.Equal(changes ? "two.test" : "one.test", host.Value);
+            Assert.Equal(changes ? "7000" : typed, port.Value);
+            Assert.StartsWith(changes ? "one.test" : "two.test", Assert.Single(others.Rows), StringComparison.Ordinal);
+            if (!changes)
+            {
+                Assert.Same(port, focus);
+                Assert.Contains("65535", Assert.Single(answers.Said), StringComparison.Ordinal);
+            }
+
+            return changes;
+        });
+        await NetworkPages.EditAsync(answers, app.App, app.Network).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(2, app.Network.Config.Servers.Length);
+        Assert.Contains(app.Network.Config.Servers, entry => entry.Host == "one.test" && entry.Port == 6697);
+    });
+
     [Fact]
     public void The_same_server_twice_is_refused_and_the_one_there_is_chosen() => OneThread.Run(async () =>
     {

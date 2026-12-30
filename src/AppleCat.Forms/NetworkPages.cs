@@ -454,7 +454,8 @@ public sealed class NetworkPages
         }
 
         // What was in the fields goes into the list.
-        void MakeFirst()
+        var oldPort = port.Value;
+        async Task MakeFirstAsync()
         {
             if (list.Selected < 0)
             {
@@ -463,6 +464,20 @@ public sealed class NetworkPages
 
             var (at, isEncrypted) = (list.Selected, tls.Value);
             var chosen = others[at];
+            if (host.Trimmed.Length > 0)
+            {
+                if (port.Trimmed.Length == 0)
+                {
+                    port.Value = oldPort;
+                }
+
+                if (TypedServer.ReadPort(port.Trimmed) is null)
+                {
+                    await _dialogs.RefuseAsync(_pages, port, "The port is a number from 1 to 65535, usually 6697");
+                    return;
+                }
+            }
+
             if (First() is { } first)
             {
                 others[at] = first;
@@ -474,6 +489,7 @@ public sealed class NetworkPages
 
             (host.Value, port.Value, password.Value) = (chosen.Server.Host, chosen.Server.PortIn(isEncrypted).ToString(CultureInfo.InvariantCulture), chosen.Password);
             (tls.Value, firstOptions) = (chosen.Server.IsEncrypted(isEncrypted), chosen.Server.Options);
+            oldPort = port.Value;
             Fill(at, focuses: true);
             _dialogs.Say($"{chosen.Server.Host} is the first server");
         }
@@ -485,7 +501,7 @@ public sealed class NetworkPages
             new ButtonAction("Add ser_ver…", () => ChangeAsync(-1)),
             new ButtonAction("E_dit server…", ChangeSelectedAsync),
             new ButtonAction("_Remove server", Remove),
-            new ButtonAction("Ma_ke it the first", MakeFirst));
+            new ButtonAction("Ma_ke it the first", MakeFirstAsync));
 
         // Before the fields of the first go into the settings, as the old servers have to be known.
         var before = All();
