@@ -496,6 +496,24 @@ public sealed class FormTests
     });
 
     [Fact]
+    public void Alias_changes_need_a_selection_and_removals_are_announced() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        app.App.Settings.Aliases = new() { ["hi"] = "/me waves" };
+        var answers = new Answers();
+        var pages = SettingsPages.Make(new(app.App, []), answers);
+        var list = Find<ListField>(pages, "Aliases");
+        list.Removed!();
+        Assert.Empty(list.Rows);
+        Assert.Equal("Removed hi", Assert.Single(answers.Said));
+        var aliases = pages.All.Single(g => g.Title == "Aliases").Tabs[0];
+        var change = aliases.Fields.OfType<ButtonsField>().SelectMany(b => b.Buttons).Single(b => Field.Plain(b.Label) == "Change…");
+        await change.Run().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal("No alias selected", answers.Said[^1]);
+        Assert.Empty(answers.Asked);
+    });
+
+    [Fact]
     public void Settings_are_changed_with_ok_and_not_before() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

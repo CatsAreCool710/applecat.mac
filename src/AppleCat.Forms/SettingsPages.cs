@@ -2448,22 +2448,34 @@ public sealed class SettingsPages
             Fill(name, focuses: true);
         }
 
-        string? Selected() => list.Selected < 0 ? null : aliases.Keys.ElementAt(list.Selected);
+        string? Selected() => list.Selected < 0 ? null : aliases.Keys.ElementAtOrDefault(list.Selected);
+        Task ChangeSelectedAsync()
+        {
+            if (Selected() is { } alias)
+            {
+                return ChangeAsync(alias);
+            }
+
+            _dialogs.Say("No alias selected");
+            return Task.CompletedTask;
+        }
+
         void Remove()
         {
             if (Selected() is { } gone)
             {
                 aliases.Remove(gone);
                 Fill(null, focuses: true);
+                _dialogs.Say($"Removed {gone}");
             }
         }
 
         Fill(null, focuses: false);
-        list.Chosen = () => ChangeAsync(Selected());
+        list.Chosen = ChangeSelectedAsync;
         list.Removed = Remove;
         f.Buttons(
             new ButtonAction("A_dd…", () => ChangeAsync(null)),
-            new ButtonAction("_Change…", () => ChangeAsync(Selected())),
+            new ButtonAction("_Change…", ChangeSelectedAsync),
             new ButtonAction("_Remove", Remove),
             new ButtonAction("Restore de_faults", () =>
             {
