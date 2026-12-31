@@ -143,6 +143,8 @@ public sealed record VoiceChoice(Func<IReadOnlyList<string>> Names, Action<strin
 /// <summary>Everything the user can choose. Nothing changes until it is accepted.</summary>
 public sealed class SettingsPages
 {
+    internal static readonly string[] TypingChoices = ["Off", "Current buffer", "Current buffer and private chats", "All buffers"];
+
     internal static readonly string[] FormattingChoices = ["Off", "Struck out only", "All"];
     private static readonly string[] TimePlaces = ["None", "Before the message", "After the message"];
 
@@ -1536,7 +1538,7 @@ public sealed class SettingsPages
         f.Check("Connec_tion status", _p.SpeaksConnection, v => _p.SpeaksConnection = v);
         f.Check("_Friends going online and offline", _p.SpeaksFriends, v => _p.SpeaksFriends = v);
         f.Check("Topic when you _join a channel", _p.SpeaksTopicOnJoin, v => _p.SpeaksTopicOnJoin = v);
-        f.Check("T_yping notifications", _p.SpeaksTyping, v => _p.SpeaksTyping = v);
+        f.Choice("T_yping in", TypingChoices, (int)_p.TypingSpeech, v => _p.TypingSpeech = (TypingFrom)v);
         f.Check("Who goes _away and comes back, where that is shown", _p.SpeaksAway, v => _p.SpeaksAway = v);
         f.Check("The first suggestion _when you pause while typing", _p.SpeaksSuggestions, v => _p.SpeaksSuggestions = v);
         f.Check("Scripts and plu_gins", _p.SpeaksScripts, v => _p.SpeaksScripts = v);
@@ -1550,7 +1552,7 @@ public sealed class SettingsPages
     {
         f.Check("Speak incoming messages when AppleCat is in the _background", _p.SpeaksInBackground, v => _p.SpeaksInBackground = v);
         f.Check("_Only mentions, private messages and notices to me", _p.SpeaksOnlyPersonalInBackground, v => _p.SpeaksOnlyPersonalInBackground = v);
-        f.Check("Who is _typing in the current buffer", _p.SpeaksTypingInBackground, v => _p.SpeaksTypingInBackground = v);
+        f.Check("Who is _typing", _p.SpeaksTypingInBackground, v => _p.SpeaksTypingInBackground = v);
         f.Check("Who goes _away and comes back, where that is shown", _p.SpeaksAwayInBackground, v => _p.SpeaksAwayInBackground = v);
         f.Check("Speak while the computer is _locked", _p.SpeaksWhenLocked, v => _p.SpeaksWhenLocked = v);
         f.Note("Typing and going away have their own choice here. Otherwise it is the same as under What is spoken, also for the buffers that are read.");
@@ -1637,7 +1639,8 @@ public sealed class SettingsPages
         var names = f.Check("Sho_w sound names in the status bar", _soundNames!.Value);
         names.Changed += () => _soundNames.Value = names.Value;
         _soundNames.Changed += () => names.Value = _soundNames.Value;
-        f.Check("Pla_y the typing sound when AppleCat is in the background", _p.PlaysTypingInBackground, v => _p.PlaysTypingInBackground = v);
+        f.Choice("Pla_y the typing sound for", TypingChoices, (int)_p.TypingSound, v => _p.TypingSound = (TypingFrom)v);
+        f.Check("Play the typin_g sound when AppleCat is in the background", _p.PlaysTypingInBackground, v => _p.PlaysTypingInBackground = v);
         f.Check("Play sounds of mentions and private messages in the buffer I'm _reading", _p.PlaysWhenReading, v => _p.PlaysWhenReading = v);
         f.Check("Play sounds of _joins, parts and quits that aren't shown", _p.SoundsHiddenEvents, v => _p.SoundsHiddenEvents = v);
         if (_host.Devices?.Invoke() is { } devices)

@@ -121,7 +121,10 @@ public static class ConversationPages
 
         if (c.IsTalk)
         {
-            f.Choice("When someone _types", ["As in Settings", "Nothing", "Sound", "Speech", "Sound and speech"], (int)c.Typing, v => c.Typing = (TypingNews)v);
+            f.Choice("_Typing sound", ["As in Settings", "Off", "Only while this buffer is open", "Always"], OfTyping(c.TypingSound), v => c.TypingSound = TypingOf(v));
+            Check(f, "Play it when AppleCat is in the bac_kground", c.PlaysTypingInBackground, v => c.PlaysTypingInBackground = v);
+            f.Choice("Speak t_yping", ["As in Settings", "Off", "Only while this buffer is open", "Always"], OfTyping(c.TypingSpeech), v => c.TypingSpeech = TypingOf(v));
+            Check(f, "Speak it when AppleCat is in the back_ground", c.SpeaksTypingInBackground, v => c.SpeaksTypingInBackground = v);
         }
 
         Check(f, "_Mute everything, including mentions" + (c.MutedUntil is { } until && until != DoNotDisturb.Always ? $" (until {Wording.Until(until, DateTimeOffset.UtcNow)})" : ""), c.IsMuted, v => c.IsMuted = v);
@@ -137,6 +140,11 @@ public static class ConversationPages
 
         return f;
     }
+
+    /// <summary>One conversation has no choice about private chats. One that says so counts as always.</summary>
+    private static int OfTyping(TypingFrom? from) => from switch { null => 0, TypingFrom.Off => 1, TypingFrom.Current => 2, _ => 3 };
+
+    private static TypingFrom? TypingOf(int index) => index switch { 1 => TypingFrom.Off, 2 => TypingFrom.Current, 3 => TypingFrom.All, _ => null };
 
     /// <summary>The levels that people mean most, as plain check boxes.</summary>
     private static Form Traffic(Conversation c)
