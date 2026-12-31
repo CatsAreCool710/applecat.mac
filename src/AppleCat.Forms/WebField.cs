@@ -64,7 +64,8 @@ public sealed record PageLook(WindowColors Colors, string Font, double Scale)
 /// </summary>
 /// <param name="body">What is below the title, as HTML.</param>
 /// <param name="open">Opens the target of a link.</param>
-public sealed class WebField(string title, string body, Action<string> open) : Field(Escape(title))
+/// <param name="ask">Opens other help, by what comes after /help, in a page of <see cref="HelpText"/>.</param>
+public sealed class WebField(string title, string body, Action<string> open, Action<string>? ask = null) : Field(Escape(title))
 {
     /// <summary>What a link to a place in the page itself begins with. The page has no address, which some engines need for it.</summary>
     private const string Here = "place:";
@@ -86,29 +87,15 @@ public sealed class WebField(string title, string body, Action<string> open) : F
     public event Action? Going;
 
     /// <summary>All of it as text, for where a page can't be shown after all.</summary>
-    public string Text => TextOf(body);
-
-    /// <summary>The same, and where in it the heading with an id begins. That is 0 when there is none.</summary>
-    public (string Text, int At) TextAt(string place)
+    public string Text
     {
-        var id = body.IndexOf($" id=\"{System.Net.WebUtility.HtmlEncode(place)}\"", StringComparison.Ordinal);
-        if (id < 0)
+        get
         {
-            return (Text, 0);
+            var text = new StringBuilder();
+            using var page = new HtmlParser().ParseDocument(body);
+            Write(text, page.Body!, "");
+            return text.ToString().Trim();
         }
-
-        var start = body.LastIndexOf('<', id);
-        var before = TextOf(body[..start]);
-        before += before.Length > 0 ? "\n\n" : "";
-        return (before + TextOf(body[start..]), before.Length);
-    }
-
-    private static string TextOf(string html)
-    {
-        var text = new StringBuilder();
-        using var page = new HtmlParser().ParseDocument(html);
-        Write(text, page.Body!, "");
-        return text.ToString().Trim();
     }
 
     /// <summary>Goes to a heading by its id, or to the top with nothing.</summary>
@@ -130,7 +117,14 @@ public sealed class WebField(string title, string body, Action<string> open) : F
     {
         if (address?.StartsWith(Here, StringComparison.Ordinal) == true)
         {
-            GoTo(Uri.UnescapeDataString(address[Here.Length..]));
+            if (ask is not null && HelpText.AskedBy("#" + address[Here.Length..]) is { } asked)
+            {
+                ask(asked);
+            }
+            else
+            {
+                GoTo(Uri.UnescapeDataString(address[Here.Length..]));
+            }
         }
         else if (!string.IsNullOrEmpty(address) && !address.StartsWith("about:", StringComparison.Ordinal))
         {

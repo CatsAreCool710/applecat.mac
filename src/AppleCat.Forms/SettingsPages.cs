@@ -711,7 +711,7 @@ public sealed class SettingsPages
         f.Check("S_uggestions as you type (commands, @nicks, #channels and :emoji)", _p.ShowsSuggestions, v => _p.ShowsSuggestions = v);
         f.Check("Say and show which ke_ys choose a suggestion", _p.TellsSuggestionKeys, v => _p.TellsSuggestionKeys = v);
         f.Check($"{enter} uses the _first suggestion", _p.EnterTakesSuggestion, v => _p.EnterTakesSuggestion = v);
-        f.Check("/help and a name op_ens the help window", _p.HelpOpensWindow, v => _p.HelpOpensWindow = v);
+        f.Check("/help and a name op_ens a window", _p.HelpOpensWindow, v => _p.HelpOpensWindow = v);
         f.Check("Turn names such as :_heart: into emoji", _p.WritesEmoji, v => _p.WritesEmoji = v);
         f.Choice("Emoji s_kin tone", [.. Enum.GetValues<SkinTone>().Select(t => t == SkinTone.None ? "None" : $"{SkinTones.NameOf(t)} {SkinTones.Apply("\U0001F44B", t)}")], (int)_p.SkinTone, v => _p.SkinTone = (SkinTone)v);
         f.Check("Start _replies with the nick they are for", _p.NamesInReplies, v => _p.NamesInReplies = v);
@@ -1327,6 +1327,7 @@ public sealed class SettingsPages
         f.Check("_Use this computer's clock for new messages (if the server's is wrong)", _p.UsesOwnClock, v => _p.UsesOwnClock = v);
         Pick(f, "_Brackets", ["None", "Square brackets", "Parentheses", "Angle brackets"], (int)_p.TimeBrackets, (p, v) => p.TimeBrackets = (Brackets)v);
         Tick(f, "Show on screen only when the time c_hanges", _p.ShowsTimeOnce, (p, v) => p.ShowsTimeOnce = v);
+        Tick(f, "_Indent command output without a time", _p.IndentsAnswers, (p, v) => p.IndentsAnswers = v);
         f.Check("Show _day changes", _p.ShowsDays, v => _p.ShowsDays = v);
         f.Levels(_dialogs, "_Timestamp levels", _p.TimeLevels, v => _p.TimeLevels = v);
     });

@@ -6,6 +6,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- `/set answer_indent on` moves what commands answer, such as `/help` and `/names`, in by two letters where it has no time on screen
+- `/help screenreaders` has the settings and commands that people with a screen reader look at first
 - `/set help_window on`, or the box on the Typing tab in Settings, has `/help` and a name open the help window at that instead of answering in the message list. There is a help page with every setting too
 - A setting for how many different sounds may play together. It is on the Flood protection tab under Sounds, and `/set sound_flood_together`. 1 is one sound at a time.
 - The guide gives the public channel for help
@@ -181,6 +183,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- With `/set help_window on`, `/help` and a name open a small window with only that, instead of a long page with everything. The names of other commands and settings in it are links, each opens in the same window, and Back returns. It works for everything that `/help` knows, such as `/help notifications` and `/help speech`
 - Tab and the suggestions offer settings, sounds, aliases and what comes after `/help`, `/ns`, `/cs` and `/znc` in alphabetical order
 - If you leave the message list on its last message, you come back to the newest one. Choose "Last position" for "Return to the list at" in Settings, or `/set list_newest off`, to always come back to the same message
 - Empty lists show why they are empty, such as No timers running, and more of them say it to VoiceOver

@@ -39,25 +39,24 @@ public static class WebPages
     /// <summary>Every command by category, with how it is used and examples.</summary>
     public static Pages Commands(ChatApp app, Action<string> open) => Of("Commands", HelpPage.Commands(app), open);
 
-    /// <summary>A page of the help, or its text where there are no web pages, and what goes to a heading in it by its id.</summary>
+    /// <summary>What /help says about one thing as a web page, or as text where there are none.</summary>
     /// <param name="open">Opens the target of a link.</param>
-    public static (Pages Pages, Action<string> GoTo) Of(IDialogs dialogs, HelpPlace place, Action<string> open)
+    /// <param name="ask">Shows other help that a link is to, by its name.</param>
+    public static Pages Of(IDialogs dialogs, HelpText text, Action<string> open, Action<string> ask)
     {
         ArgumentNullException.ThrowIfNull(dialogs);
-        ArgumentNullException.ThrowIfNull(place);
-        var page = new WebField(place.Title, place.Body, open);
-        if (dialogs.HasWebPages)
+        ArgumentNullException.ThrowIfNull(text);
+        return Pages.Reading(text.Title, f =>
         {
-            return (Pages.Reading(place.Title, f => f.Add(page)), page.GoTo);
-        }
-
-        Action<string> goTo = null!;
-        var pages = Pages.Reading(place.Title, f =>
-        {
-            var text = f.Reading("_Help", page.Text, fills: true);
-            goTo = to => text.GoTo(page.TextAt(to).At);
+            if (dialogs.HasWebPages)
+            {
+                f.Add(new WebField(text.Title, text.Body, open, ask));
+            }
+            else
+            {
+                f.Reading("_Help", string.Join("\n\n", text.Lines), fills: true);
+            }
         });
-        return (pages, goTo);
     }
 
     /// <summary>Markdown as a web page, or as text where there are none.</summary>

@@ -48,16 +48,19 @@ public sealed class WebPagesTests
     }
 
     [Fact]
-    public void Help_goes_to_a_heading_in_the_page_and_in_its_text()
+    public void Links_in_the_help_ask_for_other_help() => OneThread.Run(async () =>
     {
-        var place = new HelpPlace("Commands", "<h2>Chatting</h2>\n<p>Talk.</p>\n<h3 id=\"join\">/join CHANNEL</h3>\n<p>Goes there.</p>\n<h3 id=\"me\">/me TEXT</h3>\n", "join");
-        var page = new WebField(place.Title, place.Body, _ => { });
-        var (text, at) = page.TextAt("join");
-        Assert.StartsWith("/join CHANNEL", text[at..], StringComparison.Ordinal);
-        Assert.StartsWith("Chatting", text, StringComparison.Ordinal);
-        Assert.StartsWith("/me TEXT", page.TextAt("me").Text[page.TextAt("me").At..], StringComparison.Ordinal);
-        Assert.Equal((page.Text, 0), page.TextAt("cats"));
-    }
+        await using var t = new TestApp();
+        var text = new HelpText("Help for join", ["Joins a channel", "See also /help part, set timestamps"], name => new("Help for " + name, ["Leaves"], _ => null));
+        List<string> asked = [];
+        var field = new WebField(text.Title, text.Body, _ => { }, asked.Add);
+        var links = field.Html(new(WindowColors.Dark, "", 1)).Split("href=\"")[1..].Select(l => l[..l.IndexOf('"', StringComparison.Ordinal)]).ToList();
+        links.ForEach(field.Follow);
+        Assert.Equal(["part", "set timestamps"], asked);
+        Assert.Equal("", field.Place);
+        field.Follow("place:down");
+        Assert.Equal("down", field.Place);
+    });
 
     [Fact]
     public void A_page_has_its_title_and_the_look_of_the_program_and_gets_nothing_from_elsewhere()

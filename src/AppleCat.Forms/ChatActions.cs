@@ -15,6 +15,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Collections.Immutable;
 using System.Globalization;
 using AppleCat.Core;
 using AppleCat.Core.Extensions;
@@ -715,14 +716,9 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     bool IClientActions.OpensHelp => _app.Preferences.HelpOpensWindow;
 
-    bool IClientActions.ShowHelp(HelpPlace place)
+    bool IClientActions.ShowHelp(HelpText text)
     {
-        ShowHelp(place.Title, own =>
-        {
-            (var pages, _helpPlaces[place.Title]) = WebPages.Of(own, place, OpenFromPage);
-            return pages;
-        }, place.Body);
-        _helpPlaces[place.Title](place.Anchor);
+        ShowHelp(text, []);
         return true;
     }
 
@@ -748,8 +744,40 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     private readonly Dictionary<string, (Pages Pages, string Content)> _help = [];
 
-    /// <summary>What goes to a heading in each help page that /help opened.</summary>
-    private readonly Dictionary<string, Action<string>> _helpPlaces = [];
+    /// <summary>The window with what /help said last.</summary>
+    private Pages? _answer;
+
+    /// <summary>Shows what /help says about something, in place of what it said before.</summary>
+    /// <param name="before">What the user came from by its links, the last one first.</param>
+    private void ShowHelp(HelpText text, ImmutableStack<HelpText> before)
+    {
+        if (_answer is { IsClosed: false } there)
+        {
+            there.Close();
+        }
+
+        _window.Open(own =>
+        {
+            var pages = WebPages.Of(own, text, OpenFromPage, asked => _ = GoAsync(asked));
+            if (!before.IsEmpty)
+            {
+                pages.Extras.Add(new ButtonAction("_Back", () => ShowHelp(before.Peek(), before.Pop())));
+            }
+
+            pages.Extras.Add(new ButtonAction("_All commands", ShowCommands));
+            return _answer = pages;
+        });
+
+        async Task GoAsync(string asked)
+        {
+            // The page with the link is still telling about it.
+            await Task.Yield();
+            if (text.Find(asked) is { } next)
+            {
+                ShowHelp(next, before.Push(text));
+            }
+        }
+    }
 
     /// <summary>Shows something to read, or brings it up when it is open already. There is one window of each.</summary>
     /// <param name="content">What it says, where that isn't always the same. One that says something else goes away.</param>

@@ -75,6 +75,9 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
     /// <summary>Colors in a message still work when the terminal's background is unknown.</summary>
     public bool AllowsMessageColors { get; init; }
 
+    /// <summary>What is before the answer of a command that has no time, if the user wants that.</summary>
+    public const string Indent = "  ";
+
     /// <summary>The time as it is shown, or nothing.</summary>
     public string Time(ChatLine line) => preferences.ShownTime == TimePlace.None || line.ShownTime.Length == 0
         || (preferences.ShowsTimeOnce && line.HasTimeOfPrevious) ? ""
@@ -101,6 +104,11 @@ public sealed class LineComposer(Preferences preferences, bool hasColors, Rgb ba
         var isApart = preferences.Layout is MessageLayout.Columns or MessageLayout.Grouped;
         if (!line.IsChat)
         {
+            if (preferences.IndentsAnswers && line.IsAnswer && Time(line).Length == 0)
+            {
+                text.Add(new(Indent));
+            }
+
             AddFrom(text, line);
             AddIcon(text, line);
             AddTold(text, line);
