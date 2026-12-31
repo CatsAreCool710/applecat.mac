@@ -6,6 +6,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- Start options: `--connect Libera --join cats` goes there without a question, `--nick`, `--command`, `--no-connect` and `--no-scripts` are for one start, and `--temp` starts with new settings and deletes them on closing. `--help` lists them all
 - `/set answer_indent on` moves what commands answer, such as `/help` and `/names`, in by two letters where it has no time on screen
 - `/help screenreaders` has the settings and commands that people with a screen reader look at first
 - `/set help_window on`, or the box on the Typing tab in Settings, has `/help` and a name open the help window at that instead of answering in the message list. There is a help page with every setting too
@@ -183,6 +184,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- A link to a channel, opened in a new AppleCat, first asks for your nick
+- **A channel that you join is for now only.** AppleCat doesn't join it again at the next start, unless you add it with `/channel add #cats` or turn on Join on connect in its settings. Channels that were in your lists stay there: `/channel list` shows them, and `/channel remove #cats` takes one off. `/set autojoin_joined on` brings back the old way
 - With `/set help_window on`, `/help` and a name open a small window with only that, instead of a long page with everything. The names of other commands and settings in it are links, each opens in the same window, and Back returns. It works for everything that `/help` knows, such as `/help notifications` and `/help speech`
 - Tab and the suggestions offer settings, sounds, aliases and what comes after `/help`, `/ns`, `/cs` and `/znc` in alphabetical order
 - If you leave the message list on its last message, you come back to the newest one. Choose "Last position" for "Return to the list at" in Settings, or `/set list_newest off`, to always come back to the same message

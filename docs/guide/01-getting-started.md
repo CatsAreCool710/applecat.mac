@@ -64,6 +64,31 @@ If you have an account already, open the network's settings and fill it in under
 
 [Troubleshooting](troubleshooting) has the usual reasons, and how to report a problem. [With a screen reader](screen-readers) says what AppleCat does with VoiceOver.
 
+## Start options
+
+You can tell AppleCat what to do when it starts, in Terminal:
+
+- `--connect Libera` connects to that network, or to an address such as `irc.example.org:6697`. `-c` is the same.
+- `--join cats` joins #cats there, for this time only.
+- `--nick ann` uses that nick, for this time only. In a new data folder, it is kept. `-n` is the same.
+- `--command "/away lunch"` runs a command after that. You can give it more than once.
+- `--no-connect` doesn't connect to any network by itself, and `--no-scripts` loads no scripts and plugins.
+- `--temp` starts with new settings and no history, and deletes them when AppleCat closes.
+- `--data FOLDER` keeps settings, history and passwords in that folder.
+- `--quiet` starts without a window.
+- `--quit` closes the AppleCat that is running.
+- `--version` says which version it is, and `--help` lists all of these.
+
+For example, this has a data folder of its own, and goes to the channel each time:
+
+    open -n -a AppleCat --args --data ~/Chats --connect irc.example.org --join help
+
+To read what `--help` says, start the program inside the app:
+
+    /Applications/AppleCat.app/Contents/MacOS/AppleCat --help
+
+When AppleCat is running already, it does what the options say.
+
 ## Removing AppleCat
 
 In Settings, turn off Start AppleCat when I log in. If AppleCat opens irc: links, choose another program for them. Quit AppleCat with Command+Q, then move it from Applications to the Trash.

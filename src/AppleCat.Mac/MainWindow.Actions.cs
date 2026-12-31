@@ -466,6 +466,7 @@ internal sealed partial class MainWindow
     {
         // Both the command and the update window have already asked about the editor and long texts.
         IsUpdating = true;
+        _app.WillGoOn();
         await LeaveAsync();
     }
 

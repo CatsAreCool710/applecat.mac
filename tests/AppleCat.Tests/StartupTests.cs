@@ -42,8 +42,17 @@ public sealed class StartupTests
     [InlineData("--data=one", "--data", "two")]
     public void A_mistake_never_opens_the_usual_folder(params string[] args)
     {
-        var error = Assert.Throws<ArgumentException>(() => Start.Read(args));
+        var error = Assert.Throws<FormatException>(() => Start.Read(args));
         Assert.Contains(args[0].Split('=')[0], error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_start_for_one_time_makes_nothing_yet()
+    {
+        var start = Start.Read(["--temp"]);
+        Assert.True(start is { IsChosen: true, Options: { IsTemporary: true, Folder: null } });
+        Assert.True(Start.Read(["--help"]).Options.AsksForHelp);
+        Assert.True(Start.Read(["--quit"]).Options.Quits);
     }
 
     [Fact]
@@ -53,5 +62,14 @@ public sealed class StartupTests
         Assert.False(start.IsChosen);
         Assert.Equal(Start.Folder([]), start.Folder);
         Assert.Equal(["irc://example.org", "ircs://example.org"], start.Links);
+
+        start = Start.Read(["-NSDocumentRevisionsDebugMode", "YES", "-c", "Stormux", "--join=stormux", "-AppleLanguages", "(en)", "--quiet"]);
+        Assert.True(start.Options is { Connect: "Stormux", Channel: "stormux", IsQuiet: true });
+        Assert.Empty(start.Links);
+
+        // Others write links, so nothing after one is an option.
+        start = Start.Read(["irc://example.org", "--data", "elsewhere", "--link", "irc://example.net"]);
+        Assert.False(start.IsChosen);
+        Assert.Equal(["irc://example.org"], start.Links);
     }
 }

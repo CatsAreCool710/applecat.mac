@@ -40,7 +40,9 @@ internal static partial class Start
     /// <summary>The passwords of a data folder. The keychain can take minutes for its answer.</summary>
     /// <param name="ready">The folder that a backup is made ready in, for them to be written there.</param>
     public static ISecretStore Secrets(string folder, string? ready = null) =>
-        MacSecrets.Open(ready ?? folder, folder, Keychain, OldKeychain.Find,
+        // A folder for one time leaves nothing behind in the keychain.
+        TemporaryData.IsOne(folder) ? new MovableSecrets(ready ?? folder, new("keychain", "In the keychain", []) { Usual = PasswordStorage.Folder, HasChoice = false })
+        : MacSecrets.Open(ready ?? folder, folder, Keychain, OldKeychain.Find,
 
             // It was kept by the path that AppleCat was started with, and for restored passwords by that of their folder.
             folder, Folder([.. Environment.GetCommandLineArgs().Skip(1)]), Path.Combine(folder, "restore.new"));

@@ -195,10 +195,11 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
     /// <param name="secrets">The passwords of the data folder.</param>
     /// <param name="problem">What went wrong before, or null.</param>
-    public static MainWindow Open(string folder, ISecretStore secrets, string? problem, Action left)
+    public static MainWindow Open(string folder, ISecretStore secrets, string? problem, Action left, StartOptions options)
     {
         var speaker = new Speaker();
         var opened = Start.Open(folder, speaker, secrets, problem);
+        opened.App.Take(options);
         return new MainWindow(Frame(opened.App.Settings.Window), speaker, opened, folder, left, null, opened.App.Current, opened.App.Settings.Window);
     }
 
@@ -222,9 +223,9 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     /// <summary>Shows the window, and connects to what is connected to at the start.</summary>
     /// <param name="links">Links, and packages, to open once everything is there.</param>
     /// <param name="isQuiet">The system opened AppleCat at login, and not the user.</param>
-    public Task BeginAsync(IReadOnlyList<string> links, bool isQuiet) => RunAsync(BeginNowAsync(links, isQuiet));
+    public Task BeginAsync(IReadOnlyList<string> links, StartOptions options, bool isQuiet) => RunAsync(BeginNowAsync(links, options, isQuiet));
 
-    private async Task BeginNowAsync(IReadOnlyList<string> links, bool isQuiet)
+    private async Task BeginNowAsync(IReadOnlyList<string> links, StartOptions options, bool isQuiet)
     {
         (IsAway, _beganAt) = (true, Environment.TickCount64);
         if (isQuiet)
@@ -258,8 +259,16 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         }
 
         await _app.StartAsync();
+        bool IsNew() => !_app.Settings.IsSetUp && _app.Networks.All(n => n.Config.Nick.Length == 0);
+        var follows = links.Count == 0 && options.HasWishes;
         if (_comes is { } waiting)
         {
+            if (follows && !IsNew())
+            {
+                follows = false;
+                await _app.FollowAsync(options);
+            }
+
             // Everything else is for someone who is there.
             await waiting.Task;
             await TellAsync();
@@ -283,18 +292,20 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
             Say("The history can't be used: " + trouble);
         }
 
+        if (IsNew())
+        {
+            // Before anything is connected to, because that needs the nick.
+            await SetUpAsync();
+        }
+
         if (links.Count > 0)
         {
             links.ToList().ForEach(_toOpen.Enqueue);
             await OpenWaitingAsync();
         }
-        else if (!_app.Settings.IsSetUp && _app.Networks.All(n => n.Config.Nick.Length == 0))
+        else if (follows)
         {
-            await SetUpAsync();
-            if (_app.Current is null)
-            {
-                await _actions.ShowNetworksAsync();
-            }
+            await _app.FollowAsync(options);
         }
         else if (_app.Current is null)
         {
@@ -343,7 +354,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         {
             while (!All.Any(w => w._window.AttachedSheet is not null) && _toOpen.TryDequeue(out var text))
             {
-                await Front._actions.OpenLinkAsync(text);
+                await (StartOptions.FromText(text) is { } wishes ? _app.FollowAsync(wishes, isRunning: true) : Front._actions.OpenLinkAsync(text));
             }
         }
         finally

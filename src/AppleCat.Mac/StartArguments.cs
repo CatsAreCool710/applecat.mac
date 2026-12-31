@@ -15,61 +15,83 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using AppleCat.Core;
+using AppleCat.Core.Extensions;
+using AppleCat.Irc.Protocol;
+
 namespace AppleCat.Mac;
 
 internal static partial class Start
 {
+    /// <summary>Asks the one that is running to end. No link looks like that.</summary>
+    public const string QuitText = "--quit";
+
+    /// <summary>What <c>--help</c> says.</summary>
+    public const string Usage = $"""
+        Usage: AppleCat [OPTION]... [irc: LINK or PACKAGE]
+
+        {StartOptions.Usage}
+          --data FOLDER  keeps settings, history and passwords in that folder
+          --quiet        starts without a window. --background is the same
+          --quit         closes the AppleCat that is running
+          -v, --version  says which version this is
+          -h, --help     says this
+        """;
+
     public static string Folder(IReadOnlyList<string> args) => Read(args).Folder;
 
-    public static (string Folder, bool IsChosen, List<string> Links) Read(IReadOnlyList<string> args)
+    /// <summary>For the options that are the same on every system, and <c>--link</c>.</summary>
+    /// <exception cref="FormatException">One is wrong, and the message says what.</exception>
+    public static (string Folder, bool IsChosen, List<string> Links, StartOptions Options) Read(IReadOnlyList<string> args)
     {
-        string? folder = null;
-        List<string> links = [];
-        var options = true;
+        List<string> links = [], own = [];
         for (var i = 0; i < args.Count; i++)
         {
             var arg = args[i];
+            var hasNext = i + 1 < args.Count && !args[i + 1].StartsWith('-');
             if (arg == "--link")
             {
                 // AppleCat hands links to another copy, one --link for each. No more options after them.
-                options = false;
-                if (++i < args.Count && args[i].Length > 0)
+                for (; i + 1 < args.Count && args[i] == "--link"; i += 2)
                 {
-                    links.Add(args[i]);
+                    if (args[i + 1].Length > 0)
+                    {
+                        links.Add(args[i + 1]);
+                    }
                 }
 
-                continue;
+                break;
             }
 
-            if (!options || !arg.StartsWith("--", StringComparison.Ordinal))
+            if (!arg.StartsWith('-'))
             {
-                // macOS supplies its own arguments with one hyphen.
-                continue;
+                // A link or package. Nothing after it is an option.
+                own.AddRange(args.Skip(i));
+                break;
             }
 
-            if (arg != "--data" && !arg.StartsWith("--data=", StringComparison.Ordinal))
+            // macOS supplies its own arguments with one hyphen, and a value after some of them.
+            if (arg.StartsWith("--", StringComparison.Ordinal) || arg is "-c" or "-n" or "-h" or "-?" or "-v")
             {
-                throw new ArgumentException($"AppleCat doesn't know the option {arg}.");
+                own.Add(arg);
+                if (hasNext && !arg.Contains('=', StringComparison.Ordinal))
+                {
+                    own.Add(args[++i]);
+                }
             }
-
-            if (folder is not null)
+            else if (hasNext && !IsItem(args[i + 1]))
             {
-                throw new ArgumentException("Give --data only once. AppleCat opens one data folder at a time.");
+                i++;
             }
-
-            var given = arg == "--data"
-                ? ++i < args.Count && !args[i].StartsWith("--", StringComparison.Ordinal) ? args[i] : ""
-                : arg["--data=".Length..];
-            if (string.IsNullOrWhiteSpace(given))
-            {
-                throw new ArgumentException("Give a folder after --data.");
-            }
-
-            folder = Path.GetFullPath(given);
         }
 
-        return (folder ?? Path.Combine(Home, "Library", "Application Support", "AppleCat"), folder is not null, links);
+        var options = StartOptions.Read(own, text => IsItem(text) ? IrcLink.Parse(text) is null ? Path.GetFullPath(text) : text : null);
+        return (options.Folder ?? Path.Combine(Home, "Library", "Application Support", "AppleCat"), options.Folder is not null || options.IsTemporary,
+            [.. options.Items.Take(1), .. links], options);
     }
+
+    private static bool IsItem(string text) =>
+        IrcLink.Parse(text) is not null || (text.EndsWith(ExtensionPackage.Ending, StringComparison.OrdinalIgnoreCase) && File.Exists(text));
 
     private static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 }

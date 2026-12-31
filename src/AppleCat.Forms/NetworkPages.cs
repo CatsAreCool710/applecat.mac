@@ -756,12 +756,12 @@ public sealed class NetworkPages
     private Form OnConnect()
     {
         var (f, c) = (new Form(), _config);
-        var channels = c.Channels.Where(channel => !channel.IsLeft)
+        var channels = c.Channels.Where(NetworkEdits.IsInList)
             .Select(one => new ChannelRow(one.Name, one.HasKey, NetworkEdits.JoinsOnConnect(c, one.Name), one.Bots, Secret(Secrets.ChannelCommand(c.Id, one.Name)) ?? "")).ToList();
         var list = f.Add(new ListField("C_hannels") { Empty = "No channels" });
         void Fill(int selected, bool focuses) => list.Fill(channels.Select(one => one.ToString()), selected, focuses);
         void Forget(ChannelRow gone) => _newSecrets[Secrets.ChannelKey(c.Id, gone.Name)] = _newSecrets[Secrets.ChannelCommand(c.Id, gone.Name)] = "";
-        ChannelConfig? Kept(string name) => c.Channels.Find(channel => channel.IsLeft && _names.Equals(channel.Name, name));
+        ChannelConfig? Kept(string name) => c.Channels.Find(channel => !NetworkEdits.IsInList(channel) && _names.Equals(channel.Name, name));
         void Remove()
         {
             if (list.Selected >= 0)
@@ -824,11 +824,10 @@ public sealed class NetworkPages
         list.Removed = Remove;
         f.Buttons(new ButtonAction("_Add…", () => ChangeAsync(null)), new ButtonAction("_Edit…", ChangeSelectedAsync), new ButtonAction("_Remove", Remove));
 
-        // Channels that are only kept open aren't in the list, and stay as they are.
+        // Channels that are only open or joined for now aren't in the list, and stay as they are.
         f.Keep(() =>
         {
-            c.Channels = [.. channels.Select(one => new ChannelConfig { Name = one.Name, HasKey = one.HasKey, Bots = one.Bots }),
-                .. c.Channels.Where(o => o.IsLeft && !channels.Exists(one => _names.Equals(one.Name, o.Name)))];
+            c.Channels = NetworkEdits.ChannelsAfter(c, [.. channels.Select(one => (one.Name, one.HasKey, one.Bots, one.Joins))], _names);
             channels.ForEach(one => NetworkEdits.SetJoinsOnConnect(c, one.Name, one.Joins));
         });
         f.Lines("_Commands to run on connect, one per line", c.CommandsOnConnect, v => c.CommandsOnConnect = v);

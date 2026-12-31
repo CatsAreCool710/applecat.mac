@@ -65,26 +65,47 @@ internal static class Program
         string folder;
         bool isChosen;
         List<string> links;
+        StartOptions options;
         try
         {
-            (folder, isChosen, links) = Start.Read(args);
+            (folder, isChosen, links, options) = Start.Read(args);
         }
-        catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException)
+        catch (Exception e) when (e is FormatException or ArgumentException or IOException or NotSupportedException)
         {
+            // Whoever typed it in Terminal reads it there.
+            Console.Error.WriteLine(e.Message);
             NSApplication.Init();
             NSApplication.SharedApplication.ActivationPolicy = NSApplicationActivationPolicy.Regular;
             CantStart(e.Message);
             return 1;
         }
 
+        if (options.AsksForHelp || options.AsksForVersion)
+        {
+            Console.WriteLine(options.AsksForHelp ? Start.Usage : "AppleCat " + ChatApp.Version);
+            return 0;
+        }
+
         try
         {
+            if (options.Quits)
+            {
+                var isRunning = !options.IsTemporary && Directory.Exists(folder) && Quit(DataFolder.Real(folder));
+                Console.WriteLine(isRunning ? "AppleCat is closing" : "AppleCat isn't running");
+                return 0;
+            }
+
+            if (options is { IsTemporary: true, Folder: null })
+            {
+                folder = TemporaryData.Make();
+            }
+
             Start.Make(folder);
 
-            // From here on, a symbolic link to a folder is the same as the folder.
-            folder = DataFolder.Real(folder);
+            // From here on, a symbolic link to a folder is the same as the folder. One for one time is known by its path.
+            folder = TemporaryData.IsOne(folder) ? folder : DataFolder.Real(folder);
             ErrorLog.Path = Path.Combine(folder, "errors.log");
-            var instance = SingleInstance.Start(folder, links.FirstOrDefault() ?? "");
+            var instance = SingleInstance.Start(folder, links.FirstOrDefault() ?? (options.HasWishes ? options.ToText() : ""));
             if (instance is null)
             {
                 // The one that is running comes to the front.
@@ -112,7 +133,7 @@ internal static class Program
                 SynchronizationContext.SetSynchronizationContext(new MainThread());
             }
 
-            using var program = new AppDelegate(folder, instance, isChosen) { Items = [.. links.Select(link => (link, false))] };
+            using var program = new AppDelegate(folder, instance, isChosen, options) { Items = [.. links.Select(link => (link, File.Exists(link)))] };
             _program = program;
             NSApplication.SharedApplication.Delegate = program;
             NSApplication.SharedApplication.Run();
@@ -125,6 +146,13 @@ internal static class Program
             Fail(e, folder);
             return 1;
         }
+    }
+
+    /// <summary>Asks the one that is running to close. False when there is none.</summary>
+    private static bool Quit(string folder)
+    {
+        using var none = SingleInstance.Start(folder, Start.QuitText);
+        return none is null;
     }
 }
 
@@ -140,7 +168,8 @@ internal sealed class MainThread : SynchronizationContext
 
 /// <summary>What the system tells the program: that it has started, what to open, and that it is to end.</summary>
 /// <param name="isChosen">The folder was given at the start.</param>
-internal sealed class AppDelegate(string folder, SingleInstance instance, bool isChosen) : NSApplicationDelegate
+/// <param name="options">What else was given.</param>
+internal sealed class AppDelegate(string folder, SingleInstance instance, bool isChosen, StartOptions options) : NSApplicationDelegate
 {
     private readonly WaitingWindow _waiting = new(static () => NSApplication.SharedApplication.Terminate(null));
     private MainWindow? _window;
@@ -195,7 +224,7 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
         };
         _hasBegun = true;
         _links.AddRange(here);
-        if (_links.Count > 0 || !IsLogin)
+        if (_links.Count > 0 || !(IsLogin || options.IsQuiet))
         {
             _waiting.Want();
         }
@@ -217,7 +246,7 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
                 return;
             }
 
-            _window = MainWindow.Open(folder, secrets, problem, End);
+            _window = MainWindow.Open(folder, secrets, problem, End, options);
         }
 #pragma warning disable CA1031 // Whatever it is, it has to be told.
         catch (Exception e)
@@ -229,12 +258,18 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
             return;
         }
 
-        _ = _window.BeginAsync(_links, isQuiet: _links.Count == 0 && !_waiting.IsWanted);
+        _ = _window.BeginAsync(_links, options, isQuiet: _links.Count == 0 && !_waiting.IsWanted);
     }
 
     /// <summary>AppleCat was opened again while it was running, or a link was.</summary>
     private void Called(string text)
     {
+        if (text == Start.QuitText)
+        {
+            NSApplication.SharedApplication.Terminate(this);
+            return;
+        }
+
         if (_window is not null)
         {
             _window.Called(text);
@@ -402,6 +437,10 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
         else if (_window?.StartsAgain == true)
         {
             using var again = Process.Start("/usr/bin/open", ["-n", "-a", NSBundle.MainBundle.BundlePath, "--args", "--data", folder]);
+        }
+        else if (TemporaryData.IsOne(folder) && TemporaryData.Delete(folder) is { } problem)
+        {
+            Console.Error.WriteLine($"{folder} couldn't be deleted: {problem.Message}");
         }
 
         if (_isAsked)
