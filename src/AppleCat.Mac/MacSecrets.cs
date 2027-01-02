@@ -47,7 +47,19 @@ internal sealed partial class MacSecrets : SecretFile
     /// <param name="old">Asks for a key where it was kept before, by the path that AppleCat was started with then.</param>
     /// <param name="oldPaths">The paths to ask for there.</param>
     public static ISecretStore Open(string folder, string owner, IKeychain keychain, Func<string, KeyAnswer> old, params IReadOnlyList<string> oldPaths) =>
-        Saved(folder) is { Count: 0 } ? new LateSecrets(() => OpenKey(folder, owner, keychain, old, oldPaths)) : OpenKey(folder, owner, keychain, old, oldPaths);
+        Saved(folder) is { Count: 0 } ? new LateSecrets(() => OpenKey(folder, owner, keychain, old, oldPaths), isAtOnce: folder != owner) : OpenKey(folder, owner, keychain, old, oldPaths);
+
+    /// <summary>Calls something when the first password has the keychain asked, with what is over when it has answered.</summary>
+    public static void OnAsked(ISecretStore secrets, Action<Task> asked)
+    {
+        if (secrets is LateSecrets late)
+        {
+            late.Asked += asked;
+        }
+    }
+
+    /// <summary>Over when no password is on its way to the file any more.</summary>
+    public static Task SettledAsync(ISecretStore secrets) => secrets is LateSecrets late ? late.Asking : Task.CompletedTask;
 
     /// <summary>The keychain didn't give the key, which can be another matter the next time.</summary>
     public static bool CanAskAgain(ISecretStore secrets) => secrets is ForgetfulSecrets { IsUnreachable: true };
@@ -111,8 +123,10 @@ internal sealed partial class MacSecrets : SecretFile
 
         return new MacSecrets(folder, key!);
 
-        static ForgetfulSecrets Unreachable(string why) =>
-            new($"Your saved passwords can't be reached, because the keychain didn't give their key ({why}). Until it does, new ones are forgotten when AppleCat closes") { IsUnreachable = true };
+        ForgetfulSecrets Unreachable(string why) =>
+            new(saved is { Count: 0 } ? $"The keychain didn't give the key for saved passwords ({why}), so passwords are forgotten when AppleCat closes"
+                : $"Your saved passwords can't be reached, because the keychain didn't give their key ({why}). Until it does, new ones are forgotten when AppleCat closes")
+            { IsUnreachable = true };
     }
 
     /// <summary>Puts a key into the keychain. It only counts when the same one comes back.</summary>
@@ -187,34 +201,107 @@ internal sealed partial class MacSecrets : SecretFile
     [JsonSerializable(typeof(Dictionary<string, string>))]
     private sealed partial class Json : JsonSerializerContext;
 
-    /// <summary>For when nothing is saved yet. The first password opens the real ones.</summary>
-    private sealed class LateSecrets(Func<ISecretStore> open) : ISecretStore
+    /// <summary>
+    /// For when nothing is saved yet. The first password has the keychain asked, on another thread, as macOS
+    /// can want its password first. Until it answers, passwords are kept here, and AppleCat goes on.
+    /// </summary>
+    /// <param name="isAtOnce">Whoever keeps one waits for the keychain on a thread of their own, and has to know how it went.</param>
+    private sealed class LateSecrets(Func<ISecretStore> open, bool isAtOnce) : ISecretStore
     {
         private readonly Lock _lock = new();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _waiting = new();
         private volatile ISecretStore? _real;
+        private volatile string? _problem;
+        private volatile bool _isAsking;
 
-        public string? Problem => _real?.Problem;
+        /// <summary>The keychain is being asked, until this is over.</summary>
+        public event Action<Task>? Asked;
 
-        public IReadOnlyCollection<string> Names => _real?.Names ?? [];
+        /// <summary>What was asked of the keychain last.</summary>
+        public Task Asking { get; private set; } = Task.CompletedTask;
 
-        public string? Find(string name) => _real?.Find(name);
+        public string? Problem => _real is { } real ? real.Problem : _problem;
+
+        public IReadOnlyCollection<string> Names => _real?.Names ?? [.. _waiting.Keys];
+
+        public string? Find(string name) => _real is { } real ? real.Find(name) : _waiting.GetValueOrDefault(name);
 
         /// <summary>The file was read before, and has none.</summary>
-        public bool MayHave(string name) => _real?.MayHave(name) ?? false;
+        public bool MayHave(string name) => _real?.MayHave(name) ?? _waiting.ContainsKey(name);
 
-        public bool IsKept(string name) => _real?.IsKept(name) ?? false;
+        /// <summary>One that is on its way counts. If it isn't kept after all, <see cref="Problem"/> tells.</summary>
+        public bool IsKept(string name) => _real?.IsKept(name) ?? (_isAsking && _waiting.ContainsKey(name));
 
         public void Keep(string name, string? value)
         {
-            if (_real is null && !string.IsNullOrEmpty(value))
+            Task asking;
+            lock (_lock)
             {
-                lock (_lock)
+                if (_real is { } real)
                 {
-                    _real ??= open();
+                    real.Keep(name, value);
+                    return;
                 }
+
+                if (string.IsNullOrEmpty(value))
+                {
+                    _waiting.TryRemove(name, out _);
+                    return;
+                }
+
+                // After a no, only another password is a reason to ask again.
+                var isNew = _waiting.GetValueOrDefault(name) != value;
+                _waiting[name] = value;
+                if (isAtOnce && _problem is null)
+                {
+                    Open();
+                }
+
+                if (isAtOnce || _isAsking || !isNew)
+                {
+                    return;
+                }
+
+                _isAsking = true;
+                Asking = asking = Task.Run(Open);
             }
 
-            _real?.Keep(name, value);
+            Asked?.Invoke(asking);
+        }
+
+        private void Open()
+        {
+            ISecretStore secrets;
+            try
+            {
+                secrets = open();
+            }
+#pragma warning disable CA1031 // Nobody else would tell the user.
+            catch (Exception e)
+#pragma warning restore CA1031
+            {
+                ErrorLog.Write(e);
+                secrets = new ForgetfulSecrets($"Passwords can't be saved ({e.Message}), so they are forgotten when AppleCat closes");
+            }
+
+            lock (_lock)
+            {
+                if (secrets is ForgetfulSecrets)
+                {
+                    _problem = secrets.Problem + (isAtOnce ? "" : ". Saving another one asks the keychain again, and then keeps them all");
+                }
+                else
+                {
+                    foreach (var (name, value) in _waiting)
+                    {
+                        secrets.Keep(name, value);
+                    }
+
+                    _real = secrets;
+                }
+
+                _isAsking = false;
+            }
         }
     }
 

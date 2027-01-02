@@ -20,7 +20,6 @@ namespace AppleCat.Mac;
 /// <param name="quit">Ends AppleCat.</param>
 internal sealed class WaitingWindow(Action quit)
 {
-    private const string Text = "Waiting for the keychain";
     private NSWindow? _window;
     private bool _isWaiting;
     private bool _isOver;
@@ -81,7 +80,7 @@ internal sealed class WaitingWindow(Action quit)
         {
             var button = Views.Button("Quit AppleCat", quit);
             (button.KeyEquivalent, button.KeyEquivalentModifierMask) = ("q", NSEventModifierMask.CommandKeyMask);
-            var all = Views.Column(12, Views.Label(Text), Views.Label("macOS may ask whether AppleCat's key may be used, or want the password of the keychain. AppleCat goes on when that is answered."), button);
+            var all = Views.Column(12, Views.Label(KeychainWait.Waiting), Views.Label(KeychainWait.Why + " AppleCat goes on when that is answered."), button);
             all.EdgeInsets = new(20, 20, 20, 20);
             _window = Views.Window("AppleCat", 420, 160, isResizable: false);
 
@@ -96,6 +95,6 @@ internal sealed class WaitingWindow(Action quit)
         NSApplication.SharedApplication.Activate();
 
         // VoiceOver reads the title and the button by itself, and not the text.
-        Speaker.Announce(Text, NSAccessibilityPriorityLevel.High);
+        Speaker.Announce(KeychainWait.Waiting, NSAccessibilityPriorityLevel.High);
     }
 }

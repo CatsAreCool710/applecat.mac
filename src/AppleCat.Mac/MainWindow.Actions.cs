@@ -554,6 +554,16 @@ internal sealed partial class MainWindow
             ErrorLog.Write(e);
         }
 
+        try
+        {
+            // A password that was typed just now may still be on its way to the keychain.
+            await MacSecrets.SettledAsync(_app.Secrets).WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        catch (TimeoutException)
+        {
+            ErrorLog.Write("The keychain didn't answer before AppleCat closed, so the last passwords weren't saved");
+        }
+
         await _outside.Player.FinishAsync();
         _left();
     }

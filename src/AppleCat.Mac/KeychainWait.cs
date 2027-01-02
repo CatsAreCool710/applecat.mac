@@ -24,6 +24,9 @@ namespace AppleCat.Mac;
 /// </summary>
 internal static class KeychainWait
 {
+    public const string Waiting = "Waiting for the keychain";
+    public const string Why = "macOS may ask whether AppleCat's key may be used, or want the password of the keychain.";
+
     /// <summary>For so long nothing is said. Usually the answer is there sooner.</summary>
     internal static readonly TimeSpan Unsaid = TimeSpan.FromSeconds(1);
 
@@ -35,14 +38,9 @@ internal static class KeychainWait
         while (true)
         {
             var opening = Task.Run(open);
-            using (var answered = new CancellationTokenSource())
+            if (await TakesLongAsync(opening, clock))
             {
-                if (await Task.WhenAny(opening, Task.Delay(Unsaid, clock, answered.Token)) != opening)
-                {
-                    waits();
-                }
-
-                await answered.CancelAsync();
+                waits();
             }
 
             var secrets = await opening;
@@ -51,5 +49,29 @@ internal static class KeychainWait
                 return secrets;
             }
         }
+    }
+
+    /// <summary>Tells the user what AppleCat waits for while the first password is saved, when that takes long.</summary>
+    /// <param name="opening">Over when the keychain has answered.</param>
+    /// <param name="problem">Why the password wasn't saved, or null. That is told elsewhere.</param>
+    public static async Task TellAsync(Task opening, Func<string?> problem, Action<string> tell, TimeProvider clock)
+    {
+        if (await TakesLongAsync(opening, clock))
+        {
+            tell($"{Waiting}. {Why} Your password is saved when that is answered");
+            await opening;
+            if (problem() is null)
+            {
+                tell("Your password is saved");
+            }
+        }
+    }
+
+    private static async Task<bool> TakesLongAsync(Task opening, TimeProvider clock)
+    {
+        using var answered = new CancellationTokenSource();
+        var isLong = await Task.WhenAny(opening, Task.Delay(Unsaid, clock, answered.Token)) != opening;
+        await answered.CancelAsync();
+        return isLong;
     }
 }

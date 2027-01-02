@@ -63,7 +63,7 @@ They are in a file, encrypted with AES-GCM. The key is one entry in the keychain
 
 The keychain remembers which program made an entry, and asks before another one gets it. Without a certificate, each version of AppleCat is another program. So `/usr/bin/security` keeps the key and gets it back: it is part of macOS, and stays the same. The price is that any program of the user can ask it too, as is so with the protection that Windows has. With a certificate, AppleCat could do it by itself again. The key never stands on a command line, where all programs can see it, but goes in as a line to read.
 
-An entry goes by the real path of the data folder, whichever way led there, and so does the socket for a second start. While passwords are saved that no key opens, no new key is made: that would hide what may still be read with the right one. When the keychain can't be used, passwords are kept in memory only, and the user is told. A key beside the file would protect nothing.
+An entry goes by the real path of the data folder, whichever way led there, and so does the socket for a second start. While passwords are saved that no key opens, no new key is made: that would hide what may still be read with the right one. The first password that is saved has the keychain asked on another thread, as macOS can want its password, and the window must not stand still meanwhile. When the keychain can't be used, passwords are kept in memory only, and the user is told. A key beside the file would protect nothing.
 
 ## One at a time
 

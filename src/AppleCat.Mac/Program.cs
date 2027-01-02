@@ -418,6 +418,7 @@ internal sealed class AppDelegate(string folder, SingleInstance instance, bool i
     private void End()
     {
         _hasEnded = true;
+        Start.Keychain.Stop();
         instance.StopListening();
         if (_activity is not null)
         {

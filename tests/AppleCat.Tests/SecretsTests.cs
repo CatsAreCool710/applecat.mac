@@ -49,11 +49,18 @@ public sealed class SecretsTests : IDisposable
         return _old.GetValueOrDefault(path);
     }, [Data, .. oldPaths]);
 
+    /// <summary>Saves a password, and waits until the keychain has answered.</summary>
+    private static void Save(ISecretStore secrets, string name, string value)
+    {
+        secrets.Keep(name, value);
+        Assert.True(MacSecrets.SettledAsync(secrets).Wait(TimeSpan.FromSeconds(20)));
+    }
+
     /// <summary>Saves a password as an AppleCat of before did, which kept its key elsewhere.</summary>
     private byte[] SaveOld(string path, string name = "one")
     {
         var before = new FakeKeychain();
-        MacSecrets.Open(Data, Data, before, _ => default).Keep(name, "secret");
+        Save(MacSecrets.Open(Data, Data, before, _ => default), name, "secret");
         _old[path] = new(before.Keys[Data]);
         return before.Keys[Data];
     }
@@ -63,7 +70,7 @@ public sealed class SecretsTests : IDisposable
     {
         var first = Open();
         Assert.Equal((0, null), (_keychain.Asked, first.Find("one")));
-        first.Keep("one", "secret");
+        Save(first, "one", "secret");
         _keychain.Asked = 0;
         var second = Open();
         Assert.Equal(("secret", 1), (second.Find("one"), _keychain.Asked));
@@ -77,7 +84,7 @@ public sealed class SecretsTests : IDisposable
     public void Every_character_comes_back()
     {
         var bytes = string.Concat(Enumerable.Range(0, 256).Select(i => (char)i));
-        Open().Keep("otr/key", bytes);
+        Save(Open(), "otr/key", bytes);
         Assert.Equal(bytes, Open().Find("otr/key"));
     }
 
@@ -101,7 +108,7 @@ public sealed class SecretsTests : IDisposable
         (_keychain.WhyNotAdded, _keychain.GivesAnother) = (trouble, givesAnother);
         var secrets = Open();
         Assert.Equal(("secret", null), (secrets.Find("one"), secrets.Problem));
-        secrets.Keep("two", "more");
+        Save(secrets, "two", "more");
         (_keychain.WhyNotAdded, _keychain.GivesAnother) = (null, false);
 
         // What came back was another key, and the old one is still asked for then.
@@ -140,7 +147,7 @@ public sealed class SecretsTests : IDisposable
 
         // What the message says to do helps.
         File.Delete(SavedFile);
-        Open().Keep("two", "more");
+        Save(Open(), "two", "more");
         Assert.Equal("more", Open().Find("two"));
     }
 
@@ -148,7 +155,7 @@ public sealed class SecretsTests : IDisposable
     [Fact]
     public async Task What_AppleCat_waits_for_is_told_before_the_keychain_answers()
     {
-        Open().Keep("one", "secret");
+        Save(Open(), "one", "secret");
         var clock = new FakeTimeProvider();
         using var answers = new ManualResetEventSlim();
         _keychain.Waits = answers;
@@ -175,7 +182,7 @@ public sealed class SecretsTests : IDisposable
     [Fact]
     public async Task A_keychain_that_does_not_answer_is_asked_again_when_the_user_wants_that()
     {
-        Open().Keep("one", "secret");
+        Save(Open(), "one", "secret");
         var before = File.ReadAllText(SavedFile);
         _keychain.Problem = "it didn't answer in time";
         List<string> why = [];
@@ -203,6 +210,57 @@ public sealed class SecretsTests : IDisposable
         Forgets(secrets, "their key isn't in the keychain");
     }
 
+    [Fact]
+    public async Task The_first_password_does_not_wait_for_the_keychain()
+    {
+        var clock = new FakeTimeProvider();
+        using var answers = new ManualResetEventSlim();
+        _keychain.Waits = answers;
+        var secrets = Open();
+        List<string> told = [];
+        Task? telling = null;
+        MacSecrets.OnAsked(secrets, asking => telling = KeychainWait.TellAsync(asking, () => secrets.Problem, told.Add, clock));
+        secrets.Keep("one", "secret");
+        secrets.Keep("two", "more");
+        secrets.Keep("three", "gone");
+        secrets.Keep("three", null);
+
+        // They can be used at once, and nothing is said to be lost before that is known.
+        Assert.Equal(("secret", "more", null, null), (secrets.Find("one"), secrets.Find("two"), secrets.Find("three"), secrets.Problem));
+        Assert.Equal((true, true, false), (secrets.IsKept("one"), secrets.MayHave("two"), secrets.MayHave("otr/key")));
+        Assert.False(File.Exists(SavedFile));
+        Assert.Empty(told);
+        clock.Advance(TimeSpan.FromSeconds(1.1));
+        await Eventually(() => told.Count == 1);
+        Assert.StartsWith("Waiting for the keychain. macOS may ask", told[0], StringComparison.Ordinal);
+
+        answers.Set();
+        await telling!.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        Assert.Equal("Your password is saved", told[1]);
+        var next = Open();
+        Assert.Equal(("secret", "more", null), (next.Find("one"), next.Find("two"), next.Find("three")));
+    }
+
+    [Fact]
+    public void Another_password_asks_a_locked_keychain_again_and_keeps_them_all()
+    {
+        _keychain.Problem = "it is locked";
+        var secrets = Open();
+        Save(secrets, "one", "secret");
+        Assert.Contains("it is locked", secrets.Problem, StringComparison.Ordinal);
+        Assert.Equal(("secret", false), (secrets.Find("one"), secrets.IsKept("one")));
+
+        // The same one again, as a server sends the key of a channel, is no reason to ask.
+        var asked = _keychain.Asked;
+        Save(secrets, "one", "secret");
+        Assert.Equal(asked, _keychain.Asked);
+
+        _keychain.Problem = null;
+        Save(secrets, "two", "more");
+        Assert.Equal((null, true, true), (secrets.Problem, secrets.IsKept("one"), secrets.IsKept("two")));
+        Assert.Equal(("secret", "more"), (Open().Find("one"), Open().Find("two")));
+    }
+
     private static async Task Eventually(Func<bool> isSo)
     {
         for (var i = 0; i < 400 && !isSo(); i++)
@@ -219,7 +277,7 @@ public sealed class SecretsTests : IDisposable
     {
         var first = Open();
         Assert.False(first.MayHave("otr/key"));
-        first.Keep("one", "secret");
+        Save(first, "one", "secret");
         Assert.Equal((true, true, false), (first.MayHave("one"), first.IsKept("one"), first.MayHave("otr/key")));
         _keychain.Problem = "it is locked";
         var locked = Open();
@@ -232,7 +290,7 @@ public sealed class SecretsTests : IDisposable
         _keychain.Keys.Clear();
         (_keychain.Problem, _keychain.WhyNotAdded) = (null, "it is full");
         var none = Open();
-        none.Keep("one", "secret");
+        Save(none, "one", "secret");
         Assert.NotNull(none.Problem);
         Assert.Equal((false, true, false), (none.MayHave("otr/key"), none.MayHave("one"), none.IsKept("one")));
     }
@@ -262,7 +320,7 @@ public sealed class SecretsTests : IDisposable
     {
         _keychain.GivesAnother = true;
         var secrets = Open();
-        secrets.Keep("one", "secret");
+        Save(secrets, "one", "secret");
         Assert.Contains("another one back", secrets.Problem, StringComparison.Ordinal);
         Assert.False(File.Exists(SavedFile));
     }
@@ -293,7 +351,7 @@ public sealed class SecretsTests : IDisposable
         {
             if (time == 0)
             {
-                Open().Keep("two", "before");
+                Save(Open(), "two", "before");
             }
             else
             {
@@ -320,7 +378,7 @@ public sealed class SecretsTests : IDisposable
             await Backup.CreateAsync(from.App, file, hasHistory: false, "pass");
         }
 
-        Open().Keep("two", "before");
+        Save(Open(), "two", "before");
         _keychain.Problem = "it is locked";
         await Assert.ThrowsAsync<IOException>(() => Backup.PrepareAsync(file, Data, "pass", ready => Open(ready)));
         _keychain.Problem = null;

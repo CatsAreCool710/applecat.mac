@@ -59,9 +59,9 @@ While VoiceOver is off, nothing is spoken unless the Mac's own voice is on, unde
 
 ## Passwords
 
-**AppleCat forgets passwords.** It keeps the key to them in your keychain. When the keychain can't be used or doesn't give the key, AppleCat says so, and forgets new passwords when it closes. [Updates and privacy](updates-privacy) has more.
+**AppleCat forgets passwords.** It keeps the key to them in your keychain. When the keychain can't be used or doesn't give the key, AppleCat says so, and forgets new passwords when it closes. If none was saved before, unlock the keychain and save another password: AppleCat asks the keychain again then, and keeps those from before too. [Updates and privacy](updates-privacy) has more.
 
-**AppleCat waits for the keychain.** When the keychain is locked, or macOS asks whether AppleCat's key may be used, AppleCat starts with a small window that says so. Nothing is connected until you have answered macOS. If the keychain doesn't give the key within two minutes, or you say no, AppleCat asks whether to try again or to go on without your passwords. They stay saved either way.
+**AppleCat waits for the keychain.** When the keychain is locked, or macOS asks whether AppleCat's key may be used, AppleCat starts with a small window that says so. Nothing is connected until you have answered macOS. If the keychain doesn't give the key within two minutes, or you say no, AppleCat asks whether to try again or to go on without your passwords. They stay saved either way. When you save your first password while the keychain is locked, AppleCat says that it waits, and goes on meanwhile.
 
 **macOS asks about "AppleCat: key for saved passwords".** Versions from before December 28, 2026 kept this key in another way. The first start after the update reads it once, and macOS asks one last time whether AppleCat may do that. Type the password of your keychain, usually the one you log in to your Mac with, and choose Allow. If you deny it, nothing is lost: AppleCat offers to try again. If you go on without, it forgets new passwords when it closes, and asks again at the next start.
 
