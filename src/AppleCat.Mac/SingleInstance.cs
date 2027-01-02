@@ -106,9 +106,20 @@ internal sealed class SingleInstance : IDisposable
                     using var stream = new NetworkStream(other);
                     var head = new byte[4];
                     await stream.ReadExactlyAsync(head, limit.Token);
+                    var isQuestion = BitConverter.ToInt32(head) == -1;
+                    if (isQuestion)
+                    {
+                        await stream.ReadExactlyAsync(head, limit.Token);
+                    }
+
+                    // All of it is read in any case: closing with something unread would take the answer away.
                     var text = new byte[Math.Clamp(BitConverter.ToInt32(head), 0, 65536)];
                     await stream.ReadExactlyAsync(text, limit.Token);
-                    called(Encoding.UTF8.GetString(text));
+                    if (!isQuestion)
+                    {
+                        called(Encoding.UTF8.GetString(text));
+                    }
+
                     await stream.WriteAsync(new byte[] { 1 }, limit.Token);
                 }
                 catch (Exception e) when (e is IOException or SocketException || (e is OperationCanceledException && !_end.IsCancellationRequested))
@@ -186,10 +197,10 @@ internal sealed class SingleInstance : IDisposable
     /// <exception cref="IOException">It isn't the app.</exception>
     private static bool Call(string path, string text)
     {
-        // The app takes the question for an empty text, comes to the front and answers with a single 1.
+        // The app answers with a single 1. Older ones take the question for an empty text, which does no harm.
         return Ask(path, Who) switch
         {
-            1 => text.Length == 0 || Ask(path, [.. BitConverter.GetBytes(Encoding.UTF8.GetByteCount(text)), .. Encoding.UTF8.GetBytes(text)]) == 1,
+            1 => Ask(path, [.. BitConverter.GetBytes(Encoding.UTF8.GetByteCount(text)), .. Encoding.UTF8.GetBytes(text)]) == 1,
             null => false,
             _ => throw new IOException("AppleCat for the terminal, applecat-cli, is running with this data folder. Two at once would spoil each other's files. Close it there first, or give one of them a folder of its own with --data."),
         };

@@ -409,10 +409,13 @@ public sealed class SecretsTests : IDisposable
         var link = Path.Combine(_place, "link");
         Directory.CreateSymbolicLink(link, Data);
         using var first = SingleInstance.Start(Data, "")!;
-        var called = new TaskCompletionSource<string>();
-        var listening = first.ListenAsync(called.SetResult);
+        List<string> called = [];
+        var listening = first.ListenAsync(called.Add);
         Assert.Null(SingleInstance.Start(link, "irc://irc.example.org", TimeSpan.FromSeconds(5)));
-        Assert.Equal("irc://irc.example.org", await called.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+
+        // Without a text it comes to the front all the same.
+        Assert.Null(SingleInstance.Start(link, "", TimeSpan.FromSeconds(5)));
+        Assert.Equal(["irc://irc.example.org", ""], called);
         first.StopListening();
         await listening;
     }
