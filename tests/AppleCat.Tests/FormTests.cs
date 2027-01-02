@@ -132,7 +132,10 @@ internal class Answers : IDialogs
         return Task.CompletedTask;
     }
 
-    public Task<string?> OpenFileAsync(string title, params string[] types) => Task.FromResult<string?>(null);
+    /// <summary>The file that is chosen when one is asked for.</summary>
+    public string? OpensFile { get; set; }
+
+    public Task<string?> OpenFileAsync(string title, params string[] types) => Task.FromResult(OpensFile);
 
     /// <summary>Where a file goes the next time that it is asked, and what it would have been called.</summary>
     public Func<string, string?> SavesTo { get; set; } = static _ => null;
@@ -808,7 +811,7 @@ public sealed class FormTests
         Assert.Equal(TextPurpose.UserName, Of(SettingsPages.FirstSteps(host, answers), "Nick"));
         var settings = SettingsPages.Make(host, answers);
         Assert.Equal(TextPurpose.UserName, Of(settings, "Your usual nick"));
-        Assert.Equal(TextPurpose.Url, Of(settings, "Upload site"));
+        Assert.Equal(TextPurpose.Url, Of(settings, "Address of the site"));
         Assert.Equal(TextPurpose.Url, Of(settings, "Address of another site"));
         Assert.Equal(TextPurpose.Number, Of(settings, "Seconds before connecting again"));
         Assert.Equal(TextPurpose.Text, Of(settings, "Quit message"));

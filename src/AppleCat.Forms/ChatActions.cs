@@ -2453,6 +2453,12 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             new("Nick co_lor…", () => _ = NickColorPages.AskAsync(_window, network, nick)),
             new("C_TCP", Entries: [new("_Ping", () => Run("ping", nick)), new("_Version", () => Run("version", nick)), new("_Time", () => Run("time", nick))]),
         };
+        if (network.Blocks.IsAvailable && network.Blocks.WhyNotNick(nick) is null)
+        {
+            menu.Insert(menu.FindIndex(m => m.Title == "I_gnore") + 1, Switch("Bloc_k in all my programs", network.Blocks.Has(nick), v => network.Blocks.Set(nick, v),
+                BouncerBlocks.Said(network, nick, true), BouncerBlocks.Said(network, nick, false, was: true)));
+        }
+
         if (ToInviteTo(network, nick).Count > 0)
         {
             menu.Insert(5, new("In_vite to channel…", () => _ = InviteAsync(network, nick)));

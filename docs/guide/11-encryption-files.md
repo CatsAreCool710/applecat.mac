@@ -35,6 +35,15 @@ When you wait for the other person to connect, AppleCat lets in only the address
 
 In an encrypted chat, only the link to a file is encrypted. The file isn't, and the site that keeps it can see it. AppleCat says so before one goes.
 
+**Upload sites:** under File transfers, Uploads in Settings you choose where files go on networks that take none.
+
+- catbox.moe takes any file and needs no key. What you send without a key can't be deleted later.
+- imgbb.com takes only pictures, and needs the API key of your account there.
+- For a server of your own, choose the program it runs and type its address: Zipline, Chibisafe, XBackBone, rustypaste, linx-server or 0x0.
+- For any other site, choose Another. Many sites give you a ShareX file, which ends in `.sxcu`. Import a ShareX file fills in the page from it and says where your files will go. Nothing changes until you save the settings.
+
+Your key is kept with your passwords and goes only to that site. "Use the site also where the server takes files" uses it on all networks. `/help upload` has the commands.
+
 AppleCat asks before it takes a file, except from accounts that you trust. `/dcc trust ann` takes files of up to 1 GB from ann's account without asking, and `/dcc trust -remove ann` asks again. macOS warns before it opens a program that someone sent you, as it does with those from the web.
 
 ## Direct chats

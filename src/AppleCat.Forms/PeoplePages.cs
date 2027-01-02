@@ -25,6 +25,7 @@ public sealed class PeoplePages
 {
     /// <summary>The kind that has a color for each. What comes after it is on the server.</summary>
     private const int Colors = 4;
+    private const int Blocked = 7;
 
     private static readonly (string Name, string Note)[] Kinds =
     [
@@ -35,6 +36,7 @@ public sealed class PeoplePages
         ("Nick colors", "Nicks that you gave a color. The others have an automatic one, unless that is off in Settings."),
         ("Silenced on the server", "The server doesn't pass on what these masks send, so it doesn't reach your other programs either."),
         ("Allowed to write to you", "While you have user mode +g, only these nicks can send you private messages."),
+        ("Blocked in all your programs", "Your bouncer keeps this list for this network. What these nicks say is hidden in every program that uses it."),
     ];
 
     private static readonly (string Name, string Time)[] Times = [("Until removed", ""), ("30 minutes", "30"), ("1 hour", "1h"), ("1 day", "1d"), ("1 week", "7d")];
@@ -58,7 +60,7 @@ public sealed class PeoplePages
     {
         (_dialogs, _network) = (dialogs, network);
         var f = new Form();
-        _kinds = [.. Enumerable.Range(0, Kinds.Length).Where(k => k <= Colors || network.Lists.Has(OnServer(k)))];
+        _kinds = [0, .. network.Blocks.IsAvailable ? [Blocked] : Array.Empty<int>(), .. Enumerable.Range(1, Blocked - 1).Where(k => !IsOnServer(k) || network.Lists.Has(OnServer(k)))];
         _kind = f.Choice("_List", [.. _kinds.Select(k => Kinds[k].Name)], 0);
         _note = f.Note("");
         _list = f.Add(new ListField("_Entries") { Empty = "No entries" });
@@ -71,7 +73,7 @@ public sealed class PeoplePages
         _kind.Changed += () =>
         {
             Refresh();
-            if (Kind > Colors)
+            if (IsOnServer(Kind))
             {
                 _ = AskServerAsync();
             }
@@ -89,6 +91,8 @@ public sealed class PeoplePages
     }
 
     private int Kind => _kinds[_kind.Value];
+
+    private static bool IsOnServer(int kind) => kind is > Colors and < Blocked;
 
     private static ServerListKind OnServer(int kind) => kind == 5 ? ServerListKind.Silence : ServerListKind.Accept;
 
@@ -116,6 +120,7 @@ public sealed class PeoplePages
             2 => Plain(c.TrustedSenders),
             3 => Plain(c.Bridges),
             Colors => [.. c.NickColors.Select(n => new Row(n.Nick, n.ToString()))],
+            Blocked => Plain(_network.Blocks.Nicks),
             _ => Plain(_onServer.GetValueOrDefault(OnServer(Kind)) ?? []),
         };
         _note.Text = Kinds[Kind].Note;
@@ -138,12 +143,12 @@ public sealed class PeoplePages
             return;
         }
 
-        if (await _dialogs.AskAsync("Add", kind switch { 2 => "_Account", 5 => "_Mask, such as ann!*@* or *!*@example.org", _ => "_Nick" }, "", Parts.Word) is not { } name)
+        if (await _dialogs.AskAsync("Add", kind switch { 2 => "_Account", 5 => "_Mask, such as ann!*@* or *!*@example.org", _ => "_Nick" }, "", kind == Blocked ? _network.Blocks.WhyNotNick : Parts.Word) is not { } name || !await CanChangeAsync())
         {
             return;
         }
 
-        if (kind > Colors)
+        if (IsOnServer(kind))
         {
             await _network.Lists.ChangeAsync(OnServer(kind), name, isAdded: true);
             await AskServerAsync(name);
@@ -199,12 +204,12 @@ public sealed class PeoplePages
 
     private async Task RemoveAsync()
     {
-        if (_rows.ElementAtOrDefault(_list.Selected) is not { } row)
+        if (_rows.ElementAtOrDefault(_list.Selected) is not { } row || !await CanChangeAsync())
         {
             return;
         }
 
-        if (Kind > Colors)
+        if (IsOnServer(Kind))
         {
             await _network.Lists.ChangeAsync(OnServer(Kind), row.Name, isAdded: false);
             await AskServerAsync();
@@ -224,6 +229,18 @@ public sealed class PeoplePages
         _dialogs.Say($"{row.Name} removed");
     }
 
+    /// <summary>The bouncer keeps its list, so nothing in it changes without it.</summary>
+    private async Task<bool> CanChangeAsync()
+    {
+        if (Kind != Blocked || _network.Blocks.WhyNot is not { } why)
+        {
+            return true;
+        }
+
+        await _dialogs.TellAsync(why + ".");
+        return false;
+    }
+
     private void Set(string name, bool isOn)
     {
         switch (Kind)
@@ -233,6 +250,9 @@ public sealed class PeoplePages
                 break;
             case 2:
                 _network.SetTrustedSender(name, isOn);
+                break;
+            case Blocked:
+                _network.Blocks.Set(name, isOn);
                 break;
             case Colors:
                 _network.SetNickColor(name, "");

@@ -631,6 +631,122 @@ public sealed class PagesTests
         pages.OnClosed();
     });
 
+    /// <summary>A network behind soju, which hides people in all programs or can't.</summary>
+    private static async Task BehindSoju(TestApp t, ScriptedServer server, bool canBlock)
+    {
+        t.App.Secrets.Keep(Secrets.Bouncer(t.Network.Config.Id), "pa55");
+        var connecting = t.Network.ConnectAsync();
+        await server.Accept("sasl message-tags batch draft/metadata-2", "BOUNCER_NETID=1 ");
+        await connecting;
+        await t.Until(() => t.Network.IsConnected, "connected");
+        t.Network.Blocks.Handle(new MetadataEvent("bob", "soju.im/blocked", "1"));
+        t.Network.Blocks.Handle(new MetadataFollowedEvent(["soju.im/muted", .. canBlock ? ["soju.im/blocked"] : Array.Empty<string>()]));
+    }
+
+    private static NetworkConfig Soju(ScriptedServer server)
+    {
+        var config = server.Config();
+        (config.Bouncer, config.BouncerUser, config.BouncerNetwork) = (BouncerKind.Soju, "me", "libera");
+        return config;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void People_are_blocked_in_all_programs_only_where_the_bouncer_can(bool canBlock) => OneThread.Run(async () =>
+    {
+        using var server = new ScriptedServer();
+        await using var t = new TestApp(Soju(server)) { Server = server };
+        var dialogs = new Answers();
+        var window = new TestWindow(t.App);
+        using var actions = new ChatActions(t.App, window);
+        var chat = t.Network.OpenChat("ann");
+        MenuEntry? Block(string nick) => actions.PersonMenu(chat, nick).FirstOrDefault(e => Field.Plain(e.Title) == "Block in all my programs");
+        Assert.Null(Block("ann"));
+        await BehindSoju(t, server, canBlock);
+        PeoplePages.Open(dialogs, t.Network);
+        var pages = Assert.Single(dialogs.Opened);
+        var which = FieldsOf(pages).OfType<ChoiceField>().First();
+        Assert.Equal(canBlock, which.Choices.Contains("Blocked in all your programs"));
+        Assert.Equal(canBlock, Block("ann") is not null);
+        if (canBlock)
+        {
+            Assert.Null(Block(t.Network.Nick));
+            Block("ann")!.Run!();
+            Assert.Equal(["bob", "ann"], t.Network.Blocks.Nicks);
+            Assert.Contains($"ann is blocked on {t.Network.Title}, in all your programs", window.Said);
+            which.Value = which.Choices.ToList().IndexOf("Blocked in all your programs");
+            var list = Assert.Single(FieldsOf(pages).OfType<ListField>());
+            Assert.Equal(2, list.Rows.Count);
+            list.Selected = 0;
+            list.Removed!();
+            Assert.Equal(["ann"], t.Network.Blocks.Nicks);
+        }
+
+        pages.OnClosed();
+    });
+
+    [Fact]
+    public void An_upload_site_keeps_its_own_key() => OneThread.Run(async () =>
+    {
+        await using var t = new TestApp();
+        var answers = new Answers();
+        string? Key() => t.App.Secrets.Find(Secrets.UploadKey);
+        void Change(Action<Func<string, Field>> change, bool isGood = true)
+        {
+            var pages = SettingsPages.Make(new(t.App, []), answers);
+            change(name => FieldsOf(pages).First(f => f.Name.StartsWith(name, StringComparison.Ordinal)));
+            Assert.Equal(isGood, pages.Check() is null);
+            if (isGood)
+            {
+                pages.Accept();
+            }
+        }
+
+        Change(at =>
+        {
+            var site = (ChoiceField)at("Upload site");
+            Assert.Equal("None", site.Choices[site.Value]);
+            Assert.False(at("Your key").IsShown);
+            site.Value = site.Choices.ToList().FindIndex(c => c.StartsWith("imgbb.com", StringComparison.Ordinal));
+            Assert.True(at("Your key").IsShown);
+            Assert.False(at("Headers").IsShown);
+            ((TextField)at("Your key")).Value = "k1";
+        });
+        Assert.Equal(("imgbb.com", "https://api.imgbb.com k1"), (t.App.Preferences.UploadSite, Key()));
+        Change(at =>
+        {
+            var site = (ChoiceField)at("Upload site");
+            Assert.Equal("k1", ((TextField)at("Your key")).Value);
+            site.Value = site.Choices.ToList().IndexOf("A server that runs zipline");
+            Assert.Equal("", ((TextField)at("Your key")).Value);
+            Assert.True(at("Address of the site").IsShown);
+        }, isGood: false);
+        Assert.Equal("imgbb.com", t.App.Preferences.UploadSite);
+        Change(at =>
+        {
+            ((ChoiceField)at("Upload site")).Value = ((ChoiceField)at("Upload site")).Choices.ToList().IndexOf("Another");
+            ((TextField)at("Address of the site")).Value = "https://up.example/in";
+            ((TextField)at("Headers")).Value = "X-Key: {key}";
+            ((TextField)at("Your key")).Value = "k2";
+        });
+        Assert.Equal(("https://up.example/in", "X-Key: {key}", "https://up.example k2"), (t.App.Preferences.UploadSite, t.App.Preferences.UploadHeaders, Key()));
+
+        // From a file, and only once the settings are saved. The same key belongs to the new site then.
+        answers.OpensFile = Path.Combine(Directory.CreateDirectory(t.App.DataFolder!).FullName, "mine.sxcu");
+        await File.WriteAllTextAsync(answers.OpensFile, """{"Name":"Mine","RequestURL":"https://two.example/api","Arguments":{"token":"k2345678"},"FileFormName":"upload","URL":"{json:url}"}""", TestContext.Current.CancellationToken);
+        t.App.Secrets.Keep(Secrets.UploadKey, "https://up.example k2345678");
+        Change(_ => { });
+        var open = SettingsPages.Make(new(t.App, []), answers);
+        await ButtonOn(open, "File transfers", "Import a ShareX file…").Run();
+        Assert.StartsWith("Mine sends your files to https://two.example/api, with a key.", answers.Said[^1], StringComparison.Ordinal);
+        Assert.Equal("https://up.example/in", t.App.Preferences.UploadSite);
+        Assert.Null(open.Check());
+        open.Accept();
+        Assert.Equal(("https://two.example/api", "upload", "", "token={key}", "{json:url}", "https://two.example k2345678"),
+            (t.App.Preferences.UploadSite, t.App.Preferences.UploadField, t.App.Preferences.UploadHeaders, t.App.Preferences.UploadFields, t.App.Preferences.UploadLink, Key()));
+    });
+
     [Fact]
     public void Removing_an_ignored_person_says_who_without_asking() => OneThread.Run(async () =>
     {
