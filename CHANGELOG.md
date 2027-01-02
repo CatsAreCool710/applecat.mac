@@ -102,7 +102,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 - The settings of a buffer have its window number, its pin, the name of its log file, and joins and parts from inactive nicks.
 - The windows for formats explain the names in curly brackets, and the formats of a network can go by the settings again with one choice.
 - The window of a picture can copy it, and show it in its full size, to go around in with the arrow keys.
-- Scripts and plugins has an editor for your scripts, with Edit and New script. Command+S saves, F5 saves and loads, Command+G goes to a line, and Command+F and F3 find a text. A mistake is told with its line, and the cursor goes there. What you haven't saved is kept, also when AppleCat closes, and it asks before replacing what another program changed.
+- Scripts and plugins has an editor for your scripts, with Edit and New script. Command+S saves, F5 saves and loads, Command+L goes to a line, and Command+F and F3 find a text. A mistake is told with its line, and the cursor goes there. What you haven't saved is kept, also when AppleCat closes, and it asks before replacing what another program changed.
 - The tabs of Scripts and plugins say how many updates there are.
 - About AppleCat shows the license of everything that it is made with, copies the version, and opens the debug report and the folder with your data.
 - Adding or removing a color theme says that it is done.

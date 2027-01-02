@@ -51,9 +51,19 @@ While VoiceOver is off, nothing is spoken unless the Mac's own voice is on, unde
 
 **Too much is spoken.** See [With a screen reader](screen-readers).
 
-**There are no sounds.** Sounds has a switch, a volume and a profile. Many sounds in a short time are held back; Flood protection there says how many. Under When playing, the sounds can go to another device than you hear. A sound of your own plays for 15 seconds at most.
+**A channel or chat is silent.** Shift+F5 turns its speech on or off, and its settings in the Buffer menu can mute it or choose what is spoken of it. The settings of its network have a Speech page, for everything on that network. Messages with words that you chose under "Don't speak messages containing" aren't spoken anywhere.
 
-**There are no notifications.** `/notifications status` says what holds them back, and `/notifications test` sends one. They come only while AppleCat isn't in front, unless you change that. macOS has a switch for AppleCat as well, under Notifications in System Settings, and a Do Not Disturb of its own.
+**There are no sounds.** Type `/debug sounds`: from then on, AppleCat says of each sound whether it played, and if not, why. `/debug sounds off` ends that. These are the usual reasons:
+
+1. Sounds are off, or the volume is low. Sounds in Settings has both, and the profile that says which sounds there are.
+2. Do not disturb is on. Command+Shift+D turns it on or off.
+3. The buffer is muted. That is under Mute in the Buffer menu.
+4. There were many in a short time. Flood protection, on the same page as the volume, says how many may play.
+5. They go to another device. That is under When playing.
+
+A sound of your own plays for 15 seconds at most.
+
+**There are no notifications.** `/notifications status` says what holds them back, and `/notifications test` sends one. They come only while AppleCat isn't in front, unless you change that. macOS has a switch for AppleCat as well, under Notifications in System Settings. A Focus of macOS, such as Do Not Disturb, holds them back too, unless you allow AppleCat in it.
 
 **The icon in the Dock has no number.** It shows how many mentions and private messages wait, so there is none when nothing waits. macOS shows it only when AppleCat may show notifications. In System Settings, Notifications, AppleCat, allow them and turn on badges.
 
@@ -71,11 +81,22 @@ While VoiceOver is off, nothing is spoken unless the Mac's own voice is on, unde
 
 ## Files
 
-**A file offered to you, or by you, doesn't start.** It goes straight from one computer to the other, so one of the two has to accept connections. Under File transfers in Settings, change the DCC send mode so that the other side does that. If you are behind a router, choose a few ports there and open them in the router. When the server or your bouncer takes files, uploading is much easier.
+**A file offered to you, or by you, doesn't start, and neither does a direct chat.** It goes straight from one computer to the other, so one of the two has to accept connections. The reason is in File transfers and direct chats in the Tools menu, where `/dcc` lists them too, and in the server's buffer. Then try these:
+
+- Let the other side accept the connection. That is DCC send mode, under File transfers in Settings.
+- If that has to be you and you are behind a router, three things are needed on the same page: choose a few DCC ports, open these in the router so that they lead to your computer, and type the router's own address, which others see, as the DCC IP address. Without the address, the other side is told one that works only in your home. In commands, they are `/set file_ports 5000-5010` and `/set file_address 203.0.113.5`.
+- When the server's buffer says that someone was turned away, the other person probably uses a bouncer, so they connect from another address than AppleCat expected. Try the same file again, and that address is let in. [Encryption and files](encryption-files) has more.
+- With a proxy, nobody can connect to your computer. Only you can connect to them.
+
+When the server or your bouncer takes files, uploading is much easier. If it still isn't clear, the raw log has the offer with its address and port.
 
 **A file or direct chat with someone in your own network fails with "No route to host".** macOS may be blocking it. Turn on AppleCat in System Settings, Privacy & Security, Local Network, and try again.
 
 **A transfer won't continue.** If the sender doesn't answer within 15 seconds, AppleCat keeps the part you have. Ask for another offer. To start over in a separate file, type `/dcc get -new ann cat.jpg` with the sender's nick and the file name.
+
+## Starting
+
+**AppleCat starts slowly.** Once after an update that is usual. If it is slow each time, start it without scripts and plugins: `open -na AppleCat --args --no-scripts`. If it is fast then, unload them one by one. If not, tell us, and send the debug report with it.
 
 ## Scripts and plugins
 
