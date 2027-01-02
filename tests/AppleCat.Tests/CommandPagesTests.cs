@@ -123,7 +123,7 @@ public sealed class CommandPagesTests
         change.Run();
         Assert.Equal("SETNAME :Ann of the cats", await server.Expect("SETNAME"));
         Assert.Equal("MODE me -w", await server.Expect("MODE me -w"));
-        Assert.Equal("Real name sent", window.Said[^1]);
+        await app.Until(() => window.Said.LastOrDefault() == "Real name sent", "it was told");
         Ask("", "");
         change.Run();
         await app.Until(() => window.Said[^1] == "Nothing changed", "nothing was sent");
