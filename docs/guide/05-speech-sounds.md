@@ -28,6 +28,8 @@ Who is typing is spoken and has a sound, also in the background. The Speech and 
 
 The time goes before each message that is spoken. On the Speech page of Settings, under How it is spoken, you can have it after the message or not at all, and only while AppleCat is in the foreground, or only while it is in the background.
 
+When a command such as `/lastlog` or `/names` lists lines, you hear how many there are and then the lines. On that tab you can have only the lines, only how many there are, or nothing. You can also choose from how many lines on a list isn't read out, which starts at 20. The lines are in the message list either way.
+
 On that tab, **Say formatting** starts at **Struck out only**, so you hear which words were crossed out. Choose **All** to hear bold, italic, colors and other formatting too, or **Off** for just the words. You can choose for a single network on its Speech page, and for a buffer under Speech and alerts. Type `/chanset -default speech_formatting` in the buffer to follow the network again.
 
 What commands answer, from the long lists of `/help` and `/names` to a short reply, is read as it stands in the message list, with its timestamps. You can skip the timestamps of all of it on the same tab.

@@ -1605,6 +1605,8 @@ public sealed class SettingsPages
         f.Choice("_Timestamps", TimePlaces, (int)_p.SpokenTime, v => _p.SpokenTime = (TimePlace)v);
         f.Choice("Speak timestamps _when AppleCat is", ["In the foreground or background", "Only in the foreground", "Only in the background"], (int)_p.SpokenTimeWhen, v => _p.SpokenTimeWhen = (TimeWhen)v);
         f.Check("Skip timestamps when reading command o_utput", _p.SkipsAnswerTimes, v => _p.SkipsAnswerTimes = v);
+        f.Choice("When a command _lists lines, say", ["How many there are, then the lines", "Only the lines", "Only how many there are", "Nothing"], (int)_p.SpokenList, v => _p.SpokenList = (SpokenList)v);
+        f.Number("_Don't read out lists with more lines than", _p.SpokenListLines, 1, 1000, v => _p.SpokenListLines = v);
         f.Choice("Say fo_rmatting", FormattingChoices, (int)_p.SpokenFormatting, v => _p.SpokenFormatting = (SpeechFormatting)v);
         f.Choice("_Emoji", ["Read all", "Count repeats", "Skip"], (int)_p.SpokenEmoji, v => _p.SpokenEmoji = (SpokenEmoji)v);
         f.Choice("Lin_ks", ["Whole address", "Site only", "Only \"link\""], (int)_p.SpokenLinks, v => _p.SpokenLinks = (SpokenLinks)v);
