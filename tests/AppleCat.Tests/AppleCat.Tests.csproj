@@ -28,6 +28,7 @@
     <Compile Include="../../src/AppleCat.Mac/Keychain.cs" Link="Keychain.cs" />
     <Compile Include="../../src/AppleCat.Mac/KeychainWait.cs" Link="KeychainWait.cs" />
     <Compile Include="../../src/AppleCat.Mac/KeyNames.cs" Link="KeyNames.cs" />
+    <Compile Include="../../src/AppleCat.Mac/LinkSwitch.cs" Link="LinkSwitch.cs" />
     <Compile Include="../../src/AppleCat.Mac/MacSecrets.cs" Link="MacSecrets.cs" />
     <Compile Include="../../src/AppleCat.Mac/MenuUse.cs" Link="MenuUse.cs" />
     <Compile Include="../../src/AppleCat.Mac/NotificationAnswer.cs" Link="NotificationAnswer.cs" />

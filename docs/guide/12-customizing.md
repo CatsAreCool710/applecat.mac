@@ -60,7 +60,7 @@ Command+F in Settings finds a setting by any words in its name or the name of it
 
 ## Settings by typing
 
-Everything in Settings has a name for `/set`. The [settings](settings) page lists them, and so does `/set` alone. `/set NAME` says what one is, and `/set NAME VALUE` changes it. Only what macOS itself keeps has commands instead: `/start_at_login` starts AppleCat when you log in, or no longer when you type it again, and `/open_irc_links` has `irc:` links open in AppleCat. `/set -default NAME` puts one back as it was at first. `/set -section` lists the sections of settings, and `/set -default -section speech` puts back all of one, as Reset settings in the window does. For a setting that is a list, `/set -add spelling_words purr` adds one word, and `-remove` takes one out.
+Everything in Settings has a name for `/set`. The [settings](settings) page lists them, and so does `/set` alone. `/set NAME` says what one is, and `/set NAME VALUE` changes it. Only what macOS itself keeps has commands instead: `/start_at_login` starts AppleCat when you log in, or no longer when you type it again, and `/open_irc_links` has `irc:` links open in AppleCat. macOS can ask you about the links first, and AppleCat then says whether they open in it. `/set -default NAME` puts one back as it was at first. `/set -section` lists the sections of settings, and `/set -default -section speech` puts back all of one, as Reset settings in the window does. For a setting that is a list, `/set -add spelling_words purr` adds one word, and `-remove` takes one out.
 
 ## Scripts and plugins
 

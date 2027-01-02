@@ -40,18 +40,22 @@ internal sealed partial class MainWindow
         Attention = "Have the icon in the _Dock bounce for alerts",
         Waiting = "Show how many wait _on the icon in the Dock",
         IconMenu = "the icon in the Dock",
-        Switches = Switches,
+        Switches = [.. AtLogin, new(LinksName, LinksLabel, Links.Read, Links.Write)],
     };
 
+    private const string LinksName = "open_irc_links";
+    private const string LinksLabel = "Open irc: _links in AppleCat";
     private SystemSwitch[] _switches = [];
+    private LinkSwitch? _links;
+
+    /// <summary>One for all windows, as macOS is asked once.</summary>
+    private LinkSwitch Links => _main?.Links ?? (_links ??= new(() => Registration.OpensLinks(Start.Unusual(_folder)), () => Registration.AskForLinksAsync(Start.Unusual(_folder)), _app.Announcer.Answer));
+
+    // The system starts it without saying where the data is, and so with the usual folder.
+    private SystemSwitch[] AtLogin => Start.Unusual(_folder) is null ? [new("start_at_login", "_Start AppleCat when I log in", () => Registration.StartsAtLogin, Registration.SetStartsAtLogin)] : [];
 
     /// <summary>The same ones each time, as the menus ask them often.</summary>
-    public IReadOnlyList<SystemSwitch> Switches => _switches.Length > 0 ? _switches : _switches =
-    [
-        // The system starts it without saying where the data is, and so with the usual folder.
-        .. Start.Unusual(_folder) is null ? [new SystemSwitch("start_at_login", "_Start AppleCat when I log in", () => Registration.StartsAtLogin, Registration.SetStartsAtLogin)] : Array.Empty<SystemSwitch>(),
-        new("open_irc_links", "Open irc: _links in AppleCat", () => Registration.OpensLinks(Start.Unusual(_folder)), isOn => Registration.SetOpensLinks(isOn, Start.Unusual(_folder))),
-    ];
+    public IReadOnlyList<SystemSwitch> Switches => _switches.Length > 0 ? _switches : _switches = [.. AtLogin, new(LinksName, LinksLabel, Links.Read, Links.WriteAloud)];
 
     public bool IsOwnWindow => _main is not null;
 

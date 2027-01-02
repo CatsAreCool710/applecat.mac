@@ -51,29 +51,9 @@ internal static class Registration
         return $"This couldn't be changed: {error?.LocalizedDescription}. You can do it in System Settings, General, Login Items";
     }
 
-    /// <summary>The system asks the user whether AppleCat may open irc: links.</summary>
+    /// <summary>The system asks the user whether AppleCat may open irc: links. Gives why not, or null.</summary>
     /// <param name="folder">The folder with the data, when it isn't the usual one.</param>
-    public static string? SetOpensLinks(bool isOn, string? folder)
-    {
-        if (!isOn)
-        {
-            return "To open irc: links in another program, choose it in that program's settings";
-        }
-
-        if (folder is null)
-        {
-            NSUserDefaults.StandardUserDefaults.RemoveObject(SavedPlaces.LinksFolder);
-        }
-        else
-        {
-            NSUserDefaults.StandardUserDefaults.SetString(folder, SavedPlaces.LinksFolder);
-        }
-
-        _ = AskAsync();
-        return null;
-    }
-
-    private static async Task AskAsync()
+    public static async Task<string?> AskForLinksAsync(string? folder)
     {
         try
         {
@@ -86,6 +66,18 @@ internal static class Registration
         {
             // Saying no is one of the reasons.
             ErrorLog.Write(e);
+            return e.Error.LocalizedDescription;
         }
+
+        if (folder is null)
+        {
+            NSUserDefaults.StandardUserDefaults.RemoveObject(SavedPlaces.LinksFolder);
+        }
+        else
+        {
+            NSUserDefaults.StandardUserDefaults.SetString(folder, SavedPlaces.LinksFolder);
+        }
+
+        return null;
     }
 }
