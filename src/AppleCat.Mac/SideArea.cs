@@ -238,7 +238,8 @@ internal sealed class SideArea : NSView
         public void Give(double width)
         {
             Given = (int)width;
-            Box.Hidden = Sizer.Hidden = width <= 0;
+            Box.Show(width > 0, _owner.Window);
+            Sizer.Show(width > 0, _owner.Window);
         }
     }
 }

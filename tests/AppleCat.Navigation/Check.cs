@@ -82,6 +82,24 @@ internal static class Check
             Compare([one, two]);
             one.ShowNick(new OwnNick("ann", "You are ann"));
             Compare([one]);
+
+            // What comes and goes by itself is in the order on the next turn, and only then.
+            bool HasReply() => OrderOf().Any(o => (o is NSCell cell ? cell.ControlView : o as NSView)?.IsDescendantOf(one.ReplyBar) == true);
+            one.ReplyText.StringValue = "Replying to bob: hi";
+            one.ReplyBar.Show(false, window);
+            Turn();
+            Require(!HasReply(), "What is hidden must not stay in the order.");
+            one.ReplyBar.Show(true, window);
+            Require(!HasReply(), "The order must wait for the next turn.");
+            Turn();
+            Require(HasReply(), "VoiceOver must reach Cancel reply as soon as it is shown.");
+            CheckOrder(window, one);
+            one.Typing.Tell("bob is typing");
+            Turn();
+            Require(OrderOf().Any(o => o == one.Typing || o == one.Typing.Cell), "VoiceOver must reach the line that says who is typing.");
+            one.Typing.Tell("");
+            Turn();
+            Require(!OrderOf().Any(o => o == one.Typing || o == one.Typing.Cell), "An empty line must not stay in the order.");
         }
         finally
         {
@@ -99,11 +117,19 @@ internal static class Check
             return pane;
         }
 
+        List<NSObject> OrderOf()
+        {
+            using var array = window.ValueForKey(OrderedWindow.OrderKey) as NSArray;
+            return (array is null ? ((INSAccessibility)window).AccessibilityChildren! : NSArray.ArrayFromHandle<NSObject>(array.Handle)!).OfType<NSObject>().ToList();
+        }
+
+        // Nothing else lets AppKit do what was left for later here.
+        static void Turn() => NSRunLoop.Main.RunUntil(NSDate.FromTimeIntervalSinceNow(0.05));
+
         // VoiceOver finds the edge of each list beside it, and not after everything else.
         void CheckEdges()
         {
-            using var array = window.ValueForKey(OrderedWindow.OrderKey) as NSArray;
-            var order = (array is null ? ((INSAccessibility)window).AccessibilityChildren! : NSArray.ArrayFromHandle<NSObject>(array.Handle)!).ToList();
+            var order = OrderOf();
             int EdgeOf(bool isTree) => order.FindIndex(o => o is SplitSizer sizer && sizer.AccessibilityLabel == Sides.NameOf(isTree));
             int At(NSButton list) => order.FindIndex(o => o == list || o == list.Cell);
             Require(At(tree) >= 0 && EdgeOf(isTree: true) == At(tree) + 1, "The edge of the buffer list must come after it.");
@@ -123,7 +149,7 @@ internal static class Check
             content.LayoutSubtreeIfNeeded();
             area.Lay();
             content.LayoutSubtreeIfNeeded();
-            window.RecalculateKeyViewLoop();
+            Turn();
             Require(!window.IsVisible && area.Seen.SequenceEqual(panes), "The splits must fit without showing the window.");
             Require(sides.Order.SequenceEqual([tree, .. panes.Select(p => p.View), people]), "The nick list must follow the panes on either side.");
             CheckEdges();

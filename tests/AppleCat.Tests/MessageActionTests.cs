@@ -47,6 +47,19 @@ public sealed class MessageActionTests
         Assert.Contains("SelectedChildrenChangedNotification", source, StringComparison.Ordinal);
     }
 
+    /// <summary>VoiceOver goes by a list of what there was when it was made, and Show has it made again.</summary>
+    /// <param name="others">What is hidden before there is a window, and the preview, which VoiceOver never comes across.</param>
+    [Theory]
+    [InlineData("MainWindow.cs", 2)]
+    [InlineData("ChatPane.cs", 1)]
+    [InlineData("SplitArea.cs", 0)]
+    [InlineData("SideArea.cs", 1)]
+    public void Parts_that_come_and_go_are_in_the_order_for_VoiceOver(string file, int others)
+    {
+        Assert.Equal(others, Read(file).Split('\n').Count(l => l.Contains(".Hidden = ", StringComparison.Ordinal)));
+        Assert.Equal(2, Read("Views.cs").Split("as OrderedWindow)?.OrderSoon();").Length - 1);
+    }
+
     [Fact]
     public void The_nick_button_opens_a_menu_without_taking_tab()
     {

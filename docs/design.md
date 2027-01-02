@@ -25,7 +25,7 @@ What to look out for:
 
 - An announcement from a window that isn't in front is dropped ([Mozilla 1888310](https://bugzilla.mozilla.org/show_bug.cgi?id=1888310)), so ours come from the program and not from a window.
 - Announcements can cut each other off, and nothing says when one was finished ([Apple's forum](https://developer.apple.com/forums/thread/709501)). So what comes within a moment is said together, with high priority.
-- Overriding the order of the parts within an element makes the bindings fail ([26846](https://github.com/dotnet/macios/issues/26846)). We don't.
+- The bindings fail when the order of the parts within an element is overridden, as they give it another type than it has ([26846](https://github.com/dotnet/macios/issues/26846)). So `OrderedWindow` sets it by the name of the property. That order is a list of what there was when it was made. Show and hide parts of the main window with `Views.Show` and texts with `Views.Tell`, which have it made again on the next turn of the run loop.
 - The app can only be made on a Mac with the matching Xcode.
 
 How it is used here:

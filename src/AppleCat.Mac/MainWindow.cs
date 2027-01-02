@@ -585,7 +585,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         _formatBar.Use();
         if (p.ShowsFormatBar)
         {
-            _formatBar.View.Hidden = false;
+            _formatBar.View.Show(true, _window);
         }
         else
         {
@@ -617,7 +617,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
         if (_tabs.View.Hidden)
         {
-            _tabs.View.Hidden = false;
+            _tabs.View.Show(true, _window);
             FillTabs();
         }
         else
@@ -960,8 +960,8 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
     private void ShowBar()
     {
-        _status.Hidden = !_app.Preferences.ShowsStatusBar;
-        _bar.Hidden = _status.Hidden && !_answer.IsShown && _soundUntil == 0;
+        _status.Show(_app.Preferences.ShowsStatusBar, _window);
+        _bar.Show(!_status.Hidden || _answer.IsShown || _soundUntil != 0, _window);
     }
 
     /// <summary>The buttons below the messages are only there while they lead somewhere.</summary>
@@ -976,7 +976,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
                 _messages.Focus();
             }
 
-            button.Hidden = !isWanted;
+            button.Show(isWanted, _window);
         }
     }
 
@@ -1327,7 +1327,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
     private void CountPeople()
     {
-        _count.Hidden = !_app.Preferences.CountsPeople;
+        _count.Show(_app.Preferences.CountsPeople, _window);
         _count.StringValue = _active.Shown?.PeopleCount ?? "";
     }
 
@@ -1335,7 +1335,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     private void Hide(NSView part)
     {
         var hadFocus = IsIn(part);
-        part.Hidden = true;
+        part.Show(false, _window);
         if (hadFocus)
         {
             FocusBox();
@@ -1355,7 +1355,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
 
         if (_app.Preferences.ShowsTopic && topic.Length > 0)
         {
-            _topicPart.Hidden = false;
+            _topicPart.Show(true, _window);
             _pane.FitTopic();
         }
         else
@@ -1378,7 +1378,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
         }
         else
         {
-            _replyBar.Hidden = false;
+            _replyBar.Show(true, _window);
         }
     }
 

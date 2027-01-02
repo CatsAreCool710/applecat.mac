@@ -114,12 +114,12 @@ internal sealed class SplitArea : NSView
         (_isBelow, _isAlone, _isGrid) = Fit();
         foreach (var pane in _panes)
         {
-            pane.View.Hidden = _isAlone && pane != _here;
+            pane.View.Show(!_isAlone || pane == _here, Window);
         }
 
         foreach (var (index, sizer) in _sizers.Index())
         {
-            sizer.Hidden = _isAlone || (_isGrid && index > 1);
+            sizer.Show(!_isAlone && !(_isGrid && index > 1), Window);
             sizer.Turn(_isGrid ? index == 1 : _isBelow);
         }
 

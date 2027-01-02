@@ -97,7 +97,22 @@ internal static class Views
             label.StringValue = text;
         }
 
-        label.Cell.AccessibilityElement = isSaid;
+        if (label.Cell.AccessibilityElement != isSaid)
+        {
+            label.Cell.AccessibilityElement = isSaid;
+            (label.Window as OrderedWindow)?.OrderSoon();
+        }
+    }
+
+    /// <summary>Shows or hides a part of a window, and has VoiceOver's order follow.</summary>
+    /// <param name="window">The window. A stack takes out what is hidden, which then doesn't know its window.</param>
+    public static void Show(this NSView part, bool isShown, NSWindow? window)
+    {
+        if (part.Hidden == isShown)
+        {
+            part.Hidden = !isShown;
+            (window as OrderedWindow)?.OrderSoon();
+        }
     }
 
     /// <summary>A title, which VoiceOver knows as one where the system can say so.</summary>
@@ -576,11 +591,35 @@ internal sealed class OrderedWindow(CGRect place, NSWindowStyle style) : NSWindo
 
     public Func<IEnumerable<ChatPane>>? Panes { get; set; }
 
-    private readonly HashSet<NSObject> _ordered = [];
+    private readonly Dictionary<NSObject, NSObject[]> _ordered = [];
 
     // The binding types this as NSAccessibilityElement[], but the children include ordinary NSViews.
     // Use the property by name so the array keeps the objects that AppKit actually gave us.
     internal static readonly NSString OrderKey = new("accessibilityChildrenInNavigationOrder");
+
+    private bool _isOrderOld;
+
+    /// <summary>
+    /// Renews the order for VoiceOver once what is going on now is done, however much changes until then. It is a
+    /// list of what there was when it was made, so it has to be made again when a part comes or goes. VoiceOver
+    /// isn't told of it, and its cursor stays where it is.
+    /// </summary>
+    public void OrderSoon()
+    {
+        if (_isOrderOld || Panes is null)
+        {
+            return;
+        }
+
+        _isOrderOld = true;
+        Views.Later(() =>
+        {
+            // A stack puts what is shown again into the window only now. This can ask for the order once more, which is on its way.
+            ContentView?.LayoutSubtreeIfNeeded();
+            _isOrderOld = false;
+            OrderForVoiceOver();
+        });
+    }
 
     public void OrderForVoiceOver()
     {
@@ -622,17 +661,23 @@ internal sealed class OrderedWindow(CGRect place, NSWindowStyle style) : NSWindo
             }
         }
 
-        foreach (var old in _ordered.Except(orders.Keys))
+        foreach (var old in _ordered.Keys.Except(orders.Keys).ToList())
         {
             ((INSAccessibility)old).AccessibilityChildrenInNavigationOrder = null;
+            _ordered.Remove(old);
         }
 
-        _ordered.Clear();
         foreach (var (parent, order) in orders)
         {
-            using var array = NSArray.FromNSObjects(order.ToArray());
+            if (_ordered.TryGetValue(parent, out var now) && now.SequenceEqual(order))
+            {
+                continue;
+            }
+
+            var all = order.ToArray();
+            using var array = NSArray.FromNSObjects(all);
             parent.SetValueForKey(array, OrderKey);
-            _ordered.Add(parent);
+            _ordered[parent] = all;
         }
     }
 
@@ -640,10 +685,7 @@ internal sealed class OrderedWindow(CGRect place, NSWindowStyle style) : NSWindo
     public override void RecalculateKeyViewLoop()
     {
         base.RecalculateKeyViewLoop();
-        if (Panes is not null)
-        {
-            OrderForVoiceOver();
-        }
+        OrderSoon();
     }
 
     /// <summary>A web page asks for it, to begin at its first or its last link.</summary>

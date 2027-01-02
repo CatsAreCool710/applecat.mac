@@ -230,7 +230,7 @@ internal sealed class ChatPane
     {
         var hidden = own is null;
         var moved = hidden != Nick.Hidden;
-        Nick.Hidden = hidden;
+        Nick.Show(!hidden, View.Window);
         if (own is not null)
         {
             var changed = Nick.Title != own.Text;
@@ -243,11 +243,6 @@ internal sealed class ChatPane
             {
                 NSAccessibility.PostNotification(Nick, NSView.TitleChangedNotification);
             }
-        }
-
-        if (moved)
-        {
-            Nick.Window?.RecalculateKeyViewLoop();
         }
     }
 
@@ -295,7 +290,7 @@ internal sealed class ChatPane
     /// <param name="isHere">The user is in it.</param>
     public void Call(string called, string whole, bool isHere)
     {
-        _header.Hidden = called.Length == 0;
+        _header.Show(called.Length > 0, View.Window);
         _title.StringValue = whole;
         _header.IsHere = isHere;
         ShowTitle();
