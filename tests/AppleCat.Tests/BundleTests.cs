@@ -22,16 +22,27 @@ namespace AppleCat.Tests;
 
 public sealed class BundleTests
 {
-    [Fact]
-    public void The_system_can_tell_that_AppleCat_is_in_English()
+    /// <summary>What the app's Info.plist has under a name.</summary>
+    private static XElement? After(string name)
     {
         using var text = new StringReader(MessageActionTests.Read("Info.plist"));
         using var reader = XmlReader.Create(text, new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore });
-        var values = XDocument.Load(reader).Root!.Element("dict")!;
-        XElement? After(string name) => values.Elements("key").SingleOrDefault(key => key.Value == name)?.ElementsAfterSelf().FirstOrDefault();
+        return XDocument.Load(reader).Root!.Element("dict")!.Elements("key").SingleOrDefault(key => key.Value == name)?.ElementsAfterSelf().FirstOrDefault();
+    }
+
+    [Fact]
+    public void The_system_can_tell_that_AppleCat_is_in_English()
+    {
         Assert.Equal("en", After("CFBundleDevelopmentRegion")?.Value);
         var languages = After("CFBundleLocalizations");
         Assert.Equal("array", languages?.Name.LocalName);
         Assert.Contains(languages!.Elements("string"), language => language.Value == "en");
     }
+
+    /// <summary>Without these, the system asks the user for a permission and doesn't say what it is for.</summary>
+    [Theory]
+    [InlineData("NSLocalNetworkUsageDescription", "your own network")]
+    [InlineData("NSAppleEventsUsageDescription", "plugins")]
+    public void The_system_can_tell_what_a_permission_is_for(string name, string about) =>
+        Assert.Contains(about, After(name)?.Value, StringComparison.Ordinal);
 }

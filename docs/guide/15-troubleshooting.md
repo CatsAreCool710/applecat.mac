@@ -4,6 +4,8 @@
 
 **It can't connect.** The server's own buffer says why. Check the address and the port in the network's settings: 6697 is usual with TLS, and 6667 without. If other networks work, this one may be down.
 
+**A bouncer or server at home fails with "No route to host".** macOS may be blocking it. Since macOS 15, an app needs your permission to reach other computers in your own network, and without it each try fails at once. Open System Settings, Privacy & Security, Local Network, and turn on AppleCat. If it is on already, turn it off and on again, then quit AppleCat and open it again. If AppleCat isn't in that list, connect once more, and choose Allow when macOS asks. Servers on the internet don't need this. If it still fails, check the address, and whether the other computer is on.
+
 **The certificate can't be trusted.** AppleCat says what is wrong with it. If it has expired or the server signed it itself, ask the people who run the network for its fingerprint. When it is the one that AppleCat shows, you can trust that certificate and no other. If you can't ask anyone, don't. Also check the date on your computer: with a wrong one, every certificate looks expired.
 
 **It says that you connect too often, or are throttled.** AppleCat waits longer then. Each new try by hand makes it worse.
@@ -70,6 +72,8 @@ While VoiceOver is off, nothing is spoken unless the Mac's own voice is on, unde
 ## Files
 
 **A file offered to you, or by you, doesn't start.** It goes straight from one computer to the other, so one of the two has to accept connections. Under File transfers in Settings, change the DCC send mode so that the other side does that. If you are behind a router, choose a few ports there and open them in the router. When the server or your bouncer takes files, uploading is much easier.
+
+**A file or direct chat with someone in your own network fails with "No route to host".** macOS may be blocking it. Turn on AppleCat in System Settings, Privacy & Security, Local Network, and try again.
 
 **A transfer won't continue.** If the sender doesn't answer within 15 seconds, AppleCat keeps the part you have. Ask for another offer. To start over in a separate file, type `/dcc get -new ann cat.jpg` with the sender's nick and the file name.
 

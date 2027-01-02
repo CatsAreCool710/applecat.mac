@@ -18,6 +18,8 @@
 	<string>Copyright (C) 2026 Jeremiah Ticket. GPL-3.0 or later.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>For plugins that you use to say what is playing or which web page is open, or to control a player.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>To reach a bouncer, server or person in your own network. Connections over the internet don't need this.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>CFBundleURLTypes</key>
