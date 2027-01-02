@@ -38,7 +38,7 @@ With another Xcode the build stops and says which one it wants. Xcode 26.6 works
 
 Off-the-Record needs libotr, for example from Homebrew: `brew install libotr`.
 
-Settings, history and errors are kept in `~/Library/Application Support/AppleCat`. To keep them elsewhere, start it with `open -a AppleCat --args --data FOLDER` or `open -a AppleCat --args --data=FOLDER`. Give one folder at a time and put quotes around a path that contains spaces. If the folder is missing from the command or you mistype an option, AppleCat explains the mistake and quits.
+Settings, history and errors are kept in `~/Library/Application Support/AppleCat`. To keep them elsewhere, start it with `open -n -a AppleCat --args --data FOLDER` or `open -n -a AppleCat --args --data=FOLDER`, with the whole path of the folder. Without `-n`, macOS only brings an AppleCat that is running to the front. Give one folder at a time and put quotes around a path that contains spaces. If the folder is missing from the command or you mistype an option, AppleCat explains the mistake and quits.
 
 Passwords are encrypted in a file there, and the key is in your keychain. AppleCat gets it with `/usr/bin/security`, a program of macOS that stays the same, so macOS doesn't ask again after each update or build. Your other programs could get the key in the same way without a question, as on Windows, so this protects your passwords from other people and in copies of the file, and not from a program that you run. When the keychain can't be used, passwords are forgotten when AppleCat closes, and it says so.
 

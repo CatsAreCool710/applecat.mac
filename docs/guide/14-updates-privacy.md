@@ -30,7 +30,9 @@ After an update, AppleCat shows what is new when it starts. What's new, in the H
 
 Settings and history are in `~/Library/Application Support/AppleCat`. To keep them elsewhere, start AppleCat with a folder of your own:
 
-    open -a AppleCat --args --data FOLDER
+    open -n -a AppleCat --args --data FOLDER
+
+FOLDER is a whole path, such as `~/Chats`. Without `-n`, macOS only brings an AppleCat that is running to the front, and leaves out the folder.
 
 Passwords and keys are encrypted in a file there, and the key to it is in your keychain. When the keychain can't be used, AppleCat forgets passwords when it closes, and says so.
 

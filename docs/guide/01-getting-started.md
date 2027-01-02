@@ -46,7 +46,7 @@ Then join a channel with Command+J, or by typing `/join #channel`. If you don't 
 
 On most Mac keyboards, hold Fn (Globe) with the F keys, or turn on Use F1, F2, etc. keys as standard function keys in System Settings, Keyboard, Keyboard Shortcuts, Function Keys.
 
-The main window has the list of buffers, which are the servers, channels and private chats that you have open, the messages, the message box and the nick list. F6 or Command+Option+N moves to the next pane. Shift+F6 or Command+Option+P moves back. Typing in the message list goes on in the message box, and Escape goes there too. From the message box, Shift+Tab goes to the messages, and Tab, when there is nothing to complete, goes to the formatting bar if shown and then to the nick list.
+The main window has the list of buffers, which are the servers, channels and private chats that you have open, the messages, the message box and the nick list. F6 or Command+Option+N moves to the next pane. Shift+F6 or Command+Option+P moves back. Typing in the message list goes on in the message box, and Escape goes there too. From the message box, Shift+Tab goes to the messages, and Tab, when there is nothing to complete, goes to the nick list. When the formatting bar is shown and Keyboard navigation is on in the settings of macOS, Tab goes there first.
 
 Option+1 opens the first buffer, through Option+0 for the tenth. Command+Option with the same keys takes you to buffers 11 to 20. The [keyboard shortcuts](keys) have all of them.
 
@@ -74,7 +74,7 @@ You can tell AppleCat what to do when it starts, in Terminal:
 - `--command "/away lunch"` runs a command after that. You can give it more than once.
 - `--no-connect` doesn't connect to any network by itself, and `--no-scripts` loads no scripts and plugins.
 - `--temp` starts with new settings and no history, and deletes them when AppleCat closes.
-- `--data FOLDER` keeps settings, history and passwords in that folder.
+- `--data FOLDER` keeps settings, history and passwords in that folder. Give its whole path, such as `~/Chats`.
 - `--quiet` starts without a window.
 - `--quit` closes the AppleCat that is running.
 - `--version` says which version it is, and `--help` lists all of these.

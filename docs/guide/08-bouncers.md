@@ -5,7 +5,7 @@ A bouncer stays connected while your computer is off, and keeps what you miss. Y
 ## Adding one
 
 1. In Networks (Command+N), choose Add bouncer.
-2. Choose soju or ZNC, and fill in its address and your login there. It doesn't need to have any networks yet.
+2. Choose soju or ZNC, and fill in its address and your login there. It doesn't need to have any networks yet. If it is in your own network, macOS asks whether AppleCat may find devices there. Choose Allow, or AppleCat can't reach it.
 3. Once AppleCat is connected, the Bouncer window opens with the networks it has. New network adds one to the bouncer, and to AppleCat too unless you turn that off. Add to AppleCat and Add all bring in those it already has.
 
 By command, that is `/network add -bouncer soju -bouncer_user ann -bouncer_password PASSWORD Home bouncer.example.org`, with `znc` for ZNC.
