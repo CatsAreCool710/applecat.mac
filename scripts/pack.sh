@@ -64,6 +64,10 @@ fi
 
 # What an update checks too, before it takes the place of the app that is there.
 codesign --verify --deep --strict "$app"
+number=$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")
+build=$(plutil -extract CFBundleVersion raw -o - "$app/Contents/Info.plist")
+[ "$build" = "$number" ] || number=$number-dev.$build
+[ "$number" = "$version" ] || { echo "pack: the app says that it is version $number and not $version, so nobody could update to it" >&2; exit 1; }
 for processor in arm64 x86_64; do
     lipo "$app/Contents/MacOS/AppleCat" -verify_arch "$processor" || { echo "pack: there is nothing for $processor" >&2; exit 1; }
 done

@@ -75,7 +75,7 @@ When you log out, AppleCat leaves without asking about the connections. It stops
 
 ## Updates
 
-AppleCat finds newer versions of itself among the releases on GitHub, and takes only a file that ends in `-macos.zip` and whose SHA-256 GitHub tells. It is unpacked with the Mac's own tool, and its signature has to fit what is in it.
+AppleCat finds newer versions of itself among the releases on GitHub, and takes only a file that ends in `-macos.zip` and whose SHA-256 GitHub tells. It is unpacked with the Mac's own tool, and its signature has to fit what is in it. Its `Info.plist` has to have the version of the release. A version such as 0.2.0-dev.3 is a development build also when its release isn't marked as one.
 
 A program can't well replace itself while it runs, because .NET reads parts of it only when they are needed. So a small shell script waits until AppleCat has ended, brings the new app beside the old one, changes the names, and opens it. If the second name can't be changed, the first is changed back. The script is in a process group of its own, so that the system doesn't end it together with AppleCat. What goes wrong is told at the next start.
 

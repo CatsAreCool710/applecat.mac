@@ -82,8 +82,25 @@ public sealed class UpdaterTests
         Assert.Null(Newest("0.1.0", true, Json("v0.2.0", digest: "\"md5:00\"")));
         Assert.Null(Newest("0.1.0", true, Json("v0.2.0", file: "AppleCat-1.zip")));
         Assert.Null(Newest("0.1.0", true, Json("v0.2.0", address: "http://github.com/x/app.zip")));
+        Assert.Null(Newest("0.1.0", true, Json("v0.2.0", address: "https://github.com.cats.test/x/app.zip")));
+        Assert.Null(Newest("0.1.0", true, Json("v0.2.0", address: "https://github.com@cats.test/x/app.zip")));
+        Assert.Null(Newest("0.1.0", true, Json("v0.2.0", address: "https://github.com:8443/x/app.zip")));
         Assert.Null(Newest("0.1.0", true, Json("latest")));
+
+        // A development build is one by its version, also when its page doesn't say so.
+        Assert.Null(Newest("0.1.0", false, Json("v0.2.0-dev.3")));
+        Assert.True(Newest("0.1.0", true, Json("v0.2.0-dev.3"))?.IsDev);
     }
+
+    [Theory]
+    [InlineData("0.2.0", "0.2.0", "0.2.0", null)]
+    [InlineData("0.2.0", "140", "0.2.0-dev.140", null)]
+    [InlineData("0.2.0", "139", "0.2.0-dev.140", "the download is version 0.2.0-dev.139 and not 0.2.0-dev.140")]
+    [InlineData("0.2.0", "140", "0.2.0", "the download is version 0.2.0-dev.140 and not 0.2.0")]
+    [InlineData("0.1.0", "0.1.0", "0.2.0", "the download is version 0.1.0 and not 0.2.0")]
+    [InlineData("", "", "0.2.0", "the download doesn't say which version it is")]
+    public void An_app_of_another_version_is_not_taken(string number, string build, string version, string? problem) =>
+        Assert.Equal(problem, Updater.WhyNotVersion(number, build, version));
 
     [Fact]
     public void A_copy_knows_whether_it_can_be_replaced()
@@ -180,6 +197,11 @@ public sealed class UpdaterTests
         await updater.GetAsync(Release(bytes), new Progress<int>(), Stop);
         Assert.Equal([Path.Combine(place.Path, "update", "AppleCat.app")], Directory.EnumerateFileSystemEntries(Path.Combine(place.Path, "update")));
 
+        // One that says it is another version goes at once.
+        using var older = new Updater(t.App, "0.1.0", "", () => { }, new Answer(bytes));
+        Assert.Equal("the download is version 0.2.0 and not 0.3.0", (await Assert.ThrowsAsync<InvalidDataException>(() => older.GetAsync(Release(bytes) with { Version = "0.3.0" }, new Progress<int>(), Stop))).Message);
+        Assert.False(Directory.Exists(Path.Combine(place.Path, "update")));
+
         // The sum is right, but what is in it isn't what was signed.
         await File.WriteAllTextAsync(Path.Combine(app, "Contents", "MacOS", "AppleCat"), "#!/bin/sh\nexit 1\n", Stop);
         File.Delete(zip);
@@ -254,7 +276,7 @@ public sealed class UpdaterTests
         File.WriteAllText(Path.Combine(app, "Contents", "MacOS", "AppleCat"), "#!/bin/sh\nexit 0\n");
         File.WriteAllText(Path.Combine(app, "Contents", "Info.plist"), """
             <?xml version="1.0" encoding="UTF-8"?>
-            <plist version="1.0"><dict><key>CFBundleExecutable</key><string>AppleCat</string><key>CFBundleIdentifier</key><string>org.example.test</string></dict></plist>
+            <plist version="1.0"><dict><key>CFBundleExecutable</key><string>AppleCat</string><key>CFBundleIdentifier</key><string>org.example.test</string><key>CFBundleShortVersionString</key><string>0.2.0</string><key>CFBundleVersion</key><string>0.2.0</string></dict></plist>
             """);
         return app;
     }

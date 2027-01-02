@@ -155,16 +155,16 @@ internal sealed partial class Updater(ChatApp app, string version, string bundle
     internal static ProgramRelease? Newest(IReadOnlyList<GitHubRelease> all, string version, bool takesDev)
     {
         ProgramRelease? newest = null;
-        foreach (var release in all.Where(r => !r.IsDraft && (takesDev || !r.IsPrerelease)))
+        foreach (var release in all.Where(r => !r.IsDraft && (takesDev || !(r.IsPrerelease || IsDev(r.Tag)))))
         {
             // The digest is how GitHub says what the file should be. Without it, it isn't taken.
             var its = release.Tag.TrimStart('v');
             if (ProgramVersion.IsNewer(its, newest?.Version ?? version)
                 && release.Assets.FirstOrDefault(a => a.Name.EndsWith("-macos.zip", StringComparison.Ordinal)) is { Digest: { } digest, Size: > 0 } file
                 && digest.StartsWith("sha256:", StringComparison.Ordinal)
-                && release.Page.Scheme == Uri.UriSchemeHttps && file.Address.Scheme == Uri.UriSchemeHttps)
+                && IsOnGitHub(release.Page) && IsOnGitHub(file.Address))
             {
-                newest = new(its, release.IsPrerelease, release.Notes ?? "", release.Page, file.Address, file.Size, digest["sha256:".Length..]);
+                newest = new(its, release.IsPrerelease || IsDev(its), release.Notes ?? "", release.Page, file.Address, file.Size, digest["sha256:".Length..]);
             }
         }
 
@@ -178,6 +178,24 @@ internal sealed partial class Updater(ChatApp app, string version, string bundle
                 .Where(s => ProgramVersion.IsNewer(s.Version, version)).DistinctBy(s => s.Version)
                 .OrderByDescending(s => s, Comparer<ChangelogSection>.Create((a, b) => ProgramVersion.IsNewer(a.Version, b.Version) ? 1 : ProgramVersion.IsNewer(b.Version, a.Version) ? -1 : 0))),
         };
+    }
+
+    /// <summary>A version with something after its three numbers isn't a stable one, whatever its page says.</summary>
+    private static bool IsDev(string version) => version.Contains('-', StringComparison.Ordinal);
+
+    private static bool IsOnGitHub(Uri address) => address is { IsAbsoluteUri: true, IsDefaultPort: true, UserInfo: "" } && address.Scheme == Uri.UriSchemeHttps && address.Host == "github.com";
+
+    /// <summary>
+    /// Why an app isn't the version that it should be, or null when it says that it is. One of an older version,
+    /// put there by mistake or on purpose, would take fixes away.
+    /// </summary>
+    /// <param name="number">The three numbers in its Info.plist.</param>
+    /// <param name="build">The build there: the number of a development build, or the three numbers again.</param>
+    internal static string? WhyNotVersion(string number, string build, string version)
+    {
+        var its = build == number ? number : $"{number}-dev.{build}";
+        return number.Length == 0 || build.Length == 0 ? "the download doesn't say which version it is"
+            : its != version ? $"the download is version {its} and not {version}" : null;
     }
 
     private readonly UpdateDownload _download = new();
@@ -199,7 +217,13 @@ internal sealed partial class Updater(ChatApp app, string version, string bundle
             // The Mac's own tools keep what belongs to the signature, which has to fit what is in the app.
             await RunAsync("/usr/bin/ditto", ["-x", "-k", path, _place], cancellation);
             File.Delete(path);
-            await RunAsync("/usr/bin/codesign", ["--verify", "--deep", "--strict", Path.Combine(_place, AppName)], cancellation);
+            var app = Path.Combine(_place, AppName);
+            await RunAsync("/usr/bin/codesign", ["--verify", "--deep", "--strict", app], cancellation);
+            Task<string> ReadAsync(string name) => RunAsync("/usr/bin/plutil", ["-extract", name, "raw", "-o", "-", Path.Combine(app, "Contents", "Info.plist")], cancellation);
+            if (WhyNotVersion(await ReadAsync("CFBundleShortVersionString"), await ReadAsync("CFBundleVersion"), release.Version) is { } problem)
+            {
+                throw new InvalidDataException(problem);
+            }
         }
         catch
         {
@@ -208,15 +232,17 @@ internal sealed partial class Updater(ChatApp app, string version, string bundle
         }
     }
 
-    /// <summary>Runs one of the system's programs, which doesn't outlive the wish for what it does.</summary>
-    internal static async Task RunAsync(string program, string[] arguments, CancellationToken stop)
+    /// <summary>Runs one of the system's programs, which doesn't outlive the wish for what it does. Gives what it writes.</summary>
+    internal static async Task<string> RunAsync(string program, string[] arguments, CancellationToken stop)
     {
-        var start = new ProcessStartInfo(program, arguments) { UseShellExecute = false, RedirectStandardError = true };
+        var start = new ProcessStartInfo(program, arguments) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         using var running = Process.Start(start) ?? throw new IOException($"{program} didn't start");
-        string said;
+        string text, said;
         try
         {
+            var writing = running.StandardOutput.ReadToEndAsync(stop);
             said = await running.StandardError.ReadToEndAsync(stop);
+            text = await writing;
             await running.WaitForExitAsync(stop);
         }
         catch (OperationCanceledException)
@@ -231,6 +257,8 @@ internal sealed partial class Updater(ChatApp app, string version, string bundle
         {
             throw new InvalidDataException($"The download can't be used ({said.Trim()})");
         }
+
+        return text.Trim();
     }
 
     public Func<bool>? AnotherCopy { get; init; }
