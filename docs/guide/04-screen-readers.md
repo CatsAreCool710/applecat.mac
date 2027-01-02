@@ -17,7 +17,7 @@ So what is spoken as it comes, and how a message reads in the list, are two thin
 
 While VoiceOver is off, AppleCat is silent. The Mac's own voice can read messages then, if you turn it on under Accessibility, Fallback voice, or with `/set speech_fallback_voice on`.
 
-An answer stays at the bottom of the window until the next answer, even with the status bar off. If you type or send another message it goes away once you have had ten seconds to read it. Point to the answer to see all of it. In a dialog, look above the buttons for its last answer.
+An answer stays at the bottom of the window until the next answer, even with the status bar off. If you type, send another message or go to another buffer it goes away once you have had ten seconds to read it. Point to the answer to see all of it. In a dialog, look above the buttons for its last answer.
 
 ## The message list
 

@@ -375,7 +375,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             {
                 if (wanted == Shown?.Buffer)
                 {
-                    _window.Say(wanted.Spoken);
+                    _app.Announcer.Arrived(wanted.Spoken);
                 }
 
                 _window.Go(wanted);
@@ -1217,7 +1217,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
         if (to == Shown)
         {
-            _window.Say(to.Spoken);
+            _app.Announcer.Arrived(to.Spoken);
         }
 
         _window.Go(to);

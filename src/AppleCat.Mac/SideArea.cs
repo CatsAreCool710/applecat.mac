@@ -44,7 +44,9 @@ internal sealed class SideArea : NSView
         TranslatesAutoresizingMaskIntoConstraints = false;
         _tree = new(this, tree.Box, tree.Widest, isTree: true);
         _people = new(this, people.Box, people.Widest, isTree: false);
-        foreach (var part in new NSView[] { _tree.Box, _area, _people.Box, _tree.Sizer, _people.Sizer })
+
+        // VoiceOver goes through them in this order, with the edge of each list beside it.
+        foreach (var part in new NSView[] { _tree.Box, _tree.Sizer, _area, _people.Sizer, _people.Box })
         {
             // Each is put in its place here.
             part.TranslatesAutoresizingMaskIntoConstraints = true;

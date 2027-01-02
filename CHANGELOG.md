@@ -186,6 +186,7 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- The last answer at the bottom of the window also goes away when you go to another buffer, once you have had ten seconds to read it
 - The typing sound comes only from the current buffer until you choose more, also when other sounds come from all buffers
 - A link to a channel, opened in a new AppleCat, first asks for your nick
 - **A channel that you join is for now only.** AppleCat doesn't join it again at the next start, unless you add it with `/channel add #cats` or turn on Join on connect in its settings. Channels that were in your lists stay there: `/channel list` shows them, and `/channel remove #cats` takes one off. `/set autojoin_joined on` brings back the old way
@@ -257,6 +258,8 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- VoiceOver finds the edge of the buffer list and of the nick list beside them, and no longer both at the end of the window
+- The line at the bottom no longer keeps what was said when you went to a buffer, such as that you hadn't joined it yet. It was out of date once you had joined
 - After a reconnect, messages you sent could stay on "sending" and be spoken as if they were in another channel, though they went to the right one
 - In a buffer with several channels, typing says which channel it is in
 - Typing in a buffer that isn't open says where it is, such as "ann is typing in #cats". Until now it had a sound and no words

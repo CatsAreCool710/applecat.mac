@@ -309,8 +309,12 @@ public sealed class ActionTests
         var window = new TestWindow(app.App);
         using var actions = new ChatActions(app.App, window);
         var number = app.App.Numbered.ToList().IndexOf(own) + 1;
+        app.Listener.Take();
         Assert.True(actions.Press(Keys("Alt+" + number)));
-        Assert.Equal(own.Spoken, Assert.Single(window.Said));
+        Assert.Equal("! " + own.Spoken, Assert.Single(app.Listener.Take()));
+
+        // It is where the user is, and no answer to keep on screen.
+        Assert.Empty(window.Said);
     });
 
     [Fact]

@@ -99,6 +99,17 @@ internal static class Check
             return pane;
         }
 
+        // VoiceOver finds the edge of each list beside it, and not after everything else.
+        void CheckEdges()
+        {
+            using var array = window.ValueForKey(OrderedWindow.OrderKey) as NSArray;
+            var order = (array is null ? ((INSAccessibility)window).AccessibilityChildren! : NSArray.ArrayFromHandle<NSObject>(array.Handle)!).ToList();
+            int EdgeOf(bool isTree) => order.FindIndex(o => o is SplitSizer sizer && sizer.AccessibilityLabel == Sides.NameOf(isTree));
+            int At(NSButton list) => order.FindIndex(o => o == list || o == list.Cell);
+            Require(At(tree) >= 0 && EdgeOf(isTree: true) == At(tree) + 1, "The edge of the buffer list must come after it.");
+            Require(At(people) >= 0 && EdgeOf(isTree: false) == At(people) - 1, "The edge of the nick list must come before it.");
+        }
+
         void Compare(ChatPane[] panes)
         {
             area.Show(panes, one);
@@ -115,6 +126,7 @@ internal static class Check
             window.RecalculateKeyViewLoop();
             Require(!window.IsVisible && area.Seen.SequenceEqual(panes), "The splits must fit without showing the window.");
             Require(sides.Order.SequenceEqual([tree, .. panes.Select(p => p.View), people]), "The nick list must follow the panes on either side.");
+            CheckEdges();
             foreach (var pane in panes)
             {
                 Require(pane.Nick.RefusesFirstResponder && pane.Closer.RefusesFirstResponder, "Tab must pass both buttons by.");
