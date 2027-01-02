@@ -74,7 +74,7 @@ You can tell AppleCat what to do when it starts, in Terminal:
 - `--command "/away lunch"` runs a command after that. You can give it more than once.
 - `--no-connect` doesn't connect to any network by itself, and `--no-scripts` loads no scripts and plugins.
 - `--temp` starts with new settings and no history, and deletes them when AppleCat closes.
-- `--data FOLDER` keeps settings, history and passwords in that folder. Give its whole path, such as `~/Chats`.
+- `--data FOLDER` keeps settings, history and passwords in that folder. Give its whole path, such as `~/Chats`. AppleCat for the terminal, applecat-cli, has a folder of its own. Don't give both the same one: they don't share saved passwords, and only one can run with it at a time. To take everything along, make a backup with your passwords in one and restore it in the other.
 - `--quiet` starts without a window.
 - `--quit` closes the AppleCat that is running.
 - `--version` says which version it is, and `--help` lists all of these.

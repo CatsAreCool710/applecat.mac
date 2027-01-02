@@ -38,6 +38,7 @@ internal sealed class Outside : IDisposable
     public Outside(ChatApp app, Action<Conversation?> open, Action<string, string> copy, Action blocked)
     {
         (_app, _open, _copy, _blocked) = (app, open, copy, blocked);
+        Player.Hearing = app.Hearing;
         _notifications = new Notifications(app.DataFolder);
         _notifications.Chosen += Chosen;
         _notifications.Forgotten += Forgotten;

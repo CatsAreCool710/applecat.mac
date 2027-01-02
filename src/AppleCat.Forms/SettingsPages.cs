@@ -1505,7 +1505,7 @@ public sealed class SettingsPages
         f.Number("And when a message _names this many people in the channel (0 for no limit)", _p.SpamNames, 0, 100, v => _p.SpamNames = v);
         f.Number("_Ignore who sent spam for this many minutes (0 for not at all)", _p.SpamIgnoreMinutes, 0, 10080, v => _p.SpamIgnoreMinutes = v);
         f.Rest(guards);
-        f.Note("Messages from friends, people with a status in the channel and people you have written to are never spam. /spam lists what was caught.");
+        f.Note("Messages from friends, people with a status in the channel and people you have written to are never spam. Caught spam in the Tools menu, or /spam, lists what was caught.");
     });
 
     private Form AutoIgnoring() => new("Floods", f =>

@@ -39,8 +39,11 @@ public static class OwnBufferPages
         var isNamedByParts = talk is not null || buffer?.Window is { IsFromTalk: true };
         List<Conversation> chosen = buffer is not null ? [.. buffer.Parts] : first is { IsTalk: true } ? [first] : [];
         List<ChatNetwork> networks = [.. app.Networks.Where(n => n.IsShown)];
+        // A network that isn't connected has no place in the list of buffers, and this one can still be for it.
+        List<ChatNetwork> sources = [.. app.Networks.Where(n => n.IsShown || n.Config.Id == buffer?.Window?.Network)];
+        var source = sources.FindIndex(n => n.Config.Id == buffer?.Window?.Network) + 1;
         List<Conversation> all = [.. networks.SelectMany(n => n.Conversations).Where(c => c.IsTalk)];
-        var (name, levels, from) = (isNamedByParts ? "" : buffer?.Name ?? "", buffer?.Levels ?? Levels.None, 0);
+        var (name, levels, from) = (isNamedByParts ? "" : buffer?.Name ?? "", buffer?.Levels ?? Levels.None, source);
         if (!await dialogs.ShowAsync(own => Pages.Of(title, f =>
         {
             f.Text(isNamedByParts ? "_Name, or nothing to call it after what is in it" : "_Name", name, v => name = v.Trim(), t => t.Trim().Length == 0 ? isNamedByParts ? null : "Type a name for the buffer"
@@ -73,8 +76,7 @@ public static class OwnBufferPages
             };
             Fill(focuses: false);
             f.Levels(own, "Also show other lines of these _levels", levels, v => levels = v);
-            f.Choice("_From", ["Every network", .. networks.Select(n => n.Title)],
-                buffer?.Window is { Network.Length: > 0 } config ? networks.FindIndex(n => n.Config.Id == config.Network) + 1 : 0, v => from = v);
+            f.Choice("_From", ["Every network", .. sources.Select(n => n.Title)], source, v => from = v);
         })))
         {
             return null;
@@ -111,10 +113,9 @@ public static class OwnBufferPages
         }
 
         made.Levels = levels;
-        var network = from > 0 ? networks[from - 1] : null;
-        if (made.Window!.Network != (network?.Config.Id ?? ""))
+        if (from != source)
         {
-            app.BindWindow(made, network);
+            app.BindWindow(made, from > 0 ? sources[from - 1] : null);
         }
 
         foreach (var part in chosen)

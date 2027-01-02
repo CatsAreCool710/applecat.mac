@@ -36,6 +36,7 @@ Each message is one item, read in one go: who, what, and whatever else you chose
 - **Option+Up and Option+Down** go through the messages one by one and read them.
 - **F12** or **Command+Option+R** shows and says the last thing again. **Shift+F12** goes back: each press says what came before that.
 - **Command+I** says where you are, how you are connected and what is unread.
+- **Say formatting at the caret**, in Format in the Edit menu, says how the next letter you type will look, such as bold or a color. You can give it a shortcut in Settings.
 - **Option+1 to Option+0** open the first ten buffers. Command+Option with the same numbers opens the next ten. For the others, use Command+Option+G or type a command such as `/21`.
 
 ## Braille

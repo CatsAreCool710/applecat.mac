@@ -109,14 +109,17 @@ key protected
 key raw
 key react
 key read_as_text
+key real_name
 key reconnect
 key register
+key rejoin
 key reopen
 key repeat
 key reply
 key restore
 key reverse
 key saved_history
+key say_formatting
 key scheduled
 key scripts
 key search
@@ -129,6 +132,7 @@ key setup
 key shortcuts
 key show_picture
 key sounds_here
+key spam_caught
 key speech
 key speech_background
 key speech_here

@@ -39,6 +39,9 @@ internal sealed class SoundPlayer : IDisposable
     private readonly List<AVAudioPlayer> _playing = [];
     private int _starting;
 
+    /// <summary>Is told which sounds couldn't be played, and why.</summary>
+    public Hearing? Hearing { get; set; }
+
     /// <summary>What the user wants the sounds played by, or nothing for what everything else uses.</summary>
     public string Device { get; set; } = "";
 
@@ -121,8 +124,10 @@ internal sealed class SoundPlayer : IDisposable
     private void Start(string? own, string usual, int volume, bool isPersonal = false)
     {
         var (plays, endsOldest) = SoundChoice.Room(_playing.Count, _starting, Most, isPersonal);
+        var sound = Path.GetFileNameWithoutExtension(usual);
         if (!plays)
         {
+            Hearing?.NotPlayed(sound, $"{Most} sounds play already");
             return;
         }
 
@@ -145,6 +150,11 @@ internal sealed class SoundPlayer : IDisposable
 #pragma warning restore CA1031
             {
                 ErrorLog.Write(e);
+            }
+
+            if (started is null)
+            {
+                Hearing?.NotPlayed(sound, "it couldn't be played");
             }
 
             DispatchQueue.MainQueue.DispatchAsync(() => Follow(started));

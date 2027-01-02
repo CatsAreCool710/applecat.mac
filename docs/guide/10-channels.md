@@ -33,6 +33,8 @@ If you close channels by mistake, let AppleCat ask first, or only leave the chan
 
 To go to the next buffer in the list after closing one, choose that under Messages, Reading in Settings, or type `/set buffer_after_close neighbor`. Leave but keep open, in the Buffer menu, leaves it there to read. So does `/part -keep`, and the Joining tab of the Channels page of Settings can make `/part` always do that. Join on connect, in the channel's settings (Option+Return), says whether it is joined when you connect.
 
+Rejoin, in the Buffer menu, leaves a channel and joins it again, as `/cycle` does. After a kick, it joins it again.
+
 ## Services
 
 ChanServ keeps a channel yours while you are gone. `/cs help` tells what it can do on your network.

@@ -6,6 +6,17 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Added
 
+- When macOS keeps AppleCat from reaching a computer in your own network, such as a bouncer at 192.168.1.5, it says so and where to allow it
+- The server's buffer says where AppleCat connects to, or waits for the other person, while a file or direct chat starts
+- When someone's client offers a file from an address that only works inside their own network, you hear so with the offer
+- When a file or direct chat over DCC fails, AppleCat says in plain words why, who tried to connect to whom, and at which address and port. `/dcc` and the list of transfers show that too
+- The debug report says what speaks and whether the system is quiet
+- `/debug speech` says why you heard nothing: what took the last text, such as your screen reader, whether the system is quiet, and the last things that weren't spoken or had no sound, each with the time, the buffer and the reason. `/debug speech on` tells each further one as it happens
+- Real name and modes in the AppleCat menu changes both while you are connected
+- Rejoin in the menus of a channel leaves it and joins it again, or joins it again after a kick
+- Caught spam in the Tools menu lists what spam protection caught. It wasn't spam lets that person through from then on
+- When you send a picture, you can describe it for people who can't see it. The description goes before the link
+- Say formatting at the caret, in Format in the Edit menu, says how the next letter you type will look
 - How a list such as that of `/lastlog` is spoken is your choice: how many lines there are and then the lines, only the lines, only how many, or nothing. You also choose from how many lines on a list isn't read out. Both are on the Speech page in Settings, and `/set speech_list` and `/set speech_list_lines`
 - Every kind of buffer can have its own sound when you go there. New are a buffer with several channels, a Status window, a buffer of your own without a channel, an encrypted private chat, another split, and another channel in the same buffer. They are off at first, under Buffers and commands in the sound settings, and `/set sound.switched_shared on` turns on the first
 - Typing has its own choice of where it is told from: nowhere, the current buffer, private chats too, or all buffers. `/set sound_typing` is for the sound and `/set speech_typing` for speech, both are in Settings, and `/chanset` has them for one buffer
@@ -187,6 +198,9 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Changed
 
+- When macOS asks whether AppleCat may reach your own network, it says what that is for. Troubleshooting has what to do about "No route to host"
+- When the keychain refused the first password, saving another one asks the keychain again and keeps those from before too
+- When no more sounds can play together, a mention or private message ends the oldest one and isn't left out
 - The last answer at the bottom of the window also goes away when you go to another buffer, once you have had ten seconds to read it
 - The typing sound comes only from the current buffer until you choose more, also when other sounds come from all buffers
 - A link to a channel, opened in a new AppleCat, first asks for your nick
@@ -259,6 +273,40 @@ What people using AppleCat would notice, in the style of [Keep a Changelog](http
 
 ### Fixed
 
+- When AppleCat for the terminal has the same data folder open, the app says so. While another AppleCat with that folder doesn't answer, a window says what it waits for and lets you cancel
+- Before AppleCat closes, it names the files, uploads, direct chats and long texts that would be cut off, and asks
+- It wasn't spam, for a caught message, also finds the person by their address when they have another nick
+- Files with a long name in Japanese, Chinese or another such script can be taken
+- An offer to someone who isn't on the network, or who leaves it, ends at once and no longer waits for 10 minutes
+- Stopping a download that went on from an earlier part keeps that part. For a new download, you hear that what had arrived was deleted
+- A file that has arrived is no longer deleted when another program, such as a virus scanner, holds on to it
+- Files, direct chats and uploads leave from the local address that you chose. If it can't be used, they aren't sent, and you hear why
+- People whose client puts a made-up address in a passive offer are no longer turned away
+- With a bouncer on your computer or behind a router, AppleCat no longer tells others an address that can't work. It uses the one that the server shows for you, or says what to set
+- Reactions in an encrypted chat no longer reach scripts that may not read encrypted chats
+- AppleCat starts without the message history, and says so, when the history can't be opened for any reason. Before, it could wait forever
+- With a bouncer, messages from a network whose clock is slow are spoken and have their sounds again
+- A channel from a link that can't be joined is no longer tried again, with its error and sound, each time that AppleCat reconnects
+- When the connection breaks during /cycle, the channel is joined again
+- A channel that you reopen or go to with a link while the connection is down is joined when it is back
+- A message that was on its way when the connection broke is kept in the history and the log, as one that may not have been sent. If it did arrive, that is put right later
+- An update is installed only when the app in it is the version that its release says and comes from GitHub. A development build that isn't marked as one is no longer offered to those who want only finished versions
+- AppleCat no longer stands still while macOS asks for the password of a locked keychain for the first password that you save. It says what it waits for and when the password is saved
+- As many sounds play together as you chose in Settings. It was never more than six
+- The number on the icon in the Dock was missing on Macs that want permission for it. AppleCat asks for that together with notifications now, and `/notifications status` says what keeps the number away
+- `/open_irc_links` no longer says "off" right after turning it on. AppleCat says whether irc: links open in it once macOS has answered, and why not, also for the box in Settings and Setup
+- VoiceOver comes to Cancel reply, Jump to latest, Jump to first unread, the topic and the line that says who is typing as soon as they are shown
+- Changing only the name of a buffer of your own no longer has it take lines from every network when its network isn't connected
+- Link titles, pictures, and what scripts and plugins get from the web leave from the local address that you chose
+- A program that a script starts gets an empty input, so it can't wait for ever or take keys in the terminal
+- /soundprofile save and /colortheme save, add and export without a name say what is missing
+- /chanset -default works for protected, goes by autojoin_joined for join_on_connect, and Tab offers all settings after it
+- /chanset -clear and /network set -clear turn off every on or off setting
+- A nick that you set for a network after a start with --nick is used
+- --nick works while AppleCat is running already, also for connected networks. With --connect, it is for that network. --no-connect and --no-scripts say that only a start can use them
+- /urls, /url -all, /history list, /awaylist and the list of soju certificates are read out as /set speech_list says
+- A backup says when your saved passwords, or some of them, can't be read and aren't in it
+- /unban and /unmute with a nick go by the list as the server has it now, and say when it couldn't be had
 - VoiceOver finds the edge of the buffer list and of the nick list beside them, and no longer both at the end of the window
 - The line at the bottom no longer keeps what was said when you went to a buffer, such as that you hadn't joined it yet. It was out of date once you had joined
 - After a reconnect, messages you sent could stay on "sending" and be spoken as if they were in another channel, though they went to the right one

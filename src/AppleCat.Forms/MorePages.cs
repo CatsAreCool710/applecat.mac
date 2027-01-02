@@ -444,8 +444,8 @@ public static partial class MorePages
         dialogs.Say("Backing up");
         try
         {
-            var (_, leftOut) = await Backup.CreateWithReportAsync(app, path, history!.Value, password!.Value);
-            dialogs.Say($"Backup saved{(password.Value.Length > 0 ? ", with your saved passwords" : ", without saved passwords")}{leftOut}");
+            var (_, told) = await Backup.CreateWithReportAsync(app, path, history!.Value, password!.Value);
+            dialogs.Say($"Backup saved{told}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

@@ -199,6 +199,7 @@ internal sealed partial class MainWindow : WindowDialogs, IChatWindow, IDisposab
     {
         var speaker = new Speaker();
         var opened = Start.Open(folder, speaker, secrets, problem);
+        speaker.Hearing = opened.App.Hearing;
         opened.App.Take(options);
         MacSecrets.OnAsked(secrets, asking => Views.Later(() => _ = KeychainWait.TellAsync(asking, () => secrets.Problem, opened.App.Announcer.Answer, TimeProvider.System)));
         return new MainWindow(Frame(opened.App.Settings.Window), speaker, opened, folder, left, null, opened.App.Current, opened.App.Settings.Window);

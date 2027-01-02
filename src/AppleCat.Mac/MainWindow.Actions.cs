@@ -511,8 +511,10 @@ internal sealed partial class MainWindow
     /// <summary>The user wants to be asked before AppleCat ends, and it is connected.</summary>
     public bool HasToAsk => _leaving is null && _app.Preferences.AsksBeforeExit && _app.Networks.Any(n => n.IsConnected);
 
+    public void SayFormatting() => _box.Writing.SayFormatting();
+
     /// <summary>A reason to ask even when the user is logging out.</summary>
-    public bool LosesChanges => ScriptEditor.NotKept().Count > 0 || _app.Uploads.UnsavedTexts.Count > 0;
+    public bool LosesChanges => ScriptEditor.NotKept().Count > 0 || _app.WhatClosingCutsOff() is not null;
 
     /// <summary>The menu of the icon in the Dock.</summary>
     public NSMenu? DockMenu() => Menus.Of([.. _actions.IconMenu(Present).Select(e => e.Entry)]);

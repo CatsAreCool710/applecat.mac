@@ -126,6 +126,9 @@ public interface IChatWindow : IDialogs
     /// <summary>Puts the character for bold and the like around what is selected, or at the cursor.</summary>
     void Format(char code, string name, string value = "");
 
+    /// <summary>Says how the next letter in the message box will look, which <see cref="Writing.SayFormatting"/> does.</summary>
+    void SayFormatting();
+
     void ShowMessageMenu();
 
     /// <summary>Whether a conversation can have a window of its own beside this one.</summary>
@@ -204,13 +207,13 @@ public sealed partial class ChatActions : IClientActions, IDisposable
 
     private static readonly (string Title, string[] Ids)[] MenuBar =
     [
-        ("Apple_Cat", ["networks", "network_settings", "connect", "reconnect", "disconnect", "log_in", "bouncer", "", "change_nick", "own_profile", "away", "register", "", "settings", "", "close_window", "exit"]),
-        ("E_dit", ["undo", "redo", "", "cut", "copy_text", "copy_link", "paste", "select_all", "", "send", "", "search", "find_older", "find_newer", "", "view_message", "read_as_text", "show_picture", "bookmark", "", "emoji", "bold", "italic", "underline", "strikethrough", "monospace", "reverse", "color", "plain"]),
+        ("Apple_Cat", ["networks", "network_settings", "connect", "reconnect", "disconnect", "log_in", "bouncer", "", "change_nick", "real_name", "own_profile", "away", "register", "", "settings", "", "close_window", "exit"]),
+        ("E_dit", ["undo", "redo", "", "cut", "copy_text", "copy_link", "paste", "select_all", "", "send", "", "search", "find_older", "find_newer", "", "view_message", "read_as_text", "show_picture", "bookmark", "", "emoji", "say_formatting", "bold", "italic", "underline", "strikethrough", "monospace", "reverse", "color", "plain"]),
         ("_View", ["full_screen", "own_window", "split_beside", "split_below", "next_split", "previous_split", "swap_splits", "split_grid", "close_split", "", "conversation_list", "unread_only", "nick_list", "fit_lists", "topic_bar", "status_bar", "always_on_top", "", "zoom_in", "zoom_out", "default_zoom"]),
         (BufferMenuTitle, BufferIds),
         ("_Go", ["go_to", "next", "previous", "next_network", "previous_network", "last_window", "last_query", "next_channel", "status_window", "activity", "previous_activity", "", "first_unread", "mentions_window", "links_window", "bookmarks", "", "messages", "next_area", "previous_area"]),
         ("_Speech", ["speech", "speech_background", "do_not_disturb", "", "repeat", "earlier_speech", "status", "lag"]),
-        (ToolsMenu, ["files", "scripts", "ignored", "message_requests", "timers", "scheduled", "saved_history", "import_logs", "operator", "capabilities", "raw", "", "backup", "restore"]),
+        (ToolsMenu, ["files", "scripts", "ignored", "message_requests", "spam_caught", "timers", "scheduled", "saved_history", "import_logs", "operator", "capabilities", "raw", "", "backup", "restore"]),
         (ExtrasMenu, []),
         ("_Help", ["help", "commands", "shortcuts", "setup", "", "update", "whats_new", "about"]),
     ];
@@ -946,6 +949,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("disconnect", "_Disconnect", "", () => _ = Shown!.Network.DisconnectAsync(), () => Shown is not null && Shown.Network.State != ConnectionState.Disconnected);
         Add("reconnect", "_Reconnect", "", () => Command("reconnect"), IsConnected);
         Add("change_nick", "Change nic_k…", "", () => _ = ChangeNickAsync(), IsConnected);
+        Add("real_name", "Real na_me and modes…", "", () => _ = ChangeRealNameAsync(Shown!.Network), IsConnected);
         Add("own_profile", "Your _profile…", "", () => _ = ChangeProfileAsync(Shown!.Network), () => Shown?.Network.Profiles.IsOffered == true);
         Add("away", "_Away", "", () => Command("away"), IsConnected, () => Shown?.Network.IsAway == true);
         Add("register", "Re_gister account…", "", () => _ = AccountPages.RegisterAsync(_window, Shown!.Network), () => Shown?.Network is { IsConnected: true, Account: null });
@@ -963,6 +967,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("read_as_text", "Read as te_xt", "Ctrl+Shift+Y", ReadAsText, HasShown);
         Add("show_picture", "Show pictu_re", "", () => _ = ShowPictureAsync(Message!), () => Message is { } line && PicturePages.Has(line));
         Add("bookmark", "Book_mark message", "", () => AddBookmark(Message!), HasMessage);
+        Add("say_formatting", "Say formatting at the _caret", "", _window.SayFormatting, HasShown, group: FormatMenu);
         Add("bold", "_Bold", "Ctrl+B", () => _window.Format('\u0002', "Bold"), HasShown, group: FormatMenu);
         Add("italic", "_Italic", "Ctrl+Shift+I", () => _window.Format('\u001d', "Italic"), HasShown, group: FormatMenu);
         Add("underline", "Underli_ne", "Ctrl+U", () => _window.Format('\u001f', "Underline"), HasShown, group: FormatMenu);
@@ -1013,6 +1018,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("send_file", "Upload _file…", "Ctrl+Shift+U", () => _ = SendFileAsync(), () => Shown?.Network.CanSendFiles == true);
         Add("send_later", "Send later…", "", () => _ = SendLaterAsync(), () => Shown is { IsTalk: true, Kind: not ConversationKind.Direct });
         Add("channel_modes", "Ch_annel tools…", "Ctrl+Shift+M", () => ChannelPages.Open(_window, Shown!), () => IsChannel() && Shown!.IsIn);
+        Add("rejoin", "Rejoin", "", () => _ = RejoinAsync(Shown!), () => IsChannel() && IsConnected());
         Add("whois", "W_hois", "", () => _ = Shown!.Network.WhoisAsync(Shown.Nick), () => Shown is { IsPrivate: true, Network.IsConnected: true });
         Add("send_to_person", "DCC _send…", "", () => _ = FilePages.SendAsync(_window, Shown!.Network, Shown.Nick), () => Shown is { IsPrivate: true, Network.IsConnected: true }, group: DirectMenu);
         Add("direct_chat", "DCC _chat", "", () => Command("dcc", "chat " + Shown!.Nick),
@@ -1073,6 +1079,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         Add("scripts", "_Scripts and plugins…", "", () => ExtensionPages.Open(_window, _app, _window.ShowSettingsAsync, OpenFromPage));
         Add("ignored", "I_gnored, friends, relay bots and nick colors…", "", () => PeoplePages.Open(_window, Shown!.Network), HasShown);
         Add("message_requests", "Message re_quests…", "", () => Command("requests"), HasShown);
+        Add("spam_caught", "Caught s_pam…", "", () => SpamPages.Open(_window, _app));
         Add("timers", "_Timers…", "", () => TimerPages.Open(_window, _app, Shown!), HasShown);
         Add("scheduled", "Sche_duled messages…", "", () => LaterPages.Open(_window, _app));
         Add("saved_history", "Closed buffers and _history…", "", () => HistoryPages.Open(_window, _app));
@@ -1366,13 +1373,63 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         var files = await _window.OpenFilesAsync($"Send a file to {where.Title}");
 
         // Choosing it was the yes to it, but where the rest is encrypted, there is one thing more to know.
-        if (files.Count > 0 && (!where.IsEncrypted || await MaySendAsync(where, NameOf(files))))
+        await SendAllAsync(where, files, isAsked: !Uploads.IsEncryptedChat(where));
+    }
+
+    /// <summary>Asks about files, and for pictures what is in them, and sends them.</summary>
+    /// <param name="isAsked">The user said yes already, so that only pictures need a question.</param>
+    private async Task SendAllAsync(Conversation where, IReadOnlyList<string> files, bool isAsked)
+    {
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        List<string> pictures = [.. files.Where(f => MimeMapping.MimeUtility.GetMimeMapping(f).StartsWith("image/", StringComparison.Ordinal)).Distinct()];
+        var descriptions = pictures.Count > 0 ? await DescribeAsync(where, NameOf(files), pictures)
+            : isAsked || await MaySendAsync(where, NameOf(files)) ? [] : null;
+        if (descriptions is not null)
         {
             foreach (var file in files)
             {
-                _ = SendAsync(where, file);
+                _ = SendAsync(where, file, descriptions.GetValueOrDefault(file, ""));
             }
         }
+    }
+
+    /// <summary>
+    /// Asks whether pictures may go, and what they show, for people who can't see them. Enter alone sends them
+    /// without that. Null when they may not go.
+    /// </summary>
+    private async Task<Dictionary<string, string>?> DescribeAsync(Conversation where, string what, List<string> pictures)
+    {
+        if (!CanSendTo(where))
+        {
+            return null;
+        }
+
+        var descriptions = new Dictionary<string, string>();
+        return await _window.ShowAsync(own =>
+        {
+            NoteField? question = null;
+            var pages = Pages.Of(pictures.Count == 1 ? "Send picture" : "Send pictures", f =>
+            {
+                question = f.Note(Field.Escape(QuestionOf(where, what)));
+                foreach (var picture in pictures)
+                {
+                    f.Text($"{(pictures.Count == 1 ? "_Description" : "Description of " + Field.Escape(Path.GetFileName(picture)))}, for people who can't see it (optional)", "", d => descriptions[picture] = d);
+                }
+            }, "_Send");
+
+            // The question comes first, and not the field.
+            pages.StartField = question;
+            if (Uploads.IsEncryptedChat(where))
+            {
+                pages.MayAccept = () => own.AgreesAsync($"Send it all the same?\n\n{Uploads.NotEncrypted}.", isRisky: true, yes: "Send");
+            }
+
+            return pages;
+        }) && CanSendTo(where) ? descriptions : null;
     }
 
     private async Task SendLaterAsync()
@@ -1400,12 +1457,9 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         }
 
         List<string> there = [.. files.Where(File.Exists)];
-        if (where is not null && there.Count > 0 && await MaySendAsync(where, NameOf(there)))
+        if (where is not null)
         {
-            foreach (var file in there)
-            {
-                _ = SendAsync(where, file);
-            }
+            await SendAllAsync(where, there, isAsked: false);
         }
     }
 
@@ -1415,12 +1469,12 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     private Task _asksAboutHidden = Task.CompletedTask;
 
     /// <summary>Sends a file. When it has something hidden that can't be taken out, the user decides whether it goes all the same.</summary>
-    private async Task SendAsync(Conversation where, string file)
+    private async Task SendAsync(Conversation where, string file, string description)
     {
         var (name, before) = (Path.GetFileName(file), _app.Uploads.HeldBack);
 
         // Looked at right after it, since another file can be held back next.
-        if (!await _app.Uploads.SendFileAsync(where, file) && _app.Uploads.HeldBack is { Why: { Length: > 0 } why } held
+        if (!await _app.Uploads.SendFileAsync(where, file, description) && _app.Uploads.HeldBack is { Why: { Length: > 0 } why } held
             && !ReferenceEquals(held, before) && held.Where == where && held.Name == name)
         {
             await (_asksAboutHidden = AskAsync(_asksAboutHidden));
@@ -1431,7 +1485,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
             await before;
             if (await _window.AgreesAsync($"Send {name} as it is?\n\n{char.ToUpperInvariant(why[0])}{why[1..]}.", isRisky: true, yes: "Send"))
             {
-                _ = ReferenceEquals(_app.Uploads.HeldBack, held) ? _app.Uploads.SendHeldBackAsync(where) : _app.Uploads.SendFileAsync(where, file, keepsHidden: true);
+                _ = ReferenceEquals(_app.Uploads.HeldBack, held) ? _app.Uploads.SendHeldBackAsync(where) : _app.Uploads.SendFileAsync(where, file, keepsHidden: true, description: description);
             }
         }
     }
@@ -1442,9 +1496,33 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     public async Task OfferPictureAsync(Conversation? where, byte[] picture)
     {
         ArgumentNullException.ThrowIfNull(picture);
-        if (where is not null && await MaySendAsync(where, $"the picture, {Uploads.Size(picture.Length)},"))
+        const string Name = "picture.png";
+        if (where is null || await DescribeAsync(where, $"the picture, {Uploads.Size(picture.Length)},", [Name]) is not { } descriptions)
         {
-            await _app.Uploads.SendPictureAsync(where, picture, "picture.png");
+            return;
+        }
+
+        if (descriptions.GetValueOrDefault(Name) is not { Length: > 0 } description)
+        {
+            await _app.Uploads.SendPictureAsync(where, picture, Name);
+            return;
+        }
+
+        // The core takes a description only with a file, which nobody else can read here.
+        var folder = Directory.CreateTempSubdirectory("applecat-picture-").FullName;
+        try
+        {
+            var file = Path.Combine(folder, Name);
+            await File.WriteAllBytesAsync(file, picture);
+            await SendAsync(where, file, description);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _window.Say($"The picture wasn't sent: {e.Message}");
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
         }
     }
 
@@ -1466,8 +1544,11 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     }
 
     private async Task<bool> MaySendAsync(Conversation where, string what) =>
-        CanSendTo(where) && await _window.AgreesAsync($"Send {what} to {where.Title} through {_app.Uploads.Place(where.Network)}?\n\nAnyone who has the link can see it.{(Uploads.IsEncryptedChat(where) ? $" {Uploads.NotEncrypted}." : "")}",
-            isRisky: Uploads.IsEncryptedChat(where), yes: "Send") && CanSendTo(where);
+        CanSendTo(where) && await _window.AgreesAsync(QuestionOf(where, what), isRisky: Uploads.IsEncryptedChat(where), yes: "Send") && CanSendTo(where);
+
+    private string QuestionOf(Conversation where, string what) =>
+        $"Send {what} to {where.Title} through {_app.Uploads.Place(where.Network)}?\n\nAnyone who has the link can see it.{(Uploads.IsEncryptedChat(where) ? $" {Uploads.NotEncrypted}." : "")}";
+
     private async Task ChangeNickAsync()
     {
         var network = Shown!.Network;
@@ -1771,6 +1852,33 @@ public sealed partial class ChatActions : IClientActions, IDisposable
     }
 
     /// <summary>What everyone on a network can see about the user.</summary>
+    /// <summary>Leaves a channel and joins it again, or only joins it after a part or kick.</summary>
+    private Task RejoinAsync(Conversation channel) =>
+        channel.IsIn ? Commands.RunOwnAsync(_app, channel, "cycle", "") : _app.JoinAsync(channel.Network, channel.Name);
+
+    /// <summary>What the network's settings have for connecting, for the connection that is there now.</summary>
+    private async Task ChangeRealNameAsync(ChatNetwork network)
+    {
+        // A channel that we are in knows what it is now, if it was changed since connecting.
+        var before = network.Conversations.Select(c => c.FindPerson(network.Nick)?.Member.User.RealName).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? network.Config.RealName;
+        TextField name = new("_Real name", before) { Purpose = TextPurpose.Name };
+        TextField modes = new("_Change your modes, such as +i or -w", "") { WhyNot = t => t.Length == 0 || t[0] is '+' or '-' ? null : "Start with + to turn modes on, or - to turn them off" };
+        if (!await _window.AskFieldsAsync($"Real name and modes on {network.Title}",
+            $"This is for as long as you are connected. The network's settings have what it starts with. Not every server lets you change your real name.\n\n{network.OwnModeText}.", name, modes))
+        {
+            return;
+        }
+
+        var isNew = name.Trimmed.Length > 0 && name.Trimmed != before.Trim();
+        var isSent = (!isNew || await Commands.RunOwnAsync(_app, network.Server, "setname", name.Trimmed))
+            && (modes.Trimmed.Length == 0 || await Commands.RunOwnAsync(_app, network.Server, "umode", modes.Trimmed));
+        if (isSent && (isNew || modes.Trimmed.Length == 0))
+        {
+            // The server tells about modes.
+            _window.Say(isNew ? "Real name sent" : "Nothing changed");
+        }
+    }
+
     private async Task ChangeProfileAsync(ChatNetwork network)
     {
         string[] labels = ["_Display name", "_Pronouns", "_Status", "_About you", "_Homepage", "Nick _color, such as 33AA55", "Address of a pic_ture"];
@@ -2428,6 +2536,7 @@ public sealed partial class ChatActions : IClientActions, IDisposable
         else if (c is { Kind: ConversationKind.Channel, IsIn: true })
         {
             menu.Add(new("Ch_annel tools…", () => ChannelPages.Open(_window, c)));
+            menu.Add(new("Rejoin", () => _ = RejoinAsync(c)));
         }
         else if (c.IsPrivate)
         {

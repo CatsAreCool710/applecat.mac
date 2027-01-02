@@ -19,6 +19,10 @@ A whole name such as `:heart:` becomes the emoji as you type it. After a message
 
 Command+B is bold, Command+Shift+I italic, Command+U underline and Command+Shift+X strikethrough. The same key again ends the style, and takes it off selected text that has it. Command+O goes back to plain text. Format in the Edit menu also has monospace, reverse and colors.
 
+## Sending a picture
+
+Paste a picture, drop it on the window, or choose it with Upload file (Command+Shift+U). AppleCat asks before it goes, and Return sends it. Press Tab first to describe it for people who can't see it. The description goes before the link in the message box. With several pictures, each has a field of its own. [Encryption and files](encryption-files) says where files go and what is taken out of pictures.
+
 ## Answering
 
 The context menu of a message has Reply, React, Copy and what else can be done with it. Which of them are there depends on the server. Command+R replies to the selected message, or to the newest one from someone else when none is selected, and Command+E reacts to it. Escape in the message box cancels a reply.
@@ -126,7 +130,9 @@ Private messages from strangers can wait until you accept them. Turn that on und
 
 ### Spam and scams
 
-Spam protection, under Privacy and security, Spam protection in Settings or with `/spam on`, is off at first. With it on, a message that comes again and again, or that names many people at once, isn't read out and makes no sound. It is still in the list, unless you choose otherwise. You also set how many times it takes, how many names are too many, and whether who sent spam is ignored for some minutes. People you know are never taken for spam, and `/spam` shows what was caught.
+Spam protection, under Privacy and security, Spam protection in Settings or with `/spam on`, is off at first. With it on, a message that comes again and again, or that names many people at once, isn't read out and makes no sound. It is still in the list, unless you choose otherwise. You also set how many times it takes, how many names are too many, and whether who sent spam is ignored for some minutes. People you know are never taken for spam.
+
+Caught spam in the Tools menu shows what was caught, and so does `/spam`. If a message there wasn't spam, choose It wasn't spam. What that person writes is never taken for spam again, and they are no longer ignored for it.
 
 Many messages of one person in a short time are a flood. Under Privacy and security, Floods in Settings, you choose what counts, such as private messages, notices, CTCPs or invitations, and how many in how many seconds. Whoever sends more is ignored for as long as you choose, and AppleCat tells you. That is off at first too, and people you know are never ignored for it.
 

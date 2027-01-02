@@ -36,6 +36,9 @@ internal sealed class Speaker : ISpeaker, IDisposable
 
     public Func<Preferences?> Preferences { get; set; } = static () => null;
 
+    /// <summary>Is told what took each text, and what nothing took.</summary>
+    public Hearing? Hearing { get; set; }
+
     /// <summary>For choosing a voice.</summary>
     public VoiceChoice Voices => new(static () => [.. AVSpeechSynthesisVoice.GetSpeechVoices().Select(v => v.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)],
         (name, speed, volume, pitch) => Speak(VoiceChoice.Example, interrupts: true, name, speed, volume, pitch));
@@ -54,6 +57,11 @@ internal sealed class Speaker : ISpeaker, IDisposable
             if (Preferences() is { UsesWindowsVoice: true } p)
             {
                 Speak(text, interrupts, p.Voice, p.VoiceSpeed, p.VoiceVolume, p.VoicePitch);
+                Hearing?.TakenBy("The system's voice");
+            }
+            else
+            {
+                Hearing?.NotTaken(text, "VoiceOver is off");
             }
 
             return;
@@ -99,6 +107,7 @@ internal sealed class Speaker : ISpeaker, IDisposable
 
             // With less, VoiceOver drops it when it is busy.
             Announce(text, NSAccessibilityPriorityLevel.High);
+            Hearing?.TakenBy("VoiceOver");
         }
     }
 

@@ -178,6 +178,35 @@ public sealed class ClosedStatusTests
     });
 
     [Fact]
+    public void A_buffer_for_a_network_that_is_not_connected_stays_for_it() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var other = app.App.AddNetwork(new NetworkConfig { Name = "Other", Host = "other.test", Nick = "me", ConnectAtStart = false });
+        Assert.False(other.IsShown);
+        var own = app.App.AddWindow("pets", Levels.Joins)!;
+        app.App.BindWindow(own, other);
+        var window = new TestWindow(app.App);
+        window.Next.Enqueue(pages =>
+        {
+            var from = Assert.Single(pages.All[0].Tabs[0].Fields.OfType<ChoiceField>(), c => c.Name == "From");
+            Assert.Equal("Other", from.Choices[from.Value]);
+            pages.All[0].Tabs[0].Fields.OfType<TextField>().First().Value = "cats";
+            return true;
+        });
+        await OwnBufferPages.ChangeAsync(window, app.App, own);
+        Assert.Equal(("cats", other.Config.Id), (own.Name, own.Window!.Network));
+
+        // It changes when that is what was chosen.
+        window.Next.Enqueue(pages =>
+        {
+            pages.All[0].Tabs[0].Fields.OfType<ChoiceField>().Single(c => c.Name == "From").Value = 0;
+            return true;
+        });
+        await OwnBufferPages.ChangeAsync(window, app.App, own);
+        Assert.Equal("", own.Window.Network);
+    });
+
+    [Fact]
     public void A_protected_buffer_is_not_closed_by_hand() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();

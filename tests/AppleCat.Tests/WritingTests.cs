@@ -276,6 +276,35 @@ public sealed class WritingTests
     });
 
     [Fact]
+    public void The_formatting_at_the_caret_can_be_heard() => OneThread.Run(async () =>
+    {
+        await using var app = new TestApp();
+        var box = new TestBox();
+        var writing = new Writing(app.App, new Answers(), box);
+        string At(int caret, string text)
+        {
+            box.Put(text, caret);
+            writing.SayFormatting();
+            return app.Listener.Said[^1].TrimStart('!', ' ');
+        }
+
+        const string Text = "one \u0002two\u0002";
+        Assert.Equal("Plain text", At(0, ""));
+        Assert.Equal("Plain text", At(4, Text));
+        Assert.Equal("bold", At(5, Text));
+        Assert.Equal("bold", At(7, Text));
+        Assert.Equal("Plain text", At(Text.Length, Text));
+        Assert.Contains("red", At(3, "\u000304words"), StringComparison.OrdinalIgnoreCase);
+
+        // It is among the actions, for a shortcut.
+        app.App.Current = app.Network.Server;
+        var window = new TestWindow(app.App);
+        using var actions = new ChatActions(app.App, window);
+        actions.All.Single(a => a.Id == "say_formatting").Run();
+        Assert.Equal(["say formatting"], window.Did);
+    });
+
+    [Fact]
     public void The_style_is_that_of_the_caret_or_of_all_that_is_selected() => OneThread.Run(async () =>
     {
         await using var app = new TestApp();
@@ -1001,14 +1030,17 @@ public sealed class MorePagesTests
         var window = new TestWindow(app.App);
         using var actions = new ChatActions(app.App, window);
         app.App.Current = first;
-        window.Agrees.Enqueue(true);
         if (beforeQuestion)
         {
             await app.Network.CloseAsync(first);
         }
         else
         {
-            window.WhenAsked = _ => app.Network.CloseAsync(first);
+            window.Next.Enqueue(pages =>
+            {
+                _ = app.Network.CloseAsync(first);
+                return true;
+            });
         }
 
         web.Answer.SetResult(new HttpResponseMessage { Content = new StringContent("https://files.example.org/photo") });
@@ -1057,6 +1089,15 @@ public sealed class MorePagesTests
             app.App.Current = second;
             return Task.CompletedTask;
         };
+
+        // A picture has a window, to describe it in.
+        string? question = null;
+        window.Next.Enqueue(pages =>
+        {
+            question = Assert.IsType<NoteField>(pages.StartField).Text;
+            app.App.Current = second;
+            return true;
+        });
         Conversation? received = null;
         app.App.Uploads.Finished += (where, _) => received = where;
         web.Answer.SetResult(new HttpResponseMessage { Content = new StringContent("https://files.example.org/photo") });
@@ -1084,7 +1125,7 @@ public sealed class MorePagesTests
         }
 
         var description = isPicture ? "the picture, 3 bytes," : "cats.txt";
-        Assert.StartsWith($"Send {description} to ann through files.example.org?", Assert.Single(window.Asked), StringComparison.Ordinal);
+        Assert.StartsWith($"Send {description} to ann through files.example.org?", isPicture ? question : Assert.Single(window.Asked), StringComparison.Ordinal);
         await app.Until(() => received is not null, "the upload is done");
         Assert.Same(first, received);
     });

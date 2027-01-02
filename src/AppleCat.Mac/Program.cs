@@ -60,6 +60,55 @@ internal static class Program
         alert.RunModal();
     }
 
+    private static bool _isInitialized;
+
+    /// <summary>A second time would be an error.</summary>
+    private static void Init()
+    {
+        if (!_isInitialized)
+        {
+            _isInitialized = true;
+            NSApplication.Init();
+        }
+    }
+
+    /// <summary>Another one has the data folder and doesn't answer. That shows, and can be ended, instead of a start where nothing happens.</summary>
+    private static bool WaitForOther(Func<bool> isSettled)
+    {
+        Init();
+        NSApplication.SharedApplication.ActivationPolicy = NSApplicationActivationPolicy.Regular;
+        using var alert = new NSAlert
+        {
+            MessageText = "Waiting for another AppleCat to close",
+            InformativeText = "It has the same data folder open and doesn't answer. Two at once would spoil each other's files, so this one starts when that one has closed.",
+        };
+        alert.AddButton("Cancel");
+        var isOver = false;
+        Exception? problem = null;
+        using var timer = NSTimer.CreateRepeatingTimer(0.3, _ =>
+        {
+            try
+            {
+                isOver = isOver || isSettled();
+            }
+            catch (IOException e)
+            {
+                problem = e;
+            }
+
+            if (isOver || problem is not null)
+            {
+                NSApplication.SharedApplication.StopModal();
+            }
+        });
+        NSRunLoop.Main.AddTimer(timer, NSRunLoopMode.ModalPanel);
+        NSApplication.SharedApplication.Activate();
+        alert.RunModal();
+        timer.Invalidate();
+        alert.Window.OrderOut(null);
+        return problem is null ? isOver : throw problem;
+    }
+
     private static int Main(string[] args)
     {
         string folder;
@@ -105,7 +154,7 @@ internal static class Program
             // From here on, a symbolic link to a folder is the same as the folder. One for one time is known by its path.
             folder = TemporaryData.IsOne(folder) ? folder : DataFolder.Real(folder);
             ErrorLog.Path = Path.Combine(folder, "errors.log");
-            var instance = SingleInstance.Start(folder, links.FirstOrDefault() ?? (options.HasWishes ? options.ToText() : ""));
+            var instance = SingleInstance.Start(folder, links.FirstOrDefault() ?? (options.HasWishes ? options.ToText() : ""), wait: WaitForOther);
             if (instance is null)
             {
                 // The one that is running comes to the front.
@@ -120,7 +169,7 @@ internal static class Program
             (KeyStyle.Names, KeyStyle.Taken, KeyStyle.Usual) = (("Command", "Option"), KeyNames.Taken, KeyNames.Usual);
             KeyStyle.Kept = KeyNames.Kept;
             KeyStyle.HasAltGr = false;
-            NSApplication.Init();
+            Init();
             FontLoader.Load();
             AppDomain.CurrentDomain.UnhandledException += static (_, e) => Crash(e.ExceptionObject);
 
@@ -139,9 +188,13 @@ internal static class Program
             NSApplication.SharedApplication.Run();
             return 0;
         }
+        catch (OperationCanceledException)
+        {
+            return 1;
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            NSApplication.Init();
+            Init();
             NSApplication.SharedApplication.ActivationPolicy = NSApplicationActivationPolicy.Regular;
             Fail(e, folder);
             return 1;

@@ -28,10 +28,10 @@ public sealed partial class ChatActions
     /// <summary>The connection of a server. In a menu of its own, as its letters are taken in that of the buffer.</summary>
     private const string ConnectionMenu = "Co_nnection";
 
-    private static readonly string[] ConnectionIds = ["connect", "disconnect", "reconnect", "log_in", "change_nick", "away"];
+    private static readonly string[] ConnectionIds = ["connect", "disconnect", "reconnect", "log_in", "change_nick", "real_name", "away"];
 
     /// <summary>What is about a channel or a person.</summary>
-    private static readonly string[] TalkIds = ["topic", "change_topic", "ask_for_invite", "channel_modes", "whois", "", "send_file", "send_later", "send_to_person", "direct_chat", "encryption"];
+    private static readonly string[] TalkIds = ["topic", "change_topic", "ask_for_invite", "channel_modes", "rejoin", "whois", "", "send_file", "send_later", "send_to_person", "direct_chat", "encryption"];
 
     private static readonly string[] HereIds = ["speech_here", "sounds_here", "notifications_here", "mute_here", "mute_for"];
 
@@ -58,7 +58,7 @@ public sealed partial class ChatActions
             "ask_for_invite" => shown is { Kind: ConversationKind.Channel, IsIn: false },
             "pinned" => kind != ConversationKind.Server,
             "leave" or "detach_channel" => shown?.Kind == ConversationKind.Channel && own is null,
-            "topic" or "change_topic" or "channel_modes" => shown?.Kind == ConversationKind.Channel,
+            "topic" or "change_topic" or "channel_modes" or "rejoin" => shown?.Kind == ConversationKind.Channel,
             "whois" or "send_to_person" or "direct_chat" => shown?.IsPrivate == true,
             "send_file" or "send_later" or "encryption" => shown?.IsTalk == true,
             _ => true,

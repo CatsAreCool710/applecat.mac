@@ -90,7 +90,7 @@ public sealed class UpdatePagesTests
             var answer = update ? await client.UpdateAsync()! : await client.RestoreBackupAsync("saved.zip", "")!;
             Assert.False(answer.IsDone);
             Assert.Equal(0, updates.Installed);
-            Assert.Contains("A long text for ann", Assert.Single(window.Asked), StringComparison.Ordinal);
+            Assert.Contains("this is cut off: a long text for ann", Assert.Single(window.Asked), StringComparison.Ordinal);
             if (update)
             {
                 window.Agrees.Enqueue(false);

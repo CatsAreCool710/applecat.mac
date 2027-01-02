@@ -418,6 +418,26 @@ public sealed class SecretsTests : IDisposable
     }
 
     [Fact]
+    public void Another_one_that_does_not_answer_is_waited_for_in_sight_of_the_user()
+    {
+        var first = SingleInstance.Start(Data, "")!;
+        var asked = 0;
+        using (var second = SingleInstance.Start(Data, "", wait: isSettled =>
+        {
+            Assert.False(isSettled());
+            asked++;
+            first.Dispose();
+            return isSettled();
+        }))
+        {
+            Assert.NotNull(second);
+            Assert.Throws<OperationCanceledException>(() => SingleInstance.Start(Data, "", wait: _ => false));
+        }
+
+        Assert.Equal(1, asked);
+    }
+
+    [Fact]
     public void Links_go_to_the_folder_that_was_chosen_for_them()
     {
         var (usual, none) = (Path.Combine(_place, "usual"), Path.Combine(_place, "none"));

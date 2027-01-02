@@ -72,6 +72,7 @@ public sealed class SendFileTests : IDisposable
     {
         // Two at once, and one that has nothing hidden. The questions come one after the other.
         window.Files = [await FileAsync("cat.avif", "a cat"), await FileAsync("notes.txt", "about cats"), await FileAsync("dog.avif", "a dog")];
+        window.Next.Enqueue(_ => true);
         window.Agrees.Enqueue(agrees);
         window.Agrees.Enqueue(false);
         actions.All.Single(a => a.Id == "send_file").Run();
@@ -93,6 +94,11 @@ public sealed class SendFileTests : IDisposable
 
         Assert.True(await Commands.TypedAsync(app.App, app.Conversation("#cats"), "/setkey #cats meow-meow"));
         await actions.OfferAsync([file]);
+        window.Next.Enqueue(pages =>
+        {
+            Assert.Contains(Words, Assert.Single(Fields<NoteField>(pages)).Text, StringComparison.Ordinal);
+            return true;
+        });
         await actions.OfferPictureAsync([1, 2, 3]);
         Assert.Equal(2, window.Risky.Count);
 
@@ -102,6 +108,69 @@ public sealed class SendFileTests : IDisposable
         await app.Until(() => window.Risky.Count == 3, "it was asked");
         Assert.All(window.Risky, q => Assert.EndsWith(Words, q, StringComparison.Ordinal));
         Assert.Empty(site.Got);
+    }));
+
+    private static IEnumerable<T> Fields<T>(Pages pages) => pages.All[0].Tabs[0].Fields.OfType<T>();
+
+    private static readonly byte[] Png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+
+    [Theory]
+    [InlineData("Two cats\non a mat", "Two cats on a mat https://paste.example/x1")]
+    [InlineData("", "https://paste.example/x1")]
+    public void What_a_pasted_picture_shows_goes_before_its_link(string description, string expected) => OneThread.Run(() => WithAppAsync(async (app, server, site, window, actions) =>
+    {
+        var sent = new List<string>();
+        app.App.Uploads.Finished += (_, line) => sent.Add(line);
+        window.Next.Enqueue(pages =>
+        {
+            Assert.Equal("Send", Field.Plain(pages.Ok));
+
+            // The question is where the keyboard starts, so that it is heard and Enter alone sends.
+            var question = Assert.IsType<NoteField>(pages.StartField);
+            Assert.StartsWith("Send the picture, ", question.Text, StringComparison.Ordinal);
+            Assert.Contains("Anyone who has the link can see it.", question.Text, StringComparison.Ordinal);
+            var field = Assert.Single(Fields<TextField>(pages));
+            Assert.Equal("Description, for people who can't see it (optional)", field.Name);
+            field.Value = description;
+            return true;
+        });
+        await actions.OfferPictureAsync(Png);
+        Assert.Equal([expected], sent);
+        Assert.Single(site.Got);
+        Assert.Empty(window.Risky);
+        await actions.OfferPictureAsync(Png);
+        Assert.Single(sent);
+    }));
+
+    [Fact]
+    public void Several_pictures_are_asked_about_at_once_each_with_its_description() => OneThread.Run(() => WithAppAsync(async (app, server, site, window, actions) =>
+    {
+        foreach (var name in new[] { "my_cat.png", "dog.png" })
+        {
+            await File.WriteAllBytesAsync(Path.Combine(_folder, name), Png, TestContext.Current.CancellationToken);
+        }
+
+        List<string> sent = [];
+        app.App.Uploads.Finished += (_, line) => sent.Add(line);
+        window.Next.Enqueue(pages =>
+        {
+            var fields = Fields<TextField>(pages).ToList();
+            Assert.Equal(["Description of my_cat.png, for people who can't see it (optional)", "Description of dog.png, for people who can't see it (optional)"], fields.Select(f => f.Name));
+            fields[0].Value = "A cat";
+            return true;
+        });
+        await actions.OfferAsync([Path.Combine(_folder, "my_cat.png"), await FileAsync("notes.txt", "about cats"), Path.Combine(_folder, "dog.png")]);
+        await app.Until(() => sent.Count == 3, "all were sent");
+        Assert.Single(sent, "A cat https://paste.example/x1");
+        Assert.Equal(2, sent.Count(line => line == "https://paste.example/x1"));
+        Assert.Equal(["Send pictures"], window.Asked);
+
+        // Chosen in the window for files, a text goes without a question, and a picture doesn't.
+        window.Files = [Path.Combine(_folder, "dog.png")];
+        actions.All.Single(a => a.Id == "send_file").Run();
+        await app.Until(() => window.Asked.Count == 2, "it was asked");
+        Assert.Equal("Send picture", window.Asked[1]);
+        Assert.Equal(3, site.Got.Count);
     }));
 
     [Fact]
