@@ -72,9 +72,9 @@ macOS asks whether AppleCat may show them, once: when AppleCat starts with "Show
 
 If a reply can't be sent, look in the message box of the buffer. If AppleCat no longer knows which buffer it was for, it copies the reply to the clipboard and tells you.
 
-`/notifications status` says what you are notified of and whether macOS lets AppleCat show it. It also tells you if both banners and the list are off in System Settings, Notifications, AppleCat. `/notifications test`, or the button on the Notifications page, sends one after five seconds.
+`/notifications status` says what you are notified of and whether macOS lets AppleCat show it. It also tells you if both banners and the list are off in System Settings, Notifications, AppleCat, and why the icon in the Dock has no number. `/notifications test`, or the button on the Notifications page, sends one after five seconds.
 
-The icon in the Dock shows how many mentions and private messages wait, and can bounce when one comes. Both are on the Notifications page of Settings.
+The icon in the Dock shows how many mentions and private messages wait, and can bounce when one comes. Both are on the Notifications page of Settings. macOS shows the number only when AppleCat may show notifications and badges are on for it, in System Settings, Notifications, AppleCat.
 
 ## Quiet
 

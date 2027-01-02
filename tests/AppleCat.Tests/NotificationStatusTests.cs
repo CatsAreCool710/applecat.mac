@@ -34,6 +34,17 @@ public sealed class NotificationStatusTests
     }
 
     [Theory]
+    [InlineData(null, false, "Until macOS allows notifications")]
+    [InlineData(false, true, "Until macOS allows notifications")]
+    [InlineData(true, false, "The number on the icon in the Dock isn't shown, because badges are off")]
+    public void The_status_says_why_the_icon_has_no_number(bool? allowed, bool badges, string expected)
+    {
+        Assert.StartsWith(expected, NotificationStatus.OfNumber(allowed, badges), StringComparison.Ordinal);
+        Assert.Null(NotificationStatus.OfNumber(true, badges: true));
+        Assert.Contains("UNAuthorizationOptions.Alert | UNAuthorizationOptions.Badge", MessageActionTests.Read("Notifications.cs"), StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(null, false, false, "macOS hasn't been asked")]
     [InlineData(false, true, true, "macOS doesn't let AppleCat")]
     [InlineData(true, false, false, "macOS lets AppleCat show notifications, but")]

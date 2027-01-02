@@ -28,4 +28,12 @@ internal static class NotificationStatus
         false => "macOS doesn't let AppleCat show notifications. System Settings, Notifications, AppleCat changes that",
         _ => "macOS hasn't been asked yet whether AppleCat may show notifications. It asks when AppleCat starts while its notifications are on, or when you turn them on",
     };
+
+    /// <summary>What keeps the number from the icon in the Dock, or null. The system shows it only for a program that may have notifications with badges.</summary>
+    public static string? OfNumber(bool? allowed, bool badges) => allowed switch
+    {
+        true when badges => null,
+        true => "The number on the icon in the Dock isn't shown, because badges are off in System Settings, Notifications, AppleCat",
+        _ => "Until macOS allows notifications, it doesn't show the number on the icon in the Dock either",
+    };
 }

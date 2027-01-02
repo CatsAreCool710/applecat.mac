@@ -82,7 +82,7 @@ internal sealed class Outside : IDisposable
     }
 
     /// <summary>What is known here about notifications.</summary>
-    public string Describe() => _notifications.Status;
+    public string Describe() => _notifications.Status + (_app.Preferences.ShowsWaitingOnTaskbar && _notifications.NumberProblem is { } problem ? ". " + problem : "");
 
     public void Look() => _ = _notifications.LookAsync();
 

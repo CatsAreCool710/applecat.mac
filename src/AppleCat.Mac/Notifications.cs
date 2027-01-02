@@ -125,6 +125,9 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
 
     public string Status { get; private set; } = NotificationStatus.Describe(null, false, false);
 
+    /// <summary>What keeps the number from the icon in the Dock, or null.</summary>
+    public string? NumberProblem { get; private set; } = NotificationStatus.OfNumber(null, false);
+
     /// <summary>Reads System Settings without asking for permission. The user can change it while we are away.</summary>
     public async Task LookAsync()
     {
@@ -139,6 +142,7 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
 
             Status = NotificationStatus.Describe(IsAllowed(settings), settings.AlertSetting == UNNotificationSetting.Enabled,
                 settings.NotificationCenterSetting == UNNotificationSetting.Enabled, _wasAsked);
+            NumberProblem = NotificationStatus.OfNumber(IsAllowed(settings), settings.BadgeSetting == UNNotificationSetting.Enabled);
         }
         catch (NSErrorException e)
         {
@@ -230,7 +234,9 @@ internal sealed class Notifications : UNUserNotificationCenterDelegate
     {
         var before = IsAllowed(await _center.GetNotificationSettingsAsync());
         var start = TimeProvider.System.GetTimestamp();
-        var (isAllowed, problem) = await _center.RequestAuthorizationAsync(UNAuthorizationOptions.Alert);
+
+        // Without badges among them, the system doesn't show the number on the icon in the Dock.
+        var (isAllowed, problem) = await _center.RequestAuthorizationAsync(UNAuthorizationOptions.Alert | UNAuthorizationOptions.Badge);
         var answer = NotificationAnswers.Of(before, isAllowed, TimeProvider.System.GetElapsedTime(start));
         _wasAsked = answer == NotificationAnswer.NotAsked;
         if (_wasAsked && problem is not null)
