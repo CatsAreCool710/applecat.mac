@@ -29,9 +29,6 @@ namespace AppleCat.Mac;
 /// </summary>
 internal sealed class SoundPlayer : IDisposable
 {
-    /// <summary>So many at once are enough. The newest can go.</summary>
-    private const int Most = 6;
-
     /// <summary>The user's own file can be a whole song. This much of it is enough.</summary>
     private const double Longest = 15;
 
@@ -44,6 +41,9 @@ internal sealed class SoundPlayer : IDisposable
 
     /// <summary>What the user wants the sounds played by, or nothing for what everything else uses.</summary>
     public string Device { get; set; } = "";
+
+    /// <summary>How many may play together. For one more, a mention or private message ends the oldest, and anything else isn't played.</summary>
+    public int Most { get; set; } = SoundChoice.MostOf(new());
 
     /// <summary>The file of AppleCat's own sound for something.</summary>
     private static string FileOf(SoundEvent sound)
@@ -113,16 +113,22 @@ internal sealed class SoundPlayer : IDisposable
 
     /// <summary>Plays the user's file for something if there is one, and AppleCat's if not.</summary>
     public void Play(SoundEvent sound, IReadOnlyDictionary<SoundEvent, string> files, int volume)
-        => Start(files.GetValueOrDefault(sound), FileOf(sound), volume);
+        => Start(files.GetValueOrDefault(sound), FileOf(sound), volume, SoundChoice.IsPersonal(sound));
 
     /// <summary>Plays a file.</summary>
     public void Play(string file, int volume) => Start(null, file, volume);
 
-    private void Start(string? own, string usual, int volume)
+    private void Start(string? own, string usual, int volume, bool isPersonal = false)
     {
-        if (_playing.Count + _starting >= Most)
+        var (plays, endsOldest) = SoundChoice.Room(_playing.Count, _starting, Most, isPersonal);
+        if (!plays)
         {
             return;
+        }
+
+        if (endsOldest)
+        {
+            End(_playing[0]);
         }
 
         _starting++;

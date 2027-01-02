@@ -15,7 +15,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using AppleCat.Mac;
+using AppleCat.Core;
+using SoundChoice = AppleCat.Mac.SoundChoice;
 
 namespace AppleCat.Tests;
 
@@ -33,6 +34,31 @@ public sealed class SoundTests
             return file == "usual.wav" && usualPlays;
         });
         Assert.Equal(["my.wav", "usual.wav"], tried);
+    }
+
+    [Theory]
+    [InlineData(4, 250, true, 6)]
+    [InlineData(12, 250, true, 12)]
+    [InlineData(20, 5000, true, 20)]
+    [InlineData(4, 0, true, 20)]
+    [InlineData(4, 250, false, 20)]
+    public void As_many_sounds_play_together_as_the_user_chose(int together, int gap, bool limits, int most)
+    {
+        var p = new Preferences { SoundsTogether = together, SoundGap = gap, LimitsSounds = limits };
+        Assert.Equal(most, SoundChoice.MostOf(p));
+        Assert.Equal((true, false), SoundChoice.Room(most - 2, 1, most, isPersonal: false));
+        Assert.Equal((false, false), SoundChoice.Room(most - 1, 1, most, isPersonal: false));
+    }
+
+    [Fact]
+    public void A_mention_ends_the_oldest_sound_when_there_is_no_room()
+    {
+        Assert.Equal((true, true), SoundChoice.Room(6, 0, 6, isPersonal: true));
+        Assert.Equal((true, true), SoundChoice.Room(1, 5, 6, isPersonal: true));
+
+        // None of those that are about to play can be ended yet.
+        Assert.Equal((true, false), SoundChoice.Room(0, 6, 6, isPersonal: true));
+        Assert.Equal([SoundEvent.Private, SoundEvent.Mention, SoundEvent.HighlightWord], Enum.GetValues<SoundEvent>().Where(SoundChoice.IsPersonal));
     }
 
     [Theory]

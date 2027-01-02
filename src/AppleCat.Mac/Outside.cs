@@ -112,7 +112,7 @@ internal sealed class Outside : IDisposable
 
     private void UsePreferences()
     {
-        (_files, Player.Device) = (null, _app.Preferences.SoundDevice);
+        (_files, Player.Device, Player.Most) = (null, _app.Preferences.SoundDevice, SoundChoice.MostOf(_app.Preferences));
         var shows = _app.Preferences.ShowsNotifications;
         if (shows && !_showed)
         {
